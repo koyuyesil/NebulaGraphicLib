@@ -14,6 +14,26 @@ namespace Nebula
     {
         struct OpenGLMeshResource final : BackendResource
         {
+#if defined(NEBULA_ENABLE_OPENGL)
+            ~OpenGLMeshResource() override
+            {
+                if (indexBuffer != 0)
+                {
+                    glDeleteBuffers(1, &indexBuffer);
+                }
+
+                if (vertexBuffer != 0)
+                {
+                    glDeleteBuffers(1, &vertexBuffer);
+                }
+
+                if (vertexArray != 0)
+                {
+                    glDeleteVertexArrays(1, &vertexArray);
+                }
+            }
+#endif
+
             uint32_t vertexArray = 0;
             uint32_t vertexBuffer = 0;
             uint32_t indexBuffer = 0;
