@@ -80,6 +80,7 @@
       <SDLCheck>true</SDLCheck>
       <PreprocessorDefinitions>WIN32;_DEBUG;_CONSOLE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
+      <LanguageStandard>stdcpp17</LanguageStandard>
     </ClCompile>
     <Link>
       <SubSystem>Console</SubSystem>
@@ -94,6 +95,7 @@
       <SDLCheck>true</SDLCheck>
       <PreprocessorDefinitions>WIN32;NDEBUG;_CONSOLE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
+      <LanguageStandard>stdcpp17</LanguageStandard>
     </ClCompile>
     <Link>
       <SubSystem>Console</SubSystem>
@@ -106,6 +108,7 @@
       <SDLCheck>true</SDLCheck>
       <PreprocessorDefinitions>_DEBUG;_CONSOLE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
+      <LanguageStandard>stdcpp17</LanguageStandard>
     </ClCompile>
     <Link>
       <SubSystem>Console</SubSystem>
@@ -120,6 +123,7 @@
       <SDLCheck>true</SDLCheck>
       <PreprocessorDefinitions>NDEBUG;_CONSOLE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
+      <LanguageStandard>stdcpp17</LanguageStandard>
     </ClCompile>
     <Link>
       <SubSystem>Console</SubSystem>
@@ -127,7 +131,23 @@
     </Link>
   </ItemDefinitionGroup>
 
-  <ItemGroup></ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="src/Application/TriangleExample.cpp" />
+    <ClCompile Include="src/Backends/DirectX11/DirectX11Backend.cpp" />
+    <ClCompile Include="src/Backends/OpenGL/OpenGLBackend.cpp" />
+    <ClCompile Include="src/RenderCore/CommandBuffer.cpp" />
+    <ClCompile Include="src/Renderer/Renderer.cpp" />
+    <ClCompile Include="src/Renderer/Resources.cpp" />
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="src/Backends/DirectX11/DirectX11Backend.h" />
+    <ClInclude Include="src/Backends/IRenderBackend.h" />
+    <ClInclude Include="src/Backends/OpenGL/OpenGLBackend.h" />
+    <ClInclude Include="src/RenderCore/CommandBuffer.h" />
+    <ClInclude Include="src/RenderCore/DrawCommand.h" />
+    <ClInclude Include="src/Renderer/Renderer.h" />
+    <ClInclude Include="src/Renderer/Resources.h" />
+  </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">
   </ImportGroup>
