@@ -8,14 +8,110 @@
 #include <cstdint>
 #include <iostream>
 #include <memory>
+#include <stdexcept>
 #include <string>
 #include <thread>
+
+#if defined(_WIN32)
+#define WIN32_LEAN_AND_MEAN
+#include <Windows.h>
+#endif
 
 namespace
 {
     constexpr float Pi = 3.14159265358979323846f;
     constexpr float FixedFrameTimeSeconds = 1.0f / 60.0f;
     constexpr float RotationSpeedRadiansPerSecond = Pi / 3.0f;
+
+    constexpr uint32_t WindowWidth = 1280;
+    constexpr uint32_t WindowHeight = 720;
+
+#if defined(_WIN32)
+    LRESULT CALLBACK WindowProcedure(HWND window, UINT message, WPARAM wParam, LPARAM lParam)
+    {
+        switch (message)
+        {
+        case WM_CLOSE:
+            DestroyWindow(window);
+            return 0;
+        case WM_DESTROY:
+            PostQuitMessage(0);
+            return 0;
+        default:
+            return DefWindowProcW(window, message, wParam, lParam);
+        }
+    }
+
+    class ExampleWindow
+    {
+    public:
+        ExampleWindow(uint32_t width, uint32_t height)
+        {
+            const HINSTANCE instance = GetModuleHandleW(nullptr);
+
+            WNDCLASSEXW windowClass{};
+            windowClass.cbSize = sizeof(windowClass);
+            windowClass.lpfnWndProc = WindowProcedure;
+            windowClass.hInstance = instance;
+            windowClass.hCursor = LoadCursorW(nullptr, IDC_ARROW);
+            windowClass.lpszClassName = L"NebulaGraphicLibExampleWindow";
+
+            if (!RegisterClassExW(&windowClass))
+            {
+                throw std::runtime_error("RegisterClassExW failed for the example window.");
+            }
+
+            RECT windowRectangle{ 0, 0, static_cast<LONG>(width), static_cast<LONG>(height) };
+            AdjustWindowRect(&windowRectangle, WS_OVERLAPPEDWINDOW, FALSE);
+
+            m_handle = CreateWindowExW(
+                0,
+                windowClass.lpszClassName,
+                L"Nebula Graphic Lib - Rotating Prism",
+                WS_OVERLAPPEDWINDOW | WS_VISIBLE,
+                CW_USEDEFAULT,
+                CW_USEDEFAULT,
+                windowRectangle.right - windowRectangle.left,
+                windowRectangle.bottom - windowRectangle.top,
+                nullptr,
+                nullptr,
+                instance,
+                nullptr);
+
+            if (!m_handle)
+            {
+                throw std::runtime_error("CreateWindowExW failed for the example window.");
+            }
+
+            ShowWindow(m_handle, SW_SHOW);
+        }
+
+        HWND GetHandle() const
+        {
+            return m_handle;
+        }
+
+        bool PumpMessages()
+        {
+            MSG message{};
+            while (PeekMessageW(&message, nullptr, 0, 0, PM_REMOVE))
+            {
+                if (message.message == WM_QUIT)
+                {
+                    return false;
+                }
+
+                TranslateMessage(&message);
+                DispatchMessageW(&message);
+            }
+
+            return true;
+        }
+
+    private:
+        HWND m_handle = nullptr;
+    };
+#endif
 
     struct Vec3
     {
@@ -170,7 +266,7 @@ namespace
                 VSOutput VSMain(VSInput input)
                 {
                     VSOutput output;
-                    output.Position = float4(input.Position, 1.0f);
+                    output.Position = float4(input.Position.xy, input.Position.z * 0.5f + 0.5f, 1.0f);
                     output.Color = input.Position * 0.5f + float3(0.5f, 0.5f, 0.5f);
                     return output;
                 }
@@ -194,7 +290,12 @@ namespace
 
 int main(int argc, char** argv)
 {
-    const std::string requestedBackend = argc > 1 ? argv[1] : "opengl";
+#if defined(_WIN32)
+    const std::string defaultBackend = "d3d11";
+#else
+    const std::string defaultBackend = "opengl";
+#endif
+    const std::string requestedBackend = argc > 1 ? argv[1] : defaultBackend;
     const uint32_t frameCount = argc > 2 ? static_cast<uint32_t>(std::stoul(argv[2])) : 360;
 
     std::unique_ptr<Nebula::IRenderBackend> backend;
@@ -211,16 +312,39 @@ int main(int argc, char** argv)
         shaderDescription = CreateOpenGLPrismShader();
     }
 
+#if defined(_WIN32)
+    std::unique_ptr<ExampleWindow> window;
+    if (requestedBackend == "d3d11")
+    {
+        window = std::make_unique<ExampleWindow>(WindowWidth, WindowHeight);
+    }
+#endif
+
     Nebula::Renderer renderer(std::move(backend));
 
-    // A real application layer supplies a Win32 HWND for DirectX 11 or a current OpenGL context here.
-    renderer.Initialize(Nebula::BackendInitInfo{});
+    Nebula::BackendInitInfo initInfo{};
+    initInfo.width = WindowWidth;
+    initInfo.height = WindowHeight;
+#if defined(_WIN32)
+    if (window)
+    {
+        initInfo.nativeWindow = window->GetHandle();
+    }
+#endif
+    renderer.Initialize(initInfo);
 
     auto shader = renderer.CreateShader(shaderDescription);
     auto material = renderer.CreateMaterial(shader);
 
     for (uint32_t frameIndex = 0; frameIndex < frameCount; ++frameIndex)
     {
+#if defined(_WIN32)
+        if (window && !window->PumpMessages())
+        {
+            break;
+        }
+#endif
+
         const float animationTime = static_cast<float>(frameIndex) * FixedFrameTimeSeconds;
         auto mesh = renderer.CreateMesh(CreateRotatingSquarePrismMesh(animationTime));
 

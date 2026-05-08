@@ -94,6 +94,15 @@ namespace Nebula
             "IDXGISwapChain::GetBuffer failed.");
         ThrowIfFailed(g_device->CreateRenderTargetView(backBuffer.Get(), nullptr, &g_backBufferView),
             "ID3D11Device::CreateRenderTargetView failed.");
+
+        D3D11_VIEWPORT viewport{};
+        viewport.TopLeftX = 0.0f;
+        viewport.TopLeftY = 0.0f;
+        viewport.Width = static_cast<FLOAT>(initInfo.width);
+        viewport.Height = static_cast<FLOAT>(initInfo.height);
+        viewport.MinDepth = 0.0f;
+        viewport.MaxDepth = 1.0f;
+        g_context->RSSetViewports(1, &viewport);
 #else
         (void)initInfo;
 #endif

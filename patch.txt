@@ -1,0 +1,451 @@
+diff --git a/NebulaGraphicLib/NebulaGraphicLib.vcxproj b/NebulaGraphicLib/NebulaGraphicLib.vcxproj
+index 1307192b694a7e35336e7f9605a5e5913f14d668..372421c65e1f4b788a384e5c46114628ec84bc4e 100644
+--- a/NebulaGraphicLib/NebulaGraphicLib.vcxproj
++++ b/NebulaGraphicLib/NebulaGraphicLib.vcxproj
+@@ -56,99 +56,103 @@
+ 
+   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+   <ImportGroup Label="ExtensionSettings">
+   </ImportGroup>
+   <ImportGroup Label="Shared" >
+   </ImportGroup>
+     <ImportGroup Label="PropertySheets" Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
+       <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+     </ImportGroup>
+     <ImportGroup Label="PropertySheets" Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
+       <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+     </ImportGroup>
+     <ImportGroup Label="PropertySheets" Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
+       <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+     </ImportGroup>
+     <ImportGroup Label="PropertySheets" Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
+       <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+     </ImportGroup>
+ 
+   <PropertyGroup Label="UserMacros" />
+ 
+   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
+     <ClCompile>
+       <WarningLevel>Level3</WarningLevel>
+       <SDLCheck>true</SDLCheck>
+-      <PreprocessorDefinitions>WIN32;_DEBUG;_CONSOLE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
++      <PreprocessorDefinitions>WIN32;_DEBUG;_WINDOWS;NEBULA_ENABLE_D3D11;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+       <ConformanceMode>true</ConformanceMode>
+       <LanguageStandard>stdcpp17</LanguageStandard>
+     </ClCompile>
+     <Link>
+-      <SubSystem>Console</SubSystem>
++      <SubSystem>Windows</SubSystem>
++      <EntryPointSymbol>mainCRTStartup</EntryPointSymbol>
+        <GenerateDebugInformation>true</GenerateDebugInformation>
+     </Link>
+   </ItemDefinitionGroup>
+   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
+     <ClCompile>
+       <WarningLevel>Level3</WarningLevel>
+       <FunctionLevelLinking>true</FunctionLevelLinking>
+       <IntrinsicFunctions>true</IntrinsicFunctions>
+       <SDLCheck>true</SDLCheck>
+-      <PreprocessorDefinitions>WIN32;NDEBUG;_CONSOLE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
++      <PreprocessorDefinitions>WIN32;NDEBUG;_WINDOWS;NEBULA_ENABLE_D3D11;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+       <ConformanceMode>true</ConformanceMode>
+       <LanguageStandard>stdcpp17</LanguageStandard>
+     </ClCompile>
+     <Link>
+-      <SubSystem>Console</SubSystem>
++      <SubSystem>Windows</SubSystem>
++      <EntryPointSymbol>mainCRTStartup</EntryPointSymbol>
+        <GenerateDebugInformation>true</GenerateDebugInformation>
+     </Link>
+   </ItemDefinitionGroup>
+   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
+     <ClCompile>
+       <WarningLevel>Level3</WarningLevel>
+       <SDLCheck>true</SDLCheck>
+-      <PreprocessorDefinitions>_DEBUG;_CONSOLE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
++      <PreprocessorDefinitions>_DEBUG;_WINDOWS;NEBULA_ENABLE_D3D11;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+       <ConformanceMode>true</ConformanceMode>
+       <LanguageStandard>stdcpp17</LanguageStandard>
+     </ClCompile>
+     <Link>
+-      <SubSystem>Console</SubSystem>
++      <SubSystem>Windows</SubSystem>
++      <EntryPointSymbol>mainCRTStartup</EntryPointSymbol>
+        <GenerateDebugInformation>true</GenerateDebugInformation>
+     </Link>
+   </ItemDefinitionGroup>
+   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
+     <ClCompile>
+       <WarningLevel>Level3</WarningLevel>
+       <FunctionLevelLinking>true</FunctionLevelLinking>
+       <IntrinsicFunctions>true</IntrinsicFunctions>
+       <SDLCheck>true</SDLCheck>
+-      <PreprocessorDefinitions>NDEBUG;_CONSOLE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
++      <PreprocessorDefinitions>NDEBUG;_WINDOWS;NEBULA_ENABLE_D3D11;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+       <ConformanceMode>true</ConformanceMode>
+       <LanguageStandard>stdcpp17</LanguageStandard>
+     </ClCompile>
+     <Link>
+-      <SubSystem>Console</SubSystem>
++      <SubSystem>Windows</SubSystem>
++      <EntryPointSymbol>mainCRTStartup</EntryPointSymbol>
+        <GenerateDebugInformation>true</GenerateDebugInformation>
+     </Link>
+   </ItemDefinitionGroup>
+ 
+   <ItemGroup>
+     <ClCompile Include="src/Application/TriangleExample.cpp" />
+     <ClCompile Include="src/Backends/DirectX11/DirectX11Backend.cpp" />
+     <ClCompile Include="src/Backends/OpenGL/OpenGLBackend.cpp" />
+     <ClCompile Include="src/RenderCore/CommandBuffer.cpp" />
+     <ClCompile Include="src/Renderer/Renderer.cpp" />
+     <ClCompile Include="src/Renderer/Resources.cpp" />
+   </ItemGroup>
+   <ItemGroup>
+     <ClInclude Include="src/Backends/DirectX11/DirectX11Backend.h" />
+     <ClInclude Include="src/Backends/IRenderBackend.h" />
+     <ClInclude Include="src/Backends/OpenGL/OpenGLBackend.h" />
+     <ClInclude Include="src/RenderCore/CommandBuffer.h" />
+     <ClInclude Include="src/RenderCore/DrawCommand.h" />
+     <ClInclude Include="src/Renderer/Renderer.h" />
+     <ClInclude Include="src/Renderer/Resources.h" />
+   </ItemGroup>
+   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+   <ImportGroup Label="ExtensionTargets">
+   </ImportGroup>
+ </Project>
+diff --git a/NebulaGraphicLib/src/Application/TriangleExample.cpp b/NebulaGraphicLib/src/Application/TriangleExample.cpp
+index 9acbe5d4f09959ac917c271b982e25a60eccbd74..4cf537e4e5203cb91abb68e060d686ef9e274848 100644
+--- a/NebulaGraphicLib/src/Application/TriangleExample.cpp
++++ b/NebulaGraphicLib/src/Application/TriangleExample.cpp
+@@ -1,44 +1,140 @@
+ #include "../Backends/DirectX11/DirectX11Backend.h"
+ #include "../Backends/OpenGL/OpenGLBackend.h"
+ #include "../Renderer/Renderer.h"
+ 
+ #include <array>
+ #include <chrono>
+ #include <cmath>
+ #include <cstdint>
+ #include <iostream>
+ #include <memory>
++#include <stdexcept>
+ #include <string>
+ #include <thread>
+ 
++#if defined(_WIN32)
++#define WIN32_LEAN_AND_MEAN
++#include <Windows.h>
++#endif
++
+ namespace
+ {
+     constexpr float Pi = 3.14159265358979323846f;
+     constexpr float FixedFrameTimeSeconds = 1.0f / 60.0f;
+     constexpr float RotationSpeedRadiansPerSecond = Pi / 3.0f;
+ 
++    constexpr uint32_t WindowWidth = 1280;
++    constexpr uint32_t WindowHeight = 720;
++
++#if defined(_WIN32)
++    LRESULT CALLBACK WindowProcedure(HWND window, UINT message, WPARAM wParam, LPARAM lParam)
++    {
++        switch (message)
++        {
++        case WM_CLOSE:
++            DestroyWindow(window);
++            return 0;
++        case WM_DESTROY:
++            PostQuitMessage(0);
++            return 0;
++        default:
++            return DefWindowProcW(window, message, wParam, lParam);
++        }
++    }
++
++    class ExampleWindow
++    {
++    public:
++        ExampleWindow(uint32_t width, uint32_t height)
++        {
++            const HINSTANCE instance = GetModuleHandleW(nullptr);
++
++            WNDCLASSEXW windowClass{};
++            windowClass.cbSize = sizeof(windowClass);
++            windowClass.lpfnWndProc = WindowProcedure;
++            windowClass.hInstance = instance;
++            windowClass.hCursor = LoadCursorW(nullptr, IDC_ARROW);
++            windowClass.lpszClassName = L"NebulaGraphicLibExampleWindow";
++
++            if (!RegisterClassExW(&windowClass))
++            {
++                throw std::runtime_error("RegisterClassExW failed for the example window.");
++            }
++
++            RECT windowRectangle{ 0, 0, static_cast<LONG>(width), static_cast<LONG>(height) };
++            AdjustWindowRect(&windowRectangle, WS_OVERLAPPEDWINDOW, FALSE);
++
++            m_handle = CreateWindowExW(
++                0,
++                windowClass.lpszClassName,
++                L"Nebula Graphic Lib - Rotating Prism",
++                WS_OVERLAPPEDWINDOW | WS_VISIBLE,
++                CW_USEDEFAULT,
++                CW_USEDEFAULT,
++                windowRectangle.right - windowRectangle.left,
++                windowRectangle.bottom - windowRectangle.top,
++                nullptr,
++                nullptr,
++                instance,
++                nullptr);
++
++            if (!m_handle)
++            {
++                throw std::runtime_error("CreateWindowExW failed for the example window.");
++            }
++
++            ShowWindow(m_handle, SW_SHOW);
++        }
++
++        HWND GetHandle() const
++        {
++            return m_handle;
++        }
++
++        bool PumpMessages()
++        {
++            MSG message{};
++            while (PeekMessageW(&message, nullptr, 0, 0, PM_REMOVE))
++            {
++                if (message.message == WM_QUIT)
++                {
++                    return false;
++                }
++
++                TranslateMessage(&message);
++                DispatchMessageW(&message);
++            }
++
++            return true;
++        }
++
++    private:
++        HWND m_handle = nullptr;
++    };
++#endif
++
+     struct Vec3
+     {
+         float x = 0.0f;
+         float y = 0.0f;
+         float z = 0.0f;
+     };
+ 
+     Vec3 RotateAroundX(Vec3 point, float angleRadians)
+     {
+         const float sine = std::sin(angleRadians);
+         const float cosine = std::cos(angleRadians);
+         return Vec3{
+             point.x,
+             point.y * cosine - point.z * sine,
+             point.y * sine + point.z * cosine
+         };
+     }
+ 
+     Vec3 RotateAroundY(Vec3 point, float angleRadians)
+     {
+         const float sine = std::sin(angleRadians);
+         const float cosine = std::cos(angleRadians);
+         return Vec3{
+             point.x * cosine + point.z * sine,
+             point.y,
+@@ -148,93 +244,121 @@ namespace
+                 }
+             )glsl",
+             "OpenGL Rotating Square Prism Shader"
+         };
+     }
+ 
+     Nebula::ShaderDescription CreateDirectXPrismShader()
+     {
+         return Nebula::ShaderDescription{
+             Nebula::ShaderLanguage::HLSL,
+             R"hlsl(
+                 struct VSInput
+                 {
+                     float3 Position : POSITION;
+                 };
+ 
+                 struct VSOutput
+                 {
+                     float4 Position : SV_POSITION;
+                     float3 Color : COLOR0;
+                 };
+ 
+                 VSOutput VSMain(VSInput input)
+                 {
+                     VSOutput output;
+-                    output.Position = float4(input.Position, 1.0f);
++                    output.Position = float4(input.Position.xy, input.Position.z * 0.5f + 0.5f, 1.0f);
+                     output.Color = input.Position * 0.5f + float3(0.5f, 0.5f, 0.5f);
+                     return output;
+                 }
+             )hlsl",
+             R"hlsl(
+                 struct PSInput
+                 {
+                     float4 Position : SV_POSITION;
+                     float3 Color : COLOR0;
+                 };
+ 
+                 float4 PSMain(PSInput input) : SV_TARGET
+                 {
+                     return float4(input.Color, 1.0f);
+                 }
+             )hlsl",
+             "DirectX 11 Rotating Square Prism Shader"
+         };
+     }
+ }
+ 
+ int main(int argc, char** argv)
+ {
+-    const std::string requestedBackend = argc > 1 ? argv[1] : "opengl";
++#if defined(_WIN32)
++    const std::string defaultBackend = "d3d11";
++#else
++    const std::string defaultBackend = "opengl";
++#endif
++    const std::string requestedBackend = argc > 1 ? argv[1] : defaultBackend;
+     const uint32_t frameCount = argc > 2 ? static_cast<uint32_t>(std::stoul(argv[2])) : 360;
+ 
+     std::unique_ptr<Nebula::IRenderBackend> backend;
+     Nebula::ShaderDescription shaderDescription;
+ 
+     if (requestedBackend == "d3d11")
+     {
+         backend = std::make_unique<Nebula::DirectX11Backend>();
+         shaderDescription = CreateDirectXPrismShader();
+     }
+     else
+     {
+         backend = std::make_unique<Nebula::OpenGLBackend>();
+         shaderDescription = CreateOpenGLPrismShader();
+     }
+ 
++#if defined(_WIN32)
++    std::unique_ptr<ExampleWindow> window;
++    if (requestedBackend == "d3d11")
++    {
++        window = std::make_unique<ExampleWindow>(WindowWidth, WindowHeight);
++    }
++#endif
++
+     Nebula::Renderer renderer(std::move(backend));
+ 
+-    // A real application layer supplies a Win32 HWND for DirectX 11 or a current OpenGL context here.
+-    renderer.Initialize(Nebula::BackendInitInfo{});
++    Nebula::BackendInitInfo initInfo{};
++    initInfo.width = WindowWidth;
++    initInfo.height = WindowHeight;
++#if defined(_WIN32)
++    if (window)
++    {
++        initInfo.nativeWindow = window->GetHandle();
++    }
++#endif
++    renderer.Initialize(initInfo);
+ 
+     auto shader = renderer.CreateShader(shaderDescription);
+     auto material = renderer.CreateMaterial(shader);
+ 
+     for (uint32_t frameIndex = 0; frameIndex < frameCount; ++frameIndex)
+     {
++#if defined(_WIN32)
++        if (window && !window->PumpMessages())
++        {
++            break;
++        }
++#endif
++
+         const float animationTime = static_cast<float>(frameIndex) * FixedFrameTimeSeconds;
+         auto mesh = renderer.CreateMesh(CreateRotatingSquarePrismMesh(animationTime));
+ 
+         renderer.BeginFrame(0.02f, 0.02f, 0.04f, 1.0f);
+         renderer.Submit(mesh, material);
+         renderer.Flush();
+         renderer.EndFrame();
+ 
+         std::this_thread::sleep_for(std::chrono::duration<float>(FixedFrameTimeSeconds));
+     }
+ 
+     renderer.Shutdown();
+ 
+     std::cout << "Submitted " << frameCount << " rotating square prism frames through the "
+         << requestedBackend << " backend.\n";
+     return 0;
+ }
+diff --git a/NebulaGraphicLib/src/Backends/DirectX11/DirectX11Backend.cpp b/NebulaGraphicLib/src/Backends/DirectX11/DirectX11Backend.cpp
+index b028ac3c30fc96362eece8d2ffa135bc82b3697a..0a65d9a7dbf186fa7e745d1b4c4d193cd486fd89 100644
+--- a/NebulaGraphicLib/src/Backends/DirectX11/DirectX11Backend.cpp
++++ b/NebulaGraphicLib/src/Backends/DirectX11/DirectX11Backend.cpp
+@@ -72,50 +72,59 @@ namespace Nebula
+         if (!initInfo.nativeWindow)
+         {
+             throw std::invalid_argument("DirectX11Backend requires a valid HWND in BackendInitInfo::nativeWindow.");
+         }
+ 
+         DXGI_SWAP_CHAIN_DESC swapChainDescription{};
+         swapChainDescription.BufferCount = 1;
+         swapChainDescription.BufferDesc.Width = initInfo.width;
+         swapChainDescription.BufferDesc.Height = initInfo.height;
+         swapChainDescription.BufferDesc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+         swapChainDescription.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT;
+         swapChainDescription.OutputWindow = static_cast<HWND>(initInfo.nativeWindow);
+         swapChainDescription.SampleDesc.Count = 1;
+         swapChainDescription.Windowed = TRUE;
+ 
+         const UINT deviceFlags = initInfo.enableDebugLayer ? D3D11_CREATE_DEVICE_DEBUG : 0;
+         ThrowIfFailed(D3D11CreateDeviceAndSwapChain(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, deviceFlags, nullptr, 0,
+             D3D11_SDK_VERSION, &swapChainDescription, &g_swapChain, &g_device, nullptr, &g_context),
+             "D3D11CreateDeviceAndSwapChain failed.");
+ 
+         Microsoft::WRL::ComPtr<ID3D11Texture2D> backBuffer;
+         ThrowIfFailed(g_swapChain->GetBuffer(0, __uuidof(ID3D11Texture2D), reinterpret_cast<void**>(backBuffer.GetAddressOf())),
+             "IDXGISwapChain::GetBuffer failed.");
+         ThrowIfFailed(g_device->CreateRenderTargetView(backBuffer.Get(), nullptr, &g_backBufferView),
+             "ID3D11Device::CreateRenderTargetView failed.");
++
++        D3D11_VIEWPORT viewport{};
++        viewport.TopLeftX = 0.0f;
++        viewport.TopLeftY = 0.0f;
++        viewport.Width = static_cast<FLOAT>(initInfo.width);
++        viewport.Height = static_cast<FLOAT>(initInfo.height);
++        viewport.MinDepth = 0.0f;
++        viewport.MaxDepth = 1.0f;
++        g_context->RSSetViewports(1, &viewport);
+ #else
+         (void)initInfo;
+ #endif
+         m_initialized = true;
+     }
+ 
+     void DirectX11Backend::BeginFrame(float clearR, float clearG, float clearB, float clearA)
+     {
+ #if defined(_WIN32) && defined(NEBULA_ENABLE_D3D11)
+         const float clearColor[] = { clearR, clearG, clearB, clearA };
+         g_context->OMSetRenderTargets(1, g_backBufferView.GetAddressOf(), nullptr);
+         g_context->ClearRenderTargetView(g_backBufferView.Get(), clearColor);
+ #else
+         (void)clearR;
+         (void)clearG;
+         (void)clearB;
+         (void)clearA;
+ #endif
+     }
+ 
+     void DirectX11Backend::Execute(const CommandBuffer& commandBuffer)
+     {
+         for (const DrawCommand& command : commandBuffer.GetCommands())
+         {
+             const auto meshResource = std::static_pointer_cast<DirectX11MeshResource>(command.mesh->GetNativeResource());
