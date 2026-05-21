@@ -13,6 +13,7 @@ namespace Nebula
         uint32_t width = 1280;
         uint32_t height = 720;
         bool enableDebugLayer = false;
+        bool antialiasingEnabled = true;
     };
 
     class IRenderBackend
@@ -26,6 +27,7 @@ namespace Nebula
         virtual void Execute(const CommandBuffer& commandBuffer) = 0;
         virtual void EndFrame() = 0;
         virtual void Shutdown() = 0;
+        virtual void SetAntiAliasingEnabled(bool enabled) = 0;
 
         virtual std::shared_ptr<Mesh> CreateMesh(const MeshDescription& description) = 0;
         virtual std::shared_ptr<Texture> CreateTexture(const TextureDescription& description) = 0;
