@@ -72,6 +72,7 @@ namespace Nebula
 #if defined(NEBULA_ENABLE_OPENGL)
         // The application/window layer owns context creation. At this point a current context and loader are expected.
         glEnable(GL_DEPTH_TEST);
+        SetAntiAliasingEnabled(true);
         m_initialized = true;
 #else
         m_initialized = true;
@@ -119,6 +120,24 @@ namespace Nebula
     void OpenGLBackend::Shutdown()
     {
         m_initialized = false;
+    }
+
+    void OpenGLBackend::SetAntiAliasingEnabled(bool enabled)
+    {
+        m_antialiasingEnabled = enabled;
+#if defined(NEBULA_ENABLE_OPENGL)
+        if (m_antialiasingEnabled)
+        {
+            glEnable(GL_MULTISAMPLE);
+            glEnable(GL_LINE_SMOOTH);
+            glHint(GL_LINE_SMOOTH_HINT, GL_NICEST);
+        }
+        else
+        {
+            glDisable(GL_LINE_SMOOTH);
+            glDisable(GL_MULTISAMPLE);
+        }
+#endif
     }
 
     std::shared_ptr<Mesh> OpenGLBackend::CreateMesh(const MeshDescription& description)

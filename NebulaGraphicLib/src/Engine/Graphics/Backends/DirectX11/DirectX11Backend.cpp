@@ -170,6 +170,11 @@ namespace Nebula
         m_initialized = false;
     }
 
+    void DirectX11Backend::SetAntiAliasingEnabled(bool)
+    {
+        // Placeholder: swapchain/MSAA resources are recreated in a future pass.
+    }
+
     std::shared_ptr<Mesh> DirectX11Backend::CreateMesh(const MeshDescription& description)
     {
         auto resource = std::make_shared<DirectX11MeshResource>();

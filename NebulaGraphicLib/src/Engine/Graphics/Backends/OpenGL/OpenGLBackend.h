@@ -13,6 +13,7 @@ namespace Nebula
         void Execute(const CommandBuffer& commandBuffer) override;
         void EndFrame() override;
         void Shutdown() override;
+        void SetAntiAliasingEnabled(bool enabled) override;
 
         std::shared_ptr<Mesh> CreateMesh(const MeshDescription& description) override;
         std::shared_ptr<Texture> CreateTexture(const TextureDescription& description) override;
@@ -21,5 +22,6 @@ namespace Nebula
 
     private:
         bool m_initialized = false;
+        bool m_antialiasingEnabled = true;
     };
 }

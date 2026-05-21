@@ -218,7 +218,7 @@ namespace
 
     struct OrientationState { float pitch = 0.0f; float yaw = 0.0f; float roll = 0.0f; };
     struct Vec3 { float x = 0.0f; float y = 0.0f; float z = 0.0f; };
-    struct TransformState { Vec3 position{ 0.0f,0.0f,0.0f }; OrientationState orientation{}; };
+    struct TransformState { Vec3 position{ 0.0f,0.0f,0.0f }; OrientationState orientation{}; Vec3 scale{1.0f,1.0f,1.0f}; };
 
     enum class ShapeType : uint32_t { TriangularPrism = 0, SquarePrism = 1, Sphere = 2, HexagonalPrism = 3, Count = 4 };
 #if defined(_WIN32)
@@ -242,9 +242,10 @@ namespace
     Vec3 RotateAroundZ(Vec3 p, float a) { float s = std::sin(a), c = std::cos(a); return { p.x * c - p.y * s,p.x * s + p.y * c,p.z }; }
 
     Vec3 ApplyRotation(Vec3 p, const OrientationState& o) { p = RotateAroundX(p, o.pitch); p = RotateAroundY(p, o.yaw); return RotateAroundZ(p, o.roll); }
+    Vec3 Normalize(Vec3 v){ const float m=std::sqrt(v.x*v.x+v.y*v.y+v.z*v.z); if(m<1e-5f) return {0,0,0}; return {v.x/m,v.y/m,v.z/m}; }
     Vec3 ProjectToClipSpace(Vec3 point){ constexpr float cameraDistance=4.2f,focalLength=1.45f,nearPlane=0.1f,farPlane=20.0f; const float viewZ=point.z+cameraDistance; const float inverseZ=focalLength/std::max(0.05f,viewZ); const float depth=(viewZ-nearPlane)/(farPlane-nearPlane); return {point.x*inverseZ,point.y*inverseZ,depth*2.0f-1.0f}; }
-    Nebula::MeshDescription BuildWireframeMesh(const std::vector<Vec3>& verts,const std::vector<uint32_t>& edges,const TransformState& tr){ Nebula::MeshDescription mesh; mesh.vertices.reserve(verts.size()*3); mesh.indices=edges; mesh.topology=Nebula::PrimitiveTopology::Lines; for(const Vec3& v:verts){ Vec3 p=ApplyRotation(v,tr.orientation); p.x+=tr.position.x; p.y+=tr.position.y; p.z+=tr.position.z; Vec3 clip=ProjectToClipSpace(p); mesh.vertices.push_back(clip.x); mesh.vertices.push_back(clip.y); mesh.vertices.push_back(clip.z);} mesh.vertexStrideBytes=3*sizeof(float); mesh.layout={{Nebula::VertexAttributeSemantic::Position,0,0,3}}; return mesh; }
-    Nebula::MeshDescription CreateShapeMesh(ShapeType shape,const TransformState& tr){ if(shape==ShapeType::TriangularPrism){ const std::vector<Vec3> v={{-0.8f,-0.55f,-0.6f},{0.8f,-0.55f,-0.6f},{0.0f,0.75f,-0.6f},{-0.8f,-0.55f,0.6f},{0.8f,-0.55f,0.6f},{0.0f,0.75f,0.6f}}; const std::vector<uint32_t> e={0,1,1,2,2,0,3,4,4,5,5,3,0,3,1,4,2,5}; return BuildWireframeMesh(v,e,tr);} if(shape==ShapeType::HexagonalPrism){ std::vector<Vec3> v; v.reserve(12); for(int i=0;i<6;++i){ float a=(2.0f*Pi*i)/6.0f; v.push_back({0.75f*std::cos(a),0.75f*std::sin(a),-0.55f}); } for(int i=0;i<6;++i){ float a=(2.0f*Pi*i)/6.0f; v.push_back({0.75f*std::cos(a),0.75f*std::sin(a),0.55f}); } std::vector<uint32_t> e; for(uint32_t i=0;i<6;++i){ e.push_back(i); e.push_back((i+1)%6); e.push_back(i+6); e.push_back(((i+1)%6)+6); e.push_back(i); e.push_back(i+6);} return BuildWireframeMesh(v,e,tr);} if(shape==ShapeType::Sphere){ std::vector<Vec3> v; std::vector<uint32_t> e; const int segments=24; const float r=0.9f; auto addRing=[&](int axis){ const uint32_t base=(uint32_t)v.size(); for(int i=0;i<segments;++i){ float a=(2.0f*Pi*i)/segments; if(axis==0) v.push_back({0.0f,r*std::cos(a),r*std::sin(a)}); else if(axis==1) v.push_back({r*std::cos(a),0.0f,r*std::sin(a)}); else v.push_back({r*std::cos(a),r*std::sin(a),0.0f}); } for(uint32_t i=0;i<(uint32_t)segments;++i){ e.push_back(base+i); e.push_back(base+((i+1)%segments)); }}; addRing(0); addRing(1); addRing(2); return BuildWireframeMesh(v,e,tr);} const std::vector<Vec3> v={{-0.7f,-0.7f,-0.7f},{0.7f,-0.7f,-0.7f},{0.7f,0.7f,-0.7f},{-0.7f,0.7f,-0.7f},{-0.7f,-0.7f,0.7f},{0.7f,-0.7f,0.7f},{0.7f,0.7f,0.7f},{-0.7f,0.7f,0.7f}}; const std::vector<uint32_t> e={0,1,1,2,2,3,3,0,4,5,5,6,6,7,7,4,0,4,1,5,2,6,3,7}; return BuildWireframeMesh(v,e,tr);}
+    Nebula::MeshDescription BuildWireframeMesh(const std::vector<Vec3>& verts,const std::vector<uint32_t>& edges,const TransformState& tr){ Nebula::MeshDescription mesh; mesh.vertices.reserve(verts.size()*3); mesh.indices=edges; mesh.topology=Nebula::PrimitiveTopology::Lines; for(const Vec3& v:verts){ Vec3 p=ApplyRotation(v,tr.orientation); p.x+=tr.position.x; p.y+=tr.position.y; p.z+=tr.position.z; p.x*=tr.scale.x; p.y*=tr.scale.y; p.z*=tr.scale.z; Vec3 clip=ProjectToClipSpace(p); mesh.vertices.push_back(clip.x); mesh.vertices.push_back(clip.y); mesh.vertices.push_back(clip.z);} mesh.vertexStrideBytes=3*sizeof(float); mesh.layout={{Nebula::VertexAttributeSemantic::Position,0,0,3}}; return mesh; }
+    Nebula::MeshDescription CreateShapeMesh(ShapeType shape,const TransformState& tr){ if(shape==ShapeType::TriangularPrism){ const std::vector<Vec3> v={{-0.8f,-0.55f,-0.6f},{0.8f,-0.55f,-0.6f},{0.0f,0.75f,-0.6f},{-0.8f,-0.55f,0.6f},{0.8f,-0.55f,0.6f},{0.0f,0.75f,0.6f}}; const std::vector<uint32_t> e={0,1,1,2,2,0,3,4,4,5,5,3,0,3,1,4,2,5}; return BuildWireframeMesh(v,e,tr);} if(shape==ShapeType::HexagonalPrism){ std::vector<Vec3> v; v.reserve(12); for(int i=0;i<6;++i){ float a=(2.0f*Pi*i)/6.0f; v.push_back({0.75f*std::cos(a),0.75f*std::sin(a),-0.55f}); } for(int i=0;i<6;++i){ float a=(2.0f*Pi*i)/6.0f; v.push_back({0.75f*std::cos(a),0.75f*std::sin(a),0.55f}); } std::vector<uint32_t> e; for(uint32_t i=0;i<6;++i){ e.push_back(i); e.push_back((i+1)%6); e.push_back(i+6); e.push_back(((i+1)%6)+6); e.push_back(i); e.push_back(i+6);} return BuildWireframeMesh(v,e,tr);} if(shape==ShapeType::Sphere){ const float phi=(1.0f+std::sqrt(5.0f))*0.5f; const float a=1.0f/phi; const float b=1.0f; std::vector<Vec3> v={{-a,0,b},{a,0,b},{-a,0,-b},{a,0,-b},{0,b,a},{0,b,-a},{0,-b,a},{0,-b,-a},{b,a,0},{-b,a,0},{b,-a,0},{-b,-a,0},{0.0f,0.0f,0.0f}}; for(auto& p:v){ p=Normalize(p); p.x*=0.95f; p.y*=0.95f; p.z*=0.95f;} std::vector<uint32_t> e={0,1,0,4,0,6,0,9,0,11,1,4,1,6,1,8,1,10,2,3,2,5,2,7,2,9,2,11,3,5,3,7,3,8,3,10,4,5,4,8,4,9,5,8,5,9,6,7,6,10,6,11,7,10,7,11,8,10,9,11}; return BuildWireframeMesh(v,e,tr);} const std::vector<Vec3> v={{-0.7f,-0.7f,-0.7f},{0.7f,-0.7f,-0.7f},{0.7f,0.7f,-0.7f},{-0.7f,0.7f,-0.7f},{-0.7f,-0.7f,0.7f},{0.7f,-0.7f,0.7f},{0.7f,0.7f,0.7f},{-0.7f,0.7f,0.7f}}; const std::vector<uint32_t> e={0,1,1,2,2,3,3,0,4,5,5,6,6,7,7,4,0,4,1,5,2,6,3,7}; return BuildWireframeMesh(v,e,tr);}
     const char* ShapeName(ShapeType s){ switch(s){ case ShapeType::TriangularPrism:return "Triangular Prism"; case ShapeType::SquarePrism:return "Square Prism"; case ShapeType::Sphere:return "Sphere"; case ShapeType::HexagonalPrism:return "Hexagonal Prism"; default:return "Unknown"; } }
     Nebula::ShaderDescription CreateOpenGLPrismShader(){ return {Nebula::ShaderLanguage::GLSL,R"glsl(#version 330 core
 layout(location = 0) in vec3 a_Position;
@@ -371,7 +372,9 @@ int main(int argc, char** argv)
 #if defined(_WIN32)
     if (window) { initInfo.nativeWindow = window->GetHandle(); }
 #endif
+    initInfo.antialiasingEnabled = settings.antialiasing;
     renderer.Initialize(initInfo);
+    renderer.SetAntiAliasingEnabled(settings.antialiasing);
     auto shader = renderer.CreateShader(shaderDescription); auto material = renderer.CreateMaterial(shader);
 
     TransformState transform{}; ShapeType currentShape = ShapeType::SquarePrism; bool lastRDown = false;
@@ -381,6 +384,8 @@ int main(int argc, char** argv)
     ConsoleCommandState consoleState;
     std::thread consoleThread;
     bool lastTildeDown = false;
+    bool lastCtrlNum1Down = false;
+    POINT prevMouse{0,0}; GetCursorPos(&prevMouse); float mouseDeltaX=0.0f, mouseDeltaY=0.0f;
     std::string overlayStatus = "OSD aktif | ` tusu: komut konsolu";
 #endif
     std::cout << "[Renderer] Backend: " << GetBackendDisplayName(requestedBackend) << " | " << backendInfo << "\n";
@@ -407,6 +412,10 @@ int main(int argc, char** argv)
         const bool rDown = IsKeyDown('R');
         if (rDown && !lastRDown) { currentShape = static_cast<ShapeType>((static_cast<uint32_t>(currentShape) + 1u) % static_cast<uint32_t>(ShapeType::Count)); }
         lastRDown = rDown;
+        const bool ctrlNum1 = IsKeyDown(VK_CONTROL) && IsKeyDown(VK_NUMPAD1);
+        if (ctrlNum1 && !lastCtrlNum1Down){ settings.antialiasing = !settings.antialiasing; renderer.SetAntiAliasingEnabled(settings.antialiasing); SaveSettings(settingsPath, settings); overlayStatus = std::string("AA toggled: ") + (settings.antialiasing?"ON":"OFF"); }
+        lastCtrlNum1Down = ctrlNum1;
+        POINT mousePos{}; GetCursorPos(&mousePos); mouseDeltaX = static_cast<float>(mousePos.x - prevMouse.x); mouseDeltaY = static_cast<float>(mousePos.y - prevMouse.y); prevMouse=mousePos;
 
         const bool tildeDown = IsKeyDown(VK_OEM_3);
         if (tildeDown && !lastTildeDown)
@@ -445,12 +454,23 @@ int main(int argc, char** argv)
 #if defined(_WIN32)
         if (window)
         {
+            auto f3 = [](float v) { std::ostringstream s; s.setf(std::ios::fixed); s.precision(3); s << v; return s.str(); };
+            Vec3 right = ApplyRotation({1,0,0}, transform.orientation);
+            Vec3 up = ApplyRotation({0,1,0}, transform.orientation);
+            Vec3 forward = ApplyRotation({0,0,1}, transform.orientation);
             std::vector<std::string> osdLines = {
                 "Backend: " + GetBackendDisplayName(requestedBackend) + " (" + backendInfo + ")",
                 std::string("Shape: ") + ShapeName(currentShape),
-                "AA: " + std::string(settings.antialiasing ? "On" : "Off"),
-                "Status: " + overlayStatus,
-                "Kontrol: WASD/QE move, Ok/Yon + ZC rotate, R shape, ` console"
+                "Pos X:" + f3(transform.position.x) + " Y:" + f3(transform.position.y) + " Z:" + f3(transform.position.z),
+                "Rot P:" + f3(transform.orientation.pitch) + " Y:" + f3(transform.orientation.yaw) + " R:" + f3(transform.orientation.roll),
+                "Forward: " + f3(forward.x) + "," + f3(forward.y) + "," + f3(forward.z),
+                "Up     : " + f3(up.x) + "," + f3(up.y) + "," + f3(up.z),
+                "Right  : " + f3(right.x) + "," + f3(right.y) + "," + f3(right.z),
+                "Scale  : " + f3(transform.scale.x) + "," + f3(transform.scale.y) + "," + f3(transform.scale.z),
+                "FPS    : " + f3(fps),
+                "MouseD : " + f3(mouseDeltaX) + "," + f3(mouseDeltaY),
+                "AA     : " + std::string(settings.antialiasing ? "ON" : "OFF"),
+                "Mode   : Wireframe | Ctrl+Num1 AA | R shape"
             };
             DrawOverlayText(window->GetHandle(), osdLines);
         }

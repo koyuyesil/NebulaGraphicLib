@@ -23,6 +23,7 @@ namespace Nebula
         void Flush();
         void EndFrame();
         void Shutdown();
+        void SetAntiAliasingEnabled(bool enabled);
 
         std::shared_ptr<Mesh> CreateMesh(const MeshDescription& description);
         std::shared_ptr<Texture> CreateTexture(const TextureDescription& description);

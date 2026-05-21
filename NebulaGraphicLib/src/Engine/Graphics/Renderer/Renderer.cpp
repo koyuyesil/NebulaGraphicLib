@@ -61,6 +61,11 @@ namespace Nebula
         m_initialized = false;
     }
 
+    void Renderer::SetAntiAliasingEnabled(bool enabled)
+    {
+        m_backend->SetAntiAliasingEnabled(enabled);
+    }
+
     std::shared_ptr<Mesh> Renderer::CreateMesh(const MeshDescription& description)
     {
         return m_backend->CreateMesh(description);
