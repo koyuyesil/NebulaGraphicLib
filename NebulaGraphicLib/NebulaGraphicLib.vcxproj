@@ -136,21 +136,33 @@
   </ItemDefinitionGroup>
 
   <ItemGroup>
-    <ClCompile Include="src/Application/TriangleExample.cpp" />
-    <ClCompile Include="src/Backends/DirectX11/DirectX11Backend.cpp" />
-    <ClCompile Include="src/Backends/OpenGL/OpenGLBackend.cpp" />
-    <ClCompile Include="src/RenderCore/CommandBuffer.cpp" />
-    <ClCompile Include="src/Renderer/Renderer.cpp" />
-    <ClCompile Include="src/Renderer/Resources.cpp" />
+    <ClCompile Include="src/Game.Runtime/TriangleExample.cpp" />
+    <ClCompile Include="src/Engine/Graphics/Backends/DirectX11/DirectX11Backend.cpp" />
+    <ClCompile Include="src/Engine/Graphics/Backends/OpenGL/OpenGLBackend.cpp" />
+    <ClCompile Include="src/Engine/Graphics/RenderCore/CommandBuffer.cpp" />
+    <ClCompile Include="src/Engine/Graphics/Renderer/Renderer.cpp" />
+    <ClCompile Include="src/Engine/Graphics/Renderer/Resources.cpp" />
   </ItemGroup>
   <ItemGroup>
-    <ClInclude Include="src/Backends/DirectX11/DirectX11Backend.h" />
-    <ClInclude Include="src/Backends/IRenderBackend.h" />
-    <ClInclude Include="src/Backends/OpenGL/OpenGLBackend.h" />
-    <ClInclude Include="src/RenderCore/CommandBuffer.h" />
-    <ClInclude Include="src/RenderCore/DrawCommand.h" />
-    <ClInclude Include="src/Renderer/Renderer.h" />
-    <ClInclude Include="src/Renderer/Resources.h" />
+    <ClInclude Include="src/Engine/Graphics/Backends/DirectX11/DirectX11Backend.h" />
+    <ClInclude Include="src/Engine/Graphics/Backends/IRenderBackend.h" />
+    <ClInclude Include="src/Engine/Graphics/Backends/OpenGL/OpenGLBackend.h" />
+    <ClInclude Include="src/Engine/Graphics/RenderCore/CommandBuffer.h" />
+    <ClInclude Include="src/Engine/Graphics/RenderCore/DrawCommand.h" />
+    <ClInclude Include="src/Engine/Graphics/Renderer/Renderer.h" />
+    <ClInclude Include="src/Engine/Graphics/Renderer/Resources.h" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="src\Engine\Foundation\REFERENCE.md" />
+    <None Include="src\Engine\Core\REFERENCE.md" />
+    <None Include="src\Engine\Math\REFERENCE.md" />
+    <None Include="src\Engine\Asset\REFERENCE.md" />
+    <None Include="src\Engine\Scene\REFERENCE.md" />
+    <None Include="src\Engine\Runtime\REFERENCE.md" />
+    <None Include="src\Engine\Editor\REFERENCE.md" />
+    <None Include="src\Engine\Tools\REFERENCE.md" />
+    <None Include="src\Engine\Platform\REFERENCE.md" />
+    <None Include="src\Engine\Graphics.Backends\REFERENCE.md" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">
