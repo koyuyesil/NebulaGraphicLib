@@ -1,9 +1,9 @@
 {
   "resolution": {
-    "width": 1280,
-    "height": 720
+    "width": 640,
+    "height": 480
   },
-  "antialiasing": true,
+  "antialiasing": false,
   "backend": "d3d11",
   "title": "Nebula Graphic Lib - Wireframe Viewer"
 }

@@ -131,6 +131,7 @@
     </Link>
   </ItemDefinitionGroup>
   <ItemGroup>
+    <ClCompile Include="src\Application\TriangleExample.cpp" />
     <ClCompile Include="src\Game.Runtime\Example.cpp" />
     <ClCompile Include="src/Engine/Graphics/Backends/DirectX11/DirectX11Backend.cpp" />
     <ClCompile Include="src/Engine/Graphics/Backends/OpenGL/OpenGLBackend.cpp" />
@@ -149,7 +150,10 @@
   </ItemGroup>
   <ItemGroup>
     <None Include="docs\Architecture.md" />
-    <None Include="settings.json" />
+    <None Include="settings.json">
+      <DeploymentContent>false</DeploymentContent>
+      <FileType>Document</FileType>
+    </None>
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">
