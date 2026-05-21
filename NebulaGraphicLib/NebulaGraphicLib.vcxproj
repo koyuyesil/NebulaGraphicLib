@@ -148,15 +148,8 @@
     <ClInclude Include="src/Engine/Graphics/Renderer/Resources.h" />
   </ItemGroup>
   <ItemGroup>
-    <None Include="src\Engine\Foundation\REFERENCE.md" />
-    <None Include="src\Engine\Core\REFERENCE.md" />
-    <None Include="src\Engine\Math\REFERENCE.md" />
-    <None Include="src\Engine\Asset\REFERENCE.md" />
-    <None Include="src\Engine\Scene\REFERENCE.md" />
-    <None Include="src\Engine\Runtime\REFERENCE.md" />
-    <None Include="src\Engine\Editor\REFERENCE.md" />
-    <None Include="src\Engine\Tools\REFERENCE.md" />
-    <None Include="src\Engine\Platform\REFERENCE.md" />
+    <None Include="docs\Architecture.md" />
+    <None Include="settings.json" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">

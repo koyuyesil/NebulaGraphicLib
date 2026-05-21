@@ -121,6 +121,7 @@ namespace
         const std::string osDefaultBackend = "d3d11";
 #else
         const std::string osDefaultBackend = "opengl";
+        //burası yetersiz windowsta opengl açılmadı bağımlılık mevcut mu belli değil .
 #endif
 
 #if !defined(_WIN32)

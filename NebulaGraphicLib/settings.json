@@ -4,6 +4,6 @@
     "height": 720
   },
   "antialiasing": true,
-  "backend": "opengl",
+  "backend": "d3d11",
   "title": "Nebula Graphic Lib - Wireframe Viewer"
 }

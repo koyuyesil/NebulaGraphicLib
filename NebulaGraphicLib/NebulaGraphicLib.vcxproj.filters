@@ -15,7 +15,7 @@
     </Filter>
   </ItemGroup>
   <ItemGroup>
-    <ClCompile Include="src\Game.Runtime\TriangleExample.cpp">
+    <ClCompile Include="src\Game.Runtime\Example.cpp">
       <Filter>Kaynak Dosyalar</Filter>
     </ClCompile>
     <ClCompile Include="src\Engine\Graphics\Backends\DirectX11\DirectX11Backend.cpp">
