@@ -36,7 +36,7 @@ namespace
         uint32_t width = 1280;
         uint32_t height = 720;
         bool antialiasing = true;
-        std::string backend = "opengl";
+		std::string backend = "opengl";//dosya yoksa da; linux desteği var d3d11 yok yada tam tersi durum için kontrol eklemelisin. işletim sistemine göre desteklenmeyen backend seçilmişse varsayılan desteklenen backend ile değiştirebilirsin.
         std::string title = "Nebula Graphic Lib - Wireframe Viewer";
     };
 
@@ -121,7 +121,6 @@ namespace
         const std::string osDefaultBackend = "d3d11";
 #else
         const std::string osDefaultBackend = "opengl";
-        //burası yetersiz windowsta opengl açılmadı bağımlılık mevcut mu belli değil .
 #endif
 
 #if !defined(_WIN32)
