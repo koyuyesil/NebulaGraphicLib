@@ -1,6 +1,6 @@
-#include "../Backends/DirectX11/DirectX11Backend.h"
-#include "../Backends/OpenGL/OpenGLBackend.h"
-#include "../Renderer/Renderer.h"
+#include "../Engine/Graphics/Backends/DirectX11/DirectX11Backend.h"
+#include "../Engine/Graphics/Backends/OpenGL/OpenGLBackend.h"
+#include "../Engine/Graphics/Renderer/Renderer.h"
 
 #include <algorithm>
 #include <array>

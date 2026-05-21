@@ -15,45 +15,45 @@
     </Filter>
   </ItemGroup>
   <ItemGroup>
-    <ClCompile Include="src\Application\TriangleExample.cpp">
+    <ClCompile Include="src\Game.Runtime\TriangleExample.cpp">
       <Filter>Kaynak Dosyalar</Filter>
     </ClCompile>
-    <ClCompile Include="src\Backends\DirectX11\DirectX11Backend.cpp">
+    <ClCompile Include="src\Engine\Graphics\Backends\DirectX11\DirectX11Backend.cpp">
       <Filter>Kaynak Dosyalar</Filter>
     </ClCompile>
-    <ClCompile Include="src\Backends\OpenGL\OpenGLBackend.cpp">
+    <ClCompile Include="src\Engine\Graphics\Backends\OpenGL\OpenGLBackend.cpp">
       <Filter>Kaynak Dosyalar</Filter>
     </ClCompile>
-    <ClCompile Include="src\RenderCore\CommandBuffer.cpp">
+    <ClCompile Include="src\Engine\Graphics\RenderCore\CommandBuffer.cpp">
       <Filter>Kaynak Dosyalar</Filter>
     </ClCompile>
-    <ClCompile Include="src\Renderer\Renderer.cpp">
+    <ClCompile Include="src\Engine\Graphics\Renderer\Renderer.cpp">
       <Filter>Kaynak Dosyalar</Filter>
     </ClCompile>
-    <ClCompile Include="src\Renderer\Resources.cpp">
+    <ClCompile Include="src\Engine\Graphics\Renderer\Resources.cpp">
       <Filter>Kaynak Dosyalar</Filter>
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
-    <ClInclude Include="src\Backends\DirectX11\DirectX11Backend.h">
+    <ClInclude Include="src\Engine\Graphics\Backends\DirectX11\DirectX11Backend.h">
       <Filter>Üst Bilgi Dosyaları</Filter>
     </ClInclude>
-    <ClInclude Include="src\Backends\IRenderBackend.h">
+    <ClInclude Include="src\Engine\Graphics\Backends\IRenderBackend.h">
       <Filter>Üst Bilgi Dosyaları</Filter>
     </ClInclude>
-    <ClInclude Include="src\Backends\OpenGL\OpenGLBackend.h">
+    <ClInclude Include="src\Engine\Graphics\Backends\OpenGL\OpenGLBackend.h">
       <Filter>Üst Bilgi Dosyaları</Filter>
     </ClInclude>
-    <ClInclude Include="src\RenderCore\CommandBuffer.h">
+    <ClInclude Include="src\Engine\Graphics\RenderCore\CommandBuffer.h">
       <Filter>Üst Bilgi Dosyaları</Filter>
     </ClInclude>
-    <ClInclude Include="src\RenderCore\DrawCommand.h">
+    <ClInclude Include="src\Engine\Graphics\RenderCore\DrawCommand.h">
       <Filter>Üst Bilgi Dosyaları</Filter>
     </ClInclude>
-    <ClInclude Include="src\Renderer\Renderer.h">
+    <ClInclude Include="src\Engine\Graphics\Renderer\Renderer.h">
       <Filter>Üst Bilgi Dosyaları</Filter>
     </ClInclude>
-    <ClInclude Include="src\Renderer\Resources.h">
+    <ClInclude Include="src\Engine\Graphics\Renderer\Resources.h">
       <Filter>Üst Bilgi Dosyaları</Filter>
     </ClInclude>
   </ItemGroup>
