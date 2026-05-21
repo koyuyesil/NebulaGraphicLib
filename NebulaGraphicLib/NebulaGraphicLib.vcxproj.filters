@@ -18,9 +18,6 @@
     <ClCompile Include="src\Game.Runtime\Example.cpp">
       <Filter>Kaynak Dosyalar</Filter>
     </ClCompile>
-    <ClCompile Include="src\Application\TriangleExample.cpp">
-      <Filter>Kaynak Dosyalar</Filter>
-    </ClCompile>
     <ClCompile Include="src/Engine/Graphics/Backends/DirectX11/DirectX11Backend.cpp">
       <Filter>Kaynak Dosyalar</Filter>
     </ClCompile>

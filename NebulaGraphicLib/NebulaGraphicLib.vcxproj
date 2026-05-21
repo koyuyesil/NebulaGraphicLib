@@ -131,7 +131,6 @@
     </Link>
   </ItemDefinitionGroup>
   <ItemGroup>
-    <ClCompile Include="src\Application\TriangleExample.cpp" />
     <ClCompile Include="src\Game.Runtime\Example.cpp" />
     <ClCompile Include="src/Engine/Graphics/Backends/DirectX11/DirectX11Backend.cpp" />
     <ClCompile Include="src/Engine/Graphics/Backends/OpenGL/OpenGLBackend.cpp" />
