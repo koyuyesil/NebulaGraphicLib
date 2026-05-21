@@ -36,9 +36,16 @@ namespace
         uint32_t width = 1280;
         uint32_t height = 720;
         bool antialiasing = true;
-		std::string backend = "opengl";//dosya yoksa da; linux desteği var d3d11 yok yada tam tersi durum için kontrol eklemelisin. işletim sistemine göre desteklenmeyen backend seçilmişse varsayılan desteklenen backend ile değiştirebilirsin.
+        std::string backend = "opengl";
         std::string title = "Nebula Graphic Lib - Wireframe Viewer";
     };
+
+#if defined(_WIN32)
+    constexpr const char* OsDefaultBackend = "d3d11";
+#else
+    constexpr const char* OsDefaultBackend = "opengl";
+#endif
+
 
     std::string ToLower(std::string text)
     {
@@ -81,6 +88,60 @@ namespace
         return json.substr(start, end - start);
     }
 
+
+    bool TryParseUInt(const std::string& value, uint32_t minValue, uint32_t& outValue)
+    {
+        try
+        {
+            const int parsed = std::stoi(value);
+            outValue = static_cast<uint32_t>(std::max<int>(static_cast<int>(minValue), parsed));
+            return true;
+        }
+        catch (...)
+        {
+            return false;
+        }
+    }
+
+    bool IsBackendSupportedOnPlatform(const std::string& backend)
+    {
+#if defined(_WIN32)
+        return backend == "d3d11" || backend == "opengl";
+#else
+        return backend == "opengl";
+#endif
+    }
+
+    std::string GetBackendDisplayName(const std::string& backend)
+    {
+        if (backend == "d3d11") { return "Direct3D 11"; }
+        if (backend == "opengl") { return "OpenGL"; }
+        return "Unknown";
+    }
+
+    std::string GetBackendRuntimeInfo(const std::string& backend)
+    {
+        if (backend == "d3d11")
+        {
+#if defined(_WIN32) && defined(NEBULA_ENABLE_D3D11)
+            return "D3D 11.0";
+#else
+            return "D3D11 unavailable in this build";
+#endif
+        }
+
+        if (backend == "opengl")
+        {
+#if defined(NEBULA_ENABLE_OPENGL)
+            return "OpenGL 3.3 Core";
+#else
+            return "OpenGL unavailable in this build (NEBULA_ENABLE_OPENGL missing)";
+#endif
+        }
+
+        return "Unknown backend";
+    }
+
     void SaveSettings(const std::filesystem::path& file, const AppSettings& settings)
     {
         std::ofstream stream(file);
@@ -98,10 +159,14 @@ namespace
     AppSettings LoadSettings(const std::filesystem::path& file)
     {
         AppSettings settings;
+        bool shouldRewrite = false;
+
         const std::string json = ReadTextFile(file);
         if (json.empty())
         {
+            settings.backend = OsDefaultBackend;
             SaveSettings(file, settings);
+            std::cout << "[Settings] settings.json bulunamadi/gecersiz, varsayilan olusturuldu.\n";
             return settings;
         }
 
@@ -111,31 +176,39 @@ namespace
         const std::string backend = ToLower(ExtractJsonValue(json, "backend"));
         const std::string title = ExtractJsonValue(json, "title");
 
-        if (!width.empty()) { settings.width = static_cast<uint32_t>(std::max(320, std::stoi(width))); }
-        if (!height.empty()) { settings.height = static_cast<uint32_t>(std::max(240, std::stoi(height))); }
+        uint32_t parsedWidth = settings.width;
+        if (!width.empty() && TryParseUInt(width, 320, parsedWidth)) { settings.width = parsedWidth; }
+        else if (!width.empty()) { shouldRewrite = true; }
+
+        uint32_t parsedHeight = settings.height;
+        if (!height.empty() && TryParseUInt(height, 240, parsedHeight)) { settings.height = parsedHeight; }
+        else if (!height.empty()) { shouldRewrite = true; }
+
         if (antialiasing == "true" || antialiasing == "false") { settings.antialiasing = antialiasing == "true"; }
+        else if (!antialiasing.empty()) { shouldRewrite = true; }
+
         if (!backend.empty()) { settings.backend = backend; }
         if (!title.empty()) { settings.title = title; }
 
-#if defined(_WIN32)
-        const std::string osDefaultBackend = "d3d11";
-#else
-        const std::string osDefaultBackend = "opengl";
-#endif
-
-#if !defined(_WIN32)
-        if (settings.backend == "d3d11")
+        if (!IsBackendSupportedOnPlatform(settings.backend))
         {
-            settings.backend = "opengl";
-            SaveSettings(file, settings);
-            std::cout << "[Settings] d3d11 Linux/Unix sistemde desteklenmedigi icin opengl olarak duzeltildi.\n";
+            std::cout << "[Settings] Secilen backend desteklenmiyor: " << settings.backend
+                      << ". Varsayilan backend kullanilacak: " << OsDefaultBackend << "\n";
+            settings.backend = OsDefaultBackend;
+            shouldRewrite = true;
         }
-#endif
 
-        if (settings.backend != "d3d11" && settings.backend != "opengl")
+        if (settings.backend == "opengl")
         {
-            settings.backend = osDefaultBackend;
+#if !defined(NEBULA_ENABLE_OPENGL)
+            std::cout << "[Settings] OpenGL backend secildi fakat bu build'de NEBULA_ENABLE_OPENGL tanimli degil.\n";
+#endif
+        }
+
+        if (shouldRewrite)
+        {
             SaveSettings(file, settings);
+            std::cout << "[Settings] Ayar dosyasi duzeltildi ve yeniden yazildi.\n";
         }
 
         return settings;
@@ -183,7 +256,13 @@ int main(int argc, char** argv)
 {
     const std::filesystem::path settingsPath = "settings.json";
     AppSettings settings = LoadSettings(settingsPath);
-    const std::string requestedBackend = argc > 1 ? ToLower(argv[1]) : settings.backend;
+    std::string requestedBackend = argc > 1 ? ToLower(argv[1]) : settings.backend;
+    if (!IsBackendSupportedOnPlatform(requestedBackend))
+    {
+        std::cout << "[Startup] Komut satiri backend desteklenmiyor: " << requestedBackend << ". "
+                  << OsDefaultBackend << " kullanilacak.\n";
+        requestedBackend = OsDefaultBackend;
+    }
     std::unique_ptr<Nebula::IRenderBackend> backend; Nebula::ShaderDescription shaderDescription;
     if (requestedBackend == "d3d11") { backend = std::make_unique<Nebula::DirectX11Backend>(); shaderDescription = CreateDirectXPrismShader(); }
     else { backend = std::make_unique<Nebula::OpenGLBackend>(); shaderDescription = CreateOpenGLPrismShader(); }
@@ -203,6 +282,8 @@ int main(int argc, char** argv)
 
     TransformState transform{}; ShapeType currentShape = ShapeType::SquarePrism; bool lastRDown = false;
     auto fpsStart = std::chrono::steady_clock::now(); uint32_t fpsFrames = 0; float fps = 0.0f;
+    const std::string backendInfo = GetBackendRuntimeInfo(requestedBackend);
+    std::cout << "[Renderer] Backend: " << GetBackendDisplayName(requestedBackend) << " | " << backendInfo << "\n";
 
     while (true)
     {
@@ -240,8 +321,8 @@ int main(int argc, char** argv)
         if (window)
         {
             wchar_t title[768];
-            swprintf_s(title, L"◤ %S ◢  |  OSD[Border:Cyan Shadow:Soft]  | Backend:%S | AA:%S | Shape:%S | FPS:%.1f",
-                settings.title.c_str(), requestedBackend.c_str(), settings.antialiasing ? "On" : "Off", ShapeName(currentShape), fps);
+            swprintf_s(title, L"◤ %S ◢ | OSD | Backend:%S (%S) | AA:%S | Shape:%S | FPS:%.1f",
+                settings.title.c_str(), GetBackendDisplayName(requestedBackend).c_str(), backendInfo.c_str(), settings.antialiasing ? "On" : "Off", ShapeName(currentShape), fps);
             window->SetTitle(title);
         }
 #endif
