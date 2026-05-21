@@ -64,8 +64,7 @@ namespace
         constexpr float nearPlane = 0.1f;
         constexpr float farPlane = 20.0f;
         const float viewZ = point.z + cameraDistance;
-        const float safeViewZ = viewZ < 0.05f ? 0.05f : viewZ;
-        const float inverseZ = focalLength / safeViewZ;
+        const float inverseZ = focalLength / std::max(0.05f, viewZ);
         const float depth = (viewZ - nearPlane) / (farPlane - nearPlane);
         return { point.x * inverseZ, point.y * inverseZ, depth * 2.0f - 1.0f };
     }
