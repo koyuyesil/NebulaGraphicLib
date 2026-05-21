@@ -12,6 +12,8 @@
 #include <fstream>
 #include <iostream>
 #include <memory>
+#include <mutex>
+#include <atomic>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -250,6 +252,98 @@ void main(){ gl_Position = vec4(a_Position, 1.0); })glsl",R"glsl(#version 330 co
 out vec4 FragColor;
 void main(){ FragColor = vec4(0.0, 1.0, 1.0, 1.0); })glsl","OpenGL Wireframe Cyan Shader"}; }
     Nebula::ShaderDescription CreateDirectXPrismShader(){ return {Nebula::ShaderLanguage::HLSL,R"hlsl(struct VSInput{ float3 Position : POSITION; }; struct VSOutput{ float4 Position : SV_POSITION; }; VSOutput VSMain(VSInput input){ VSOutput output; output.Position = float4(input.Position.xy, input.Position.z * 0.5f + 0.5f, 1.0f); return output; })hlsl",R"hlsl(float4 PSMain() : SV_TARGET { return float4(0.0f, 1.0f, 1.0f, 1.0f); })hlsl","DirectX 11 Wireframe Cyan Shader"}; }
+
+#if defined(_WIN32)
+    struct ConsoleCommandState
+    {
+        std::mutex mutex;
+        std::atomic<bool> running{ false };
+        std::atomic<bool> openRequested{ false };
+        bool hasResizeRequest = false;
+        uint32_t resizeWidth = 0;
+        uint32_t resizeHeight = 0;
+        std::string lastStatus = "OSD active";
+    };
+
+    void ConsoleInputLoop(ConsoleCommandState* state)
+    {
+        std::cout << "[Console] Komutlar: help, resolution <w> <h>, status <metin>, quit\n";
+        std::string line;
+        while (state->running.load() && std::getline(std::cin, line))
+        {
+            std::istringstream iss(line);
+            std::string cmd;
+            iss >> cmd;
+            cmd = ToLower(cmd);
+            std::lock_guard<std::mutex> lock(state->mutex);
+            if (cmd == "help")
+            {
+                state->lastStatus = "Komutlar: help | resolution <w> <h> | status <metin> | quit";
+            }
+            else if (cmd == "resolution")
+            {
+                uint32_t w = 0, h = 0;
+                if (iss >> w >> h && w >= 320 && h >= 240)
+                {
+                    state->hasResizeRequest = true;
+                    state->resizeWidth = w;
+                    state->resizeHeight = h;
+                    state->lastStatus = "Resolution istegi alindi: " + std::to_string(w) + "x" + std::to_string(h);
+                }
+                else
+                {
+                    state->lastStatus = "Hatali resolution. Ornek: resolution 1920 1080";
+                }
+            }
+            else if (cmd == "status")
+            {
+                std::string statusText;
+                std::getline(iss, statusText);
+                if (!statusText.empty() && statusText.front() == ' ') statusText.erase(statusText.begin());
+                state->lastStatus = statusText.empty() ? "Durum mesaji temizlendi" : statusText;
+            }
+            else if (cmd == "quit")
+            {
+                state->running.store(false);
+                break;
+            }
+            else if (!cmd.empty())
+            {
+                state->lastStatus = "Bilinmeyen komut: " + cmd;
+            }
+        }
+    }
+
+    bool EnsureCommandConsole(ConsoleCommandState& state)
+    {
+        if (GetConsoleWindow() == nullptr)
+        {
+            if (!AllocConsole()) { return false; }
+            FILE* outDummy = nullptr;
+            freopen_s(&outDummy, "CONOUT$", "w", stdout);
+            freopen_s(&outDummy, "CONOUT$", "w", stderr);
+            FILE* inDummy = nullptr;
+            freopen_s(&inDummy, "CONIN$", "r", stdin);
+        }
+        state.running.store(true);
+        return true;
+    }
+
+    void DrawOverlayText(HWND hwnd, const std::vector<std::string>& lines)
+    {
+        HDC hdc = GetDC(hwnd);
+        if (!hdc) { return; }
+        SetBkMode(hdc, TRANSPARENT);
+        SetTextColor(hdc, RGB(0, 255, 255));
+        int y = 12;
+        for (const std::string& line : lines)
+        {
+            TextOutA(hdc, 12, y, line.c_str(), static_cast<int>(line.size()));
+            y += 18;
+        }
+        ReleaseDC(hwnd, hdc);
+    }
+#endif
 }
 
 int main(int argc, char** argv)
@@ -283,6 +377,12 @@ int main(int argc, char** argv)
     TransformState transform{}; ShapeType currentShape = ShapeType::SquarePrism; bool lastRDown = false;
     auto fpsStart = std::chrono::steady_clock::now(); uint32_t fpsFrames = 0; float fps = 0.0f;
     const std::string backendInfo = GetBackendRuntimeInfo(requestedBackend);
+#if defined(_WIN32)
+    ConsoleCommandState consoleState;
+    std::thread consoleThread;
+    bool lastTildeDown = false;
+    std::string overlayStatus = "OSD aktif | ` tusu: komut konsolu";
+#endif
     std::cout << "[Renderer] Backend: " << GetBackendDisplayName(requestedBackend) << " | " << backendInfo << "\n";
 
     while (true)
@@ -307,11 +407,54 @@ int main(int argc, char** argv)
         const bool rDown = IsKeyDown('R');
         if (rDown && !lastRDown) { currentShape = static_cast<ShapeType>((static_cast<uint32_t>(currentShape) + 1u) % static_cast<uint32_t>(ShapeType::Count)); }
         lastRDown = rDown;
+
+        const bool tildeDown = IsKeyDown(VK_OEM_3);
+        if (tildeDown && !lastTildeDown)
+        {
+            if (EnsureCommandConsole(consoleState) && !consoleThread.joinable())
+            {
+                consoleThread = std::thread(ConsoleInputLoop, &consoleState);
+                overlayStatus = "Komut konsolu acildi";
+            }
+        }
+        lastTildeDown = tildeDown;
+
+        {
+            std::lock_guard<std::mutex> lock(consoleState.mutex);
+            if (!consoleState.lastStatus.empty())
+            {
+                overlayStatus = consoleState.lastStatus;
+            }
+            if (consoleState.hasResizeRequest && window)
+            {
+                settings.width = consoleState.resizeWidth;
+                settings.height = consoleState.resizeHeight;
+                RECT r{ 0,0,(LONG)settings.width,(LONG)settings.height };
+                AdjustWindowRect(&r, WS_OVERLAPPEDWINDOW, FALSE);
+                SetWindowPos(window->GetHandle(), nullptr, 0, 0, r.right - r.left, r.bottom - r.top, SWP_NOMOVE | SWP_NOZORDER);
+                SaveSettings(settingsPath, settings);
+                overlayStatus = "Pencere boyutu guncellendi: " + std::to_string(settings.width) + "x" + std::to_string(settings.height);
+                consoleState.hasResizeRequest = false;
+            }
+        }
 #endif
 
         auto mesh = renderer.CreateMesh(CreateShapeMesh(currentShape, transform));
         renderer.BeginFrame(0.0f, 0.0f, 0.0f, 1.0f);
         renderer.Submit(mesh, material); renderer.Flush(); renderer.EndFrame();
+#if defined(_WIN32)
+        if (window)
+        {
+            std::vector<std::string> osdLines = {
+                "Backend: " + GetBackendDisplayName(requestedBackend) + " (" + backendInfo + ")",
+                std::string("Shape: ") + ShapeName(currentShape),
+                "AA: " + std::string(settings.antialiasing ? "On" : "Off"),
+                "Status: " + overlayStatus,
+                "Kontrol: WASD/QE move, Ok/Yon + ZC rotate, R shape, ` console"
+            };
+            DrawOverlayText(window->GetHandle(), osdLines);
+        }
+#endif
 
         ++fpsFrames;
         const auto now = std::chrono::steady_clock::now();
@@ -328,6 +471,11 @@ int main(int argc, char** argv)
 #endif
         std::this_thread::sleep_for(std::chrono::duration<float>(FixedFrameTimeSeconds));
     }
+
+#if defined(_WIN32)
+    consoleState.running.store(false);
+    if (consoleThread.joinable()) { consoleThread.join(); }
+#endif
 
     renderer.Shutdown();
     std::cout << "Interactive wireframe viewer ended on " << requestedBackend << " backend.\n";
