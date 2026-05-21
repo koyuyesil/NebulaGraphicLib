@@ -5,10 +5,14 @@
 #include <algorithm>
 #include <array>
 #include <chrono>
+#include <cctype>
 #include <cmath>
 #include <cstdint>
+#include <filesystem>
+#include <fstream>
 #include <iostream>
 #include <memory>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <thread>
@@ -27,15 +31,121 @@ namespace
     constexpr float RotationSpeedRadiansPerSecond = Pi / 2.0f;
     constexpr float MoveSpeedUnitsPerSecond = 1.8f;
 
-    constexpr uint32_t WindowWidth = 1280;
-    constexpr uint32_t WindowHeight = 720;
+    struct AppSettings
+    {
+        uint32_t width = 1280;
+        uint32_t height = 720;
+        bool antialiasing = true;
+        std::string backend = "opengl";
+        std::string title = "Nebula Graphic Lib - Wireframe Viewer";
+    };
 
-    struct OrientationState { float pitch=0.0f; float yaw=0.0f; float roll=0.0f; };
-    struct Vec3 { float x=0.0f; float y=0.0f; float z=0.0f; };
-    struct TransformState { Vec3 position{0.0f,0.0f,0.0f}; OrientationState orientation{}; };
+    std::string ToLower(std::string text)
+    {
+        std::transform(text.begin(), text.end(), text.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+        return text;
+    }
 
-    enum class ShapeType : uint32_t { TriangularPrism=0, SquarePrism=1, Sphere=2, HexagonalPrism=3, Count=4 };
+    std::string ReadTextFile(const std::filesystem::path& file)
+    {
+        std::ifstream stream(file);
+        if (!stream)
+        {
+            return {};
+        }
+        std::ostringstream buffer;
+        buffer << stream.rdbuf();
+        return buffer.str();
+    }
 
+    std::string ExtractJsonValue(const std::string& json, const std::string& key)
+    {
+        const std::string token = "\"" + key + "\"";
+        const size_t keyPos = json.find(token);
+        if (keyPos == std::string::npos) { return {}; }
+        const size_t colonPos = json.find(':', keyPos + token.size());
+        if (colonPos == std::string::npos) { return {}; }
+        size_t start = colonPos + 1;
+        while (start < json.size() && std::isspace(static_cast<unsigned char>(json[start]))) { ++start; }
+        if (start >= json.size()) { return {}; }
+
+        if (json[start] == '"')
+        {
+            const size_t end = json.find('"', start + 1);
+            if (end == std::string::npos) { return {}; }
+            return json.substr(start + 1, end - start - 1);
+        }
+
+        size_t end = start;
+        while (end < json.size() && json[end] != ',' && json[end] != '}' && !std::isspace(static_cast<unsigned char>(json[end]))) { ++end; }
+        return json.substr(start, end - start);
+    }
+
+    void SaveSettings(const std::filesystem::path& file, const AppSettings& settings)
+    {
+        std::ofstream stream(file);
+        stream << "{\n"
+               << "  \"resolution\": {\n"
+               << "    \"width\": " << settings.width << ",\n"
+               << "    \"height\": " << settings.height << "\n"
+               << "  },\n"
+               << "  \"antialiasing\": " << (settings.antialiasing ? "true" : "false") << ",\n"
+               << "  \"backend\": \"" << settings.backend << "\",\n"
+               << "  \"title\": \"" << settings.title << "\"\n"
+               << "}\n";
+    }
+
+    AppSettings LoadSettings(const std::filesystem::path& file)
+    {
+        AppSettings settings;
+        const std::string json = ReadTextFile(file);
+        if (json.empty())
+        {
+            SaveSettings(file, settings);
+            return settings;
+        }
+
+        const std::string width = ExtractJsonValue(json, "width");
+        const std::string height = ExtractJsonValue(json, "height");
+        const std::string antialiasing = ToLower(ExtractJsonValue(json, "antialiasing"));
+        const std::string backend = ToLower(ExtractJsonValue(json, "backend"));
+        const std::string title = ExtractJsonValue(json, "title");
+
+        if (!width.empty()) { settings.width = static_cast<uint32_t>(std::max(320, std::stoi(width))); }
+        if (!height.empty()) { settings.height = static_cast<uint32_t>(std::max(240, std::stoi(height))); }
+        if (antialiasing == "true" || antialiasing == "false") { settings.antialiasing = antialiasing == "true"; }
+        if (!backend.empty()) { settings.backend = backend; }
+        if (!title.empty()) { settings.title = title; }
+
+#if defined(_WIN32)
+        const std::string osDefaultBackend = "d3d11";
+#else
+        const std::string osDefaultBackend = "opengl";
+#endif
+
+#if !defined(_WIN32)
+        if (settings.backend == "d3d11")
+        {
+            settings.backend = "opengl";
+            SaveSettings(file, settings);
+            std::cout << "[Settings] d3d11 Linux/Unix sistemde desteklenmedigi icin opengl olarak duzeltildi.\n";
+        }
+#endif
+
+        if (settings.backend != "d3d11" && settings.backend != "opengl")
+        {
+            settings.backend = osDefaultBackend;
+            SaveSettings(file, settings);
+        }
+
+        return settings;
+    }
+
+    struct OrientationState { float pitch = 0.0f; float yaw = 0.0f; float roll = 0.0f; };
+    struct Vec3 { float x = 0.0f; float y = 0.0f; float z = 0.0f; };
+    struct TransformState { Vec3 position{ 0.0f,0.0f,0.0f }; OrientationState orientation{}; };
+
+    enum class ShapeType : uint32_t { TriangularPrism = 0, SquarePrism = 1, Sphere = 2, HexagonalPrism = 3, Count = 4 };
 #if defined(_WIN32)
     LRESULT CALLBACK WindowProcedure(HWND window, UINT message, WPARAM wParam, LPARAM lParam)
     {
@@ -47,62 +157,20 @@ namespace
         }
     }
 
-    class ExampleWindow { public: explicit ExampleWindow(uint32_t width,uint32_t height){ const HINSTANCE instance = GetModuleHandleW(nullptr); WNDCLASSEXW wc{}; wc.cbSize=sizeof(wc); wc.lpfnWndProc=WindowProcedure; wc.hInstance=instance; wc.hCursor=LoadCursorW(nullptr,IDC_ARROW); wc.lpszClassName=L"NebulaGraphicLibExampleWindow"; if(!RegisterClassExW(&wc)) throw std::runtime_error("RegisterClassExW failed"); RECT r{0,0,(LONG)width,(LONG)height}; AdjustWindowRect(&r,WS_OVERLAPPEDWINDOW,FALSE); m_handle=CreateWindowExW(0,wc.lpszClassName,L"Nebula Graphic Lib - Wireframe Viewer",WS_OVERLAPPEDWINDOW|WS_VISIBLE,CW_USEDEFAULT,CW_USEDEFAULT,r.right-r.left,r.bottom-r.top,nullptr,nullptr,instance,nullptr); if(!m_handle) throw std::runtime_error("CreateWindowExW failed"); ShowWindow(m_handle,SW_SHOW);} HWND GetHandle() const{return m_handle;} bool PumpMessages(){ MSG msg{}; while(PeekMessageW(&msg,nullptr,0,0,PM_REMOVE)){ if(msg.message==WM_QUIT) return false; TranslateMessage(&msg); DispatchMessageW(&msg);} return true;} void SetTitle(const std::wstring& t) const{ SetWindowTextW(m_handle,t.c_str()); } private: HWND m_handle=nullptr; };
+    class ExampleWindow { public: explicit ExampleWindow(uint32_t width, uint32_t height, const std::wstring& initialTitle) { const HINSTANCE instance = GetModuleHandleW(nullptr); WNDCLASSEXW wc{}; wc.cbSize = sizeof(wc); wc.lpfnWndProc = WindowProcedure; wc.hInstance = instance; wc.hCursor = LoadCursorW(nullptr, IDC_ARROW); wc.lpszClassName = L"NebulaGraphicLibExampleWindow"; if (!RegisterClassExW(&wc)) throw std::runtime_error("RegisterClassExW failed"); RECT r{ 0,0,(LONG)width,(LONG)height }; AdjustWindowRect(&r, WS_OVERLAPPEDWINDOW, FALSE); m_handle = CreateWindowExW(0, wc.lpszClassName, initialTitle.c_str(), WS_OVERLAPPEDWINDOW | WS_VISIBLE, CW_USEDEFAULT, CW_USEDEFAULT, r.right - r.left, r.bottom - r.top, nullptr, nullptr, instance, nullptr); if (!m_handle) throw std::runtime_error("CreateWindowExW failed"); ShowWindow(m_handle, SW_SHOW); } HWND GetHandle() const { return m_handle; } bool PumpMessages() { MSG msg{}; while (PeekMessageW(&msg, nullptr, 0, 0, PM_REMOVE)) { if (msg.message == WM_QUIT) return false; TranslateMessage(&msg); DispatchMessageW(&msg); } return true; } void SetTitle(const std::wstring& t) const { SetWindowTextW(m_handle, t.c_str()); } private: HWND m_handle = nullptr; };
 
-    bool IsKeyDown(int key){ return (GetAsyncKeyState(key) & 0x8000) != 0; }
+    bool IsKeyDown(int key) { return (GetAsyncKeyState(key) & 0x8000) != 0; }
 #endif
 
-    Vec3 RotateAroundX(Vec3 p,float a){ float s=std::sin(a), c=std::cos(a); return {p.x,p.y*c-p.z*s,p.y*s+p.z*c}; }
-    Vec3 RotateAroundY(Vec3 p,float a){ float s=std::sin(a), c=std::cos(a); return {p.x*c+p.z*s,p.y,-p.x*s+p.z*c}; }
-    Vec3 RotateAroundZ(Vec3 p,float a){ float s=std::sin(a), c=std::cos(a); return {p.x*c-p.y*s,p.x*s+p.y*c,p.z}; }
+    Vec3 RotateAroundX(Vec3 p, float a) { float s = std::sin(a), c = std::cos(a); return { p.x,p.y * c - p.z * s,p.y * s + p.z * c }; }
+    Vec3 RotateAroundY(Vec3 p, float a) { float s = std::sin(a), c = std::cos(a); return { p.x * c + p.z * s,p.y,-p.x * s + p.z * c }; }
+    Vec3 RotateAroundZ(Vec3 p, float a) { float s = std::sin(a), c = std::cos(a); return { p.x * c - p.y * s,p.x * s + p.y * c,p.z }; }
 
-    Vec3 ApplyRotation(Vec3 p,const OrientationState& o){ p=RotateAroundX(p,o.pitch); p=RotateAroundY(p,o.yaw); return RotateAroundZ(p,o.roll);}
-
-    Vec3 ProjectToClipSpace(Vec3 point)
-    {
-        constexpr float cameraDistance = 4.2f;
-        constexpr float focalLength = 1.45f;
-        constexpr float nearPlane = 0.1f;
-        constexpr float farPlane = 20.0f;
-        const float viewZ = point.z + cameraDistance;
-        const float inverseZ = focalLength / std::max(0.05f, viewZ);
-        const float depth = (viewZ - nearPlane) / (farPlane - nearPlane);
-        return { point.x * inverseZ, point.y * inverseZ, depth * 2.0f - 1.0f };
-    }
-
-    Nebula::MeshDescription BuildWireframeMesh(const std::vector<Vec3>& verts, const std::vector<uint32_t>& edges, const TransformState& tr)
-    {
-        Nebula::MeshDescription mesh; mesh.vertices.reserve(verts.size()*3); mesh.indices = edges; mesh.topology = Nebula::PrimitiveTopology::Lines;
-        for(const Vec3& v:verts){ Vec3 p=ApplyRotation(v,tr.orientation); p.x += tr.position.x; p.y += tr.position.y; p.z += tr.position.z; Vec3 clip=ProjectToClipSpace(p); mesh.vertices.push_back(clip.x); mesh.vertices.push_back(clip.y); mesh.vertices.push_back(clip.z);}
-        mesh.vertexStrideBytes=3*sizeof(float); mesh.layout={{Nebula::VertexAttributeSemantic::Position,0,0,3}}; return mesh;
-    }
-
-    Nebula::MeshDescription CreateShapeMesh(ShapeType shape,const TransformState& tr)
-    {
-        if(shape==ShapeType::TriangularPrism){
-            const std::vector<Vec3> v={{-0.8f,-0.55f,-0.6f},{0.8f,-0.55f,-0.6f},{0.0f,0.75f,-0.6f},{-0.8f,-0.55f,0.6f},{0.8f,-0.55f,0.6f},{0.0f,0.75f,0.6f}};
-            const std::vector<uint32_t> e={0,1,1,2,2,0,3,4,4,5,5,3,0,3,1,4,2,5};
-            return BuildWireframeMesh(v,e,tr);
-        }
-        if(shape==ShapeType::HexagonalPrism){
-            std::vector<Vec3> v; v.reserve(12); for(int i=0;i<6;++i){ float a=(2.0f*Pi*i)/6.0f; v.push_back({0.75f*std::cos(a),0.75f*std::sin(a),-0.55f}); }
-            for(int i=0;i<6;++i){ float a=(2.0f*Pi*i)/6.0f; v.push_back({0.75f*std::cos(a),0.75f*std::sin(a),0.55f}); }
-            std::vector<uint32_t> e; for(uint32_t i=0;i<6;++i){ e.push_back(i); e.push_back((i+1)%6); e.push_back(i+6); e.push_back(((i+1)%6)+6); e.push_back(i); e.push_back(i+6);}
-            return BuildWireframeMesh(v,e,tr);
-        }
-        if(shape==ShapeType::Sphere){
-            std::vector<Vec3> v; std::vector<uint32_t> e; const int segments=24; const float r=0.9f;
-            auto addRing=[&](int axis){ const uint32_t base=(uint32_t)v.size(); for(int i=0;i<segments;++i){ float a=(2.0f*Pi*i)/segments; if(axis==0) v.push_back({0.0f,r*std::cos(a),r*std::sin(a)}); else if(axis==1) v.push_back({r*std::cos(a),0.0f,r*std::sin(a)}); else v.push_back({r*std::cos(a),r*std::sin(a),0.0f}); }
-                for(uint32_t i=0;i<(uint32_t)segments;++i){ e.push_back(base+i); e.push_back(base+((i+1)%segments)); }};
-            addRing(0); addRing(1); addRing(2); return BuildWireframeMesh(v,e,tr);
-        }
-        const std::vector<Vec3> v={{-0.7f,-0.7f,-0.7f},{0.7f,-0.7f,-0.7f},{0.7f,0.7f,-0.7f},{-0.7f,0.7f,-0.7f},{-0.7f,-0.7f,0.7f},{0.7f,-0.7f,0.7f},{0.7f,0.7f,0.7f},{-0.7f,0.7f,0.7f}};
-        const std::vector<uint32_t> e={0,1,1,2,2,3,3,0,4,5,5,6,6,7,7,4,0,4,1,5,2,6,3,7};
-        return BuildWireframeMesh(v,e,tr);
-    }
-
+    Vec3 ApplyRotation(Vec3 p, const OrientationState& o) { p = RotateAroundX(p, o.pitch); p = RotateAroundY(p, o.yaw); return RotateAroundZ(p, o.roll); }
+    Vec3 ProjectToClipSpace(Vec3 point){ constexpr float cameraDistance=4.2f,focalLength=1.45f,nearPlane=0.1f,farPlane=20.0f; const float viewZ=point.z+cameraDistance; const float inverseZ=focalLength/std::max(0.05f,viewZ); const float depth=(viewZ-nearPlane)/(farPlane-nearPlane); return {point.x*inverseZ,point.y*inverseZ,depth*2.0f-1.0f}; }
+    Nebula::MeshDescription BuildWireframeMesh(const std::vector<Vec3>& verts,const std::vector<uint32_t>& edges,const TransformState& tr){ Nebula::MeshDescription mesh; mesh.vertices.reserve(verts.size()*3); mesh.indices=edges; mesh.topology=Nebula::PrimitiveTopology::Lines; for(const Vec3& v:verts){ Vec3 p=ApplyRotation(v,tr.orientation); p.x+=tr.position.x; p.y+=tr.position.y; p.z+=tr.position.z; Vec3 clip=ProjectToClipSpace(p); mesh.vertices.push_back(clip.x); mesh.vertices.push_back(clip.y); mesh.vertices.push_back(clip.z);} mesh.vertexStrideBytes=3*sizeof(float); mesh.layout={{Nebula::VertexAttributeSemantic::Position,0,0,3}}; return mesh; }
+    Nebula::MeshDescription CreateShapeMesh(ShapeType shape,const TransformState& tr){ if(shape==ShapeType::TriangularPrism){ const std::vector<Vec3> v={{-0.8f,-0.55f,-0.6f},{0.8f,-0.55f,-0.6f},{0.0f,0.75f,-0.6f},{-0.8f,-0.55f,0.6f},{0.8f,-0.55f,0.6f},{0.0f,0.75f,0.6f}}; const std::vector<uint32_t> e={0,1,1,2,2,0,3,4,4,5,5,3,0,3,1,4,2,5}; return BuildWireframeMesh(v,e,tr);} if(shape==ShapeType::HexagonalPrism){ std::vector<Vec3> v; v.reserve(12); for(int i=0;i<6;++i){ float a=(2.0f*Pi*i)/6.0f; v.push_back({0.75f*std::cos(a),0.75f*std::sin(a),-0.55f}); } for(int i=0;i<6;++i){ float a=(2.0f*Pi*i)/6.0f; v.push_back({0.75f*std::cos(a),0.75f*std::sin(a),0.55f}); } std::vector<uint32_t> e; for(uint32_t i=0;i<6;++i){ e.push_back(i); e.push_back((i+1)%6); e.push_back(i+6); e.push_back(((i+1)%6)+6); e.push_back(i); e.push_back(i+6);} return BuildWireframeMesh(v,e,tr);} if(shape==ShapeType::Sphere){ std::vector<Vec3> v; std::vector<uint32_t> e; const int segments=24; const float r=0.9f; auto addRing=[&](int axis){ const uint32_t base=(uint32_t)v.size(); for(int i=0;i<segments;++i){ float a=(2.0f*Pi*i)/segments; if(axis==0) v.push_back({0.0f,r*std::cos(a),r*std::sin(a)}); else if(axis==1) v.push_back({r*std::cos(a),0.0f,r*std::sin(a)}); else v.push_back({r*std::cos(a),r*std::sin(a),0.0f}); } for(uint32_t i=0;i<(uint32_t)segments;++i){ e.push_back(base+i); e.push_back(base+((i+1)%segments)); }}; addRing(0); addRing(1); addRing(2); return BuildWireframeMesh(v,e,tr);} const std::vector<Vec3> v={{-0.7f,-0.7f,-0.7f},{0.7f,-0.7f,-0.7f},{0.7f,0.7f,-0.7f},{-0.7f,0.7f,-0.7f},{-0.7f,-0.7f,0.7f},{0.7f,-0.7f,0.7f},{0.7f,0.7f,0.7f},{-0.7f,0.7f,0.7f}}; const std::vector<uint32_t> e={0,1,1,2,2,3,3,0,4,5,5,6,6,7,7,4,0,4,1,5,2,6,3,7}; return BuildWireframeMesh(v,e,tr);}
     const char* ShapeName(ShapeType s){ switch(s){ case ShapeType::TriangularPrism:return "Triangular Prism"; case ShapeType::SquarePrism:return "Square Prism"; case ShapeType::Sphere:return "Sphere"; case ShapeType::HexagonalPrism:return "Hexagonal Prism"; default:return "Unknown"; } }
-
     Nebula::ShaderDescription CreateOpenGLPrismShader(){ return {Nebula::ShaderLanguage::GLSL,R"glsl(#version 330 core
 layout(location = 0) in vec3 a_Position;
 void main(){ gl_Position = vec4(a_Position, 1.0); })glsl",R"glsl(#version 330 core
@@ -113,30 +181,28 @@ void main(){ FragColor = vec4(0.0, 1.0, 1.0, 1.0); })glsl","OpenGL Wireframe Cya
 
 int main(int argc, char** argv)
 {
-#if defined(_WIN32)
-    const std::string defaultBackend = "d3d11";
-#else
-    const std::string defaultBackend = "opengl";
-#endif
-    const std::string requestedBackend = argc > 1 ? argv[1] : defaultBackend;
+    const std::filesystem::path settingsPath = "settings.json";
+    AppSettings settings = LoadSettings(settingsPath);
+    const std::string requestedBackend = argc > 1 ? ToLower(argv[1]) : settings.backend;
     std::unique_ptr<Nebula::IRenderBackend> backend; Nebula::ShaderDescription shaderDescription;
     if (requestedBackend == "d3d11") { backend = std::make_unique<Nebula::DirectX11Backend>(); shaderDescription = CreateDirectXPrismShader(); }
     else { backend = std::make_unique<Nebula::OpenGLBackend>(); shaderDescription = CreateOpenGLPrismShader(); }
 
 #if defined(_WIN32)
     std::unique_ptr<ExampleWindow> window;
-    if (requestedBackend == "d3d11") { window = std::make_unique<ExampleWindow>(WindowWidth, WindowHeight); }
+    const std::wstring initialTitle(settings.title.begin(), settings.title.end());
+    if (requestedBackend == "d3d11") { window = std::make_unique<ExampleWindow>(settings.width, settings.height, initialTitle); }
 #endif
 
-    Nebula::Renderer renderer(std::move(backend)); Nebula::BackendInitInfo initInfo{}; initInfo.width = WindowWidth; initInfo.height = WindowHeight;
+    Nebula::Renderer renderer(std::move(backend)); Nebula::BackendInitInfo initInfo{}; initInfo.width = settings.width; initInfo.height = settings.height;
 #if defined(_WIN32)
     if (window) { initInfo.nativeWindow = window->GetHandle(); }
 #endif
     renderer.Initialize(initInfo);
     auto shader = renderer.CreateShader(shaderDescription); auto material = renderer.CreateMaterial(shader);
 
-    TransformState transform{}; ShapeType currentShape=ShapeType::SquarePrism; bool lastRDown=false;
-    auto fpsStart = std::chrono::steady_clock::now(); uint32_t fpsFrames=0; float fps=0.0f;
+    TransformState transform{}; ShapeType currentShape = ShapeType::SquarePrism; bool lastRDown = false;
+    auto fpsStart = std::chrono::steady_clock::now(); uint32_t fpsFrames = 0; float fps = 0.0f;
 
     while (true)
     {
@@ -173,10 +239,9 @@ int main(int argc, char** argv)
 #if defined(_WIN32)
         if (window)
         {
-            wchar_t title[512];
-            swprintf_s(title, L"Nebula Wireframe | Shape:%S | Pos(%.2f, %.2f, %.2f) | Ori Pitch/Yaw/Roll raw(%.2f, %.2f, %.2f) | FPS: %.1f",
-                ShapeName(currentShape), transform.position.x, transform.position.y, transform.position.z,
-                transform.orientation.pitch, transform.orientation.yaw, transform.orientation.roll, fps);
+            wchar_t title[768];
+            swprintf_s(title, L"◤ %S ◢  |  OSD[Border:Cyan Shadow:Soft]  | Backend:%S | AA:%S | Shape:%S | FPS:%.1f",
+                settings.title.c_str(), requestedBackend.c_str(), settings.antialiasing ? "On" : "Off", ShapeName(currentShape), fps);
             window->SetTitle(title);
         }
 #endif
