@@ -136,9 +136,9 @@ namespace Nebula
             ID3D11Buffer* vertexBuffer = meshResource->vertexBuffer.Get();
 
             g_context->IASetInputLayout(shaderResource->inputLayout.Get());
-            const D3D11_PRIMITIVE_TOPOLOGY topology = command.mesh->GetDescription().topology == PrimitiveTopology::Lines
-                ? D3D11_PRIMITIVE_TOPOLOGY_LINELIST
-                : D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST;
+            D3D11_PRIMITIVE_TOPOLOGY topology = D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST;
+            if (command.mesh->GetDescription().topology == PrimitiveTopology::Lines) topology = D3D11_PRIMITIVE_TOPOLOGY_LINELIST;
+            else if (command.mesh->GetDescription().topology == PrimitiveTopology::Points) topology = D3D11_PRIMITIVE_TOPOLOGY_POINTLIST;
             g_context->IASetPrimitiveTopology(topology);
             g_context->IASetVertexBuffers(0, 1, &vertexBuffer, &stride, &offset);
             g_context->IASetIndexBuffer(meshResource->indexBuffer.Get(), DXGI_FORMAT_R32_UINT, 0);

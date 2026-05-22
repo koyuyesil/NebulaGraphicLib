@@ -102,7 +102,9 @@ namespace Nebula
 #if defined(NEBULA_ENABLE_OPENGL)
             glUseProgram(shaderResource->program);
             glBindVertexArray(meshResource->vertexArray);
-            const GLenum mode = command.mesh->GetDescription().topology == PrimitiveTopology::Lines ? GL_LINES : GL_TRIANGLES;
+            GLenum mode = GL_TRIANGLES;
+            if (command.mesh->GetDescription().topology == PrimitiveTopology::Lines) mode = GL_LINES;
+            else if (command.mesh->GetDescription().topology == PrimitiveTopology::Points) mode = GL_POINTS;
             glDrawElements(mode, static_cast<int>(meshResource->indexCount), GL_UNSIGNED_INT, nullptr);
             glBindVertexArray(0);
 #else

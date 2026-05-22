@@ -19,6 +19,7 @@
 #include <string>
 #include <thread>
 #include <vector>
+#include "PrimitiveSystem.h"
 //bunu koaybetme yoksa çalışmıyor ...
 #if defined(_WIN32)
 #define WIN32_LEAN_AND_MEAN
@@ -377,7 +378,10 @@ int main(int argc, char** argv)
     renderer.SetAntiAliasingEnabled(settings.antialiasing);
     auto shader = renderer.CreateShader(shaderDescription); auto material = renderer.CreateMaterial(shader);
 
-    TransformState transform{}; ShapeType currentShape = ShapeType::SquarePrism; bool lastRDown = false;
+    TransformState transform{}; bool lastRDown = false; bool lastMDown=false; bool lastFDown=false; bool wireframe=true;
+    auto primitivePipeline = NebulaApp::CreatePrimitivePipeline();
+    size_t primitiveIndex = 0;
+    struct CameraState{Vec3 position{0,0,0}; OrientationState orientation{}; float fov=1.45f;} camera;
     auto fpsStart = std::chrono::steady_clock::now(); uint32_t fpsFrames = 0; float fps = 0.0f;
     const std::string backendInfo = GetBackendRuntimeInfo(requestedBackend);
 #if defined(_WIN32)
@@ -410,11 +414,17 @@ int main(int argc, char** argv)
         if (IsKeyDown('Z')) transform.orientation.roll -= rotStep;
         if (IsKeyDown('C')) transform.orientation.roll += rotStep;
         const bool rDown = IsKeyDown('R');
-        if (rDown && !lastRDown) { currentShape = static_cast<ShapeType>((static_cast<uint32_t>(currentShape) + 1u) % static_cast<uint32_t>(ShapeType::Count)); }
+        if (rDown && !lastRDown) { transform = TransformState{}; camera = CameraState{}; }
         lastRDown = rDown;
         const bool ctrlNum1 = IsKeyDown(VK_CONTROL) && IsKeyDown(VK_NUMPAD1);
         if (ctrlNum1 && !lastCtrlNum1Down){ settings.antialiasing = !settings.antialiasing; renderer.SetAntiAliasingEnabled(settings.antialiasing); SaveSettings(settingsPath, settings); overlayStatus = std::string("AA toggled: ") + (settings.antialiasing?"ON":"OFF"); }
         lastCtrlNum1Down = ctrlNum1;
+        const bool mDown = IsKeyDown('M');
+        if (mDown && !lastMDown) { primitiveIndex = (primitiveIndex + 1) % primitivePipeline.size(); }
+        lastMDown = mDown;
+        const bool fDown = IsKeyDown('F');
+        if (fDown && !lastFDown) wireframe = !wireframe;
+        lastFDown = fDown;
         POINT mousePos{}; GetCursorPos(&mousePos); mouseDeltaX = static_cast<float>(mousePos.x - prevMouse.x); mouseDeltaY = static_cast<float>(mousePos.y - prevMouse.y); prevMouse=mousePos;
 
         const bool tildeDown = IsKeyDown(VK_OEM_3);
@@ -448,7 +458,9 @@ int main(int argc, char** argv)
         }
 #endif
 
-        auto mesh = renderer.CreateMesh(CreateShapeMesh(currentShape, transform));
+        auto primitive = primitivePipeline[primitiveIndex]->Generate();
+        auto meshDesc = primitive.pointCloud ? NebulaApp::BuildPointMesh(primitive) : NebulaApp::BuildMesh(primitive, wireframe);
+        auto mesh = renderer.CreateMesh(meshDesc);
         renderer.BeginFrame(0.0f, 0.0f, 0.0f, 1.0f);
         renderer.Submit(mesh, material); renderer.Flush(); renderer.EndFrame();
 #if defined(_WIN32)
@@ -460,7 +472,7 @@ int main(int argc, char** argv)
             Vec3 forward = ApplyRotation({0,0,1}, transform.orientation);
             std::vector<std::string> osdLines = {
                 "Backend: " + GetBackendDisplayName(requestedBackend) + " (" + backendInfo + ")",
-                std::string("Shape: ") + ShapeName(currentShape),
+                std::string("Primitive: ") + primitivePipeline[primitiveIndex]->Name(),
                 "Pos X:" + f3(transform.position.x) + " Y:" + f3(transform.position.y) + " Z:" + f3(transform.position.z),
                 "Rot P:" + f3(transform.orientation.pitch) + " Y:" + f3(transform.orientation.yaw) + " R:" + f3(transform.orientation.roll),
                 "Forward: " + f3(forward.x) + "," + f3(forward.y) + "," + f3(forward.z),
@@ -470,7 +482,11 @@ int main(int argc, char** argv)
                 "FPS    : " + f3(fps),
                 "MouseD : " + f3(mouseDeltaX) + "," + f3(mouseDeltaY),
                 "AA     : " + std::string(settings.antialiasing ? "ON" : "OFF"),
-                "Mode   : Wireframe | Ctrl+Num1 AA | R shape"
+                std::string("Render : ") + (primitive.pointCloud ? "Points" : (wireframe?"Wireframe":"Solid")),
+                "Level  : " + std::to_string(static_cast<int>(primitiveIndex)+1),
+                "Verts  : " + std::to_string(primitive.vertices.size()),
+                "Tris   : " + std::to_string(primitive.triangles.size()/3),
+                "Keys   : M next primitive | R reset | F wireframe"
             };
             DrawOverlayText(window->GetHandle(), osdLines);
         }
@@ -485,7 +501,7 @@ int main(int argc, char** argv)
         {
             wchar_t title[768];
             swprintf_s(title, L"◤ %S ◢ | OSD | Backend:%S (%S) | AA:%S | Shape:%S | FPS:%.1f",
-                settings.title.c_str(), GetBackendDisplayName(requestedBackend).c_str(), backendInfo.c_str(), settings.antialiasing ? "On" : "Off", ShapeName(currentShape), fps);
+                settings.title.c_str(), GetBackendDisplayName(requestedBackend).c_str(), backendInfo.c_str(), settings.antialiasing ? "On" : "Off", primitivePipeline[primitiveIndex]->Name().c_str(), fps);
             window->SetTitle(title);
         }
 #endif
