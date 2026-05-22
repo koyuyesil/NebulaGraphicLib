@@ -150,14 +150,15 @@ int main()
     Nebula::App::GeometryFactory geometryFactory;
     Nebula::App::WireframePipeline wireframe(renderer);
     Nebula::App::InputSystem input;
-    Nebula::App::DebugOverlay overlay;
+    Nebula::App::OSDRenderer overlay;
+    Nebula::App::Camera camera;
 
     Nebula::App::TransformComponent objectTransform{};
     objectTransform.scale = {0.7f, 0.7f, 0.7f};
-    Nebula::App::MeshType activeType = Nebula::App::MeshType::Icosphere;
+    Nebula::App::MeshType activeType = Nebula::App::MeshType::IcosphereL1;
     bool aaEnabled = true;
 
-    auto meshSource = geometryFactory.CreateIcosphere(1);
+    auto shape = geometryFactory.CreateIcosphereL1();
     auto lastTime = std::chrono::steady_clock::now();
 
     MSG message{};
@@ -178,28 +179,24 @@ int main()
         if (input.aaTogglePressed) { aaEnabled = !aaEnabled; renderer.SetAntiAliasingEnabled(aaEnabled); }
         if (input.meshSwitchPressed)
         {
-            if (activeType == Nebula::App::MeshType::Icosphere) { activeType = Nebula::App::MeshType::UVSphere; }
+            if (activeType == Nebula::App::MeshType::IcosphereL1) { activeType = Nebula::App::MeshType::UVSphere; }
             else if (activeType == Nebula::App::MeshType::UVSphere) { activeType = Nebula::App::MeshType::Cube; }
-            else { activeType = Nebula::App::MeshType::Icosphere; }
-            meshSource = activeType == Nebula::App::MeshType::Icosphere ? geometryFactory.CreateIcosphere(1)
+            else { activeType = Nebula::App::MeshType::IcosphereL1; }
+            shape = activeType == Nebula::App::MeshType::IcosphereL1 ? geometryFactory.CreateIcosphereL1()
                 : (activeType == Nebula::App::MeshType::UVSphere ? geometryFactory.CreateUVSphere(16, 24) : geometryFactory.CreateCube());
         }
 
         const auto now = std::chrono::steady_clock::now();
         const float deltaTime = std::chrono::duration<float>(now - lastTime).count();
-        constexpr float moveSpeed = 1.5f;
+        constexpr float moveSpeed = 2.2f;
         constexpr float rotateSpeed = 1.8f;
-        constexpr float scaleSpeed = 0.8f;
-        objectTransform.position.x += input.moveX * moveSpeed * deltaTime;
-        objectTransform.position.y += input.moveY * moveSpeed * deltaTime;
-        objectTransform.position.z += input.moveZ * moveSpeed * deltaTime;
-        objectTransform.rotationEuler.y += input.yawDelta * rotateSpeed * deltaTime;
-        const float scaleStep = input.scaleDelta * scaleSpeed * deltaTime;
-        objectTransform.scale.x = std::max(0.1f, objectTransform.scale.x + scaleStep);
-        objectTransform.scale.y = std::max(0.1f, objectTransform.scale.y + scaleStep);
-        objectTransform.scale.z = std::max(0.1f, objectTransform.scale.z + scaleStep);
+        camera.yaw += input.yawDelta * rotateSpeed * deltaTime;
+        camera.pitch += input.pitchDelta * rotateSpeed * deltaTime;
+        camera.position += camera.Forward() * (input.moveForward * moveSpeed * deltaTime);
+        camera.position += camera.Right() * (input.moveRight * moveSpeed * deltaTime);
+        camera.position += camera.Up() * (input.moveUp * moveSpeed * deltaTime);
 
-        auto renderMesh = wireframe.BuildRenderMesh(*meshSource, objectTransform, 1.0f, true);
+        auto renderMesh = wireframe.BuildRenderMesh(*shape, objectTransform, camera);
         renderer.BeginFrame(0, 0, 0, 1);
         renderer.Submit(renderMesh, materials.wireframeMaterial);
         renderer.Flush();
@@ -207,7 +204,7 @@ int main()
 
         const float fps = 1.0f / std::chrono::duration<float>(now - lastTime).count();
         lastTime = now;
-        std::cout << "\r" << overlay.Compose(fps, aaEnabled, activeType, objectTransform) << "       " << std::flush;
+        overlay.Present(overlay.Compose(fps, aaEnabled, activeType, camera, objectTransform));
     }
 
     renderer.Shutdown();
