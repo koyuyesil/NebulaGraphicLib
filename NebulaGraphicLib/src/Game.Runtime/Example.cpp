@@ -204,7 +204,7 @@ int main()
 
         const float fps = 1.0f / std::chrono::duration<float>(now - lastTime).count();
         lastTime = now;
-        overlay.Present(overlay.Compose(fps, aaEnabled, activeType, camera, objectTransform));
+        std::cout << "\r" << overlay.Compose(fps, aaEnabled, activeType, camera, objectTransform) << "       " << std::flush;
     }
 
     renderer.Shutdown();

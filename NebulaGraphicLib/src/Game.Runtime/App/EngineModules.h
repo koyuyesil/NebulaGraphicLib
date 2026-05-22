@@ -55,6 +55,5 @@ namespace Nebula::App
     struct OSDRenderer
     {
         std::string Compose(float fps, bool aa, MeshType meshType, const Camera& camera, const TransformComponent& objectTransform) const;
-        void Present(const std::string& text) const;
     };
 }
