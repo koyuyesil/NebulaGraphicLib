@@ -36,7 +36,7 @@ namespace Nebula::App
         std::vector<uint32_t> m_indices;
     };
 
-    class UVSphereMesh final : public IMesh
+class UVSphereMesh final : public IMesh
     {
     public:
         UVSphereMesh(int stacks, int slices);
@@ -50,11 +50,23 @@ namespace Nebula::App
         std::vector<uint32_t> m_indices;
     };
 
+    class CubeMesh final : public IMesh
+    {
+    public:
+        void Build() override;
+        const std::vector<Vertex>& GetVertices() const override { return m_vertices; }
+        const std::vector<uint32_t>& GetIndices() const override { return m_indices; }
+    private:
+        std::vector<Vertex> m_vertices;
+        std::vector<uint32_t> m_indices;
+    };
+
     class GeometryFactory
     {
     public:
         MeshPtr CreateIcosphere(int level = 1);
         MeshPtr CreateUVSphere(int stacks, int slices);
+        MeshPtr CreateCube();
     private:
         std::unordered_map<std::string, MeshPtr> m_cache;
     };

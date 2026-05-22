@@ -7,6 +7,7 @@
 #include <windows.h>
 
 #include <chrono>
+#include <algorithm>
 #include <fstream>
 #include <iostream>
 #include <memory>
@@ -177,9 +178,26 @@ int main()
         if (input.aaTogglePressed) { aaEnabled = !aaEnabled; renderer.SetAntiAliasingEnabled(aaEnabled); }
         if (input.meshSwitchPressed)
         {
-            activeType = activeType == Nebula::App::MeshType::Icosphere ? Nebula::App::MeshType::UVSphere : Nebula::App::MeshType::Icosphere;
-            meshSource = activeType == Nebula::App::MeshType::Icosphere ? geometryFactory.CreateIcosphere(1) : geometryFactory.CreateUVSphere(16, 24);
+            if (activeType == Nebula::App::MeshType::Icosphere) { activeType = Nebula::App::MeshType::UVSphere; }
+            else if (activeType == Nebula::App::MeshType::UVSphere) { activeType = Nebula::App::MeshType::Cube; }
+            else { activeType = Nebula::App::MeshType::Icosphere; }
+            meshSource = activeType == Nebula::App::MeshType::Icosphere ? geometryFactory.CreateIcosphere(1)
+                : (activeType == Nebula::App::MeshType::UVSphere ? geometryFactory.CreateUVSphere(16, 24) : geometryFactory.CreateCube());
         }
+
+        const auto now = std::chrono::steady_clock::now();
+        const float deltaTime = std::chrono::duration<float>(now - lastTime).count();
+        constexpr float moveSpeed = 1.5f;
+        constexpr float rotateSpeed = 1.8f;
+        constexpr float scaleSpeed = 0.8f;
+        objectTransform.position.x += input.moveX * moveSpeed * deltaTime;
+        objectTransform.position.y += input.moveY * moveSpeed * deltaTime;
+        objectTransform.position.z += input.moveZ * moveSpeed * deltaTime;
+        objectTransform.rotationEuler.y += input.yawDelta * rotateSpeed * deltaTime;
+        const float scaleStep = input.scaleDelta * scaleSpeed * deltaTime;
+        objectTransform.scale.x = std::max(0.1f, objectTransform.scale.x + scaleStep);
+        objectTransform.scale.y = std::max(0.1f, objectTransform.scale.y + scaleStep);
+        objectTransform.scale.z = std::max(0.1f, objectTransform.scale.z + scaleStep);
 
         auto renderMesh = wireframe.BuildRenderMesh(*meshSource, objectTransform, 1.0f, true);
         renderer.BeginFrame(0, 0, 0, 1);
@@ -187,7 +205,6 @@ int main()
         renderer.Flush();
         renderer.EndFrame();
 
-        const auto now = std::chrono::steady_clock::now();
         const float fps = 1.0f / std::chrono::duration<float>(now - lastTime).count();
         lastTime = now;
         std::cout << "\r" << overlay.Compose(fps, aaEnabled, activeType, objectTransform) << "       " << std::flush;
