@@ -110,7 +110,9 @@ namespace Nebula::App
             HDC dc = GetDC(hwnd);
             if (dc != nullptr)
             {
-                RECT r{8, 8, 1260, 36};
+                RECT client{};
+                GetClientRect(hwnd, &client);
+                RECT r{8, 8, client.right - 8, 40};
                 SetBkMode(dc, OPAQUE);
                 SetBkColor(dc, RGB(0, 0, 0));
                 SetTextColor(dc, RGB(0, 255, 0));
