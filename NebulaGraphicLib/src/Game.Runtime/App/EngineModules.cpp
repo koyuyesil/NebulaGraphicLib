@@ -44,12 +44,7 @@ namespace Nebula::App
             Vec3 p{world.m[0] * x + world.m[12], world.m[5] * y + world.m[13], world.m[10] * z + world.m[14]};
             Vec3 rel = p - camera.position;
             Vec3 view{Vec3::Dot(rel, r), Vec3::Dot(rel, u), Vec3::Dot(rel, f)};
-            const float z = (view.z < 0.1f) ? 0.1f : view.z;
-            constexpr float invTanHalfFov = 1.0f / 0.57735026919f; // fov ~60deg
-            const float ndcX = (view.x * invTanHalfFov) / z;
-            const float ndcY = (view.y * invTanHalfFov) / z;
-            const float ndcZ = std::min(1.0f, z / 50.0f);
-            desc.vertices.insert(desc.vertices.end(), {ndcX, ndcY, ndcZ});
+            desc.vertices.insert(desc.vertices.end(), {view.x, view.y, view.z});
         }
 
         const auto& idx = shape.GetIndices();
@@ -82,11 +77,6 @@ namespace Nebula::App
         meshSwitchPressed = m && !lastM;
         lastAA = aa; lastM = m;
 #endif
-    }
-
-    void OSDRenderer::Initialize(void* nativeWindow)
-    {
-        m_nativeWindow = nativeWindow;
     }
 
     std::string OSDRenderer::Compose(float fps, bool aa, MeshType meshType, const Camera& camera, const TransformComponent& objectTransform) const

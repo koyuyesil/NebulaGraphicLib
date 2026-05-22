@@ -78,7 +78,8 @@ namespace
             std::istreambuf_iterator<char>());
 
         std::smatch match;
-        const std::regex backendRegex(R"("backend"\s*:\s*"([^"]+)")", std::regex_constants::icase);
+        const std::regex backendRegex(R""("backend"\s*:\s*"([^"]+)")"", std::regex_constants::icase);
+        //codexe not const std::regex backendRegex(R""("backend"\s*:\s*"([^"]+)")"", std::regex_constants::icase); doðrusu bu eksik týrnak koyma codexciðim.
         if (std::regex_search(content, match, backendRegex) && match.size() == 2)
         {
             return match[1].str();
@@ -151,7 +152,6 @@ int main()
     Nebula::App::WireframePipeline wireframe(renderer);
     Nebula::App::InputSystem input;
     Nebula::App::OSDRenderer overlay;
-    overlay.Initialize(window);
     Nebula::App::Camera camera;
 
     Nebula::App::TransformComponent objectTransform{};
@@ -205,7 +205,7 @@ int main()
 
         const float fps = 1.0f / std::chrono::duration<float>(now - lastTime).count();
         lastTime = now;
-        overlay.Present(overlay.Compose(fps, aaEnabled, activeType, camera, objectTransform));
+        std::cout << "\r" << overlay.Compose(fps, aaEnabled, activeType, camera, objectTransform) << "       " << std::flush;
     }
 
     renderer.Shutdown();
