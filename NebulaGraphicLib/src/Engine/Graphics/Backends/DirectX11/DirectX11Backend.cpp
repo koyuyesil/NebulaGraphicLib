@@ -1,6 +1,7 @@
 #include "DirectX11Backend.h"
 
 #include <stdexcept>
+#include <string>
 #include <utility>
 
 #if defined(_WIN32) && defined(NEBULA_ENABLE_D3D11)
@@ -243,14 +244,32 @@ namespace Nebula
         auto resource = std::make_shared<DirectX11ShaderResource>();
 
 #if defined(_WIN32) && defined(NEBULA_ENABLE_D3D11)
+        auto CompileShaderStage = [](const std::string& source, const char* entryPoint, const char* profile, const char* stageName)
+        {
+            Microsoft::WRL::ComPtr<ID3DBlob> shaderBlob;
+            Microsoft::WRL::ComPtr<ID3DBlob> errorBlob;
+            const HRESULT result = D3DCompile(source.data(), source.size(), nullptr, nullptr, nullptr, entryPoint, profile, 0, 0, &shaderBlob, &errorBlob);
+            if (FAILED(result))
+            {
+                std::string errorMessage = "D3DCompile failed for ";
+                errorMessage += stageName;
+                errorMessage += ".";
+                if (errorBlob && errorBlob->GetBufferPointer())
+                {
+                    errorMessage += " Compiler output: ";
+                    errorMessage += static_cast<const char*>(errorBlob->GetBufferPointer());
+                }
+
+                throw std::runtime_error(errorMessage);
+            }
+
+            return shaderBlob;
+        };
+
         Microsoft::WRL::ComPtr<ID3DBlob> vertexBlob;
         Microsoft::WRL::ComPtr<ID3DBlob> pixelBlob;
-        ThrowIfFailed(D3DCompile(description.vertexSource.data(), description.vertexSource.size(), nullptr, nullptr, nullptr,
-            "VSMain", "vs_5_0", 0, 0, &vertexBlob, nullptr),
-            "D3DCompile failed for vertex shader.");
-        ThrowIfFailed(D3DCompile(description.fragmentOrPixelSource.data(), description.fragmentOrPixelSource.size(), nullptr, nullptr, nullptr,
-            "PSMain", "ps_5_0", 0, 0, &pixelBlob, nullptr),
-            "D3DCompile failed for pixel shader.");
+        vertexBlob = CompileShaderStage(description.vertexSource, "VSMain", "vs_5_0", "vertex shader");
+        pixelBlob = CompileShaderStage(description.fragmentOrPixelSource, "PSMain", "ps_5_0", "pixel shader");
 
         ThrowIfFailed(g_device->CreateVertexShader(vertexBlob->GetBufferPointer(), vertexBlob->GetBufferSize(), nullptr, &resource->vertexShader),
             "ID3D11Device::CreateVertexShader failed.");
