@@ -54,6 +54,10 @@ namespace Nebula::App
 
     struct OSDRenderer
     {
+        void Initialize(void* nativeWindow);
         std::string Compose(float fps, bool aa, MeshType meshType, const Camera& camera, const TransformComponent& objectTransform) const;
+        void Present(const std::string& text) const;
+    private:
+        void* m_nativeWindow = nullptr;
     };
 }

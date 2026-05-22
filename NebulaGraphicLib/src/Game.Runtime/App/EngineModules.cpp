@@ -1,6 +1,8 @@
 #include "EngineModules.h"
 
 #include <sstream>
+#include <iostream>
+#include <algorithm>
 
 #if defined(_WIN32)
 #define WIN32_LEAN_AND_MEAN
@@ -42,7 +44,12 @@ namespace Nebula::App
             Vec3 p{world.m[0] * x + world.m[12], world.m[5] * y + world.m[13], world.m[10] * z + world.m[14]};
             Vec3 rel = p - camera.position;
             Vec3 view{Vec3::Dot(rel, r), Vec3::Dot(rel, u), Vec3::Dot(rel, f)};
-            desc.vertices.insert(desc.vertices.end(), {view.x, view.y, view.z});
+            const float z = (view.z < 0.1f) ? 0.1f : view.z;
+            constexpr float invTanHalfFov = 1.0f / 0.57735026919f; // fov ~60deg
+            const float ndcX = (view.x * invTanHalfFov) / z;
+            const float ndcY = (view.y * invTanHalfFov) / z;
+            const float ndcZ = std::min(1.0f, z / 50.0f);
+            desc.vertices.insert(desc.vertices.end(), {ndcX, ndcY, ndcZ});
         }
 
         const auto& idx = shape.GetIndices();
@@ -77,6 +84,11 @@ namespace Nebula::App
 #endif
     }
 
+    void OSDRenderer::Initialize(void* nativeWindow)
+    {
+        m_nativeWindow = nativeWindow;
+    }
+
     std::string OSDRenderer::Compose(float fps, bool aa, MeshType meshType, const Camera& camera, const TransformComponent& objectTransform) const
     {
         std::ostringstream s;
@@ -86,5 +98,29 @@ namespace Nebula::App
           << " CamRot(p=" << camera.pitch << ",y=" << camera.yaw << ",r=" << camera.roll << ")"
           << " | ObjPos(" << objectTransform.position.x << "," << objectTransform.position.y << "," << objectTransform.position.z << ")";
         return s.str();
+    }
+
+    void OSDRenderer::Present(const std::string& text) const
+    {
+#if defined(_WIN32)
+        const HWND hwnd = static_cast<HWND>(m_nativeWindow);
+        if (hwnd != nullptr)
+        {
+            SetWindowTextA(hwnd, text.c_str());
+            HDC dc = GetDC(hwnd);
+            if (dc != nullptr)
+            {
+                RECT client{};
+                GetClientRect(hwnd, &client);
+                RECT r{8, 8, client.right - 8, 40};
+                SetBkMode(dc, OPAQUE);
+                SetBkColor(dc, RGB(0, 0, 0));
+                SetTextColor(dc, RGB(0, 255, 0));
+                DrawTextA(dc, text.c_str(), -1, &r, DT_LEFT | DT_SINGLELINE | DT_NOPREFIX | DT_END_ELLIPSIS);
+                ReleaseDC(hwnd, dc);
+            }
+        }
+#endif
+        std::cout << "\r" << text << "        " << std::flush;
     }
 }
