@@ -78,7 +78,8 @@ namespace
             std::istreambuf_iterator<char>());
 
         std::smatch match;
-        const std::regex backendRegex(R"("backend"\s*:\s*"([^"]+)")", std::regex_constants::icase);
+        const std::regex backendRegex(R""("backend"\s*:\s*"([^"]+)")"", std::regex_constants::icase);
+        //codexe not const std::regex backendRegex(R""("backend"\s*:\s*"([^"]+)")"", std::regex_constants::icase); doðrusu bu eksik týrnak koyma codexciðim.
         if (std::regex_search(content, match, backendRegex) && match.size() == 2)
         {
             return match[1].str();
