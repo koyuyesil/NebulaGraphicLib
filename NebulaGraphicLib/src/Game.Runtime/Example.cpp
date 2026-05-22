@@ -108,8 +108,8 @@ namespace
         {
             return {
                 Nebula::ShaderLanguage::HLSL,
-                "struct VSIn{ float3 pos:POSITION; }; struct VSOut{ float4 pos:SV_POSITION; }; VSOut main(VSIn input){ VSOut o; o.pos=float4(input.pos,1.0); return o; }",
-                "float4 main():SV_TARGET { return float4(0.0,1.0,1.0,1.0); }",
+                "struct VSIn{ float3 pos:POSITION; }; struct VSOut{ float4 pos:SV_POSITION; }; VSOut VSMain(VSIn input){ VSOut o; o.pos=float4(input.pos,1.0); return o; }",
+                "float4 PSMain():SV_TARGET { return float4(0.0,1.0,1.0,1.0); }",
                 "WireframeShader"
             };
         }
