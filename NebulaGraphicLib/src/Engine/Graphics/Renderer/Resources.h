@@ -24,7 +24,8 @@ namespace Nebula
     enum class PrimitiveTopology
     {
         Triangles,
-        Lines
+        Lines,
+        Points
     };
 
     enum class VertexAttributeSemantic
