@@ -12,35 +12,39 @@ namespace Nebula::App
 {
     struct Vertex { Vec3 position{}; };
 
-    class IMesh
+    class IShape
     {
     public:
-        virtual ~IMesh() = default;
-        virtual void Build() = 0;
+        virtual ~IShape() = default;
+        virtual void generateMesh() = 0;
+        virtual void draw() = 0;
+        virtual void update() = 0;
         virtual const std::vector<Vertex>& GetVertices() const = 0;
         virtual const std::vector<uint32_t>& GetIndices() const = 0;
     };
 
-    using MeshPtr = std::shared_ptr<IMesh>;
+    using ShapePtr = std::shared_ptr<IShape>;
 
-    class IcosphereMesh final : public IMesh
+    class IcosphereL1 final : public IShape
     {
     public:
-        explicit IcosphereMesh(int level);
-        void Build() override;
+        void generateMesh() override;
+        void draw() override {}
+        void update() override {}
         const std::vector<Vertex>& GetVertices() const override { return m_vertices; }
         const std::vector<uint32_t>& GetIndices() const override { return m_indices; }
     private:
-        int m_level = 1;
         std::vector<Vertex> m_vertices;
         std::vector<uint32_t> m_indices;
     };
 
-class UVSphereMesh final : public IMesh
+    class UVSphere final : public IShape
     {
     public:
-        UVSphereMesh(int stacks, int slices);
-        void Build() override;
+        UVSphere(int stacks, int slices);
+        void generateMesh() override;
+        void draw() override {}
+        void update() override {}
         const std::vector<Vertex>& GetVertices() const override { return m_vertices; }
         const std::vector<uint32_t>& GetIndices() const override { return m_indices; }
     private:
@@ -50,10 +54,12 @@ class UVSphereMesh final : public IMesh
         std::vector<uint32_t> m_indices;
     };
 
-    class CubeMesh final : public IMesh
+    class Cube final : public IShape
     {
     public:
-        void Build() override;
+        void generateMesh() override;
+        void draw() override {}
+        void update() override {}
         const std::vector<Vertex>& GetVertices() const override { return m_vertices; }
         const std::vector<uint32_t>& GetIndices() const override { return m_indices; }
     private:
@@ -64,10 +70,10 @@ class UVSphereMesh final : public IMesh
     class GeometryFactory
     {
     public:
-        MeshPtr CreateIcosphere(int level = 1);
-        MeshPtr CreateUVSphere(int stacks, int slices);
-        MeshPtr CreateCube();
+        ShapePtr CreateIcosphereL1();
+        ShapePtr CreateUVSphere(int stacks, int slices);
+        ShapePtr CreateCube();
     private:
-        std::unordered_map<std::string, MeshPtr> m_cache;
+        std::unordered_map<std::string, ShapePtr> m_cache;
     };
 }
