@@ -245,6 +245,7 @@ namespace
     Vec3 ApplyRotation(Vec3 p, const OrientationState& o) { p = RotateAroundX(p, o.pitch); p = RotateAroundY(p, o.yaw); return RotateAroundZ(p, o.roll); }
     Vec3 Normalize(Vec3 v){ const float m=std::sqrt(v.x*v.x+v.y*v.y+v.z*v.z); if(m<1e-5f) return {0,0,0}; return {v.x/m,v.y/m,v.z/m}; }
     Vec3 ProjectToClipSpace(Vec3 point){ constexpr float cameraDistance=4.2f,focalLength=1.45f,nearPlane=0.1f,farPlane=20.0f; const float viewZ=point.z+cameraDistance; const float inverseZ=focalLength/std::max(0.05f,viewZ); const float depth=(viewZ-nearPlane)/(farPlane-nearPlane); return {point.x*inverseZ,point.y*inverseZ,depth*2.0f-1.0f}; }
+    NebulaApp::PrimitiveData TransformPrimitiveData(const NebulaApp::PrimitiveData& source,const TransformState& tr){ NebulaApp::PrimitiveData out=source; for(auto& v:out.vertices){ Vec3 p{v.x,v.y,v.z}; p=ApplyRotation(p,tr.orientation); p.x*=tr.scale.x; p.y*=tr.scale.y; p.z*=tr.scale.z; p.x+=tr.position.x; p.y+=tr.position.y; p.z+=tr.position.z; v={p.x,p.y,p.z}; } return out; }
     Nebula::MeshDescription BuildWireframeMesh(const std::vector<Vec3>& verts,const std::vector<uint32_t>& edges,const TransformState& tr){ Nebula::MeshDescription mesh; mesh.vertices.reserve(verts.size()*3); mesh.indices=edges; mesh.topology=Nebula::PrimitiveTopology::Lines; for(const Vec3& v:verts){ Vec3 p=ApplyRotation(v,tr.orientation); p.x+=tr.position.x; p.y+=tr.position.y; p.z+=tr.position.z; p.x*=tr.scale.x; p.y*=tr.scale.y; p.z*=tr.scale.z; Vec3 clip=ProjectToClipSpace(p); mesh.vertices.push_back(clip.x); mesh.vertices.push_back(clip.y); mesh.vertices.push_back(clip.z);} mesh.vertexStrideBytes=3*sizeof(float); mesh.layout={{Nebula::VertexAttributeSemantic::Position,0,0,3}}; return mesh; }
     Nebula::MeshDescription CreateShapeMesh(ShapeType shape,const TransformState& tr){ if(shape==ShapeType::TriangularPrism){ const std::vector<Vec3> v={{-0.8f,-0.55f,-0.6f},{0.8f,-0.55f,-0.6f},{0.0f,0.75f,-0.6f},{-0.8f,-0.55f,0.6f},{0.8f,-0.55f,0.6f},{0.0f,0.75f,0.6f}}; const std::vector<uint32_t> e={0,1,1,2,2,0,3,4,4,5,5,3,0,3,1,4,2,5}; return BuildWireframeMesh(v,e,tr);} if(shape==ShapeType::HexagonalPrism){ std::vector<Vec3> v; v.reserve(12); for(int i=0;i<6;++i){ float a=(2.0f*Pi*i)/6.0f; v.push_back({0.75f*std::cos(a),0.75f*std::sin(a),-0.55f}); } for(int i=0;i<6;++i){ float a=(2.0f*Pi*i)/6.0f; v.push_back({0.75f*std::cos(a),0.75f*std::sin(a),0.55f}); } std::vector<uint32_t> e; for(uint32_t i=0;i<6;++i){ e.push_back(i); e.push_back((i+1)%6); e.push_back(i+6); e.push_back(((i+1)%6)+6); e.push_back(i); e.push_back(i+6);} return BuildWireframeMesh(v,e,tr);} if(shape==ShapeType::Sphere){ const float phi=(1.0f+std::sqrt(5.0f))*0.5f; const float a=1.0f/phi; const float b=1.0f; std::vector<Vec3> v={{-a,0,b},{a,0,b},{-a,0,-b},{a,0,-b},{0,b,a},{0,b,-a},{0,-b,a},{0,-b,-a},{b,a,0},{-b,a,0},{b,-a,0},{-b,-a,0},{0.0f,0.0f,0.0f}}; for(auto& p:v){ p=Normalize(p); p.x*=0.95f; p.y*=0.95f; p.z*=0.95f;} std::vector<uint32_t> e={0,1,0,4,0,6,0,9,0,11,1,4,1,6,1,8,1,10,2,3,2,5,2,7,2,9,2,11,3,5,3,7,3,8,3,10,4,5,4,8,4,9,5,8,5,9,6,7,6,10,6,11,7,10,7,11,8,10,9,11}; return BuildWireframeMesh(v,e,tr);} const std::vector<Vec3> v={{-0.7f,-0.7f,-0.7f},{0.7f,-0.7f,-0.7f},{0.7f,0.7f,-0.7f},{-0.7f,0.7f,-0.7f},{-0.7f,-0.7f,0.7f},{0.7f,-0.7f,0.7f},{0.7f,0.7f,0.7f},{-0.7f,0.7f,0.7f}}; const std::vector<uint32_t> e={0,1,1,2,2,3,3,0,4,5,5,6,6,7,7,4,0,4,1,5,2,6,3,7}; return BuildWireframeMesh(v,e,tr);}
     const char* ShapeName(ShapeType s){ switch(s){ case ShapeType::TriangularPrism:return "Triangular Prism"; case ShapeType::SquarePrism:return "Square Prism"; case ShapeType::Sphere:return "Sphere"; case ShapeType::HexagonalPrism:return "Hexagonal Prism"; default:return "Unknown"; } }
@@ -379,8 +380,10 @@ int main(int argc, char** argv)
     auto shader = renderer.CreateShader(shaderDescription); auto material = renderer.CreateMaterial(shader);
 
     TransformState transform{}; bool lastRDown = false; bool lastMDown=false; bool lastFDown=false; bool wireframe=true;
+    bool showPrimitiveModels = false; bool lastPDown = false;
     auto primitivePipeline = NebulaApp::CreatePrimitivePipeline();
     size_t primitiveIndex = 0;
+    ShapeType activeShape = ShapeType::SquarePrism;
     struct CameraState{Vec3 position{0,0,0}; OrientationState orientation{}; float fov=1.45f;} camera;
     auto fpsStart = std::chrono::steady_clock::now(); uint32_t fpsFrames = 0; float fps = 0.0f;
     const std::string backendInfo = GetBackendRuntimeInfo(requestedBackend);
@@ -420,8 +423,14 @@ int main(int argc, char** argv)
         if (ctrlNum1 && !lastCtrlNum1Down){ settings.antialiasing = !settings.antialiasing; renderer.SetAntiAliasingEnabled(settings.antialiasing); SaveSettings(settingsPath, settings); overlayStatus = std::string("AA toggled: ") + (settings.antialiasing?"ON":"OFF"); }
         lastCtrlNum1Down = ctrlNum1;
         const bool mDown = IsKeyDown('M');
-        if (mDown && !lastMDown) { primitiveIndex = (primitiveIndex + 1) % primitivePipeline.size(); }
+        if (mDown && !lastMDown) {
+            if (showPrimitiveModels) primitiveIndex = (primitiveIndex + 1) % primitivePipeline.size();
+            else activeShape = static_cast<ShapeType>((static_cast<uint32_t>(activeShape) + 1u) % static_cast<uint32_t>(ShapeType::Count));
+        }
         lastMDown = mDown;
+        const bool pDown = IsKeyDown('P');
+        if (pDown && !lastPDown) { showPrimitiveModels = !showPrimitiveModels; }
+        lastPDown = pDown;
         const bool fDown = IsKeyDown('F');
         if (fDown && !lastFDown) wireframe = !wireframe;
         lastFDown = fDown;
@@ -459,7 +468,16 @@ int main(int argc, char** argv)
 #endif
 
         auto primitive = primitivePipeline[primitiveIndex]->Generate();
-        auto meshDesc = primitive.pointCloud ? NebulaApp::BuildPointMesh(primitive) : NebulaApp::BuildMesh(primitive, wireframe);
+        Nebula::MeshDescription meshDesc;
+        if (showPrimitiveModels)
+        {
+            auto transformedPrimitive = TransformPrimitiveData(primitive, transform);
+            meshDesc = transformedPrimitive.pointCloud ? NebulaApp::BuildPointMesh(transformedPrimitive) : NebulaApp::BuildMesh(transformedPrimitive, wireframe);
+        }
+        else
+        {
+            meshDesc = CreateShapeMesh(activeShape, transform);
+        }
         auto mesh = renderer.CreateMesh(meshDesc);
         renderer.BeginFrame(0.0f, 0.0f, 0.0f, 1.0f);
         renderer.Submit(mesh, material); renderer.Flush(); renderer.EndFrame();
@@ -472,7 +490,8 @@ int main(int argc, char** argv)
             Vec3 forward = ApplyRotation({0,0,1}, transform.orientation);
             std::vector<std::string> osdLines = {
                 "Backend: " + GetBackendDisplayName(requestedBackend) + " (" + backendInfo + ")",
-                std::string("Primitive: ") + primitivePipeline[primitiveIndex]->Name(),
+                std::string("Mode   : ") + (showPrimitiveModels ? "Primitive" : "Basic Shape"),
+                std::string("Object : ") + (showPrimitiveModels ? primitivePipeline[primitiveIndex]->Name() : ShapeName(activeShape)),
                 "Pos X:" + f3(transform.position.x) + " Y:" + f3(transform.position.y) + " Z:" + f3(transform.position.z),
                 "Rot P:" + f3(transform.orientation.pitch) + " Y:" + f3(transform.orientation.yaw) + " R:" + f3(transform.orientation.roll),
                 "Forward: " + f3(forward.x) + "," + f3(forward.y) + "," + f3(forward.z),
@@ -482,11 +501,11 @@ int main(int argc, char** argv)
                 "FPS    : " + f3(fps),
                 "MouseD : " + f3(mouseDeltaX) + "," + f3(mouseDeltaY),
                 "AA     : " + std::string(settings.antialiasing ? "ON" : "OFF"),
-                std::string("Render : ") + (primitive.pointCloud ? "Points" : (wireframe?"Wireframe":"Solid")),
+                std::string("Render : ") + (showPrimitiveModels ? (primitive.pointCloud ? "Points" : (wireframe?"Wireframe":"Solid")) : "Wireframe"),
                 "Level  : " + std::to_string(static_cast<int>(primitiveIndex)+1),
                 "Verts  : " + std::to_string(primitive.vertices.size()),
                 "Tris   : " + std::to_string(primitive.triangles.size()/3),
-                "Keys   : M next primitive | R reset | F wireframe"
+                "Keys   : P mode | M next object | R reset | F wireframe"
             };
             DrawOverlayText(window->GetHandle(), osdLines);
         }
@@ -501,7 +520,7 @@ int main(int argc, char** argv)
         {
             wchar_t title[768];
             swprintf_s(title, L"◤ %S ◢ | OSD | Backend:%S (%S) | AA:%S | Shape:%S | FPS:%.1f",
-                settings.title.c_str(), GetBackendDisplayName(requestedBackend).c_str(), backendInfo.c_str(), settings.antialiasing ? "On" : "Off", primitivePipeline[primitiveIndex]->Name().c_str(), fps);
+                settings.title.c_str(), GetBackendDisplayName(requestedBackend).c_str(), backendInfo.c_str(), settings.antialiasing ? "On" : "Off", (showPrimitiveModels ? primitivePipeline[primitiveIndex]->Name() : ShapeName(activeShape)), fps);
             window->SetTitle(title);
         }
 #endif
