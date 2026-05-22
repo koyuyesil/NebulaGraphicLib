@@ -19,7 +19,7 @@
 #include <string>
 #include <thread>
 #include <vector>
-
+//bunu koaybetme yoksa çalışmıyor ...
 #if defined(_WIN32)
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
