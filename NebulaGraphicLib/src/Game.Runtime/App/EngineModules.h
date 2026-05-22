@@ -17,7 +17,7 @@ namespace Nebula::App
 
     struct MaterialSystem { std::shared_ptr<Nebula::Material> wireframeMaterial; };
 
-    enum class MeshType { Icosphere, UVSphere };
+    enum class MeshType { Icosphere, UVSphere, Cube };
 
     class WireframePipeline
     {
@@ -32,6 +32,11 @@ namespace Nebula::App
     {
         bool aaTogglePressed = false;
         bool meshSwitchPressed = false;
+        float moveX = 0.0f;
+        float moveY = 0.0f;
+        float moveZ = 0.0f;
+        float yawDelta = 0.0f;
+        float scaleDelta = 0.0f;
         void Poll();
     };
 

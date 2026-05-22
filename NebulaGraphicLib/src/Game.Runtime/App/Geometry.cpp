@@ -32,6 +32,23 @@ namespace Nebula::App
         for(int stack=0; stack<m_stacks; ++stack){ for(int slice=0; slice<m_slices; ++slice){ uint32_t i0=stack*(m_slices+1)+slice,i1=i0+1,i2=(stack+1)*(m_slices+1)+slice,i3=i2+1; if(stack!=0){ m_indices.insert(m_indices.end(),{i0,i2,i1}); } if(stack!=m_stacks-1){ m_indices.insert(m_indices.end(),{i1,i2,i3}); } }}
     }
 
+    void CubeMesh::Build()
+    {
+        m_vertices = {
+            {{-1.0f, -1.0f, -1.0f}}, {{1.0f, -1.0f, -1.0f}}, {{1.0f, 1.0f, -1.0f}}, {{-1.0f, 1.0f, -1.0f}},
+            {{-1.0f, -1.0f, 1.0f}},  {{1.0f, -1.0f, 1.0f}},  {{1.0f, 1.0f, 1.0f}},  {{-1.0f, 1.0f, 1.0f}}
+        };
+        m_indices = {
+            0,1,2, 0,2,3,
+            4,6,5, 4,7,6,
+            0,4,5, 0,5,1,
+            1,5,6, 1,6,2,
+            2,6,7, 2,7,3,
+            3,7,4, 3,4,0
+        };
+    }
+
     MeshPtr GeometryFactory::CreateIcosphere(int level){ std::string k="ico_"+std::to_string(level); auto it=m_cache.find(k); if(it!=m_cache.end()) return it->second; auto m=std::make_shared<IcosphereMesh>(level); m->Build(); m_cache[k]=m; return m; }
     MeshPtr GeometryFactory::CreateUVSphere(int stacks, int slices){ std::string k="uv_"+std::to_string(stacks)+"_"+std::to_string(slices); auto it=m_cache.find(k); if(it!=m_cache.end()) return it->second; auto m=std::make_shared<UVSphereMesh>(stacks,slices); m->Build(); m_cache[k]=m; return m; }
+    MeshPtr GeometryFactory::CreateCube(){ const std::string k="cube"; auto it=m_cache.find(k); if(it!=m_cache.end()) return it->second; auto m=std::make_shared<CubeMesh>(); m->Build(); m_cache[k]=m; return m; }
 }

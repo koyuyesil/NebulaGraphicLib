@@ -38,10 +38,21 @@ namespace Nebula::App
     void InputSystem::Poll()
     {
         aaTogglePressed = false; meshSwitchPressed = false;
+        moveX = 0.0f; moveY = 0.0f; moveZ = 0.0f; yawDelta = 0.0f; scaleDelta = 0.0f;
 #if defined(_WIN32)
         static bool lastAA=false, lastM=false;
         const bool aa = (GetAsyncKeyState(VK_CONTROL)&0x8000) && (GetAsyncKeyState(VK_NUMPAD1)&0x8000);
         const bool m = (GetAsyncKeyState('M')&0x8000);
+        moveX += (GetAsyncKeyState('D') & 0x8000) ? 1.0f : 0.0f;
+        moveX -= (GetAsyncKeyState('A') & 0x8000) ? 1.0f : 0.0f;
+        moveY += (GetAsyncKeyState('R') & 0x8000) ? 1.0f : 0.0f;
+        moveY -= (GetAsyncKeyState('F') & 0x8000) ? 1.0f : 0.0f;
+        moveZ += (GetAsyncKeyState('W') & 0x8000) ? 1.0f : 0.0f;
+        moveZ -= (GetAsyncKeyState('S') & 0x8000) ? 1.0f : 0.0f;
+        yawDelta += (GetAsyncKeyState(VK_RIGHT) & 0x8000) ? 1.0f : 0.0f;
+        yawDelta -= (GetAsyncKeyState(VK_LEFT) & 0x8000) ? 1.0f : 0.0f;
+        scaleDelta += (GetAsyncKeyState(VK_UP) & 0x8000) ? 1.0f : 0.0f;
+        scaleDelta -= (GetAsyncKeyState(VK_DOWN) & 0x8000) ? 1.0f : 0.0f;
         aaTogglePressed = aa && !lastAA;
         meshSwitchPressed = m && !lastM;
         lastAA=aa; lastM=m;
@@ -51,7 +62,8 @@ namespace Nebula::App
     std::string DebugOverlay::Compose(float fps, bool aa, MeshType meshType, const TransformComponent& tr) const
     {
         std::ostringstream s;
-        s << "FPS:" << fps << " | AA:" << (aa?"ON":"OFF") << " | Mesh:" << (meshType==MeshType::Icosphere?"Icosphere":"UV Sphere")
+        const char* meshName = meshType==MeshType::Icosphere ? "Icosphere" : (meshType==MeshType::UVSphere ? "UV Sphere" : "Cube");
+        s << "FPS:" << fps << " | AA:" << (aa?"ON":"OFF") << " | Mesh:" << meshName
           << " | Pos(" << tr.position.x << "," << tr.position.y << "," << tr.position.z << ")"
           << " Rot(" << tr.rotationEuler.x << "," << tr.rotationEuler.y << "," << tr.rotationEuler.z << ")"
           << " Scale(" << tr.scale.x << "," << tr.scale.y << "," << tr.scale.z << ")";
