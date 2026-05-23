@@ -133,6 +133,7 @@
   <ItemGroup>
     <ClCompile Include="src\Game.Runtime\Example.cpp" />
     <ClCompile Include="src\Game.Runtime\PrimitiveSystem.cpp" />
+    <ClCompile Include="src\Engine\Geometry\PrimitiveFactory.cpp" />
     <ClCompile Include="src/Engine/Graphics/Backends/DirectX11/DirectX11Backend.cpp" />
     <ClCompile Include="src/Engine/Graphics/Backends/OpenGL/OpenGLBackend.cpp" />
     <ClCompile Include="src/Engine/Graphics/RenderCore/CommandBuffer.cpp" />
@@ -141,6 +142,7 @@
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="src\Game.Runtime\PrimitiveSystem.h" />
+    <ClInclude Include="src\Engine\Geometry\PrimitiveFactory.h" />
     <ClInclude Include="src/Engine/Graphics/Backends/DirectX11/DirectX11Backend.h" />
     <ClInclude Include="src/Engine/Graphics/Backends/IRenderBackend.h" />
     <ClInclude Include="src/Engine/Graphics/Backends/OpenGL/OpenGLBackend.h" />
