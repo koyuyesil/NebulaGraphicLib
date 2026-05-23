@@ -20,6 +20,7 @@
 #include <thread>
 #include <vector>
 #include "PrimitiveSystem.h"
+#include "../Engine/Renderer/RenderPipeline.h"
 //bunu koaybetme yoksa çalışmıyor ...
 #if defined(_WIN32)
 #define WIN32_LEAN_AND_MEAN
@@ -377,6 +378,7 @@ int main(int argc, char** argv)
     initInfo.antialiasingEnabled = settings.antialiasing;
     renderer.Initialize(initInfo);
     renderer.SetAntiAliasingEnabled(settings.antialiasing);
+    Nebula::Engine::RenderPipeline renderPipeline(renderer);
     auto shader = renderer.CreateShader(shaderDescription); auto material = renderer.CreateMaterial(shader);
 
     TransformState transform{}; bool lastRDown = false; bool lastMDown=false; bool lastFDown=false; bool wireframe=true;
@@ -479,8 +481,11 @@ int main(int argc, char** argv)
             meshDesc = CreateShapeMesh(activeShape, transform);
         }
         auto mesh = renderer.CreateMesh(meshDesc);
-        renderer.BeginFrame(0.0f, 0.0f, 0.0f, 1.0f);
-        renderer.Submit(mesh, material); renderer.Flush(); renderer.EndFrame();
+        renderPipeline.BeginFrame({0.0f, 0.0f, 0.0f, 1.0f});
+        renderPipeline.Submit(mesh, material);
+        renderPipeline.BuildRenderQueue();
+        renderPipeline.Draw();
+        renderPipeline.EndFrame();
 #if defined(_WIN32)
         if (window)
         {

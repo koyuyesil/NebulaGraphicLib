@@ -138,6 +138,8 @@
     <ClCompile Include="src/Engine/Graphics/RenderCore/CommandBuffer.cpp" />
     <ClCompile Include="src/Engine/Graphics/Renderer/Renderer.cpp" />
     <ClCompile Include="src/Engine/Graphics/Renderer/Resources.cpp" />
+    <ClCompile Include="src/Engine/Geometry/PrimitiveFactory.cpp" />
+    <ClCompile Include="src/Engine/Renderer/RenderPipeline.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="src\Game.Runtime\PrimitiveSystem.h" />
@@ -148,6 +150,10 @@
     <ClInclude Include="src/Engine/Graphics/RenderCore/DrawCommand.h" />
     <ClInclude Include="src/Engine/Graphics/Renderer/Renderer.h" />
     <ClInclude Include="src/Engine/Graphics/Renderer/Resources.h" />
+    <ClInclude Include="src/Engine/Geometry/IPrimitiveGenerator.h" />
+    <ClInclude Include="src/Engine/Geometry/PrimitiveData.h" />
+    <ClInclude Include="src/Engine/Geometry/PrimitiveFactory.h" />
+    <ClInclude Include="src/Engine/Renderer/RenderPipeline.h" />
   </ItemGroup>
   <ItemGroup>
     <None Include="docs\Architecture.md" />
