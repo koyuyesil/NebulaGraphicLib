@@ -58,6 +58,8 @@ namespace Nebula
         Microsoft::WRL::ComPtr<ID3D11DeviceContext> g_context;
         Microsoft::WRL::ComPtr<IDXGISwapChain> g_swapChain;
         Microsoft::WRL::ComPtr<ID3D11RenderTargetView> g_backBufferView;
+        Microsoft::WRL::ComPtr<ID3D11RasterizerState> g_rasterizerStateAAOn;
+        Microsoft::WRL::ComPtr<ID3D11RasterizerState> g_rasterizerStateAAOff;
     }
 #endif
 
@@ -103,6 +105,22 @@ namespace Nebula
         viewport.MinDepth = 0.0f;
         viewport.MaxDepth = 1.0f;
         g_context->RSSetViewports(1, &viewport);
+
+        D3D11_RASTERIZER_DESC rsDesc{};
+        rsDesc.FillMode = D3D11_FILL_SOLID;
+        rsDesc.CullMode = D3D11_CULL_NONE;
+        rsDesc.DepthClipEnable = TRUE;
+        rsDesc.MultisampleEnable = TRUE;
+        rsDesc.AntialiasedLineEnable = TRUE;
+        ThrowIfFailed(g_device->CreateRasterizerState(&rsDesc, &g_rasterizerStateAAOn),
+            "ID3D11Device::CreateRasterizerState failed for AA on.");
+
+        rsDesc.MultisampleEnable = FALSE;
+        rsDesc.AntialiasedLineEnable = FALSE;
+        ThrowIfFailed(g_device->CreateRasterizerState(&rsDesc, &g_rasterizerStateAAOff),
+            "ID3D11Device::CreateRasterizerState failed for AA off.");
+
+        g_context->RSSetState(initInfo.antialiasingEnabled ? g_rasterizerStateAAOn.Get() : g_rasterizerStateAAOff.Get());
 #else
         (void)initInfo;
 #endif
@@ -162,6 +180,8 @@ namespace Nebula
     void DirectX11Backend::Shutdown()
     {
 #if defined(_WIN32) && defined(NEBULA_ENABLE_D3D11)
+        g_rasterizerStateAAOn.Reset();
+        g_rasterizerStateAAOff.Reset();
         g_backBufferView.Reset();
         g_swapChain.Reset();
         g_context.Reset();
@@ -170,9 +190,14 @@ namespace Nebula
         m_initialized = false;
     }
 
-    void DirectX11Backend::SetAntiAliasingEnabled(bool)
+    void DirectX11Backend::SetAntiAliasingEnabled(bool enabled)
     {
-        // Placeholder: swapchain/MSAA resources are recreated in a future pass.
+#if defined(_WIN32) && defined(NEBULA_ENABLE_D3D11)
+        if (!g_context) { return; }
+        g_context->RSSetState(enabled ? g_rasterizerStateAAOn.Get() : g_rasterizerStateAAOff.Get());
+#else
+        (void)enabled;
+#endif
     }
 
     std::shared_ptr<Mesh> DirectX11Backend::CreateMesh(const MeshDescription& description)
