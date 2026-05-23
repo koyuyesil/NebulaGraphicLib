@@ -124,6 +124,7 @@ namespace
 
     std::string GetBackendRuntimeInfo(const std::string& backend)
     {
+
         if (backend == "d3d11")
         {
 #if defined(_WIN32) && defined(NEBULA_ENABLE_D3D11)
@@ -389,6 +390,10 @@ int main(int argc, char** argv)
     struct CameraState{Vec3 position{0,0,0}; OrientationState orientation{}; float fov=1.45f;} camera;
     auto fpsStart = std::chrono::steady_clock::now(); uint32_t fpsFrames = 0; float fps = 0.0f;
     const std::string backendInfo = GetBackendRuntimeInfo(requestedBackend);
+    const std::string backendInfo1 = GetBackendRuntimeInfo("d3d11");   // Hangi mesaj geliyor?
+    const std::string backendInfo2 = GetBackendRuntimeInfo("opengl");  // Hangi mesaj geliyor?
+    const std::string backendInfo3 = GetBackendRuntimeInfo("vulkan");  // "Unknown backend"
+
 #if defined(_WIN32)
     ConsoleCommandState consoleState;
     std::thread consoleThread;
