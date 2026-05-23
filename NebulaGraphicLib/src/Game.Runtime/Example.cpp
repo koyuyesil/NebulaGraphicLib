@@ -362,6 +362,23 @@ int main(int argc, char** argv)
                   << OsDefaultBackend << " kullanilacak.\n";
         requestedBackend = OsDefaultBackend;
     }
+
+#if !defined(NEBULA_ENABLE_OPENGL)
+    if (requestedBackend == "opengl")
+    {
+#if defined(_WIN32) && defined(NEBULA_ENABLE_D3D11)
+        std::cout << "[Startup] NEBULA_OPENGL_MISSING: OpenGL backend derlemeye dahil degil. "
+                     "D3D11 backend'e otomatik geciliyor.\n";
+        requestedBackend = "d3d11";
+        settings.backend = requestedBackend;
+        SaveSettings(settingsPath, settings);
+#else
+        std::cout << "[Startup] NEBULA_OPENGL_MISSING: OpenGL backend derlemeye dahil degil. "
+                     "Program OpenGL backend'i no-op modda calistiracak.\n";
+#endif
+    }
+#endif
+
     std::unique_ptr<Nebula::IRenderBackend> backend; Nebula::ShaderDescription shaderDescription;
     if (requestedBackend == "d3d11") { backend = std::make_unique<Nebula::DirectX11Backend>(); shaderDescription = CreateDirectXPrismShader(); }
     else { backend = std::make_unique<Nebula::OpenGLBackend>(); shaderDescription = CreateOpenGLPrismShader(); }
