@@ -1,18 +1,12 @@
 #include "OpenGLBackend.h"
 
+#if defined(NEBULA_ENABLE_OPENGL)
+#pragma comment(lib, "opengl32.lib")
+#include <glad/glad.h>
+#endif
+
 #include <stdexcept>
 #include <utility>
-// OpenGLBackend.cpp en baþýna
-#if defined(_WIN32) && defined(NEBULA_ENABLE_OPENGL)
-#pragma comment(lib, "opengl32.lib")
-#endif
-// OpenGLBackend.cpp içinde, glad.h'den önce:
-#if defined(NEBULA_ENABLE_OPENGL)
-#define WIN32_LEAN_AND_MEAN
-#define NOMINMAX
-#include <windows.h>
-#include <glad/glad.h>  // veya #include <GL/glew.h>
-#endif
 
 namespace Nebula
 {

@@ -1,11 +1,15 @@
 #pragma once
 
 #include "../IRenderBackend.h"
+
 #if defined(NEBULA_ENABLE_OPENGL)
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
 #endif
+
+
+
 namespace Nebula
 {
     class OpenGLBackend final : public IRenderBackend
