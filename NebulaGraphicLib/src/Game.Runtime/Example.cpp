@@ -266,7 +266,6 @@ namespace
 		Vec3 scale{ 1.0f,1.0f,1.0f };
 	};
 
-	enum class ShapeType : uint32_t { TriangularPrism = 0, SquarePrism = 1, Sphere = 2, HexagonalPrism = 3, Count = 4 };
 #if defined(_WIN32)
 	LRESULT CALLBACK WindowProcedure(HWND window, UINT message, WPARAM wParam, LPARAM lParam)
 	{
@@ -389,89 +388,6 @@ namespace
 		return out;
 	}
 
-	Nebula::MeshDescription BuildWireframeMesh(const std::vector<Vec3>& verts, const std::vector<uint32_t>& edges, const TransformState& tr) {
-		Nebula::MeshDescription mesh;
-		mesh.vertices.reserve(verts.size() * 3);
-		mesh.indices = edges;
-		mesh.topology = Nebula::PrimitiveTopology::Lines;
-		const ProjectionParams projection = ComputeProjectionFromVertices(verts, tr);
-		for (const Vec3& v : verts) {
-			Vec3 p = ApplyRotation(v, tr.orientation);
-			p.x *= tr.scale.x;
-			p.y *= tr.scale.y;
-			p.z *= tr.scale.z;
-			p.x += tr.position.x;
-			p.y += tr.position.y;
-			p.z += tr.position.z;
-			Vec3 clip = ProjectToClipSpace(p, projection);
-			mesh.vertices.push_back(clip.x);
-			mesh.vertices.push_back(clip.y);
-			mesh.vertices.push_back(clip.z);
-		}
-		mesh.vertexStrideBytes = 3 * sizeof(float);
-		mesh.layout = { {Nebula::VertexAttributeSemantic::Position,0,0,3} };
-		return mesh;
-	}
-	Nebula::MeshDescription CreateShapeMesh(ShapeType shape, const TransformState& tr) {
-		if (shape == ShapeType::TriangularPrism) {
-			const std::vector<Vec3> v = { {-0.8f,-0.55f,-0.6f},{0.8f,-0.55f,-0.6f},{0.0f,0.75f,-0.6f},{-0.8f,-0.55f,0.6f},{0.8f,-0.55f,0.6f},{0.0f,0.75f,0.6f} };
-			const std::vector<uint32_t> e = { 0,1,1,2,2,0,3,4,4,5,5,3,0,3,1,4,2,5 };
-			return BuildWireframeMesh(v, e, tr);
-		}
-		if (shape == ShapeType::HexagonalPrism) {
-			std::vector<Vec3> v;
-			v.reserve(12);
-			for (int i = 0; i < 6; ++i) {
-				float a = (2.0f * Pi * i) / 6.0f;
-				v.push_back({ 0.75f * std::cos(a),0.75f * std::sin(a),-0.55f });
-			}
-			for (int i = 0; i < 6; ++i) {
-				float a = (2.0f * Pi * i) / 6.0f;
-				v.push_back({ 0.75f * std::cos(a),0.75f * std::sin(a),0.55f });
-			}
-			std::vector<uint32_t> e;
-			for (uint32_t i = 0; i < 6; ++i) {
-				e.push_back(i);
-				e.push_back((i + 1) % 6);
-				e.push_back(i + 6);
-				e.push_back(((i + 1) % 6) + 6);
-				e.push_back(i);
-				e.push_back(i + 6);
-			}
-			return BuildWireframeMesh(v, e, tr);
-		}
-		if (shape == ShapeType::Sphere) {
-			const float phi = (1.0f + std::sqrt(5.0f)) * 0.5f;
-			const float a = 1.0f / phi;
-			const float b = 1.0f;
-			std::vector<Vec3> v = { {-a,0,b},{a,0,b},{-a,0,-b},{a,0,-b},{0,b,a},{0,b,-a},{0,-b,a},{0,-b,-a},{b,a,0},{-b,a,0},{b,-a,0},{-b,-a,0},{0.0f,0.0f,0.0f} };
-			for (auto& p : v) {
-				p = Normalize(p);
-				p.x *= 0.95f;
-				p.y *= 0.95f;
-				p.z *= 0.95f;
-			}
-			std::vector<uint32_t> e = { 0,1,0,4,0,6,0,9,0,11,1,4,1,6,1,8,1,10,2,3,2,5,2,7,2,9,2,11,3,5,3,7,3,8,3,10,4,5,4,8,4,9,5,8,5,9,6,7,6,10,6,11,7,10,7,11,8,10,9,11 };
-			return BuildWireframeMesh(v, e, tr);
-		}
-		const std::vector<Vec3> v = { {-0.7f,-0.7f,-0.7f},{0.7f,-0.7f,-0.7f},{0.7f,0.7f,-0.7f},{-0.7f,0.7f,-0.7f},{-0.7f,-0.7f,0.7f},{0.7f,-0.7f,0.7f},{0.7f,0.7f,0.7f},{-0.7f,0.7f,0.7f} };
-		const std::vector<uint32_t> e = { 0,1,1,2,2,3,3,0,4,5,5,6,6,7,7,4,0,4,1,5,2,6,3,7 };
-		return BuildWireframeMesh(v, e, tr);
-	}
-	const char* ShapeName(ShapeType s) {
-		switch (s) {
-		case ShapeType::TriangularPrism:
-			return "Triangular Prism";
-		case ShapeType::SquarePrism:
-			return "Square Prism";
-		case ShapeType::Sphere:
-			return "Sphere";
-		case ShapeType::HexagonalPrism:
-			return "Hexagonal Prism";
-		default:
-			return "Unknown";
-		}
-	}
 	Nebula::ShaderDescription CreateOpenGLPrismShader() {
 		return { Nebula::ShaderLanguage::GLSL,R"glsl(#version 330 core
 layout(location = 0) in vec3 a_Position;
@@ -484,83 +400,6 @@ void main(){ FragColor = vec4(0.0, 1.0, 1.0, 1.0); })glsl","OpenGL Wireframe Cya
 	}
 
 #if defined(_WIN32)
-	struct ConsoleCommandState
-	{
-		std::mutex mutex;
-		std::atomic<bool> running{ false };
-		std::atomic<bool> openRequested{ false };
-		bool hasResizeRequest = false;
-		uint32_t resizeWidth = 0;
-		uint32_t resizeHeight = 0;
-		std::string lastStatus = "OSD active";
-	};
-
-	void ConsoleInputLoop(ConsoleCommandState* state)
-	{
-		std::cout << "[Console] Komutlar: help, resolution <w> <h>, status <metin>, quit\n";
-		std::string line;
-		while (state->running.load() && std::getline(std::cin, line))
-		{
-			std::istringstream iss(line);
-			std::string cmd;
-			iss >> cmd;
-			cmd = ToLower(cmd);
-			std::lock_guard<std::mutex> lock(state->mutex);
-			if (cmd == "help")
-			{
-				state->lastStatus = "Komutlar: help | resolution <w> <h> | status <metin> | quit";
-			}
-			else if (cmd == "resolution")
-			{
-				uint32_t w = 0, h = 0;
-				if (iss >> w >> h && w >= 320 && h >= 240)
-				{
-					state->hasResizeRequest = true;
-					state->resizeWidth = w;
-					state->resizeHeight = h;
-					state->lastStatus = "Resolution istegi alindi: " + std::to_string(w) + "x" + std::to_string(h);
-				}
-				else
-				{
-					state->lastStatus = "Hatali resolution. Ornek: resolution 1920 1080";
-				}
-			}
-			else if (cmd == "status")
-			{
-				std::string statusText;
-				std::getline(iss, statusText);
-				if (!statusText.empty() && statusText.front() == ' ') statusText.erase(statusText.begin());
-				state->lastStatus = statusText.empty() ? "Durum mesaji temizlendi" : statusText;
-			}
-			else if (cmd == "quit")
-			{
-				state->running.store(false);
-				break;
-			}
-			else if (!cmd.empty())
-			{
-				state->lastStatus = "Bilinmeyen komut: " + cmd;
-			}
-		}
-	}
-
-	bool EnsureCommandConsole(ConsoleCommandState& state)
-	{
-		if (GetConsoleWindow() == nullptr)
-		{
-			if (!AllocConsole()) {
-				return false;
-			}
-			FILE* outDummy = nullptr;
-			freopen_s(&outDummy, "CONOUT$", "w", stdout);
-			freopen_s(&outDummy, "CONOUT$", "w", stderr);
-			FILE* inDummy = nullptr;
-			freopen_s(&inDummy, "CONIN$", "r", stdin);
-		}
-		state.running.store(true);
-		return true;
-	}
-
 	void DrawOverlayText(HWND hwnd, const std::vector<std::string>& lines)
 	{
 		HDC hdc = GetDC(hwnd);
@@ -628,11 +467,8 @@ int main(int argc, char** argv)
 	bool lastMDown = false;
 	bool lastFDown = false;
 	bool wireframe = true;
-	bool showPrimitiveModels = false;
-	bool lastPDown = false;
 	auto primitivePipeline = NebulaApp::CreatePrimitivePipeline();
 	size_t primitiveIndex = 0;
-	ShapeType activeShape = ShapeType::SquarePrism;
 	struct CameraState {
 		Vec3 position{ 0,0,0 };
 		OrientationState orientation{};
@@ -647,14 +483,10 @@ int main(int argc, char** argv)
 	const std::string backendInfo3 = GetBackendRuntimeInfo("vulkan");  // "Unknown backend"
 
 #if defined(_WIN32)
-	ConsoleCommandState consoleState;
-	std::thread consoleThread;
-	bool lastTildeDown = false;
 	bool lastCtrlNum1Down = false;
 	POINT prevMouse{ 0,0 };
 	GetCursorPos(&prevMouse);
 	float mouseDeltaX = 0.0f, mouseDeltaY = 0.0f;
-	std::string overlayStatus = "OSD aktif | ` tusu: komut konsolu";
 #endif
 	std::cout << "[Renderer] Backend: " << GetBackendDisplayName(requestedBackend) << " | " << backendInfo << "\n";
 
@@ -690,20 +522,11 @@ int main(int argc, char** argv)
 			settings.antialiasing = !settings.antialiasing;
 			renderer.SetAntiAliasingEnabled(settings.antialiasing);
 			SaveSettings(settingsPath, settings);
-			overlayStatus = std::string("AA toggled: ") + (settings.antialiasing ? "ON" : "OFF");
 		}
 		lastCtrlNum1Down = ctrlNum1;
 		const bool mDown = IsKeyDown('M');
-		if (mDown && !lastMDown) {
-			if (showPrimitiveModels) primitiveIndex = (primitiveIndex + 1) % primitivePipeline.size();
-			else activeShape = static_cast<ShapeType>((static_cast<uint32_t>(activeShape) + 1u) % static_cast<uint32_t>(ShapeType::Count));
-		}
+		if (mDown && !lastMDown) primitiveIndex = (primitiveIndex + 1) % primitivePipeline.size();
 		lastMDown = mDown;
-		const bool pDown = IsKeyDown('P');
-		if (pDown && !lastPDown) {
-			showPrimitiveModels = !showPrimitiveModels;
-		}
-		lastPDown = pDown;
 		const bool fDown = IsKeyDown('F');
 		if (fDown && !lastFDown) wireframe = !wireframe;
 		lastFDown = fDown;
@@ -713,48 +536,11 @@ int main(int argc, char** argv)
 		mouseDeltaY = static_cast<float>(mousePos.y - prevMouse.y);
 		prevMouse = mousePos;
 
-		const bool tildeDown = IsKeyDown(VK_OEM_3);
-		if (tildeDown && !lastTildeDown)
-		{
-			if (EnsureCommandConsole(consoleState) && !consoleThread.joinable())
-			{
-				consoleThread = std::thread(ConsoleInputLoop, &consoleState);
-				overlayStatus = "Komut konsolu acildi";
-			}
-		}
-		lastTildeDown = tildeDown;
-
-		{
-			std::lock_guard<std::mutex> lock(consoleState.mutex);
-			if (!consoleState.lastStatus.empty())
-			{
-				overlayStatus = consoleState.lastStatus;
-			}
-			if (consoleState.hasResizeRequest && window)
-			{
-				settings.width = consoleState.resizeWidth;
-				settings.height = consoleState.resizeHeight;
-				RECT r{ 0,0,(LONG)settings.width,(LONG)settings.height };
-				AdjustWindowRect(&r, WS_OVERLAPPEDWINDOW, FALSE);
-				SetWindowPos(window->GetHandle(), nullptr, 0, 0, r.right - r.left, r.bottom - r.top, SWP_NOMOVE | SWP_NOZORDER);
-				SaveSettings(settingsPath, settings);
-				overlayStatus = "Pencere boyutu guncellendi: " + std::to_string(settings.width) + "x" + std::to_string(settings.height);
-				consoleState.hasResizeRequest = false;
-			}
-		}
 #endif
 
 		auto primitive = primitivePipeline[primitiveIndex]->Generate();
-		Nebula::MeshDescription meshDesc;
-		if (showPrimitiveModels)
-		{
-			auto transformedPrimitive = TransformPrimitiveData(primitive, transform);
-			meshDesc = transformedPrimitive.pointCloud ? NebulaApp::BuildPointMesh(transformedPrimitive) : NebulaApp::BuildMesh(transformedPrimitive, wireframe);
-		}
-		else
-		{
-			meshDesc = CreateShapeMesh(activeShape, transform);
-		}
+		auto transformedPrimitive = TransformPrimitiveData(primitive, transform);
+		Nebula::MeshDescription meshDesc = transformedPrimitive.pointCloud ? NebulaApp::BuildPointMesh(transformedPrimitive) : NebulaApp::BuildMesh(transformedPrimitive, wireframe);
 		auto mesh = renderer.CreateMesh(meshDesc);
 		renderer.BeginFrame(0.0f, 0.0f, 0.0f, 1.0f);
 		renderer.Submit(mesh, material);
@@ -775,8 +561,8 @@ int main(int argc, char** argv)
 			Vec3 forward = ApplyRotation({ 0,0,1 }, transform.orientation);
 			std::vector<std::string> osdLines = {
 				"Backend: " + GetBackendDisplayName(requestedBackend) + " (" + backendInfo + ")",
-				std::string("Mode   : ") + (showPrimitiveModels ? "Primitive" : "Basic Shape"),
-				std::string("Object : ") + (showPrimitiveModels ? primitivePipeline[primitiveIndex]->Name() : ShapeName(activeShape)),
+				"Mode   : Primitive",
+				std::string("Object : ") + primitivePipeline[primitiveIndex]->Name(),
 				"Pos X:" + f3(transform.position.x) + " Y:" + f3(transform.position.y) + " Z:" + f3(transform.position.z),
 				"Rot P:" + f3(transform.orientation.pitch) + " Y:" + f3(transform.orientation.yaw) + " R:" + f3(transform.orientation.roll),
 				"Forward: " + f3(forward.x) + "," + f3(forward.y) + "," + f3(forward.z),
@@ -786,11 +572,11 @@ int main(int argc, char** argv)
 				"FPS    : " + f3(fps),
 				"MouseD : " + f3(mouseDeltaX) + "," + f3(mouseDeltaY),
 				"AA     : " + std::string(settings.antialiasing ? "ON" : "OFF"),
-				std::string("Render : ") + (showPrimitiveModels ? (primitive.pointCloud ? "Points" : (wireframe ? "Wireframe" : "Solid")) : "Wireframe"),
+				std::string("Render : ") + (primitive.pointCloud ? "Points" : (wireframe ? "Wireframe" : "Solid")),
 				"Level  : " + std::to_string(static_cast<int>(primitiveIndex) + 1),
 				"Verts  : " + std::to_string(primitive.vertices.size()),
 				"Tris   : " + std::to_string(primitive.triangles.size() / 3),
-				"Keys   : P mode | M next object | R reset | F wireframe"
+				"Keys   : M next object | R reset | F wireframe"
 			};
 			DrawOverlayText(window->GetHandle(), osdLines);
 		}
@@ -814,13 +600,6 @@ int main(int argc, char** argv)
 #endif
 		std::this_thread::sleep_for(std::chrono::duration<float>(FixedFrameTimeSeconds));
 	}
-
-#if defined(_WIN32)
-	consoleState.running.store(false);
-	if (consoleThread.joinable()) {
-		consoleThread.join();
-	}
-#endif
 
 	renderer.Shutdown();
 	std::cout << "Interactive wireframe viewer ended on " << requestedBackend << " backend.\n";
