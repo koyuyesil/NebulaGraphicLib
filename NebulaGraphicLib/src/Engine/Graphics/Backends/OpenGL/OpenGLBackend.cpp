@@ -2,10 +2,16 @@
 
 #include <stdexcept>
 #include <utility>
-
+// OpenGLBackend.cpp en baþýna
+#if defined(_WIN32) && defined(NEBULA_ENABLE_OPENGL)
+#pragma comment(lib, "opengl32.lib")
+#endif
+// OpenGLBackend.cpp içinde, glad.h'den önce:
 #if defined(NEBULA_ENABLE_OPENGL)
-// Include your OpenGL loader before this file in a real build, e.g. glad/glad.h.
-#include <glad/glad.h>
+#define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
+#include <windows.h>
+#include <glad/glad.h>  // veya #include <GL/glew.h>
 #endif
 
 namespace Nebula
@@ -67,14 +73,44 @@ namespace Nebula
         return BackendType::OpenGL;
     }
 
-    void OpenGLBackend::Initialize(const BackendInitInfo&)
+    void OpenGLBackend::Initialize(const BackendInitInfo& info)
     {
 #if defined(NEBULA_ENABLE_OPENGL)
-        // The application/window layer owns context creation. At this point a current context and loader are expected.
+        // Context oluþtur ve aktif et
+        HWND hwnd = (HWND)info.nativeWindow;
+        if (!hwnd) return;
+
+        HDC hdc = GetDC(hwnd);
+
+        PIXELFORMATDESCRIPTOR pfd = {};
+        pfd.nSize = sizeof(PIXELFORMATDESCRIPTOR);
+        pfd.nVersion = 1;
+        pfd.dwFlags = PFD_DRAW_TO_WINDOW | PFD_SUPPORT_OPENGL | PFD_DOUBLEBUFFER;
+        pfd.iPixelType = PFD_TYPE_RGBA;
+        pfd.cColorBits = 32;
+        pfd.cDepthBits = 24;
+        pfd.cStencilBits = 8;
+
+        int pixelFormat = ChoosePixelFormat(hdc, &pfd);
+        SetPixelFormat(hdc, pixelFormat, &pfd);
+
+        HGLRC glrc = wglCreateContext(hdc);
+        wglMakeCurrent(hdc, glrc);
+
+        // ÞÝMDÝ GLAD veya GLEW baþlat
+        if (!gladLoadGL()) return;
+
         glEnable(GL_DEPTH_TEST);
         SetAntiAliasingEnabled(true);
+
+        // Handle'larý sakla (Shutdown'da kullanmak için)
+        m_hdc = hdc;
+        m_glrc = glrc;
+        m_hwnd = hwnd;
+
         m_initialized = true;
 #else
+        (void)info;
         m_initialized = true;
 #endif
     }
@@ -116,11 +152,27 @@ namespace Nebula
 
     void OpenGLBackend::EndFrame()
     {
-        // SwapBuffers belongs to the application/window system that owns the OpenGL context.
+#if defined(NEBULA_ENABLE_OPENGL)
+        if (m_hdc)
+            SwapBuffers(m_hdc);
+#endif
     }
 
     void OpenGLBackend::Shutdown()
     {
+#if defined(NEBULA_ENABLE_OPENGL)
+        if (m_glrc)
+        {
+            wglMakeCurrent(NULL, NULL);
+            wglDeleteContext(m_glrc);
+            m_glrc = nullptr;
+        }
+        if (m_hdc && m_hwnd)
+        {
+            ReleaseDC(m_hwnd, m_hdc);
+            m_hdc = nullptr;
+        }
+#endif
         m_initialized = false;
     }
 

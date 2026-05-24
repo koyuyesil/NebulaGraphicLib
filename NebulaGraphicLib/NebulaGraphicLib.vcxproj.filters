@@ -36,6 +36,12 @@
     <ClCompile Include="src\Engine\Geometry\PrimitiveFactory.cpp">
       <Filter>Kaynak Dosyalar</Filter>
     </ClCompile>
+    <ClCompile Include="src\Game.Runtime\PrimitiveSystem.cpp">
+      <Filter>Kaynak Dosyalar</Filter>
+    </ClCompile>
+    <ClCompile Include="src\glad.c">
+      <Filter>Kaynak Dosyalar</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="src/Engine/Graphics/Backends/DirectX11/DirectX11Backend.h">
@@ -65,9 +71,16 @@
     <ClInclude Include="src\Engine\Geometry\PrimitiveFactory.h">
       <Filter>Üst Bilgi Dosyaları</Filter>
     </ClInclude>
+    <ClInclude Include="include\glad\glad.h">
+      <Filter>Üst Bilgi Dosyaları</Filter>
+    </ClInclude>
+    <ClInclude Include="include\KHR\khrplatform.h">
+      <Filter>Üst Bilgi Dosyaları</Filter>
+    </ClInclude>
   </ItemGroup>
   <ItemGroup>
     <None Include="docs\Architecture.md" />
     <None Include="settings.json" />
+    <None Include="packages.config" />
   </ItemGroup>
 </Project>

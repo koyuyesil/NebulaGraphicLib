@@ -525,10 +525,9 @@ int main(int argc, char** argv)
 #if defined(_WIN32)
         if (window)
         {
-            wchar_t title[768];
-            swprintf_s(title, L"[ %S ] | OSD | Backend:%S (%S) | AA:%S | Shape:%S | FPS:%.1f",
-                settings.title.c_str(), GetBackendDisplayName(requestedBackend).c_str(), backendInfo.c_str(), settings.antialiasing ? "On" : "Off", (showPrimitiveModels ? primitivePipeline[primitiveIndex]->Name() : ShapeName(activeShape)), fps);
-            window->SetTitle(title);
+            // Geçici çözüm - basit bir başlık
+            std::string simpleTitle = "Nebula Graphic Lib - FPS: " + std::to_string((int)fps);
+            SetWindowTextA(window->GetHandle(), simpleTitle.c_str());
         }
 #endif
         std::this_thread::sleep_for(std::chrono::duration<float>(FixedFrameTimeSeconds));

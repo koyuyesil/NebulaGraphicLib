@@ -1,7 +1,11 @@
 #pragma once
 
 #include "../IRenderBackend.h"
-
+#if defined(NEBULA_ENABLE_OPENGL)
+#define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
+#include <windows.h>
+#endif
 namespace Nebula
 {
     class OpenGLBackend final : public IRenderBackend
@@ -21,6 +25,11 @@ namespace Nebula
         std::shared_ptr<Material> CreateMaterial(std::shared_ptr<Shader> shader) override;
 
     private:
+#if defined(NEBULA_ENABLE_OPENGL)
+        HWND m_hwnd = nullptr;
+        HDC m_hdc = nullptr;
+        HGLRC m_glrc = nullptr;
+#endif
         bool m_initialized = false;
         bool m_antialiasingEnabled = true;
     };
