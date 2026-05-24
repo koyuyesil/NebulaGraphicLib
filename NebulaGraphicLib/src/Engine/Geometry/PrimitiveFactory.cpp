@@ -22,6 +22,7 @@ namespace Nebula::Geometry {
 					 a.x * b.y - a.y * b.x };
 		}
 
+
 		void AddTriLines(const std::vector<uint32_t>& triangles, std::vector<uint32_t>& lines) {
 			for (size_t i = 0; i + 2 < triangles.size(); i += 3) {
 				lines.insert(lines.end(), { triangles[i], triangles[i + 1],
@@ -84,6 +85,8 @@ namespace Nebula::Geometry {
 				3,2,6, 3,6,7, // top
 				4,5,1, 4,1,0  // bottom
 			};
+			for (auto& v : d.vertices)
+				v = Normalize(v);
 			AddTriLines(d.triangles, d.lines);
 			return d;
 		}
@@ -109,10 +112,11 @@ namespace Nebula::Geometry {
 				0,2,4, 0,4,3, 0,3,5, 0,5,2,
 				1,4,2, 1,2,5, 1,5,3, 1,3,4
 			};
+
 			AddTriLines(d.triangles, d.lines);
 			return d;
 		}
-		
+
 		PrimitiveData BuildIcosahedron() {
 			PrimitiveData d;
 			float p = (1 + std::sqrt(5.0f)) * 0.5f;
@@ -133,47 +137,77 @@ namespace Nebula::Geometry {
 			AddTriLines(d.triangles, d.lines);
 			return d;
 		}
-		
-		PrimitiveData BuildDodecahedron() {
+
+		PrimitiveData BuildDodecahedron(float radius = 1.0f)
+		{
 			PrimitiveData d;
 
-			float phi = (1.0f + std::sqrt(5.0f)) * 0.5f;  // altın oran
-			float a = 1.0f / phi;                         // 1/φ
-			float b = 1.0f;
+			constexpr float phi = 1.6180339887498948482f;
+			constexpr float invPhi = 1.0f / phi;
 
-			// 20 köşe (normalize edilmemiş)
-			std::vector<Vec3> raw = {
-				{  b,  b,  b}, {  b,  b, -b}, {  b, -b,  b}, {  b, -b, -b},
-				{ -b,  b,  b}, { -b,  b, -b}, { -b, -b,  b}, { -b, -b, -b},
-				{  0,  a,  b}, {  0,  a, -b}, {  0, -a,  b}, {  0, -a, -b},
-				{  a,  b,  0}, {  a, -b,  0}, { -a,  b,  0}, { -a, -b,  0},
-				{  b,  0,  a}, {  b,  0, -a}, { -b,  0,  a}, { -b,  0, -a}
+			d.vertices =
+			{
+				{-1,-1,-1}, { 1,-1,-1}, { 1, 1,-1}, {-1, 1,-1},
+				{-1,-1, 1}, { 1,-1, 1}, { 1, 1, 1}, {-1, 1, 1},
+
+				{ 0,-invPhi,-phi}, { 0, invPhi,-phi},
+				{ 0,-invPhi, phi}, { 0, invPhi, phi},
+
+				{-invPhi,-phi,0}, { invPhi,-phi,0},
+				{-invPhi, phi,0}, { invPhi, phi,0},
+
+				{-phi,0,-invPhi}, { phi,0,-invPhi},
+				{-phi,0, invPhi}, { phi,0, invPhi}
 			};
 
-			// Normalize et ve d.vertices'e aktar
-			for (auto& v : raw) d.vertices.push_back(Normalize(v));
+			for (auto& v : d.vertices)
+			{
+				v = Normalize(v);
 
-			// 12 beşgen yüz (her biri 5 köşe indeksi)
-			static const uint32_t faces[12][5] = {
-				{0, 8, 16, 12, 4}, {0, 4, 14, 18, 2},
-				{0, 2, 10, 17, 8}, {1, 5, 15, 19, 3},
-				{1, 3, 11, 9, 5}, {1, 9, 13, 17, 10},
-				{2, 18, 6, 11, 10}, {3, 19, 7, 13, 11},
-				{4, 12, 6, 14, 4}, {5, 9, 13, 15, 5},   // bu satırda 4 ve 5 hatalıydı, düzeltildi
-				{6, 12, 16, 7, 19}, {7, 16, 8, 17, 13}   // bu da düzeltildi
+				v.x *= radius;
+				v.y *= radius;
+				v.z *= radius;
+			}
+
+			static const uint32_t faces[12][5] =
+			{
+				{0,16,3,9,8},
+				{0,8,1,13,12},
+				{0,12,4,18,16},
+
+				{1,8,9,2,17},
+				{1,17,19,5,13},
+
+				{2,9,3,14,15},
+				{2,15,6,19,17},
+
+				{3,16,18,7,14},
+
+				{4,10,11,7,18},
+				{5,19,6,11,10},
+
+				{4,12,13,5,10},
+
+				{6,15,14,7,11}
 			};
 
-			// Beşgenleri üçgenlere böl (fan yöntemi)
-			for (auto& face : faces) {
-				uint32_t v0 = face[0];
-				for (int i = 1; i < 4; ++i) {
-					d.triangles.push_back(v0);
-					d.triangles.push_back(face[i]);
-					d.triangles.push_back(face[i + 1]);
-				}
+			for (const auto& f : faces)
+			{
+				d.triangles.push_back(f[0]);
+				d.triangles.push_back(f[1]);
+				d.triangles.push_back(f[2]);
+
+				d.triangles.push_back(f[0]);
+				d.triangles.push_back(f[2]);
+				d.triangles.push_back(f[3]);
+
+				d.triangles.push_back(f[0]);
+				d.triangles.push_back(f[3]);
+				d.triangles.push_back(f[4]);
 			}
 
 			AddTriLines(d.triangles, d.lines);
+
 			return d;
 		}
 
@@ -209,7 +243,7 @@ namespace Nebula::Geometry {
 		}
 
 		PrimitiveData BuildTriangularPrism() { return BuildNGonPrism(3); }
-		PrimitiveData BuildSquarePrism() { return BuildNGonPrism(4); } 
+		PrimitiveData BuildSquarePrism() { return BuildNGonPrism(4); }
 		PrimitiveData BuildPentagonalPrism() { return BuildNGonPrism(5); }
 		PrimitiveData BuildHexagonalPrism() { return BuildNGonPrism(6); }
 
@@ -240,7 +274,7 @@ namespace Nebula::Geometry {
 			return d;
 		}
 
-		PrimitiveData BuildSquarePyramid() { return BuildNGonPyramid(4); }	
+		PrimitiveData BuildSquarePyramid() { return BuildNGonPyramid(4); }
 		PrimitiveData BuildPentagonalPyramid() { return BuildNGonPyramid(5); }
 		PrimitiveData BuildHexagonalPyramid() { return BuildNGonPyramid(6); }
 
@@ -534,7 +568,7 @@ namespace Nebula::Geometry {
 			}
 			return d;
 		}
-		
+
 		PrimitiveData BuildFibonacci() {
 			PrimitiveData d;
 			d.pointCloud = true;
@@ -552,8 +586,8 @@ namespace Nebula::Geometry {
 			}
 			return d;
 		}
-		
-	
+
+
 		class StaticGenerator final : public IPrimitiveGenerator {
 		public:
 			StaticGenerator(std::string name, PrimitiveData data) : m_name(std::move(name)), m_data(std::move(data)) {}
@@ -578,7 +612,7 @@ namespace Nebula::Geometry {
 
 		// Prismatic shapes
 		pipeline.push_back(std::make_shared<StaticGenerator>("Triangular Prism", BuildTriangularPrism()));
-		pipeline.push_back(std::make_shared<StaticGenerator>("Triangular Prism", BuildSquarePrism()));
+		pipeline.push_back(std::make_shared<StaticGenerator>("Square Prism", BuildSquarePrism()));
 		pipeline.push_back(std::make_shared<StaticGenerator>("Pentagonal Prism", BuildPentagonalPrism()));
 		pipeline.push_back(std::make_shared<StaticGenerator>("Hexagonal Prism", BuildHexagonalPrism()));
 
