@@ -27,22 +27,17 @@ private:
     std::string m_name;
     PrimitiveData m_data;
 };
-
+//parametrik yapýlacak subdivision eklenecek
 PrimitiveData BuildIcosahedron() { PrimitiveData d; float p = (1 + std::sqrt(5.0f)) * 0.5f; float a = 1.0f / p, b = 1.0f; d.vertices = {{-a,0,b},{a,0,b},{-a,0,-b},{a,0,-b},{0,b,a},{0,b,-a},{0,-b,a},{0,-b,-a},{b,a,0},{-b,a,0},{b,-a,0},{-b,-a,0}}; for (auto& v : d.vertices) v = Normalize(v); d.triangles = {0,1,4,0,4,9,9,4,5,4,8,5,4,1,8,8,1,10,8,10,3,5,8,3,5,3,2,2,3,7,7,3,10,7,10,6,7,6,11,11,6,0,0,6,1,6,10,1,9,5,2,9,2,11,9,11,0,11,2,7}; AddTriLines(d.triangles, d.lines); return d; }
 PrimitiveData BuildUvSphere() { PrimitiveData d; constexpr int lat = 12, lon = 24; for (int y = 0; y <= lat; ++y) { float v = float(y) / lat; float th = v * kPi; for (int x = 0; x <= lon; ++x) { float u = float(x) / lon; float ph = u * 2 * kPi; d.vertices.push_back({std::sin(th)*std::cos(ph),std::cos(th),std::sin(th)*std::sin(ph)}); } } for (int y = 0; y < lat; ++y) for (int x = 0; x < lon; ++x) { uint32_t i = y * (lon + 1) + x, n = i + lon + 1; d.triangles.insert(d.triangles.end(), {i,n,i+1,i+1,n,n+1}); } AddTriLines(d.triangles, d.lines); return d; }
 PrimitiveData BuildFibonacci() { PrimitiveData d; d.pointCloud = true; constexpr int c = 600; float ga = kPi * (3 - std::sqrt(5.0f)); for (int i = 0; i < c; ++i) { float y = 1 - (2.0f * i) / (c - 1); float r = std::sqrt(std::max(0.0f, 1 - y * y)); float t = ga * i; d.vertices.push_back({ std::cos(t) * r,y,std::sin(t) * r }); } return d; }
 } // namespace
 
 std::vector<std::shared_ptr<IPrimitiveGenerator>> CreateDefaultPrimitivePipeline() {
-    auto ico = BuildIcosahedron();
-    std::vector<std::shared_ptr<IPrimitiveGenerator>> pipeline;
-    pipeline.push_back(std::make_shared<StaticGenerator>("Icosahedron (L1)", ico));
-    pipeline.push_back(std::make_shared<StaticGenerator>("UV Sphere (L2 Debug)", BuildUvSphere()));
-    pipeline.push_back(std::make_shared<StaticGenerator>("Cube Sphere (L3)", BuildUvSphere()));
-    pipeline.push_back(std::make_shared<StaticGenerator>("Icosphere L1 (L4)", ico));
-    pipeline.push_back(std::make_shared<StaticGenerator>("Icosphere L2 (L4)", ico));
-    pipeline.push_back(std::make_shared<StaticGenerator>("Icosphere L3+ (L5)", BuildUvSphere()));
-    pipeline.push_back(std::make_shared<StaticGenerator>("Fibonacci Distribution (L6)", BuildFibonacci()));
+    std::vector<std::shared_ptr<IPrimitiveGenerator>> pipeline;   
+    pipeline.push_back(std::make_shared<StaticGenerator>("UV Sphere", BuildUvSphere()));
+    pipeline.push_back(std::make_shared<StaticGenerator>("Fibonacci Distribution", BuildFibonacci()));
+    pipeline.push_back(std::make_shared<StaticGenerator>("Icosahedron", BuildIcosahedron()));
     return pipeline;
 }
 

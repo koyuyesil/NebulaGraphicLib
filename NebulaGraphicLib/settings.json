@@ -3,7 +3,7 @@
     "width": 1440,
     "height": 1080
   },
-  "antialiasing": true,
+  "antialiasing": false,
   "backend": "opengl",
   "title": "Nebula Graphic Lib - Wireframe Viewer"
 }

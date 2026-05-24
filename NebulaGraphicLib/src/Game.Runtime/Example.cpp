@@ -49,7 +49,6 @@ namespace
     constexpr const char* OsDefaultBackend = "opengl";
 #endif
 
-
     std::string ToLower(std::string text)
     {
         std::transform(text.begin(), text.end(), text.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
@@ -90,7 +89,6 @@ namespace
         while (end < json.size() && json[end] != ',' && json[end] != '}' && !std::isspace(static_cast<unsigned char>(json[end]))) { ++end; }
         return json.substr(start, end - start);
     }
-
 
     bool TryParseUInt(const std::string& value, uint32_t minValue, uint32_t& outValue)
     {
@@ -242,13 +240,16 @@ namespace
     Vec3 RotateAroundX(Vec3 p, float a) { float s = std::sin(a), c = std::cos(a); return { p.x,p.y * c - p.z * s,p.y * s + p.z * c }; }
     Vec3 RotateAroundY(Vec3 p, float a) { float s = std::sin(a), c = std::cos(a); return { p.x * c + p.z * s,p.y,-p.x * s + p.z * c }; }
     Vec3 RotateAroundZ(Vec3 p, float a) { float s = std::sin(a), c = std::cos(a); return { p.x * c - p.y * s,p.x * s + p.y * c,p.z }; }
-
     Vec3 ApplyRotation(Vec3 p, const OrientationState& o) { p = RotateAroundX(p, o.pitch); p = RotateAroundY(p, o.yaw); return RotateAroundZ(p, o.roll); }
-    Vec3 Normalize(Vec3 v){ const float m=std::sqrt(v.x*v.x+v.y*v.y+v.z*v.z); if(m<1e-5f) return {0,0,0}; return {v.x/m,v.y/m,v.z/m}; }
+    Vec3 Normalize(Vec3 v) { const float m = std::sqrt(v.x * v.x + v.y * v.y + v.z * v.z); if (m < 1e-5f) return { 0,0,0 }; return { v.x / m,v.y / m,v.z / m }; }
+
+
     struct ProjectionParams{ float cameraDistance=4.2f; float focalLength=1.45f; float nearPlane=0.1f; float farPlane=20.0f; };
+
     ProjectionParams ComputeProjectionFromVertices(const std::vector<Vec3>& vertices,const TransformState& tr){ float maxRadius=0.0f; for(const Vec3& v:vertices){ Vec3 p=ApplyRotation(v,tr.orientation); p.x*=tr.scale.x; p.y*=tr.scale.y; p.z*=tr.scale.z; const float radius=std::sqrt(p.x*p.x+p.y*p.y+p.z*p.z); maxRadius=std::max(maxRadius,radius);} ProjectionParams params{}; params.cameraDistance=std::max(2.4f,maxRadius*2.3f+1.0f); params.nearPlane=std::max(0.05f,params.cameraDistance-maxRadius*1.6f); params.farPlane=params.cameraDistance+maxRadius*4.0f+10.0f; return params; }
     Vec3 ProjectToClipSpace(Vec3 point,const ProjectionParams& params){ const float viewZ=point.z+params.cameraDistance; const float inverseZ=params.focalLength/std::max(0.05f,viewZ); const float depth=(viewZ-params.nearPlane)/std::max(0.001f,params.farPlane-params.nearPlane); return {point.x*inverseZ,point.y*inverseZ,depth*2.0f-1.0f}; }
     NebulaApp::PrimitiveData TransformPrimitiveData(const NebulaApp::PrimitiveData& source,const TransformState& tr){ NebulaApp::PrimitiveData out=source; for(auto& v:out.vertices){ Vec3 p{v.x,v.y,v.z}; p=ApplyRotation(p,tr.orientation); p.x*=tr.scale.x; p.y*=tr.scale.y; p.z*=tr.scale.z; p.x+=tr.position.x; p.y+=tr.position.y; p.z+=tr.position.z; v={p.x,p.y,p.z}; } return out; }
+    
     Nebula::MeshDescription BuildWireframeMesh(const std::vector<Vec3>& verts,const std::vector<uint32_t>& edges,const TransformState& tr){ Nebula::MeshDescription mesh; mesh.vertices.reserve(verts.size()*3); mesh.indices=edges; mesh.topology=Nebula::PrimitiveTopology::Lines; const ProjectionParams projection=ComputeProjectionFromVertices(verts,tr); for(const Vec3& v:verts){ Vec3 p=ApplyRotation(v,tr.orientation); p.x*=tr.scale.x; p.y*=tr.scale.y; p.z*=tr.scale.z; p.x+=tr.position.x; p.y+=tr.position.y; p.z+=tr.position.z; Vec3 clip=ProjectToClipSpace(p,projection); mesh.vertices.push_back(clip.x); mesh.vertices.push_back(clip.y); mesh.vertices.push_back(clip.z);} mesh.vertexStrideBytes=3*sizeof(float); mesh.layout={{Nebula::VertexAttributeSemantic::Position,0,0,3}}; return mesh; }
     Nebula::MeshDescription CreateShapeMesh(ShapeType shape,const TransformState& tr){ if(shape==ShapeType::TriangularPrism){ const std::vector<Vec3> v={{-0.8f,-0.55f,-0.6f},{0.8f,-0.55f,-0.6f},{0.0f,0.75f,-0.6f},{-0.8f,-0.55f,0.6f},{0.8f,-0.55f,0.6f},{0.0f,0.75f,0.6f}}; const std::vector<uint32_t> e={0,1,1,2,2,0,3,4,4,5,5,3,0,3,1,4,2,5}; return BuildWireframeMesh(v,e,tr);} if(shape==ShapeType::HexagonalPrism){ std::vector<Vec3> v; v.reserve(12); for(int i=0;i<6;++i){ float a=(2.0f*Pi*i)/6.0f; v.push_back({0.75f*std::cos(a),0.75f*std::sin(a),-0.55f}); } for(int i=0;i<6;++i){ float a=(2.0f*Pi*i)/6.0f; v.push_back({0.75f*std::cos(a),0.75f*std::sin(a),0.55f}); } std::vector<uint32_t> e; for(uint32_t i=0;i<6;++i){ e.push_back(i); e.push_back((i+1)%6); e.push_back(i+6); e.push_back(((i+1)%6)+6); e.push_back(i); e.push_back(i+6);} return BuildWireframeMesh(v,e,tr);} if(shape==ShapeType::Sphere){ const float phi=(1.0f+std::sqrt(5.0f))*0.5f; const float a=1.0f/phi; const float b=1.0f; std::vector<Vec3> v={{-a,0,b},{a,0,b},{-a,0,-b},{a,0,-b},{0,b,a},{0,b,-a},{0,-b,a},{0,-b,-a},{b,a,0},{-b,a,0},{b,-a,0},{-b,-a,0},{0.0f,0.0f,0.0f}}; for(auto& p:v){ p=Normalize(p); p.x*=0.95f; p.y*=0.95f; p.z*=0.95f;} std::vector<uint32_t> e={0,1,0,4,0,6,0,9,0,11,1,4,1,6,1,8,1,10,2,3,2,5,2,7,2,9,2,11,3,5,3,7,3,8,3,10,4,5,4,8,4,9,5,8,5,9,6,7,6,10,6,11,7,10,7,11,8,10,9,11}; return BuildWireframeMesh(v,e,tr);} const std::vector<Vec3> v={{-0.7f,-0.7f,-0.7f},{0.7f,-0.7f,-0.7f},{0.7f,0.7f,-0.7f},{-0.7f,0.7f,-0.7f},{-0.7f,-0.7f,0.7f},{0.7f,-0.7f,0.7f},{0.7f,0.7f,0.7f},{-0.7f,0.7f,0.7f}}; const std::vector<uint32_t> e={0,1,1,2,2,3,3,0,4,5,5,6,6,7,7,4,0,4,1,5,2,6,3,7}; return BuildWireframeMesh(v,e,tr);}
     const char* ShapeName(ShapeType s){ switch(s){ case ShapeType::TriangularPrism:return "Triangular Prism"; case ShapeType::SquarePrism:return "Square Prism"; case ShapeType::Sphere:return "Sphere"; case ShapeType::HexagonalPrism:return "Hexagonal Prism"; default:return "Unknown"; } }
