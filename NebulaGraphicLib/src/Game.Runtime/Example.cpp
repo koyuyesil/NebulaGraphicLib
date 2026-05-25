@@ -319,6 +319,37 @@ namespace
 	}
 #endif
 
+	struct Quaternion {
+		float w, x, y, z;
+	};
+
+	Quaternion FromEuler(float pitch, float yaw, float roll) {
+		// ZYX Euler'dan kuaterniyon (gimbal lock yok)
+		float cy = cos(yaw * 0.5f), sy = sin(yaw * 0.5f);
+		float cp = cos(pitch * 0.5f), sp = sin(pitch * 0.5f);
+		float cr = cos(roll * 0.5f), sr = sin(roll * 0.5f);
+		return {
+			cr * cp * cy + sr * sp * sy,
+			sr * cp * cy - cr * sp * sy,
+			cr * sp * cy + sr * cp * sy,
+			cr * cp * sy - sr * sp * cy
+		};
+	}
+
+	Vec3 RotateByQuat(const Vec3& v, const Quaternion& q) {
+		Quaternion pv = { 0, v.x, v.y, v.z };
+		// q * pv * q_conj
+		float wx = q.w * pv.x + q.x * pv.w + q.y * pv.z - q.z * pv.y;
+		float wy = q.w * pv.y - q.x * pv.z + q.y * pv.w + q.z * pv.x;
+		float wz = q.w * pv.z + q.x * pv.y - q.y * pv.x + q.z * pv.w;
+		float ww = q.w * pv.w - q.x * pv.x - q.y * pv.y - q.z * pv.z;
+		// sonuç = conj(q) * (q * pv) benzeri, kısaltılmış:
+		float rx = wx * q.w - wy * q.z + wz * q.y - ww * q.x;
+		float ry = wy * q.w + wx * q.z - wz * q.x - ww * q.y;
+		float rz = wz * q.w - wx * q.y + wy * q.x - ww * q.z;
+		return { rx, ry, rz };
+	}
+
 	Vec3 RotateAroundX(Vec3 p, float a) {
 		float s = std::sin(a), c = std::cos(a);
 		return { p.x,p.y * c - p.z * s,p.y * s + p.z * c };
