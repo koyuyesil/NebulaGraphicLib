@@ -9,14 +9,24 @@ int main(void)
     /* Initialize the library */
     if (!glfwInit())
         return -1;
+    GLFWmonitor* monitor = glfwGetPrimaryMonitor();
+    const GLFWvidmode* mode = glfwGetVideoMode(monitor);
 
+    int windowWidth = 640;
+    int windowHeight = 480;
+
+    int posX = (mode->width - windowWidth) / 2;
+    int posY = (mode->height - windowHeight) / 2;
     /* Create a windowed mode window and its OpenGL context */
-    window = glfwCreateWindow(640, 480, "Hello World", NULL, NULL);
+    window = glfwCreateWindow(windowWidth, windowHeight, "Hello World", NULL, NULL);
+
     if (!window)
     {
         glfwTerminate();
         return -1;
     }
+
+    glfwSetWindowPos(window, posX, posY);
 
     /* Make the window's context current */
     glfwMakeContextCurrent(window);
@@ -29,6 +39,11 @@ int main(void)
 
     }
     std::cout << "Status: Using GLEW " << glewGetString(GLEW_VERSION) << std::endl;
+
+    if (glewIsSupported("GL_VERSION_4_4"))
+    {
+		std::cout << "Ready for OpenGL 4.4" << std::endl;
+    }
 
     /* Loop until the user closes the window */
     while (!glfwWindowShouldClose(window))
