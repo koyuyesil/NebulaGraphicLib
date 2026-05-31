@@ -211,7 +211,7 @@ int main(void)
 		
 
 		//glDrawArrays(GL_TRIANGLES, 0, 6);
-		GlCall(glDrawElements(GL_TRIANGLES, 6, GL_INT, nullptr));//index buffer eklenince buna dönüştü
+		GlCall(glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_INT, nullptr));//index buffer eklenince buna dönüştü
 
 		
 		/* Swap front and back buffers */

@@ -365,3 +365,5 @@ FodyWeavers.xsd
 
 !Dependencies/
 !Dependencies/**/*
+/enc_temp_folder/
+/enc_temp_folder/**/*
