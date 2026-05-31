@@ -3,6 +3,17 @@
 #include <iostream>
 #include <fstream>
 #include <sstream>
+
+// Taşınabilir COUNT makrosu
+#ifdef _MSC_VER
+	// MSVC: Derleyicinin güvenli versiyonunu kullan
+#define COUNT(x) _countof(x)
+#else
+	// Diğer derleyiciler (GCC, Clang, MinGW): Standart yöntem
+#define COUNT(x) (sizeof(x) / sizeof((x)[0]))
+#endif
+
+
 struct ShaderProgramSource
 {
 	std::string VertexSource;
@@ -123,23 +134,32 @@ int main(void)
 	{
 		std::cout << "Ready for OpenGL 4.4" << std::endl;
 	}
-	float positions[21] = {
+	float positions[12] = {
 		-0.5f, -0.5f, 0,
 		0.5f, -0.5f, 0,
 		0.5f,  0.5f, 0,
-		0.5f,  0.5f, 0,
+
 		-0.5f, 0.5f, 0,
-		-0.5f, -0.5f, 0,
-
-
 	};
-	unsigned int buffer;
 
+	unsigned int indices[6] = {
+		0, 1, 2,
+		2, 3, 0 };
+	unsigned int COUNT=COUNT(indices);
+
+	unsigned int buffer;
 	glGenBuffers(1, &buffer);
 	glBindBuffer(GL_ARRAY_BUFFER, buffer);
 	glBufferData(GL_ARRAY_BUFFER, sizeof(positions), positions, GL_STATIC_DRAW);
-	glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 3 * sizeof(float), (void*)0);
+
+	glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 3 * sizeof(float), (void*)0);//boyut sayısına göre 
 	glEnableVertexAttribArray(0);
+
+	unsigned int ibo;
+	glGenBuffers(1, &ibo);
+	glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, ibo);
+	glBufferData(GL_ELEMENT_ARRAY_BUFFER, sizeof(indices), indices, GL_STATIC_DRAW);
+
 
 	ShaderProgramSource source = ParseShader("res/shaders/Basic.shader");
 	std::cout << "VERTEX" << std::endl;
@@ -156,8 +176,8 @@ int main(void)
 		/* Render here */
 		glClear(GL_COLOR_BUFFER_BIT);
 
-		glDrawArrays(GL_TRIANGLES, 0, 6);
-
+		//glDrawArrays(GL_TRIANGLES, 0, 6);
+		glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_INT, nullptr);//index buffer eklenince buna dönüştü
 		/* Swap front and back buffers */
 		glfwSwapBuffers(window);
 
