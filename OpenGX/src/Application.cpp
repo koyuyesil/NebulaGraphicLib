@@ -8,11 +8,43 @@
 #ifdef _MSC_VER
 	// MSVC: Derleyicinin güvenli versiyonunu kullan
 #define COUNT(x) _countof(x)
+#define ASSERT(x) if(!(x)) __debugbreak();
+#define GlCall(x) GLClearError();\
+	x;\
+	ASSERT(GLLogCall(#x,__FILE__,__LINE__))
 #else
 	// Diğer derleyiciler (GCC, Clang, MinGW): Standart yöntem
 #define COUNT(x) (sizeof(x) / sizeof((x)[0]))
+//#define ASSERT(x) if(!(x)) __debugbreak();
 #endif
 
+
+
+static void GLClearError()
+{
+	while (glGetError() != GL_NO_ERROR);
+}
+
+static bool GLLogCall()
+{
+	while (GLenum error = glGetError())
+	{
+		std::cerr << "[OpenGL Error] (" << error << ")" << std::endl;
+		return false;
+	}
+	return true;
+}
+
+static bool GLLogCall(const char* function, const char* file, int line)
+{
+	while (GLenum error = glGetError())
+	{
+		std::cerr << "[OpenGL Error] (" << error << "): " << function <<
+			" " << file << ":" << line << std::endl;
+		return false;
+	}
+	return true;
+}
 
 struct ShaderProgramSource
 {
@@ -64,12 +96,12 @@ static unsigned int CompileShader(unsigned int type, const std::string& source)
 		int length;
 		glGetShaderiv(id, GL_INFO_LOG_LENGTH, &length);
 
-		char* message = (char*)alloca(length * sizeof(char));
+		char* message = (char*)_malloca(length * sizeof(char));
 		glGetShaderInfoLog(id, length, &length, message);
 		std::cerr << "Failed to compile "
 			<< (type == GL_VERTEX_SHADER ? "vertex" : "fragment")
 			<< " shader!\n"
-			<< message << std::endl;             // ✅ doğru yer
+			<< message << std::endl;
 
 		glDeleteShader(id);
 		return 0;
@@ -176,8 +208,12 @@ int main(void)
 		/* Render here */
 		glClear(GL_COLOR_BUFFER_BIT);
 
+		
+
 		//glDrawArrays(GL_TRIANGLES, 0, 6);
-		glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_INT, nullptr);//index buffer eklenince buna dönüştü
+		GlCall(glDrawElements(GL_TRIANGLES, 6, GL_INT, nullptr));//index buffer eklenince buna dönüştü
+
+		
 		/* Swap front and back buffers */
 		glfwSwapBuffers(window);
 
