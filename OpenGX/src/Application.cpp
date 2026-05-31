@@ -8,8 +8,8 @@ struct ShaderProgramSource
 	std::string VertexSource;
 	std::string FragmentSource;
 };
-static ShaderProgramSource ParseShader(const std::string &filePath)
-{	
+static ShaderProgramSource ParseShader(const std::string& filePath)
+{
 	std::ifstream stream(filePath);
 	enum class ShaderType
 	{
@@ -45,7 +45,7 @@ static unsigned int CompileShader(unsigned int type, const std::string& source)
 	const char* src = source.c_str();
 	glShaderSource(id, 1, &src, nullptr);
 	glCompileShader(id);
-	
+
 	int result;
 	glGetShaderiv(id, GL_COMPILE_STATUS, &result);
 	if (result == GL_FALSE)
@@ -77,7 +77,7 @@ static int CreateShader(const std::string& vertexShader, const std::string& frag
 	glValidateProgram(program);
 	glDeleteShader(vs);
 	glDeleteShader(fs);
-	
+
 	return program;
 }
 
@@ -123,10 +123,14 @@ int main(void)
 	{
 		std::cout << "Ready for OpenGL 4.4" << std::endl;
 	}
-	float positions[12] = {
+	float positions[21] = {
 		-0.5f, -0.5f, 0,
 		0.5f, -0.5f, 0,
-		0.0f,  0.5f, 0,
+		0.5f,  0.5f, 0,
+		0.5f,  0.5f, 0,
+		-0.5f, 0.5f, 0,
+		-0.5f, -0.5f, 0,
+
 
 	};
 	unsigned int buffer;
@@ -152,7 +156,7 @@ int main(void)
 		/* Render here */
 		glClear(GL_COLOR_BUFFER_BIT);
 
-		glDrawArrays(GL_TRIANGLES, 0, 3);
+		glDrawArrays(GL_TRIANGLES, 0, 6);
 
 		/* Swap front and back buffers */
 		glfwSwapBuffers(window);
