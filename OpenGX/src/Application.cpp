@@ -180,17 +180,17 @@ int main(void)
 	unsigned int COUNT=COUNT(indices);
 
 	unsigned int buffer;
-	glGenBuffers(1, &buffer);
-	glBindBuffer(GL_ARRAY_BUFFER, buffer);
-	glBufferData(GL_ARRAY_BUFFER, sizeof(positions), positions, GL_STATIC_DRAW);
+	GlCall(glGenBuffers(1, &buffer));
+	GlCall(glBindBuffer(GL_ARRAY_BUFFER, buffer));
+	GlCall(glBufferData(GL_ARRAY_BUFFER, sizeof(positions), positions, GL_STATIC_DRAW));
 
-	glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 3 * sizeof(float), (void*)0);//boyut sayısına göre 
-	glEnableVertexAttribArray(0);
+	GlCall(glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 3 * sizeof(float), (void*)0));//boyut sayısına göre 
+	GlCall(glEnableVertexAttribArray(0));
 
 	unsigned int ibo;
-	glGenBuffers(1, &ibo);
-	glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, ibo);
-	glBufferData(GL_ELEMENT_ARRAY_BUFFER, sizeof(indices), indices, GL_STATIC_DRAW);
+	GlCall(glGenBuffers(1, &ibo));
+	GlCall(glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, ibo));
+	GlCall(glBufferData(GL_ELEMENT_ARRAY_BUFFER, sizeof(indices), indices, GL_STATIC_DRAW));
 
 
 	ShaderProgramSource source = ParseShader("res/shaders/Basic.shader");
@@ -200,13 +200,17 @@ int main(void)
 	std::cout << source.FragmentSource << std::endl;
 
 	unsigned int shader = CreateShader(source.VertexSource, source.FragmentSource);
-	glUseProgram(shader);
+	GlCall(glUseProgram(shader));
+
+	unsigned int location = glGetUniformLocation(shader, "u_Color");
+	ASSERT(location != -1);
+	GlCall(glUniform4f(location, 0.2f, 0.3f, 0.8f, 1.0f));
 
 	/* Loop until the user closes the window */
 	while (!glfwWindowShouldClose(window))
 	{
 		/* Render here */
-		glClear(GL_COLOR_BUFFER_BIT);
+		GlCall(glClear(GL_COLOR_BUFFER_BIT));
 
 		
 
@@ -215,10 +219,10 @@ int main(void)
 
 		
 		/* Swap front and back buffers */
-		glfwSwapBuffers(window);
+		GlCall(glfwSwapBuffers(window));
 
 		/* Poll for and process events */
-		glfwPollEvents();
+		GlCall(glfwPollEvents());
 	}
 
 	glDeleteProgram(shader);
