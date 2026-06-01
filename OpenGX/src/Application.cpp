@@ -131,6 +131,11 @@ int main(void)
 	/* Initialize the library */
 	if (!glfwInit())
 		return -1;
+
+	glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 4);
+	glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 4);
+	glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_COMPAT_PROFILE);
+
 	GLFWmonitor* monitor = glfwGetPrimaryMonitor();
 	const GLFWvidmode* mode = glfwGetVideoMode(monitor);
 
@@ -177,6 +182,14 @@ int main(void)
 	unsigned int indices[6] = {
 		0, 1, 2,
 		2, 3, 0 };
+
+
+	unsigned int vao;
+	GlCall(glGenVertexArrays(1, &vao));
+	GlCall(glBindVertexArray(vao));
+
+	10:31
+
 	unsigned int COUNT=COUNT(indices);
 
 	unsigned int buffer;
@@ -206,6 +219,9 @@ int main(void)
 	ASSERT(location != -1);
 	GlCall(glUniform4f(location, 0.2f, 0.3f, 0.8f, 1.0f));
 
+	GlCall(glUseProgram(0));
+	GlCall(glBindBuffer(GL_ARRAY_BUFFER, 0));
+	GlCall(glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0));
 	float r = 0.0f;
 	float increment = 0.05f;
 	/* Loop until the user closes the window */
@@ -214,7 +230,15 @@ int main(void)
 		/* Render here */
 		GlCall(glClear(GL_COLOR_BUFFER_BIT));
 
+
+		GlCall(glUseProgram(shader));
 		GlCall(glUniform4f(location, r, 0.3f, 0.8f, 1.0f));
+
+		GlCall(glBindBuffer(GL_ARRAY_BUFFER, buffer));
+		GlCall(glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 3 * sizeof(float), (void*)0));//boyut sayısına göre 
+		GlCall(glEnableVertexAttribArray(0));
+
+		GlCall(glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, ibo));
 
 		//glDrawArrays(GL_TRIANGLES, 0, 6);
 		GlCall(glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_INT, nullptr));//index buffer eklenince buna dönüştü
