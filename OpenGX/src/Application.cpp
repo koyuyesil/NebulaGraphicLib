@@ -206,18 +206,25 @@ int main(void)
 	ASSERT(location != -1);
 	GlCall(glUniform4f(location, 0.2f, 0.3f, 0.8f, 1.0f));
 
+	float r = 0.0f;
+	float increment = 0.05f;
 	/* Loop until the user closes the window */
 	while (!glfwWindowShouldClose(window))
 	{
 		/* Render here */
 		GlCall(glClear(GL_COLOR_BUFFER_BIT));
 
-		
+		GlCall(glUniform4f(location, r, 0.3f, 0.8f, 1.0f));
 
 		//glDrawArrays(GL_TRIANGLES, 0, 6);
 		GlCall(glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_INT, nullptr));//index buffer eklenince buna dönüştü
 
-		
+		if (r > 1.0f)
+			increment = -0.005f;
+		else if (r < 0.0f)
+			increment = 0.005f;
+
+		r += increment;
 		/* Swap front and back buffers */
 		GlCall(glfwSwapBuffers(window));
 
