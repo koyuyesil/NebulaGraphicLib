@@ -188,7 +188,7 @@ int main(void)
 	GlCall(glGenVertexArrays(1, &vao));
 	GlCall(glBindVertexArray(vao));
 
-	10:31
+
 
 	unsigned int COUNT=COUNT(indices);
 
@@ -218,8 +218,10 @@ int main(void)
 	unsigned int location = glGetUniformLocation(shader, "u_Color");
 	ASSERT(location != -1);
 	GlCall(glUniform4f(location, 0.2f, 0.3f, 0.8f, 1.0f));
-
+    
+	GlCall(glBindVertexArray(0));
 	GlCall(glUseProgram(0));
+	
 	GlCall(glBindBuffer(GL_ARRAY_BUFFER, 0));
 	GlCall(glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0));
 	float r = 0.0f;
@@ -234,9 +236,7 @@ int main(void)
 		GlCall(glUseProgram(shader));
 		GlCall(glUniform4f(location, r, 0.3f, 0.8f, 1.0f));
 
-		GlCall(glBindBuffer(GL_ARRAY_BUFFER, buffer));
-		GlCall(glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 3 * sizeof(float), (void*)0));//boyut sayısına göre 
-		GlCall(glEnableVertexAttribArray(0));
+		GlCall(glBindVertexArray(vao));
 
 		GlCall(glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, ibo));
 
