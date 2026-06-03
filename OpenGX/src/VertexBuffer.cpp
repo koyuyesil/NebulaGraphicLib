@@ -14,12 +14,12 @@ VertexBuffer::~VertexBuffer()
 	GlCall(glDeleteBuffers(1, &m_RendererID));
 }
 
-inline void VertexBuffer::Bind()
+inline void VertexBuffer::Bind() const	
 {
 	GlCall(glBindBuffer(GL_ARRAY_BUFFER, m_RendererID));
 }
 
-inline void VertexBuffer::Unbind()
+inline void VertexBuffer::Unbind() const
 {
 	GlCall(glBindBuffer(GL_ARRAY_BUFFER, 0));
 }

@@ -1,12 +1,14 @@
 #include "IndexBuffer.h"
 #include "Renderer.h"
 
-IndexBuffer::IndexBuffer(const void* data, unsigned int size)
+IndexBuffer::IndexBuffer(const void* data, unsigned int count):
+	m_Count(count)
 {
-	//Size default olarak data boyutunu alýr, ama biz burada kullanmayacaðýz, çünkü data zaten pointer olarak geliyor ve sizeof(data) ile boyutunu alamayýz. Bu yüzden size parametresini kullanarak buffer data boyutunu belirtiyoruz.
+	ASSERT(sizeof(unsigned int) == sizeof(GLuint));
+	
 	GlCall(glGenBuffers(1, &m_RendererID));
-	GlCall(glBindBuffer(GL_ARRAY_BUFFER, m_RendererID));
-	GlCall(glBufferData(GL_ARRAY_BUFFER, sizeof(data), data, GL_STATIC_DRAW));
+	GlCall(glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m_RendererID));
+	GlCall(glBufferData(GL_ELEMENT_ARRAY_BUFFER, sizeof(data), data, GL_STATIC_DRAW));
 }
 
 IndexBuffer::~IndexBuffer()
@@ -14,12 +16,12 @@ IndexBuffer::~IndexBuffer()
 	GlCall(glDeleteBuffers(1, &m_RendererID));
 }
 
-inline void IndexBuffer::Bind()
+inline void IndexBuffer::Bind() const
 {
-	GlCall(glBindBuffer(GL_ARRAY_BUFFER, m_RendererID));
+	GlCall(glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m_RendererID));
 }
 
-inline void IndexBuffer::Unbind()
+inline void IndexBuffer::Unbind() const
 {
-	GlCall(glBindBuffer(GL_ARRAY_BUFFER, 0));
+	GlCall(glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0));
 }

@@ -4,6 +4,10 @@
 #include <fstream>
 #include <sstream>
 
+#include "Renderer.h"
+#include "IndexBuffer.h"
+#include "VertexBuffer.h"
+
 // Taşınabilir COUNT makrosu
 #ifdef _MSC_VER
 	// MSVC: Derleyicinin güvenli versiyonunu kullan
