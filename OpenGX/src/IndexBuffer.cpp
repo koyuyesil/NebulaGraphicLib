@@ -5,7 +5,6 @@ IndexBuffer::IndexBuffer(const void* data, unsigned int count)
 	: m_Count(count)
 {
 	ASSERT(sizeof(unsigned int) == sizeof(GLuint));
-	//count kullanmalý mý? 
 	GlCall(glGenBuffers(1, &m_RendererID));
 	GlCall(glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m_RendererID));
 	GlCall(glBufferData(GL_ELEMENT_ARRAY_BUFFER, count * sizeof(unsigned int), data, GL_STATIC_DRAW));
@@ -16,12 +15,12 @@ IndexBuffer::~IndexBuffer()
 	GlCall(glDeleteBuffers(1, &m_RendererID));
 }
 
-inline void IndexBuffer::Bind() const
+void IndexBuffer::Bind() const
 {
 	GlCall(glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m_RendererID));
 }
 
-inline void IndexBuffer::Unbind() const
+void IndexBuffer::Unbind() const
 {
 	GlCall(glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0));
 }

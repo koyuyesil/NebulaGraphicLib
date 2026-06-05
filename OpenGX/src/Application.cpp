@@ -193,12 +193,13 @@ int main(void)
 	GlCall(glBindVertexArray(vao));
 
 
+
 	VertexBuffer vb(positions, sizeof(positions));
 
 	GlCall(glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 3 * sizeof(float), (void*)0));//boyut sayısına göre 
 	GlCall(glEnableVertexAttribArray(0));
 
-	IndexBuffer ib(indices, sizeof(indices) / sizeof(unsigned int));
+	IndexBuffer ib(indices, sizeof(indices));
 	
 
 
