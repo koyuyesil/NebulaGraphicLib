@@ -1,14 +1,14 @@
 #include "IndexBuffer.h"
 #include "Renderer.h"
 
-IndexBuffer::IndexBuffer(const void* data, unsigned int count):
-	m_Count(count)
+IndexBuffer::IndexBuffer(const void* data, unsigned int count)
+	: m_Count(count)
 {
 	ASSERT(sizeof(unsigned int) == sizeof(GLuint));
-	
+	//count kullanmalý mý? 
 	GlCall(glGenBuffers(1, &m_RendererID));
 	GlCall(glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m_RendererID));
-	GlCall(glBufferData(GL_ELEMENT_ARRAY_BUFFER, sizeof(data), data, GL_STATIC_DRAW));
+	GlCall(glBufferData(GL_ELEMENT_ARRAY_BUFFER, count * sizeof(unsigned int), data, GL_STATIC_DRAW));
 }
 
 IndexBuffer::~IndexBuffer()

@@ -193,21 +193,13 @@ int main(void)
 	GlCall(glBindVertexArray(vao));
 
 
-
-	unsigned int COUNT=COUNT(indices);
-
-	unsigned int buffer;
-	GlCall(glGenBuffers(1, &buffer));
-	GlCall(glBindBuffer(GL_ARRAY_BUFFER, buffer));
-	GlCall(glBufferData(GL_ARRAY_BUFFER, sizeof(positions), positions, GL_STATIC_DRAW));
+	VertexBuffer vb(positions, sizeof(positions));
 
 	GlCall(glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 3 * sizeof(float), (void*)0));//boyut sayısına göre 
 	GlCall(glEnableVertexAttribArray(0));
 
-	unsigned int ibo;
-	GlCall(glGenBuffers(1, &ibo));
-	GlCall(glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, ibo));
-	GlCall(glBufferData(GL_ELEMENT_ARRAY_BUFFER, sizeof(indices), indices, GL_STATIC_DRAW));
+	IndexBuffer ib(indices, sizeof(indices) / sizeof(unsigned int));
+	
 
 
 	ShaderProgramSource source = ParseShader("res/shaders/Basic.shader");
@@ -242,7 +234,7 @@ int main(void)
 
 		GlCall(glBindVertexArray(vao));
 
-		GlCall(glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, ibo));
+		ib.Bind();
 
 		//glDrawArrays(GL_TRIANGLES, 0, 6);
 		GlCall(glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_INT, nullptr));//index buffer eklenince buna dönüştü
