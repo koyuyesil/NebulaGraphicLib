@@ -175,6 +175,9 @@ int main(void)
 	{
 		std::cout << "Ready for OpenGL 4.4" << std::endl;
 	}
+
+	//•	Context oluşturduktan sonra glGetString(GL_RENDERER) ve GL_VERSION yazdırın. Eğer "GDI Generic", "Microsoft Remote Display" veya "llvmpipe" görürseniz donanım hızlandırma yok/yerine yazılım kullanılıyor.
+	{
 	float positions[12] = {
 		-0.5f, -0.5f, 0,
 		0.5f, -0.5f, 0,
@@ -254,6 +257,7 @@ int main(void)
 	}
 
 	glDeleteProgram(shader);
+	}
 	glfwTerminate();
 	return 0;
 }
