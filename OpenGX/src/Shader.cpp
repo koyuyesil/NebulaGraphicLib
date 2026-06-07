@@ -6,9 +6,6 @@
 
 #include "Renderer.h"
 
-
-
-
 Shader::Shader(const std::string& filePath) :m_FilePath(filePath), m_RendererID(0)
 {
 	ShaderProgramSource source = ParseShader(filePath);
@@ -37,12 +34,9 @@ void Shader::Unbind() const
 	GlCall(glUseProgram(0));
 }
 
-void Shader::SetUniform1i(const std::string& name, int value)
-{
-}
-
 void Shader::SetUniform1f(const std::string& name, float value)
 {
+	GlCall(glUniform1f(GetUniformLocation(name), value));
 }
 
 void Shader::SetUniform4f(const std::string& name, float v0, float v1, float v2, float v3)
@@ -81,6 +75,7 @@ ShaderProgramSource Shader::ParseShader(const std::string& filePath)
 	}
 	return { ss[0].str(), ss[1].str() };
 }
+
 unsigned int Shader::ComplieShader(unsigned int type, const std::string& source)
 {
 	GLuint id = glCreateShader(type);
@@ -107,6 +102,7 @@ unsigned int Shader::ComplieShader(unsigned int type, const std::string& source)
 	}
 	return id;
 }
+
 unsigned int Shader::CreateShader(const std::string& vertexShader, const std::string& fragmentShader)
 {
 	GLuint program = glCreateProgram();
@@ -124,10 +120,14 @@ unsigned int Shader::CreateShader(const std::string& vertexShader, const std::st
 
 unsigned int Shader::GetUniformLocation(const std::string& name)
 {
+	if (m_UniformLocationCache.find(name) != m_UniformLocationCache.end())
+		return m_UniformLocationCache[name];
+
 	GlCall(unsigned int location = glGetUniformLocation(m_RendererID, name.c_str()));
 	if (location ==  -1)
 	{
 		std::cerr << "Warning: uniform '" << name << "' doesn't exist!" << std::endl;	
 	}
+	m_UniformLocationCache[name] = location;
 	return location;
 }
