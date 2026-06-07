@@ -7,6 +7,7 @@
 #include "Renderer.h"
 #include "IndexBuffer.h"
 #include "VertexBuffer.h"
+#include "VertexArray.h"
 
 // Taşınabilir COUNT makrosu
 #ifdef _MSC_VER
@@ -178,29 +179,30 @@ int main(void)
 
 	//•	Context oluşturduktan sonra glGetString(GL_RENDERER) ve GL_VERSION yazdırın. Eğer "GDI Generic", "Microsoft Remote Display" veya "llvmpipe" görürseniz donanım hızlandırma yok/yerine yazılım kullanılıyor.
 	{
-	float positions[12] = {
-		-0.5f, -0.5f, 0,
-		0.5f, -0.5f, 0,
-		0.5f,  0.5f, 0,
-
-		-0.5f, 0.5f, 0,
+	float positions[] = {
+		-0.5f, -0.5f, 
+		0.5f, -0.5f, 
+		0.5f,  0.5f, 
+		-0.5f, 0.5f
 	};
 
-	unsigned int indices[6] = {
+	unsigned int indices[] = {
 		0, 1, 2,
 		2, 3, 0 };
-
-
+	
 	unsigned int vao;
 	GlCall(glGenVertexArrays(1, &vao));
 	GlCall(glBindVertexArray(vao));
 
-
-
+	VertexArray va;
 	VertexBuffer vb(positions, sizeof(positions));
+	VertexBufferLayout layout;
+	layout.Push<float>(2);
+	
+	va.AddBuffer(vb,layout);
+	//va.Bind();
+	
 
-	GlCall(glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 3 * sizeof(float), (void*)0));//boyut sayısına göre 
-	GlCall(glEnableVertexAttribArray(0));
 
 	IndexBuffer ib(indices, sizeof(indices));
 	
@@ -236,8 +238,8 @@ int main(void)
 		GlCall(glUseProgram(shader));
 		GlCall(glUniform4f(location, r, 0.3f, 0.8f, 1.0f));
 
-		GlCall(glBindVertexArray(vao));
-
+		
+		va.Bind();
 		ib.Bind();
 
 		//glDrawArrays(GL_TRIANGLES, 0, 6);
