@@ -1,13 +1,14 @@
 ﻿#include <GL/glew.h>
 #include <GLFW/glfw3.h>
 #include <iostream>
-#include <fstream>
-#include <sstream>
+
 
 #include "Renderer.h"
+
 #include "IndexBuffer.h"
 #include "VertexBuffer.h"
 #include "VertexArray.h"
+#include "Shader.h"
 
 // Taşınabilir COUNT makrosu
 #ifdef _MSC_VER
@@ -51,83 +52,8 @@ static bool GLLogCall(const char* function, const char* file, int line)
 	return true;
 }
 
-struct ShaderProgramSource
-{
-	std::string VertexSource;
-	std::string FragmentSource;
-};
-static ShaderProgramSource ParseShader(const std::string& filePath)
-{
-	std::ifstream stream(filePath);
-	enum class ShaderType
-	{
-		NONE = -1, VERTEX = 0, FRAGMENT = 1
-	};
 
-	std::string line;
-	std::stringstream ss[2];
-	ShaderType type = ShaderType::NONE;
-	while (getline(stream, line))
-	{
-		if (line.find("#shader") != std::string::npos)
-		{
-			if (line.find("vertex") != std::string::npos)
-			{
-				type = ShaderType::VERTEX;
-			}
-			else if (line.find("fragment") != std::string::npos)
-			{
-				type = ShaderType::FRAGMENT;
-			}
-		}
-		else
-		{
-			ss[(int)type] << line << "\n";
-		}
-	}
-	return { ss[0].str(), ss[1].str() };
-}
-static unsigned int CompileShader(unsigned int type, const std::string& source)
-{
-	GLuint id = glCreateShader(type);
-	const char* src = source.c_str();
-	glShaderSource(id, 1, &src, nullptr);
-	glCompileShader(id);
 
-	int result;
-	glGetShaderiv(id, GL_COMPILE_STATUS, &result);
-	if (result == GL_FALSE)
-	{
-		int length;
-		glGetShaderiv(id, GL_INFO_LOG_LENGTH, &length);
-
-		char* message = (char*)_malloca(length * sizeof(char));
-		glGetShaderInfoLog(id, length, &length, message);
-		std::cerr << "Failed to compile "
-			<< (type == GL_VERTEX_SHADER ? "vertex" : "fragment")
-			<< " shader!\n"
-			<< message << std::endl;
-
-		glDeleteShader(id);
-		return 0;
-	}
-	return id;
-}
-
-static int CreateShader(const std::string& vertexShader, const std::string& fragmentShader)
-{
-	GLuint program = glCreateProgram();
-	GLuint vs = CompileShader(GL_VERTEX_SHADER, vertexShader);
-	GLuint fs = CompileShader(GL_FRAGMENT_SHADER, fragmentShader);
-	glAttachShader(program, vs);
-	glAttachShader(program, fs);
-	glLinkProgram(program);
-	glValidateProgram(program);
-	glDeleteShader(vs);
-	glDeleteShader(fs);
-
-	return program;
-}
 
 int main(void)
 {
@@ -190,42 +116,28 @@ int main(void)
 		0, 1, 2,
 		2, 3, 0 };
 	
-	unsigned int vao;
-	GlCall(glGenVertexArrays(1, &vao));
-	GlCall(glBindVertexArray(vao));
-
 	VertexArray va;
 	VertexBuffer vb(positions, sizeof(positions));
+	
 	VertexBufferLayout layout;
 	layout.Push<float>(3);
-	
 	va.AddBuffer(vb,layout);
 	//va.Bind();
-	
-
 
 	IndexBuffer ib(indices, sizeof(indices));
 	
-
-
-	ShaderProgramSource source = ParseShader("res/shaders/Basic.shader");
-	std::cout << "VERTEX" << std::endl;
-	std::cout << source.VertexSource << std::endl;
-	std::cout << "FRAGMENT" << std::endl;
-	std::cout << source.FragmentSource << std::endl;
-
-	unsigned int shader = CreateShader(source.VertexSource, source.FragmentSource);
-	GlCall(glUseProgram(shader));
-
-	unsigned int location = glGetUniformLocation(shader, "u_Color");
-	ASSERT(location != -1);
-	GlCall(glUniform4f(location, 0.2f, 0.3f, 0.8f, 1.0f));
-    
-	GlCall(glBindVertexArray(0));
-	GlCall(glUseProgram(0));
+	Shader shader("res/shaders/Basic.shader");
+	shader.Bind();
+	shader.SetUniform4f("u_Color", 0.2f, 0.3f, 0.8f, 1.0f);	
 	
-	GlCall(glBindBuffer(GL_ARRAY_BUFFER, 0));
-	GlCall(glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0));
+	
+	
+	va.Unbind();
+	vb.Unbind();
+	ib.Unbind();
+	shader.Unbind();
+
+
 	float r = 0.0f;
 	float increment = 0.05f;
 	/* Loop until the user closes the window */
@@ -234,11 +146,8 @@ int main(void)
 		/* Render here */
 		GlCall(glClear(GL_COLOR_BUFFER_BIT));
 
-
-		GlCall(glUseProgram(shader));
-		GlCall(glUniform4f(location, r, 0.3f, 0.8f, 1.0f));
-
-		
+		shader.Bind();
+		shader.SetUniform4f("u_Color", r, 0.3f, 0.8f, 1.0f);	
 		va.Bind();
 		ib.Bind();
 
@@ -257,8 +166,6 @@ int main(void)
 		/* Poll for and process events */
 		GlCall(glfwPollEvents());
 	}
-
-	glDeleteProgram(shader);
 	}
 	glfwTerminate();
 	return 0;
