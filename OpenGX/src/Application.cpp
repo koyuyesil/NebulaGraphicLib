@@ -180,10 +180,10 @@ int main(void)
 	//•	Context oluşturduktan sonra glGetString(GL_RENDERER) ve GL_VERSION yazdırın. Eğer "GDI Generic", "Microsoft Remote Display" veya "llvmpipe" görürseniz donanım hızlandırma yok/yerine yazılım kullanılıyor.
 	{
 	float positions[] = {
-		-0.5f, -0.5f, 
-		0.5f, -0.5f, 
-		0.5f,  0.5f, 
-		-0.5f, 0.5f
+		-0.5f, -0.5f, 0.0f,
+		0.5f, -0.5f, 0.0f,
+		0.5f,  0.5f, 0.0f,
+		-0.5f, 0.5f, 0.0f
 	};
 
 	unsigned int indices[] = {
@@ -197,7 +197,7 @@ int main(void)
 	VertexArray va;
 	VertexBuffer vb(positions, sizeof(positions));
 	VertexBufferLayout layout;
-	layout.Push<float>(2);
+	layout.Push<float>(3);
 	
 	va.AddBuffer(vb,layout);
 	//va.Bind();
