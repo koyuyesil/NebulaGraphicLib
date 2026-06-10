@@ -10,6 +10,7 @@
 #include "VertexArray.h"
 #include "VertexBufferLayout.h"
 #include "Shader.h"
+#include "Texture.h"
 
 // Taşınabilir COUNT makrosu
 #ifdef _MSC_VER
@@ -107,10 +108,10 @@ int main(void)
 	//•	Context oluşturduktan sonra glGetString(GL_RENDERER) ve GL_VERSION yazdırın. Eğer "GDI Generic", "Microsoft Remote Display" veya "llvmpipe" görürseniz donanım hızlandırma yok/yerine yazılım kullanılıyor.
 	{
 	float positions[] = {
-		-0.5f, -0.5f, 0.0f,
-		0.5f, -0.5f, 0.0f,
-		0.5f,  0.5f, 0.0f,
-		-0.5f, 0.5f, 0.0f
+		-0.5f, -0.5f, 0.0f, 0.0f,
+		0.5f, -0.5f, 1.0f, 0.0f,
+		0.5f,  0.5f, 1.0f, 1.0f,
+		-0.5f, 0.5f, 0.0f, 1.0f,
 	};
 
 	unsigned int indices[] = {
@@ -120,16 +121,22 @@ int main(void)
 	VertexArray va;
 	VertexBuffer vb(positions, sizeof(positions));
 	
-	VertexBufferLayout layout;
-	layout.Push<float>(3);
+	VertexBufferLayout layout;//bir binary blob oluşturuyoruz ve içine vertex bufferdaki verilerin nasıl düzenlendiğini tanımlıyoruz
+	layout.Push<float>(2);//köşe vektör x ve y koordinatları 3f olsaydı biz 2f kullandık çünkü 2d çiziyoruz
+	layout.Push<float>(2);//texture koordinatları u ve v
 	va.AddBuffer(vb,layout);
 	//va.Bind();
 
-	IndexBuffer ib(indices, sizeof(indices));
+	
+	IndexBuffer ib(indices, 6);
 	
 	Shader shader("res/shaders/Basic.shader");
 	shader.Bind();
 	shader.SetUniform4f("u_Color", 0.2f, 0.3f, 0.8f, 1.0f);	
+	
+	Texture texture("res/textures/OpenGL_logo.png");
+	texture.Bind();
+	shader.SetUniform1i("u_Texture", 0);
 	
 	
 	
@@ -145,8 +152,7 @@ int main(void)
 	while (!glfwWindowShouldClose(window))
 	{
 		/* Render here */
-		GlCall(glClear(GL_COLOR_BUFFER_BIT));
-
+		renderer.Clear();
 		shader.Bind();
 		shader.SetUniform4f("u_Color", r, 0.3f, 0.8f, 1.0f);	
 		va.Bind();

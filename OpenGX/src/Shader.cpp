@@ -34,6 +34,11 @@ void Shader::Unbind() const
 	GlCall(glUseProgram(0));
 }
 
+void Shader::SetUniform1i(const std::string& name, int value)
+{
+	GlCall(glUniform1i(GetUniformLocation(name), value));
+}
+
 void Shader::SetUniform1f(const std::string& name, float value)
 {
 	GlCall(glUniform1f(GetUniformLocation(name), value));
@@ -118,12 +123,12 @@ unsigned int Shader::CreateShader(const std::string& vertexShader, const std::st
 	return program;
 }
 
-unsigned int Shader::GetUniformLocation(const std::string& name)
+int Shader::GetUniformLocation(const std::string& name)
 {
 	if (m_UniformLocationCache.find(name) != m_UniformLocationCache.end())
 		return m_UniformLocationCache[name];
 
-	GlCall(unsigned int location = glGetUniformLocation(m_RendererID, name.c_str()));
+	GlCall(int location = glGetUniformLocation(m_RendererID, name.c_str()));
 	if (location ==  -1)
 	{
 		std::cerr << "Warning: uniform '" << name << "' doesn't exist!" << std::endl;	
