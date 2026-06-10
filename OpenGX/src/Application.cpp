@@ -8,6 +8,7 @@
 #include "IndexBuffer.h"
 #include "VertexBuffer.h"
 #include "VertexArray.h"
+#include "VertexBufferLayout.h"
 #include "Shader.h"
 
 // Taşınabilir COUNT makrosu
@@ -137,7 +138,7 @@ int main(void)
 	ib.Unbind();
 	shader.Unbind();
 
-
+	Renderer renderer;
 	float r = 0.0f;
 	float increment = 0.05f;
 	/* Loop until the user closes the window */
@@ -151,8 +152,8 @@ int main(void)
 		va.Bind();
 		ib.Bind();
 
-		//glDrawArrays(GL_TRIANGLES, 0, 6);
-		GlCall(glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_INT, nullptr));//index buffer eklenince buna dönüştü
+		renderer.Draw(va, ib, shader);
+
 
 		if (r > 1.0f)
 			increment = -0.005f;

@@ -1,6 +1,9 @@
 #pragma once
 
 #include <GL/glew.h>
+#include "VertexArray.h"
+#include "IndexBuffer.h"
+#include "Shader.h"
 
 // Taþýnabilir COUNT makrosu
 #ifdef _MSC_VER
@@ -23,3 +26,12 @@ void GLClearError();
 bool GLLogCall();
 
 bool GLLogCall(const char* function, const char* file, int line);
+
+class Renderer
+{
+public:
+
+	void Draw(const VertexArray& va, const IndexBuffer& ib, const Shader& shader) const;
+
+};
+
