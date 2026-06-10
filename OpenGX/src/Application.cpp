@@ -117,7 +117,10 @@ int main(void)
 	unsigned int indices[] = {
 		0, 1, 2,
 		2, 3, 0 };
-	
+
+	GlCall(glEnable(GL_BLEND));//render classında da tanımlanabilir. bende şeffaflık sorunu olmadı ama bazı durumlarda bu gerekli olabilir.
+	GlCall(glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA));//render classında da tanımlanabilir
+
 	VertexArray va;
 	VertexBuffer vb(positions, sizeof(positions));
 	
