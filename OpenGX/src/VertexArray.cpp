@@ -25,7 +25,7 @@ void VertexArray::AddBuffer(const VertexBuffer& vb, const VertexBufferLayout& la
 	{
 		const auto& element = elements[i];
 		GlCall(glVertexAttribPointer(i, element.count, element.type,
-			element.normalized, layout.GetStride(), (const void*)offset));
+			element.normalized, layout.GetStride(), (const void*)offset));//warning C4312
 		//element.normalized, layout.GetStride(), reinterpret_cast<const void*>(static_cast<std::uintptr_t>(offset)))); //reinterpret_cast ile uintptr_t kullanarak offset'i güvenli bir şekilde dönüştürebilirsiniz
 			
 		GlCall(glEnableVertexAttribArray(i));

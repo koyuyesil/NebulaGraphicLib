@@ -12,6 +12,9 @@
 #include "Shader.h"
 #include "Texture.h"
 
+#include "glm/glm.hpp"
+#include "glm/gtc/matrix_transform.hpp"
+
 // Taşınabilir COUNT makrosu
 #ifdef _MSC_VER
 	// MSVC: Derleyicinin güvenli versiyonunu kullan
