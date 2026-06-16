@@ -6,9 +6,11 @@
 
 		out vec2 v_TexCoord;
 
+		uniform mat4 u_MVP;
+
 		void main()
 		{
-			gl_Position = position;
+			gl_Position = u_MVP * position;
 			v_TexCoord = texCoord;
 		};
 
@@ -22,7 +24,7 @@
 
 		in vec2 v_TexCoord;
 		
-		uniform vec4 u_Color;
+		//uniform vec4 u_Color;
 		uniform sampler2D u_Texture;
 
 		void main()

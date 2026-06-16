@@ -1,6 +1,7 @@
 #pragma once
 #include <string>
 #include <unordered_map>
+#include <glm/glm.hpp>
 
 
 struct ShaderProgramSource
@@ -25,7 +26,7 @@ public:
 	//void SetUniformVec3f(const std::string& name, const glm::vec3& vector);
 	//void SetUniformVec4f(const std::string& name, const glm::vec4& vector);
 	//void SetUniformMat3f(const std::string& name, const glm::mat3& matrix);
-	//void SetUniformMat4f(const std::string& name, const glm::mat4& matrix);
+	void SetUniformMat4f(const std::string& name, const glm::mat4& matrix);
 
 private:
 	unsigned int m_RendererID;
