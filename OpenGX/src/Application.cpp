@@ -18,7 +18,7 @@
 #include "imgui/imgui.h"
 #include "imgui/imgui_impl_glfw.h"
 #include "imgui/imgui_impl_opengl3.h"
-
+#include "tests/TestClearColor.h"
 
 // Taşınabilir COUNT makrosu
 #ifdef _MSC_VER
@@ -97,11 +97,8 @@ int main(void)
 	}
 
 	glfwSetWindowPos(window, posX, posY);
-
-	/* Make the window's context current */
 	glfwMakeContextCurrent(window);
 	glfwSwapInterval(0); // Enable vsync
-
 
 	GLenum err = glewInit();
 	if (GLEW_OK != err)
@@ -116,65 +113,24 @@ int main(void)
 	{
 		std::cout << "Ready for OpenGL 4.4" << std::endl;
 	}
+	{//debug start
 
-	//•	Context oluşturduktan sonra glGetString(GL_RENDERER) ve GL_VERSION yazdırın. Eğer "GDI Generic", "Microsoft Remote Display" veya "llvmpipe" görürseniz donanım hızlandırma yok/yerine yazılım kullanılıyor.
-	{
-	float positions[] = {
-		-50.0f,-50.0f, 0.0f, 0.0f,
-		50.0f,-50.0f, 1.0f, 0.0f,
-		50.0f,50.0f, 1.0f, 1.0f,
-		-50.0f,50.0f, 0.0f, 1.0f,
-	};
-
-	unsigned int indices[] = {
-		0, 1, 2,
-		2, 3, 0 };
 
 	GlCall(glEnable(GL_BLEND));//render classında da tanımlanabilir. bende şeffaflık sorunu olmadı ama bazı durumlarda bu gerekli olabilir.
 	GlCall(glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA));//render classında da tanımlanabilir
 
-	VertexArray va;
-	VertexBuffer vb(positions, sizeof(positions));
-	
-	VertexBufferLayout layout;//bir binary blob oluşturuyoruz ve içine vertex bufferdaki verilerin nasıl düzenlendiğini tanımlıyoruz
-	layout.Push<float>(2);//köşe vektör x ve y koordinatları 3f olsaydı biz 2f kullandık çünkü 2d çiziyoruz
-	layout.Push<float>(2);//texture koordinatları u ve v
-	va.AddBuffer(vb,layout);
-	//va.Bind();
 
-	
-	IndexBuffer ib(indices, 6);
-
-	glm::mat4 proj = glm::ortho(0.0f, 960.0f, 0.0f, 540.0f, -1.0f, 1.0f);
-	glm::mat4 view = glm::translate(glm::mat4(1.0f), glm::vec3(0.0f, 0.0f, 0.0f));
-
-	
-	Shader shader("res/shaders/Basic.shader");
-	shader.Bind();
-	//shader.SetUniform4f("u_Color", 0.2f, 0.3f, 0.8f, 1.0f);	
-
-	
-	Texture texture("res/textures/OpenGL_logo.png");
-	texture.Bind();
-	shader.SetUniform1i("u_Texture", 0);
-	
-	
-	
-	va.Unbind();
-	vb.Unbind();
-	ib.Unbind();
-	shader.Unbind();
 
 	Renderer renderer;
-	// Setup Dear ImGui context
 	IMGUI_CHECKVERSION();
 	ImGui::CreateContext();
+	ImGui_ImplGlfw_InitForOpenGL(window, true);
+	ImGui_ImplOpenGL3_Init("#version 130");
+
+
 	ImGuiIO& io = ImGui::GetIO(); (void)io;
 	io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;     // Enable Keyboard Controls
 	io.ConfigFlags |= ImGuiConfigFlags_NavEnableGamepad;      // Enable Gamepad Controls
-
-
-	// Setup Dear ImGui style
 	ImGui::StyleColorsDark();
 
 	// Setup scaling
@@ -182,85 +138,27 @@ int main(void)
 	style.ScaleAllSizes(main_scale);        // Bake a fixed style scale. (until we have a solution for dynamic style scaling, changing this requires resetting Style + calling this again)
 	style.FontScaleDpi = main_scale;        // Set initial font scale. (in docking branch: using io.ConfigDpiScaleFonts=true automatically overrides this for every window depending on the current monitor)
 
-	// Setup Platform/Renderer backends
-	ImGui_ImplGlfw_InitForOpenGL(window, true);
-	// Initialize OpenGL3 renderer backend (required)
-	ImGui_ImplOpenGL3_Init("#version 130");
-
-	float r = 0.0f;
-	float increment = 0.05f;
-	glm::vec3 translationA(200.0f, 200.0f, 0.0f);
-	glm::vec3 translationB(400.0f, 200.0f, 0.0f);
-
-	bool show_demo_window = true;
-	bool show_another_window = false;
-	ImVec4 clear_color = ImVec4(0.45f, 0.55f, 0.60f, 1.00f);
+	test::TestClearColor test;
 	/* Loop until the user closes the window */
 	while (!glfwWindowShouldClose(window))
 	{
-		/* Render here */
 		renderer.Clear();
-		// Start the Dear ImGui frame
+		test.OnUpdate(0.0f);
+		test.OnRender();
 		ImGui_ImplOpenGL3_NewFrame();
 		ImGui_ImplGlfw_NewFrame();
 		ImGui::NewFrame();
-
-
-		
-		{
-			glm::mat4 model = glm::translate(glm::mat4(1.0f), translationA);
-			glm::mat4 mvp = proj * view * model;
-			shader.Bind();
-			shader.SetUniformMat4f("u_MVP", mvp);
-			renderer.Draw(va, ib, shader);
-		}
-		
-		{
-			glm::mat4 model = glm::translate(glm::mat4(1.0f), translationB);
-			glm::mat4 mvp = proj * view * model;
-			shader.Bind();
-			shader.SetUniformMat4f("u_MVP", mvp);
-			renderer.Draw(va, ib, shader);
-		}
-
-
-		if (r > 1.0f)
-			increment = -0.005f;
-		else if (r < 0.0f)
-			increment = 0.005f;
-
-		r += increment;
-
-
-
-		{
-			static float f = 0.0f;
-			ImGui::Begin("Hello, world!");
-			ImGui::SliderFloat3("TranslationA", &translationA.x, 0.0f, 960.0f);
-			ImGui::SliderFloat3("TranslationB", &translationB.x, 0.0f, 960.0f);
-			ImGui::Text("Application average %.3f ms/frame (%.1f FPS)", 1000.0f / io.Framerate, io.Framerate);
-			ImGui::End();
-		}
-
-
-
-		// Rendering
+		test.OnImGuiRender();
 		ImGui::Render();
 		ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
-
-
-		/* Swap front and back buffers */
 		GlCall(glfwSwapBuffers(window));
-
-		/* Poll for and process events */
 		GlCall(glfwPollEvents());
 	}
-	}
+	}//debug end
 	// Cleanup
 	ImGui_ImplOpenGL3_Shutdown();
 	ImGui_ImplGlfw_Shutdown();
 	ImGui::DestroyContext();
 	glfwTerminate();
-	
 	return 0;
 }
