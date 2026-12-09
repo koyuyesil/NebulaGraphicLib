@@ -3,12 +3,14 @@
 #include "../IRenderBackend.h"
 
 #if defined(NEBULA_ENABLE_OPENGL)
+#ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
 #define NOMINMAX
+#endif
 #include <windows.h>
 #endif
-
-
 
 namespace Nebula
 {
@@ -21,7 +23,24 @@ namespace Nebula
         void Execute(const CommandBuffer& commandBuffer) override;
         void EndFrame() override;
         void Shutdown() override;
+        void Resize(uint32_t width, uint32_t height) override;
         void SetAntiAliasingEnabled(bool enabled) override;
+        void SetVSyncEnabled(bool enabled) override;
+        BackendNativeHandles GetNativeHandles() const override;
+
+        uint32_t GetMaxSampleCount() const override;
+        std::shared_ptr<RenderTarget> CreateRenderTarget(const RenderTargetDescription& description) override;
+        void BeginRenderPass(const std::shared_ptr<RenderTarget>& target, const float* clearColor, bool clearDepth) override;
+        void ResolveRenderTarget(const std::shared_ptr<RenderTarget>& source, const std::shared_ptr<RenderTarget>& destination) override;
+        void DrawFullscreen(const FullscreenPass& pass) override;
+
+        bool SupportsCompute() const override;
+        std::shared_ptr<GpuBuffer> CreateGpuBuffer(const GpuBufferDescription& description) override;
+        std::shared_ptr<ComputeShader> CreateComputeShader(const ComputeShaderDescription& description) override;
+        void Dispatch(const ComputeDispatch& dispatch) override;
+        void DrawProcedural(const ProceduralDraw& draw) override;
+        void ReadGpuBuffer(const std::shared_ptr<GpuBuffer>& buffer, uint32_t firstElement, uint32_t elementCount, void* destination) override;
+        std::string GetDeviceDescription() const override;
 
         std::shared_ptr<Mesh> CreateMesh(const MeshDescription& description) override;
         std::shared_ptr<Texture> CreateTexture(const TextureDescription& description) override;
@@ -34,7 +53,16 @@ namespace Nebula
         HDC m_hdc = nullptr;
         HGLRC m_glrc = nullptr;
 #endif
+        uint32_t m_width = 0;          // back buffer boyutu
+        uint32_t m_height = 0;
+        uint32_t m_passWidth = 0;      // aktif render pass hedefinin boyutu
+        uint32_t m_passHeight = 0;
+        uint32_t m_currentFramebuffer = 0;
+        uint32_t m_emptyVertexArray = 0; // tam ekran üçgen için (core profil bağlı bir VAO ister)
+        uint32_t m_maxSampleCount = 1;
         bool m_initialized = false;
         bool m_antialiasingEnabled = true;
+        bool m_supportsCompute = false;
+        std::string m_deviceDescription;
     };
 }

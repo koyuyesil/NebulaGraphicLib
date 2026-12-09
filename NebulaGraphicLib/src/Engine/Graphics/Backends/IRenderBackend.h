@@ -4,6 +4,7 @@
 #include "../Renderer/Resources.h"
 
 #include <memory>
+#include <string>
 
 namespace Nebula
 {
@@ -14,6 +15,16 @@ namespace Nebula
         uint32_t height = 720;
         bool enableDebugLayer = false;
         bool antialiasingEnabled = true;
+        bool vsyncEnabled = true;
+    };
+
+    // UI katmanları (ör. ImGui) gibi API'ye özel araçların ihtiyaç duyduğu ham tutamaçlar.
+    // D3D11: device = ID3D11Device*, context = ID3D11DeviceContext*
+    // OpenGL: device = HDC, context = HGLRC
+    struct BackendNativeHandles
+    {
+        void* device = nullptr;
+        void* context = nullptr;
     };
 
     class IRenderBackend
@@ -27,7 +38,33 @@ namespace Nebula
         virtual void Execute(const CommandBuffer& commandBuffer) = 0;
         virtual void EndFrame() = 0;
         virtual void Shutdown() = 0;
+        virtual void Resize(uint32_t width, uint32_t height) = 0;
         virtual void SetAntiAliasingEnabled(bool enabled) = 0;
+        virtual void SetVSyncEnabled(bool enabled) = 0;
+        virtual BackendNativeHandles GetNativeHandles() const = 0;
+
+        // --- Ekran dışı çizim / post-process ---
+        // Render target için desteklenen en yüksek MSAA örnek sayısı (1 = MSAA yok).
+        virtual uint32_t GetMaxSampleCount() const = 0;
+        virtual std::shared_ptr<RenderTarget> CreateRenderTarget(const RenderTargetDescription& description) = 0;
+        // Sonraki Execute / DrawFullscreen çağrılarının hedefini seçer. target == nullptr: pencerenin back buffer'ı.
+        // clearColor == nullptr ise renk temizlenmez.
+        virtual void BeginRenderPass(const std::shared_ptr<RenderTarget>& target, const float* clearColor, bool clearDepth) = 0;
+        // MSAA hedefini aynı boyut ve formattaki tek örnekli hedefe çözer.
+        virtual void ResolveRenderTarget(const std::shared_ptr<RenderTarget>& source, const std::shared_ptr<RenderTarget>& destination) = 0;
+        virtual void DrawFullscreen(const FullscreenPass& pass) = 0;
+
+        // --- GPU hesaplama (compute) ---
+        virtual bool SupportsCompute() const = 0;
+        virtual std::shared_ptr<GpuBuffer> CreateGpuBuffer(const GpuBufferDescription& description) = 0;
+        virtual std::shared_ptr<ComputeShader> CreateComputeShader(const ComputeShaderDescription& description) = 0;
+        // Dispatch sonrası yazılan buffer'lar, sonraki dispatch / çizimlerde okunabilir hale getirilir (bellek bariyeri).
+        virtual void Dispatch(const ComputeDispatch& dispatch) = 0;
+        virtual void DrawProcedural(const ProceduralDraw& draw) = 0;
+        // GPU buffer'ının bir aralığını CPU'ya kopyalar (eşzamanlı; yalnızca tanı ve backend geçişi için).
+        virtual void ReadGpuBuffer(const std::shared_ptr<GpuBuffer>& buffer, uint32_t firstElement, uint32_t elementCount, void* destination) = 0;
+        // Kullanılan cihazın adı / API sürümü (tanı amaçlı).
+        virtual std::string GetDeviceDescription() const = 0;
 
         virtual std::shared_ptr<Mesh> CreateMesh(const MeshDescription& description) = 0;
         virtual std::shared_ptr<Texture> CreateTexture(const TextureDescription& description) = 0;

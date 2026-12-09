@@ -38,7 +38,8 @@ namespace Nebula
 
     enum class TextureFormat
     {
-        RGBA8
+        RGBA8,
+        RGBA16F // HDR render hedefleri için (doğrusal renk, 1.0 üstü değerler)
     };
 
     struct VertexAttribute
@@ -71,6 +72,20 @@ namespace Nebula
         ShaderLanguage language{};
         std::string vertexSource;
         std::string fragmentOrPixelSource;
+        std::string debugName;
+        // false: vertex shader köşe verisi okumaz (ör. SV_VertexID / gl_VertexID ile tam ekran üçgen).
+        bool usesVertexInput = true;
+    };
+
+    // Ekran dışı çizim hedefi: renk dokusu + isteğe bağlı derinlik.
+    // sampleCount > 1 ise MSAA'dır; shader'da okunmadan önce tek örnekli bir hedefe resolve edilmelidir.
+    struct RenderTargetDescription
+    {
+        uint32_t width = 1;
+        uint32_t height = 1;
+        TextureFormat format = TextureFormat::RGBA16F;
+        uint32_t sampleCount = 1;
+        bool withDepth = false;
         std::string debugName;
     };
 
@@ -116,6 +131,63 @@ namespace Nebula
 
     private:
         ShaderDescription m_description;
+        std::shared_ptr<BackendResource> m_nativeResource;
+    };
+
+    // GPU üzerinde yaşayan yapılandırılmış veri buffer'ı (HLSL StructuredBuffer / GLSL std430 SSBO).
+    // Compute shader'lar okur/yazar; vertex shader'lar SV_VertexID / gl_VertexID ile okuyabilir (vertex pulling).
+    struct GpuBufferDescription
+    {
+        uint32_t elementSize = 16;   // bayt; std430 uyumu için 16'nın katı önerilir (float4)
+        uint32_t elementCount = 0;
+        bool unorderedAccess = true; // compute shader yazabilsin (UAV / yazılabilir SSBO)
+        const void* initialData = nullptr;
+        std::string debugName;
+    };
+
+    class GpuBuffer
+    {
+    public:
+        GpuBuffer(GpuBufferDescription description, std::shared_ptr<BackendResource> nativeResource);
+
+        const GpuBufferDescription& GetDescription() const;
+        const std::shared_ptr<BackendResource>& GetNativeResource() const;
+
+    private:
+        GpuBufferDescription m_description;
+        std::shared_ptr<BackendResource> m_nativeResource;
+    };
+
+    struct ComputeShaderDescription
+    {
+        ShaderLanguage language{};
+        std::string source;          // HLSL giriş noktası: CSMain (cs_5_0). GLSL: #version 430 + main()
+        std::string debugName;
+    };
+
+    class ComputeShader
+    {
+    public:
+        ComputeShader(ComputeShaderDescription description, std::shared_ptr<BackendResource> nativeResource);
+
+        const ComputeShaderDescription& GetDescription() const;
+        const std::shared_ptr<BackendResource>& GetNativeResource() const;
+
+    private:
+        ComputeShaderDescription m_description;
+        std::shared_ptr<BackendResource> m_nativeResource;
+    };
+
+    class RenderTarget
+    {
+    public:
+        RenderTarget(RenderTargetDescription description, std::shared_ptr<BackendResource> nativeResource);
+
+        const RenderTargetDescription& GetDescription() const;
+        const std::shared_ptr<BackendResource>& GetNativeResource() const;
+
+    private:
+        RenderTargetDescription m_description;
         std::shared_ptr<BackendResource> m_nativeResource;
     };
 

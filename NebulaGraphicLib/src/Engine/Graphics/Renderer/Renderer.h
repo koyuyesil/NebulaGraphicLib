@@ -19,11 +19,31 @@ namespace Nebula
 
         void Initialize(const BackendInitInfo& initInfo);
         void BeginFrame(float clearR, float clearG, float clearB, float clearA);
-        void Submit(std::shared_ptr<Mesh> mesh, std::shared_ptr<Material> material);
+        void Submit(std::shared_ptr<Mesh> mesh, std::shared_ptr<Material> material,
+            const DrawConstants& constants = {}, const RenderState& state = {});
         void Flush();
         void EndFrame();
         void Shutdown();
+        void Resize(uint32_t width, uint32_t height);
         void SetAntiAliasingEnabled(bool enabled);
+        void SetVSyncEnabled(bool enabled);
+
+        uint32_t GetMaxSampleCount() const;
+        std::shared_ptr<RenderTarget> CreateRenderTarget(const RenderTargetDescription& description);
+        void BeginRenderPass(const std::shared_ptr<RenderTarget>& target, const float* clearColor, bool clearDepth);
+        void ResolveRenderTarget(const std::shared_ptr<RenderTarget>& source, const std::shared_ptr<RenderTarget>& destination);
+        void DrawFullscreen(const FullscreenPass& pass);
+
+        bool SupportsCompute() const;
+        std::shared_ptr<GpuBuffer> CreateGpuBuffer(const GpuBufferDescription& description);
+        std::shared_ptr<ComputeShader> CreateComputeShader(const ComputeShaderDescription& description);
+        void Dispatch(const ComputeDispatch& dispatch);
+        void DrawProcedural(const ProceduralDraw& draw);
+        void ReadGpuBuffer(const std::shared_ptr<GpuBuffer>& buffer, uint32_t firstElement, uint32_t elementCount, void* destination);
+        std::string GetDeviceDescription() const;
+
+        BackendType GetBackendType() const;
+        BackendNativeHandles GetNativeHandles() const;
 
         std::shared_ptr<Mesh> CreateMesh(const MeshDescription& description);
         std::shared_ptr<Texture> CreateTexture(const TextureDescription& description);

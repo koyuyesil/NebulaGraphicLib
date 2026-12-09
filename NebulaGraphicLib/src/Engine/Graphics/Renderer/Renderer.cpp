@@ -33,14 +33,15 @@ namespace Nebula
         m_backend->BeginFrame(clearR, clearG, clearB, clearA);
     }
 
-    void Renderer::Submit(std::shared_ptr<Mesh> mesh, std::shared_ptr<Material> material)
+    void Renderer::Submit(std::shared_ptr<Mesh> mesh, std::shared_ptr<Material> material,
+        const DrawConstants& constants, const RenderState& state)
     {
         if (!mesh || !material)
         {
             throw std::invalid_argument("Renderer::Submit requires a mesh and material.");
         }
 
-        m_commandBuffer.Add(DrawCommand{ std::move(mesh), std::move(material) });
+        m_commandBuffer.Add(DrawCommand{ std::move(mesh), std::move(material), constants, state });
     }
 
     void Renderer::Flush()
@@ -61,9 +62,144 @@ namespace Nebula
         m_initialized = false;
     }
 
+    void Renderer::Resize(uint32_t width, uint32_t height)
+    {
+        if (width == 0 || height == 0)
+        {
+            return;
+        }
+        m_backend->Resize(width, height);
+    }
+
     void Renderer::SetAntiAliasingEnabled(bool enabled)
     {
         m_backend->SetAntiAliasingEnabled(enabled);
+    }
+
+    void Renderer::SetVSyncEnabled(bool enabled)
+    {
+        m_backend->SetVSyncEnabled(enabled);
+    }
+
+    uint32_t Renderer::GetMaxSampleCount() const
+    {
+        return m_backend->GetMaxSampleCount();
+    }
+
+    std::shared_ptr<RenderTarget> Renderer::CreateRenderTarget(const RenderTargetDescription& description)
+    {
+        return m_backend->CreateRenderTarget(description);
+    }
+
+    void Renderer::BeginRenderPass(const std::shared_ptr<RenderTarget>& target, const float* clearColor, bool clearDepth)
+    {
+        // Bekleyen çizimler önceki hedefe aittir; hedef değişmeden önce gönder.
+        if (!m_commandBuffer.IsEmpty())
+        {
+            Flush();
+        }
+        m_backend->BeginRenderPass(target, clearColor, clearDepth);
+    }
+
+    void Renderer::ResolveRenderTarget(const std::shared_ptr<RenderTarget>& source, const std::shared_ptr<RenderTarget>& destination)
+    {
+        if (!source || !destination)
+        {
+            throw std::invalid_argument("Renderer::ResolveRenderTarget requires source and destination.");
+        }
+        m_backend->ResolveRenderTarget(source, destination);
+    }
+
+    void Renderer::DrawFullscreen(const FullscreenPass& pass)
+    {
+        if (!pass.shader)
+        {
+            throw std::invalid_argument("Renderer::DrawFullscreen requires a shader.");
+        }
+        if (!m_commandBuffer.IsEmpty())
+        {
+            Flush();
+        }
+        m_backend->DrawFullscreen(pass);
+    }
+
+    bool Renderer::SupportsCompute() const
+    {
+        return m_backend->SupportsCompute();
+    }
+
+    std::shared_ptr<GpuBuffer> Renderer::CreateGpuBuffer(const GpuBufferDescription& description)
+    {
+        if (description.elementCount == 0 || description.elementSize == 0)
+        {
+            throw std::invalid_argument("Renderer::CreateGpuBuffer: bos buffer olusturulamaz.");
+        }
+        return m_backend->CreateGpuBuffer(description);
+    }
+
+    std::shared_ptr<ComputeShader> Renderer::CreateComputeShader(const ComputeShaderDescription& description)
+    {
+        if (!m_backend->SupportsCompute())
+        {
+            throw std::runtime_error("Bu backend/cihaz compute shader desteklemiyor.");
+        }
+        return m_backend->CreateComputeShader(description);
+    }
+
+    void Renderer::Dispatch(const ComputeDispatch& dispatch)
+    {
+        if (!dispatch.shader)
+        {
+            throw std::invalid_argument("Renderer::Dispatch requires a compute shader.");
+        }
+        if (!m_commandBuffer.IsEmpty())
+        {
+            Flush();
+        }
+        m_backend->Dispatch(dispatch);
+    }
+
+    void Renderer::DrawProcedural(const ProceduralDraw& draw)
+    {
+        if (!draw.shader || draw.vertexCount == 0)
+        {
+            return;
+        }
+        if (!m_commandBuffer.IsEmpty())
+        {
+            Flush();
+        }
+        m_backend->DrawProcedural(draw);
+    }
+
+    void Renderer::ReadGpuBuffer(const std::shared_ptr<GpuBuffer>& buffer, uint32_t firstElement, uint32_t elementCount, void* destination)
+    {
+        if (!buffer || !destination || elementCount == 0) return;
+        const auto& d = buffer->GetDescription();
+        if (static_cast<uint64_t>(firstElement) + elementCount > d.elementCount)
+        {
+            throw std::out_of_range("Renderer::ReadGpuBuffer: aralik buffer disinda.");
+        }
+        if (!m_commandBuffer.IsEmpty())
+        {
+            Flush();
+        }
+        m_backend->ReadGpuBuffer(buffer, firstElement, elementCount, destination);
+    }
+
+    std::string Renderer::GetDeviceDescription() const
+    {
+        return m_backend->GetDeviceDescription();
+    }
+
+    BackendType Renderer::GetBackendType() const
+    {
+        return m_backend->GetType();
+    }
+
+    BackendNativeHandles Renderer::GetNativeHandles() const
+    {
+        return m_backend->GetNativeHandles();
     }
 
     std::shared_ptr<Mesh> Renderer::CreateMesh(const MeshDescription& description)

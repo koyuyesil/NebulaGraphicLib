@@ -13,7 +13,24 @@ namespace Nebula
         void Execute(const CommandBuffer& commandBuffer) override;
         void EndFrame() override;
         void Shutdown() override;
+        void Resize(uint32_t width, uint32_t height) override;
         void SetAntiAliasingEnabled(bool enabled) override;
+        void SetVSyncEnabled(bool enabled) override;
+        BackendNativeHandles GetNativeHandles() const override;
+
+        uint32_t GetMaxSampleCount() const override;
+        std::shared_ptr<RenderTarget> CreateRenderTarget(const RenderTargetDescription& description) override;
+        void BeginRenderPass(const std::shared_ptr<RenderTarget>& target, const float* clearColor, bool clearDepth) override;
+        void ResolveRenderTarget(const std::shared_ptr<RenderTarget>& source, const std::shared_ptr<RenderTarget>& destination) override;
+        void DrawFullscreen(const FullscreenPass& pass) override;
+
+        bool SupportsCompute() const override;
+        std::shared_ptr<GpuBuffer> CreateGpuBuffer(const GpuBufferDescription& description) override;
+        std::shared_ptr<ComputeShader> CreateComputeShader(const ComputeShaderDescription& description) override;
+        void Dispatch(const ComputeDispatch& dispatch) override;
+        void DrawProcedural(const ProceduralDraw& draw) override;
+        void ReadGpuBuffer(const std::shared_ptr<GpuBuffer>& buffer, uint32_t firstElement, uint32_t elementCount, void* destination) override;
+        std::string GetDeviceDescription() const override;
 
         std::shared_ptr<Mesh> CreateMesh(const MeshDescription& description) override;
         std::shared_ptr<Texture> CreateTexture(const TextureDescription& description) override;
@@ -21,6 +38,15 @@ namespace Nebula
         std::shared_ptr<Material> CreateMaterial(std::shared_ptr<Shader> shader) override;
 
     private:
+        void CreateSizeDependentResources(uint32_t width, uint32_t height);
+        void ReleaseSizeDependentResources();
+
         bool m_initialized = false;
+        bool m_antialiasingEnabled = true;
+        bool m_vsyncEnabled = true;
+        uint32_t m_maxSampleCount = 1;
+        uint32_t m_backBufferWidth = 0;
+        uint32_t m_backBufferHeight = 0;
+        std::string m_deviceDescription;
     };
 }

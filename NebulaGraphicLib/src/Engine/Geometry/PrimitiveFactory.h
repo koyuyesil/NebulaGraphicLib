@@ -33,4 +33,16 @@ std::vector<std::shared_ptr<IPrimitiveGenerator>> CreateDefaultPrimitivePipeline
 MeshDescription BuildMeshDescription(const PrimitiveData& data, PrimitiveBuildOptions options);
 PrimitiveData TransformPrimitive(const PrimitiveData& source, const Vec3& position, const Vec3& rotation, const Vec3& scale);
 
+// Üçgenlerden "özellik kenarları" çıkarır: dörtgen/çokgen köşegenlerini atar.
+// Bir kenar, paylaşan iki üçgen arasındaki açı creaseAngleDegrees'ten küçükse ve kenar bu üçgenlerden
+// en az birinin en uzun kenarıysa köşegen sayılır. Sınırlar, ızgara çizgileri ve keskin kenarlar korunur.
+std::vector<uint32_t> ExtractFeatureEdges(const PrimitiveData& data, float creaseAngleDegrees);
+
+struct Bounds {
+    Vec3 min{};
+    Vec3 max{};
+    float radius = 0.0f; // orijine göre en uzak köşe
+};
+Bounds ComputeBounds(const PrimitiveData& data);
+
 } // namespace Nebula::Geometry

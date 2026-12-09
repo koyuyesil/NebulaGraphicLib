@@ -5,7 +5,9 @@
 #include <glad/glad.h>
 #endif
 
+#include <algorithm>
 #include <stdexcept>
+#include <string>
 #include <utility>
 
 namespace Nebula
@@ -17,20 +19,9 @@ namespace Nebula
 #if defined(NEBULA_ENABLE_OPENGL)
             ~OpenGLMeshResource() override
             {
-                if (indexBuffer != 0)
-                {
-                    glDeleteBuffers(1, &indexBuffer);
-                }
-
-                if (vertexBuffer != 0)
-                {
-                    glDeleteBuffers(1, &vertexBuffer);
-                }
-
-                if (vertexArray != 0)
-                {
-                    glDeleteVertexArrays(1, &vertexArray);
-                }
+                if (indexBuffer != 0) glDeleteBuffers(1, &indexBuffer);
+                if (vertexBuffer != 0) glDeleteBuffers(1, &vertexBuffer);
+                if (vertexArray != 0) glDeleteVertexArrays(1, &vertexArray);
             }
 #endif
 
@@ -42,22 +33,136 @@ namespace Nebula
 
         struct OpenGLTextureResource final : BackendResource
         {
+#if defined(NEBULA_ENABLE_OPENGL)
+            ~OpenGLTextureResource() override
+            {
+                if (texture != 0) glDeleteTextures(1, &texture);
+            }
+#endif
             uint32_t texture = 0;
         };
 
         struct OpenGLShaderResource final : BackendResource
         {
+#if defined(NEBULA_ENABLE_OPENGL)
+            ~OpenGLShaderResource() override
+            {
+                if (program != 0) glDeleteProgram(program);
+            }
+#endif
             uint32_t program = 0;
+            int dataLocation = -1;
+        };
+
+        struct OpenGLBufferResource final : BackendResource
+        {
+#if defined(NEBULA_ENABLE_OPENGL)
+            ~OpenGLBufferResource() override
+            {
+                if (buffer != 0) glDeleteBuffers(1, &buffer);
+            }
+#endif
+            uint32_t buffer = 0;
+        };
+
+        struct OpenGLComputeShaderResource final : BackendResource
+        {
+#if defined(NEBULA_ENABLE_OPENGL)
+            ~OpenGLComputeShaderResource() override
+            {
+                if (program != 0) glDeleteProgram(program);
+            }
+#endif
+            uint32_t program = 0;
+            int dataLocation = -1;
+        };
+
+        // Framebuffer object (FBO). Tek örnekli hedefte renk bir dokudur (shader'da okunabilir);
+        // MSAA hedefte renk ve derinlik çok örnekli renderbuffer'dır ve glBlitFramebuffer ile çözülür.
+        struct OpenGLRenderTargetResource final : BackendResource
+        {
+#if defined(NEBULA_ENABLE_OPENGL)
+            ~OpenGLRenderTargetResource() override
+            {
+                if (framebuffer != 0) glDeleteFramebuffers(1, &framebuffer);
+                if (colorTexture != 0) glDeleteTextures(1, &colorTexture);
+                if (colorRenderbuffer != 0) glDeleteRenderbuffers(1, &colorRenderbuffer);
+                if (depthRenderbuffer != 0) glDeleteRenderbuffers(1, &depthRenderbuffer);
+            }
+#endif
+            uint32_t framebuffer = 0;
+            uint32_t colorTexture = 0;
+            uint32_t colorRenderbuffer = 0;
+            uint32_t depthRenderbuffer = 0;
+            uint32_t width = 0;
+            uint32_t height = 0;
+            uint32_t samples = 1;
+            bool hasDepth = false;
         };
 
 #if defined(NEBULA_ENABLE_OPENGL)
-        uint32_t CompileStage(uint32_t stage, const std::string& source)
+        uint32_t CompileStage(uint32_t stage, const std::string& source, const std::string& debugName)
         {
             const char* sourceText = source.c_str();
             const uint32_t shader = glCreateShader(stage);
             glShaderSource(shader, 1, &sourceText, nullptr);
             glCompileShader(shader);
+
+            GLint ok = GL_FALSE;
+            glGetShaderiv(shader, GL_COMPILE_STATUS, &ok);
+            if (ok != GL_TRUE)
+            {
+                GLint length = 0;
+                glGetShaderiv(shader, GL_INFO_LOG_LENGTH, &length);
+                std::string log(static_cast<size_t>(std::max(length, 1)), '\0');
+                glGetShaderInfoLog(shader, length, nullptr, log.data());
+                glDeleteShader(shader);
+                throw std::runtime_error("GLSL derleme hatasi (" + debugName + ", " +
+                    (stage == GL_VERTEX_SHADER ? "vertex" : stage == GL_COMPUTE_SHADER ? "compute" : "fragment") + "):\n" + log);
+            }
             return shader;
+        }
+
+        GLenum ToInternalFormat(TextureFormat format)
+        {
+            return format == TextureFormat::RGBA16F ? GL_RGBA16F : GL_RGBA8;
+        }
+
+        using PFN_wglSwapIntervalEXT = BOOL(WINAPI*)(int);
+        using PFN_wglCreateContextAttribsARB = HGLRC(WINAPI*)(HDC, HGLRC, const int*);
+
+        // WGL_ARB_create_context / WGL_ARB_create_context_profile
+        constexpr int WGL_CONTEXT_MAJOR_VERSION_ARB = 0x2091;
+        constexpr int WGL_CONTEXT_MINOR_VERSION_ARB = 0x2092;
+        constexpr int WGL_CONTEXT_FLAGS_ARB = 0x2094;
+        constexpr int WGL_CONTEXT_PROFILE_MASK_ARB = 0x9126;
+        constexpr int WGL_CONTEXT_CORE_PROFILE_BIT_ARB = 0x00000001;
+        constexpr int WGL_CONTEXT_FORWARD_COMPATIBLE_BIT_ARB = 0x0002;
+
+        int LinkProgramOrThrow(uint32_t program, const std::string& debugName)
+        {
+            glLinkProgram(program);
+            GLint linked = GL_FALSE;
+            glGetProgramiv(program, GL_LINK_STATUS, &linked);
+            if (linked != GL_TRUE)
+            {
+                GLint length = 0;
+                glGetProgramiv(program, GL_INFO_LOG_LENGTH, &length);
+                std::string log(static_cast<size_t>(std::max(length, 1)), '\0');
+                glGetProgramInfoLog(program, length, nullptr, log.data());
+                throw std::runtime_error("GLSL link hatasi (" + debugName + "):\n" + log);
+            }
+            return glGetUniformLocation(program, "u_Data");
+        }
+
+        void ApplyBlend(BlendMode blend)
+        {
+            switch (blend)
+            {
+            case BlendMode::Opaque:   glDisable(GL_BLEND); break;
+            case BlendMode::Alpha:    glEnable(GL_BLEND); glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA); break;
+            case BlendMode::Additive: glEnable(GL_BLEND); glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE, GL_ONE, GL_ONE_MINUS_SRC_ALPHA); break;
+            }
         }
 #endif
     }
@@ -69,13 +174,18 @@ namespace Nebula
 
     void OpenGLBackend::Initialize(const BackendInitInfo& info)
     {
+        m_width = m_passWidth = info.width;
+        m_height = m_passHeight = info.height;
+        m_antialiasingEnabled = info.antialiasingEnabled;
 #if defined(NEBULA_ENABLE_OPENGL)
-        // Context olu�tur ve aktif et
-        HWND hwnd = (HWND)info.nativeWindow;
-        if (!hwnd) return;
+        HWND hwnd = static_cast<HWND>(info.nativeWindow);
+        if (!hwnd)
+        {
+            throw std::invalid_argument("OpenGLBackend requires a valid HWND in BackendInitInfo::nativeWindow.");
+        }
 
         HDC hdc = GetDC(hwnd);
-
+        // Pencerenin kendi framebuffer'ı tek örneklidir: sahne MSAA'lı FBO'ya çizilip çözülür.
         PIXELFORMATDESCRIPTOR pfd = {};
         pfd.nSize = sizeof(PIXELFORMATDESCRIPTOR);
         pfd.nVersion = 1;
@@ -84,23 +194,77 @@ namespace Nebula
         pfd.cColorBits = 32;
         pfd.cDepthBits = 24;
         pfd.cStencilBits = 8;
+        const int pixelFormat = ChoosePixelFormat(hdc, &pfd);
+        if (pixelFormat == 0 || !SetPixelFormat(hdc, pixelFormat, &pfd))
+        {
+            ReleaseDC(hwnd, hdc);
+            throw std::runtime_error("SetPixelFormat failed.");
+        }
 
-        int pixelFormat = ChoosePixelFormat(hdc, &pfd);
-        SetPixelFormat(hdc, pixelFormat, &pfd);
+        // Önce geçici (eski tip) bir context: wglCreateContextAttribsARB ancak bir context aktifken alınabilir.
+        HGLRC legacy = wglCreateContext(hdc);
+        if (!legacy || !wglMakeCurrent(hdc, legacy))
+        {
+            ReleaseDC(hwnd, hdc);
+            throw std::runtime_error("OpenGL context olusturulamadi.");
+        }
 
-        HGLRC glrc = wglCreateContext(hdc);
-        wglMakeCurrent(hdc, glrc);
+        // Ardından açık sürümlü core profil context (WGL_ARB_create_context_profile).
+        // 4.3: compute shader + SSBO için gereken en düşük sürüm. Yoksa 3.3 core ile grafik devam eder.
+        HGLRC glrc = nullptr;
+        if (auto createContextAttribs = reinterpret_cast<PFN_wglCreateContextAttribsARB>(wglGetProcAddress("wglCreateContextAttribsARB")))
+        {
+            const int versions[][2] = { { 4, 6 }, { 4, 5 }, { 4, 3 }, { 3, 3 } };
+            for (const auto& v : versions)
+            {
+                const int attributes[] = {
+                    WGL_CONTEXT_MAJOR_VERSION_ARB, v[0],
+                    WGL_CONTEXT_MINOR_VERSION_ARB, v[1],
+                    WGL_CONTEXT_PROFILE_MASK_ARB, WGL_CONTEXT_CORE_PROFILE_BIT_ARB,
+                    WGL_CONTEXT_FLAGS_ARB, WGL_CONTEXT_FORWARD_COMPATIBLE_BIT_ARB,
+                    0
+                };
+                glrc = createContextAttribs(hdc, nullptr, attributes);
+                if (glrc) break;
+            }
+        }
+        if (glrc)
+        {
+            wglMakeCurrent(hdc, glrc);
+            wglDeleteContext(legacy);
+        }
+        else
+        {
+            glrc = legacy; // sürücü WGL_ARB_create_context sunmuyorsa eski context ile devam
+        }
 
-        // ��MD� GLAD veya GLEW ba�lat
-        if (!gladLoadGL()) return;
+        if (!gladLoadGL())
+        {
+            throw std::runtime_error("gladLoadGL basarisiz (en az OpenGL 3.3 gerekli).");
+        }
+        m_supportsCompute = GLVersion.major > 4 || (GLVersion.major == 4 && GLVersion.minor >= 3);
+        {
+            const char* renderer = reinterpret_cast<const char*>(glGetString(GL_RENDERER));
+            const char* version = reinterpret_cast<const char*>(glGetString(GL_VERSION));
+            m_deviceDescription = std::string(renderer ? renderer : "?") + " | OpenGL " + (version ? version : "?");
+        }
 
-        glEnable(GL_DEPTH_TEST);
-        SetAntiAliasingEnabled(true);
-
-        // Handle'lar� sakla (Shutdown'da kullanmak i�in)
         m_hdc = hdc;
         m_glrc = glrc;
         m_hwnd = hwnd;
+
+        GLint maxSamples = 1;
+        glGetIntegerv(GL_MAX_SAMPLES, &maxSamples);
+        m_maxSampleCount = static_cast<uint32_t>(std::clamp(maxSamples, 1, 8));
+
+        glGenVertexArrays(1, &m_emptyVertexArray);
+
+        glEnable(GL_DEPTH_TEST);
+        glDepthFunc(GL_LEQUAL);
+        glEnable(GL_PROGRAM_POINT_SIZE);
+        glViewport(0, 0, static_cast<GLsizei>(m_width), static_cast<GLsizei>(m_height));
+        SetAntiAliasingEnabled(info.antialiasingEnabled);
+        SetVSyncEnabled(info.vsyncEnabled);
 
         m_initialized = true;
 #else
@@ -109,28 +273,362 @@ namespace Nebula
 #endif
     }
 
+    void OpenGLBackend::Resize(uint32_t width, uint32_t height)
+    {
+        m_width = width;
+        m_height = height;
+        if (m_currentFramebuffer == 0)
+        {
+            m_passWidth = width;
+            m_passHeight = height;
+        }
+    }
+
     void OpenGLBackend::BeginFrame(float clearR, float clearG, float clearB, float clearA)
     {
+        const float clearColor[] = { clearR, clearG, clearB, clearA };
+        BeginRenderPass(nullptr, clearColor, true);
+    }
+
+    uint32_t OpenGLBackend::GetMaxSampleCount() const
+    {
+        return m_maxSampleCount;
+    }
+
+    std::shared_ptr<RenderTarget> OpenGLBackend::CreateRenderTarget(const RenderTargetDescription& description)
+    {
+        auto resource = std::make_shared<OpenGLRenderTargetResource>();
+        resource->width = std::max(1u, description.width);
+        resource->height = std::max(1u, description.height);
+        resource->samples = std::max(1u, std::min(description.sampleCount, m_maxSampleCount));
+        resource->hasDepth = description.withDepth;
 #if defined(NEBULA_ENABLE_OPENGL)
-        glClearColor(clearR, clearG, clearB, clearA);
-        glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+        const GLenum internalFormat = ToInternalFormat(description.format);
+        const GLsizei w = static_cast<GLsizei>(resource->width);
+        const GLsizei h = static_cast<GLsizei>(resource->height);
+        const GLsizei samples = static_cast<GLsizei>(resource->samples);
+
+        glGenFramebuffers(1, &resource->framebuffer);
+        glBindFramebuffer(GL_FRAMEBUFFER, resource->framebuffer);
+
+        if (resource->samples > 1)
+        {
+            glGenRenderbuffers(1, &resource->colorRenderbuffer);
+            glBindRenderbuffer(GL_RENDERBUFFER, resource->colorRenderbuffer);
+            glRenderbufferStorageMultisample(GL_RENDERBUFFER, samples, internalFormat, w, h);
+            glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, resource->colorRenderbuffer);
+        }
+        else
+        {
+            glGenTextures(1, &resource->colorTexture);
+            glBindTexture(GL_TEXTURE_2D, resource->colorTexture);
+            glTexImage2D(GL_TEXTURE_2D, 0, static_cast<GLint>(internalFormat), w, h, 0, GL_RGBA,
+                description.format == TextureFormat::RGBA16F ? GL_HALF_FLOAT : GL_UNSIGNED_BYTE, nullptr);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+            glBindTexture(GL_TEXTURE_2D, 0);
+            glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, resource->colorTexture, 0);
+        }
+
+        if (description.withDepth)
+        {
+            glGenRenderbuffers(1, &resource->depthRenderbuffer);
+            glBindRenderbuffer(GL_RENDERBUFFER, resource->depthRenderbuffer);
+            if (resource->samples > 1)
+                glRenderbufferStorageMultisample(GL_RENDERBUFFER, samples, GL_DEPTH24_STENCIL8, w, h);
+            else
+                glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH24_STENCIL8, w, h);
+            glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT, GL_RENDERBUFFER, resource->depthRenderbuffer);
+        }
+        glBindRenderbuffer(GL_RENDERBUFFER, 0);
+
+        const GLenum status = glCheckFramebufferStatus(GL_FRAMEBUFFER);
+        glBindFramebuffer(GL_FRAMEBUFFER, m_currentFramebuffer);
+        if (status != GL_FRAMEBUFFER_COMPLETE)
+        {
+            throw std::runtime_error("OpenGL framebuffer eksik (" + description.debugName + "), durum: " + std::to_string(status));
+        }
+#endif
+        RenderTargetDescription actual = description;
+        actual.sampleCount = resource->samples;
+        return std::make_shared<RenderTarget>(actual, resource);
+    }
+
+    void OpenGLBackend::BeginRenderPass(const std::shared_ptr<RenderTarget>& target, const float* clearColor, bool clearDepth)
+    {
+        if (target)
+        {
+            const auto rt = std::static_pointer_cast<OpenGLRenderTargetResource>(target->GetNativeResource());
+            m_currentFramebuffer = rt->framebuffer;
+            m_passWidth = rt->width;
+            m_passHeight = rt->height;
+        }
+        else
+        {
+            m_currentFramebuffer = 0;
+            m_passWidth = m_width;
+            m_passHeight = m_height;
+        }
+#if defined(NEBULA_ENABLE_OPENGL)
+        glBindFramebuffer(GL_FRAMEBUFFER, m_currentFramebuffer);
+        glViewport(0, 0, static_cast<GLsizei>(m_passWidth), static_cast<GLsizei>(m_passHeight));
+        glDisable(GL_SCISSOR_TEST);
+        GLbitfield mask = 0;
+        if (clearColor)
+        {
+            glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+            glClearColor(clearColor[0], clearColor[1], clearColor[2], clearColor[3]);
+            mask |= GL_COLOR_BUFFER_BIT;
+        }
+        if (clearDepth)
+        {
+            glDepthMask(GL_TRUE);
+            glClearDepth(1.0);
+            mask |= GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT;
+        }
+        if (mask) glClear(mask);
 #else
-        (void)clearR;
-        (void)clearG;
-        (void)clearB;
-        (void)clearA;
+        (void)clearColor;
+        (void)clearDepth;
+#endif
+    }
+
+    void OpenGLBackend::ResolveRenderTarget(const std::shared_ptr<RenderTarget>& source, const std::shared_ptr<RenderTarget>& destination)
+    {
+#if defined(NEBULA_ENABLE_OPENGL)
+        const auto src = std::static_pointer_cast<OpenGLRenderTargetResource>(source->GetNativeResource());
+        const auto dst = std::static_pointer_cast<OpenGLRenderTargetResource>(destination->GetNativeResource());
+        if (src->width != dst->width || src->height != dst->height)
+        {
+            throw std::invalid_argument("ResolveRenderTarget: kaynak ve hedef ayni boyutta olmali.");
+        }
+        glBindFramebuffer(GL_READ_FRAMEBUFFER, src->framebuffer);
+        glBindFramebuffer(GL_DRAW_FRAMEBUFFER, dst->framebuffer);
+        glBlitFramebuffer(0, 0, static_cast<GLint>(src->width), static_cast<GLint>(src->height),
+            0, 0, static_cast<GLint>(dst->width), static_cast<GLint>(dst->height), GL_COLOR_BUFFER_BIT, GL_NEAREST);
+        glBindFramebuffer(GL_FRAMEBUFFER, m_currentFramebuffer);
+#else
+        (void)source;
+        (void)destination;
+#endif
+    }
+
+    void OpenGLBackend::DrawFullscreen(const FullscreenPass& pass)
+    {
+#if defined(NEBULA_ENABLE_OPENGL)
+        const auto shaderResource = std::static_pointer_cast<OpenGLShaderResource>(pass.shader->GetNativeResource());
+
+        glBindFramebuffer(GL_FRAMEBUFFER, m_currentFramebuffer);
+        glViewport(0, 0, static_cast<GLsizei>(m_passWidth), static_cast<GLsizei>(m_passHeight));
+        glDisable(GL_DEPTH_TEST);
+        glDepthMask(GL_FALSE);
+        glDisable(GL_CULL_FACE);
+        glDisable(GL_SCISSOR_TEST);
+        glDisable(GL_POLYGON_OFFSET_FILL);
+        ApplyBlend(pass.blend);
+
+        glUseProgram(shaderResource->program);
+        if (shaderResource->dataLocation >= 0)
+        {
+            glUniform4fv(shaderResource->dataLocation, static_cast<GLsizei>(DrawConstants::VectorCount), pass.constants.data.data());
+        }
+        for (size_t i = 0; i < FullscreenPass::MaxInputs; ++i)
+        {
+            glActiveTexture(GL_TEXTURE0 + static_cast<GLenum>(i));
+            GLuint texture = 0;
+            if (pass.inputs[i])
+            {
+                const auto rt = std::static_pointer_cast<OpenGLRenderTargetResource>(pass.inputs[i]->GetNativeResource());
+                if (rt->colorTexture == 0) throw std::invalid_argument("DrawFullscreen: MSAA hedef dogrudan okunamaz, once resolve edin.");
+                texture = rt->colorTexture;
+            }
+            glBindTexture(GL_TEXTURE_2D, texture);
+        }
+        glActiveTexture(GL_TEXTURE0);
+
+        glBindVertexArray(m_emptyVertexArray);
+        glDrawArrays(GL_TRIANGLES, 0, 3);
+        glBindVertexArray(0);
+
+        glDepthMask(GL_TRUE);
+        glEnable(GL_DEPTH_TEST);
+#else
+        (void)pass;
+#endif
+    }
+
+    bool OpenGLBackend::SupportsCompute() const
+    {
+        return m_supportsCompute;
+    }
+
+    std::string OpenGLBackend::GetDeviceDescription() const
+    {
+        return m_deviceDescription;
+    }
+
+    std::shared_ptr<GpuBuffer> OpenGLBackend::CreateGpuBuffer(const GpuBufferDescription& description)
+    {
+        auto resource = std::make_shared<OpenGLBufferResource>();
+#if defined(NEBULA_ENABLE_OPENGL)
+        if (!m_supportsCompute)
+        {
+            throw std::runtime_error("GPU buffer (SSBO) icin OpenGL 4.3 gerekli; bu context: " + m_deviceDescription);
+        }
+        glGenBuffers(1, &resource->buffer);
+        glBindBuffer(GL_SHADER_STORAGE_BUFFER, resource->buffer);
+        glBufferData(GL_SHADER_STORAGE_BUFFER,
+            static_cast<GLsizeiptr>(description.elementSize) * description.elementCount,
+            description.initialData, GL_DYNAMIC_COPY);
+        glBindBuffer(GL_SHADER_STORAGE_BUFFER, 0);
+#endif
+        return std::make_shared<GpuBuffer>(description, resource);
+    }
+
+    std::shared_ptr<ComputeShader> OpenGLBackend::CreateComputeShader(const ComputeShaderDescription& description)
+    {
+        if (description.language != ShaderLanguage::GLSL)
+        {
+            throw std::invalid_argument("OpenGLBackend only accepts GLSL compute shaders.");
+        }
+        auto resource = std::make_shared<OpenGLComputeShaderResource>();
+#if defined(NEBULA_ENABLE_OPENGL)
+        const uint32_t stage = CompileStage(GL_COMPUTE_SHADER, description.source, description.debugName);
+        resource->program = glCreateProgram();
+        glAttachShader(resource->program, stage);
+        glDeleteShader(stage);
+        resource->dataLocation = LinkProgramOrThrow(resource->program, description.debugName);
+#endif
+        return std::make_shared<ComputeShader>(description, resource);
+    }
+
+    void OpenGLBackend::Dispatch(const ComputeDispatch& dispatch)
+    {
+#if defined(NEBULA_ENABLE_OPENGL)
+        const auto cs = std::static_pointer_cast<OpenGLComputeShaderResource>(dispatch.shader->GetNativeResource());
+        glUseProgram(cs->program);
+        if (cs->dataLocation >= 0)
+        {
+            glUniform4fv(cs->dataLocation, static_cast<GLsizei>(DrawConstants::VectorCount), dispatch.constants.data.data());
+        }
+        for (size_t i = 0; i < MaxBufferBindings; ++i)
+        {
+            const GLuint read = dispatch.readBuffers[i] ? std::static_pointer_cast<OpenGLBufferResource>(dispatch.readBuffers[i]->GetNativeResource())->buffer : 0;
+            const GLuint write = dispatch.writeBuffers[i] ? std::static_pointer_cast<OpenGLBufferResource>(dispatch.writeBuffers[i]->GetNativeResource())->buffer : 0;
+            glBindBufferBase(GL_SHADER_STORAGE_BUFFER, static_cast<GLuint>(i), read);
+            glBindBufferBase(GL_SHADER_STORAGE_BUFFER, static_cast<GLuint>(MaxBufferBindings + i), write);
+        }
+        glDispatchCompute(dispatch.groupsX, dispatch.groupsY, dispatch.groupsZ);
+        // Yazılan SSBO'lar sonraki compute / vertex shader okumalarından önce görünür olmalı (OpenGL 4.3, 7.12.2).
+        glMemoryBarrier(GL_SHADER_STORAGE_BARRIER_BIT);
+        glUseProgram(0);
+#else
+        (void)dispatch;
+#endif
+    }
+
+    void OpenGLBackend::ReadGpuBuffer(const std::shared_ptr<GpuBuffer>& buffer, uint32_t firstElement, uint32_t elementCount, void* destination)
+    {
+#if defined(NEBULA_ENABLE_OPENGL)
+        const GLsizeiptr stride = buffer->GetDescription().elementSize;
+        const auto source = std::static_pointer_cast<OpenGLBufferResource>(buffer->GetNativeResource());
+        glMemoryBarrier(GL_BUFFER_UPDATE_BARRIER_BIT); // compute yazmaları CPU okumasından önce tamamlansın
+        glBindBuffer(GL_SHADER_STORAGE_BUFFER, source->buffer);
+        glGetBufferSubData(GL_SHADER_STORAGE_BUFFER, firstElement * stride, elementCount * stride, destination);
+        glBindBuffer(GL_SHADER_STORAGE_BUFFER, 0);
+#else
+        (void)buffer; (void)firstElement; (void)elementCount; (void)destination;
+#endif
+    }
+
+    void OpenGLBackend::DrawProcedural(const ProceduralDraw& draw)
+    {
+#if defined(NEBULA_ENABLE_OPENGL)
+        const auto shaderResource = std::static_pointer_cast<OpenGLShaderResource>(draw.shader->GetNativeResource());
+        glBindFramebuffer(GL_FRAMEBUFFER, m_currentFramebuffer);
+        glViewport(0, 0, static_cast<GLsizei>(m_passWidth), static_cast<GLsizei>(m_passHeight));
+        glDisable(GL_CULL_FACE);
+        glDisable(GL_SCISSOR_TEST);
+        glDisable(GL_POLYGON_OFFSET_FILL);
+        glEnable(GL_PROGRAM_POINT_SIZE);
+        if (m_antialiasingEnabled) glEnable(GL_MULTISAMPLE); else glDisable(GL_MULTISAMPLE);
+        switch (draw.state.depth)
+        {
+        case DepthMode::TestWrite: glEnable(GL_DEPTH_TEST); glDepthMask(GL_TRUE); break;
+        case DepthMode::TestOnly:  glEnable(GL_DEPTH_TEST); glDepthMask(GL_FALSE); break;
+        case DepthMode::Disabled:  glDisable(GL_DEPTH_TEST); glDepthMask(GL_FALSE); break;
+        }
+        ApplyBlend(draw.state.blend);
+
+        glUseProgram(shaderResource->program);
+        if (shaderResource->dataLocation >= 0)
+        {
+            glUniform4fv(shaderResource->dataLocation, static_cast<GLsizei>(DrawConstants::VectorCount), draw.constants.data.data());
+        }
+        for (size_t i = 0; i < MaxBufferBindings; ++i)
+        {
+            const GLuint buffer = draw.buffers[i] ? std::static_pointer_cast<OpenGLBufferResource>(draw.buffers[i]->GetNativeResource())->buffer : 0;
+            glBindBufferBase(GL_SHADER_STORAGE_BUFFER, static_cast<GLuint>(i), buffer);
+        }
+        GLenum mode = GL_TRIANGLES;
+        if (draw.topology == PrimitiveTopology::Lines) mode = GL_LINES;
+        else if (draw.topology == PrimitiveTopology::Points) mode = GL_POINTS;
+        glBindVertexArray(m_emptyVertexArray);
+        glDrawArrays(mode, 0, static_cast<GLsizei>(draw.vertexCount));
+        glBindVertexArray(0);
+        glDepthMask(GL_TRUE);
+        glEnable(GL_DEPTH_TEST);
+#else
+        (void)draw;
 #endif
     }
 
     void OpenGLBackend::Execute(const CommandBuffer& commandBuffer)
     {
+#if defined(NEBULA_ENABLE_OPENGL)
+        // ImGui gibi katmanlar durumu değiştirebileceği için her Execute'ta temel durumu kur.
+        glBindFramebuffer(GL_FRAMEBUFFER, m_currentFramebuffer);
+        glViewport(0, 0, static_cast<GLsizei>(m_passWidth), static_cast<GLsizei>(m_passHeight));
+        glDisable(GL_CULL_FACE);
+        glDisable(GL_SCISSOR_TEST);
+        glEnable(GL_PROGRAM_POINT_SIZE);
+        glDepthFunc(GL_LEQUAL);
+        if (m_antialiasingEnabled) glEnable(GL_MULTISAMPLE); else glDisable(GL_MULTISAMPLE);
+#endif
         for (const DrawCommand& command : commandBuffer.GetCommands())
         {
             const auto meshResource = std::static_pointer_cast<OpenGLMeshResource>(command.mesh->GetNativeResource());
             const auto shaderResource = std::static_pointer_cast<OpenGLShaderResource>(command.material->GetShader()->GetNativeResource());
+            if (!meshResource || meshResource->indexCount == 0)
+            {
+                continue;
+            }
 
 #if defined(NEBULA_ENABLE_OPENGL)
+            switch (command.state.depth)
+            {
+            case DepthMode::TestWrite: glEnable(GL_DEPTH_TEST); glDepthMask(GL_TRUE); break;
+            case DepthMode::TestOnly:  glEnable(GL_DEPTH_TEST); glDepthMask(GL_FALSE); break;
+            case DepthMode::Disabled:  glDisable(GL_DEPTH_TEST); glDepthMask(GL_FALSE); break;
+            }
+            ApplyBlend(command.state.blend);
+            if (command.state.depthBias)
+            {
+                glEnable(GL_POLYGON_OFFSET_FILL);
+                glPolygonOffset(1.5f, 2.0f);
+            }
+            else
+            {
+                glDisable(GL_POLYGON_OFFSET_FILL);
+            }
+
             glUseProgram(shaderResource->program);
+            if (shaderResource->dataLocation >= 0)
+            {
+                glUniform4fv(shaderResource->dataLocation, static_cast<GLsizei>(DrawConstants::VectorCount), command.constants.data.data());
+            }
             glBindVertexArray(meshResource->vertexArray);
             GLenum mode = GL_TRIANGLES;
             if (command.mesh->GetDescription().topology == PrimitiveTopology::Lines) mode = GL_LINES;
@@ -138,10 +636,14 @@ namespace Nebula
             glDrawElements(mode, static_cast<int>(meshResource->indexCount), GL_UNSIGNED_INT, nullptr);
             glBindVertexArray(0);
 #else
-            (void)meshResource;
             (void)shaderResource;
 #endif
         }
+#if defined(NEBULA_ENABLE_OPENGL)
+        glDisable(GL_POLYGON_OFFSET_FILL);
+        glDepthMask(GL_TRUE);
+        glEnable(GL_DEPTH_TEST);
+#endif
     }
 
     void OpenGLBackend::EndFrame()
@@ -157,7 +659,12 @@ namespace Nebula
 #if defined(NEBULA_ENABLE_OPENGL)
         if (m_glrc)
         {
-            wglMakeCurrent(NULL, NULL);
+            if (m_emptyVertexArray != 0)
+            {
+                glDeleteVertexArrays(1, &m_emptyVertexArray);
+                m_emptyVertexArray = 0;
+            }
+            wglMakeCurrent(nullptr, nullptr);
             wglDeleteContext(m_glrc);
             m_glrc = nullptr;
         }
@@ -172,20 +679,33 @@ namespace Nebula
 
     void OpenGLBackend::SetAntiAliasingEnabled(bool enabled)
     {
+        // MSAA'nın asıl kontrolü render target'ın örnek sayısıdır; bu bayrak o hedefte
+        // çok örnekli rasterleştirmeyi açar/kapatır (GL_MULTISAMPLE).
         m_antialiasingEnabled = enabled;
+    }
+
+    void OpenGLBackend::SetVSyncEnabled(bool enabled)
+    {
 #if defined(NEBULA_ENABLE_OPENGL)
-        if (m_antialiasingEnabled)
+        if (!m_glrc) return;
+        auto swapInterval = reinterpret_cast<PFN_wglSwapIntervalEXT>(wglGetProcAddress("wglSwapIntervalEXT"));
+        if (swapInterval)
         {
-            glEnable(GL_MULTISAMPLE);
-            glEnable(GL_LINE_SMOOTH);
-            glHint(GL_LINE_SMOOTH_HINT, GL_NICEST);
+            swapInterval(enabled ? 1 : 0);
         }
-        else
-        {
-            glDisable(GL_LINE_SMOOTH);
-            glDisable(GL_MULTISAMPLE);
-        }
+#else
+        (void)enabled;
 #endif
+    }
+
+    BackendNativeHandles OpenGLBackend::GetNativeHandles() const
+    {
+        BackendNativeHandles handles{};
+#if defined(NEBULA_ENABLE_OPENGL)
+        handles.device = m_hdc;
+        handles.context = m_glrc;
+#endif
+        return handles;
     }
 
     std::shared_ptr<Mesh> OpenGLBackend::CreateMesh(const MeshDescription& description)
@@ -194,6 +714,12 @@ namespace Nebula
         resource->indexCount = static_cast<uint32_t>(description.indices.size());
 
 #if defined(NEBULA_ENABLE_OPENGL)
+        if (description.vertices.empty() || description.indices.empty())
+        {
+            resource->indexCount = 0;
+            return std::make_shared<Mesh>(description, resource);
+        }
+
         glGenVertexArrays(1, &resource->vertexArray);
         glBindVertexArray(resource->vertexArray);
 
@@ -235,8 +761,10 @@ namespace Nebula
 #if defined(NEBULA_ENABLE_OPENGL)
         glGenTextures(1, &resource->texture);
         glBindTexture(GL_TEXTURE_2D, resource->texture);
-        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, static_cast<int>(description.width), static_cast<int>(description.height), 0,
-            GL_RGBA, GL_UNSIGNED_BYTE, description.pixels.empty() ? nullptr : description.pixels.data());
+        glTexImage2D(GL_TEXTURE_2D, 0, static_cast<GLint>(ToInternalFormat(description.format)),
+            static_cast<int>(description.width), static_cast<int>(description.height), 0,
+            GL_RGBA, description.format == TextureFormat::RGBA16F ? GL_HALF_FLOAT : GL_UNSIGNED_BYTE,
+            description.pixels.empty() ? nullptr : description.pixels.data());
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
 #endif
@@ -254,16 +782,25 @@ namespace Nebula
         auto resource = std::make_shared<OpenGLShaderResource>();
 
 #if defined(NEBULA_ENABLE_OPENGL)
-        const uint32_t vertexShader = CompileStage(GL_VERTEX_SHADER, description.vertexSource);
-        const uint32_t fragmentShader = CompileStage(GL_FRAGMENT_SHADER, description.fragmentOrPixelSource);
+        const uint32_t vertexShader = CompileStage(GL_VERTEX_SHADER, description.vertexSource, description.debugName);
+        const uint32_t fragmentShader = CompileStage(GL_FRAGMENT_SHADER, description.fragmentOrPixelSource, description.debugName);
 
         resource->program = glCreateProgram();
         glAttachShader(resource->program, vertexShader);
         glAttachShader(resource->program, fragmentShader);
-        glLinkProgram(resource->program);
-
         glDeleteShader(vertexShader);
         glDeleteShader(fragmentShader);
+        resource->dataLocation = LinkProgramOrThrow(resource->program, description.debugName);
+
+        // Doku örnekleyicilerini sabit birimlere bağla: u_Tex0 -> 0, u_Tex1 -> 1 (HLSL t0/t1 ile aynı düzen).
+        glUseProgram(resource->program);
+        for (int i = 0; i < static_cast<int>(FullscreenPass::MaxInputs); ++i)
+        {
+            const std::string name = "u_Tex" + std::to_string(i);
+            const GLint location = glGetUniformLocation(resource->program, name.c_str());
+            if (location >= 0) glUniform1i(location, i);
+        }
+        glUseProgram(0);
 #endif
 
         return std::make_shared<Shader>(description, resource);

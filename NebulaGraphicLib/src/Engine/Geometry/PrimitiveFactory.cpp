@@ -138,75 +138,62 @@ namespace Nebula::Geometry {
 			return d;
 		}
 
+		// Dodecahedron = ikosahedronun duali:
+		//  - her ikosahedron yüzünün merkezi bir dodecahedron köşesidir (20 köşe),
+		//  - her ikosahedron köşesinin etrafındaki 5 yüz merkezi bir beşgen yüz oluşturur (12 yüz).
+		// Böylece köşe/yüz tablosu elle yazılmaz, sıralama hatası oluşamaz.
 		PrimitiveData BuildDodecahedron(float radius = 1.0f)
 		{
+			const PrimitiveData ico = BuildIcosahedron();
+			const size_t faceCount = ico.triangles.size() / 3;
+
 			PrimitiveData d;
-
-			constexpr float phi = 1.6180339887498948482f;
-			constexpr float invPhi = 1.0f / phi;
-
-			d.vertices =
+			d.vertices.reserve(faceCount);
+			for (size_t f = 0; f < faceCount; ++f)
 			{
-				{-1,-1,-1}, { 1,-1,-1}, { 1, 1,-1}, {-1, 1,-1},
-				{-1,-1, 1}, { 1,-1, 1}, { 1, 1, 1}, {-1, 1, 1},
-
-				{ 0,-invPhi,-phi}, { 0, invPhi,-phi},
-				{ 0,-invPhi, phi}, { 0, invPhi, phi},
-
-				{-invPhi,-phi,0}, { invPhi,-phi,0},
-				{-invPhi, phi,0}, { invPhi, phi,0},
-
-				{-phi,0,-invPhi}, { phi,0,-invPhi},
-				{-phi,0, invPhi}, { phi,0, invPhi}
-			};
-
-			for (auto& v : d.vertices)
-			{
-				v = Normalize(v);
-
-				v.x *= radius;
-				v.y *= radius;
-				v.z *= radius;
+				const Vec3& a = ico.vertices[ico.triangles[f * 3 + 0]];
+				const Vec3& b = ico.vertices[ico.triangles[f * 3 + 1]];
+				const Vec3& c = ico.vertices[ico.triangles[f * 3 + 2]];
+				Vec3 centroid = Normalize({ a.x + b.x + c.x, a.y + b.y + c.y, a.z + b.z + c.z });
+				d.vertices.push_back({ centroid.x * radius, centroid.y * radius, centroid.z * radius });
 			}
 
-			static const uint32_t faces[12][5] =
+			auto dot = [](const Vec3& u, const Vec3& v) { return u.x * v.x + u.y * v.y + u.z * v.z; };
+
+			for (uint32_t v = 0; v < static_cast<uint32_t>(ico.vertices.size()); ++v)
 			{
-				{0,16,3,9,8},
-				{0,8,1,13,12},
-				{0,12,4,18,16},
+				std::vector<uint32_t> ring;
+				for (size_t f = 0; f < faceCount; ++f)
+				{
+					if (ico.triangles[f * 3] == v || ico.triangles[f * 3 + 1] == v || ico.triangles[f * 3 + 2] == v)
+						ring.push_back(static_cast<uint32_t>(f));
+				}
+				if (ring.size() < 3) continue;
 
-				{1,8,9,2,17},
-				{1,17,19,5,13},
+				// Yüz merkezlerini, köşe normalinin etrafında açıya göre sırala.
+				const Vec3 n = Normalize(ico.vertices[v]);
+				const Vec3& p0 = d.vertices[ring[0]];
+				const float k = dot(p0, n);
+				const Vec3 u = Normalize({ p0.x - n.x * k, p0.y - n.y * k, p0.z - n.z * k });
+				const Vec3 w = Cross(n, u);
+				std::sort(ring.begin(), ring.end(), [&](uint32_t lhs, uint32_t rhs) {
+					const Vec3& pl = d.vertices[lhs];
+					const Vec3& pr = d.vertices[rhs];
+					return std::atan2(dot(pl, w), dot(pl, u)) < std::atan2(dot(pr, w), dot(pr, u));
+				});
 
-				{2,9,3,14,15},
-				{2,15,6,19,17},
-
-				{3,16,18,7,14},
-
-				{4,10,11,7,18},
-				{5,19,6,11,10},
-
-				{4,12,13,5,10},
-
-				{6,15,14,7,11}
-			};
-
-			for (const auto& f : faces)
-			{
-				d.triangles.push_back(f[0]);
-				d.triangles.push_back(f[1]);
-				d.triangles.push_back(f[2]);
-
-				d.triangles.push_back(f[0]);
-				d.triangles.push_back(f[2]);
-				d.triangles.push_back(f[3]);
-
-				d.triangles.push_back(f[0]);
-				d.triangles.push_back(f[3]);
-				d.triangles.push_back(f[4]);
+				// Beşgeni fan ile üçgenle; kenar olarak sadece beşgen çevresini ekle.
+				for (size_t i = 1; i + 1 < ring.size(); ++i)
+				{
+					d.triangles.insert(d.triangles.end(), { ring[0], ring[i], ring[i + 1] });
+				}
+				for (size_t i = 0; i < ring.size(); ++i)
+				{
+					const uint32_t a = ring[i];
+					const uint32_t b = ring[(i + 1) % ring.size()];
+					if (a < b) d.lines.insert(d.lines.end(), { a, b }); // her kenar iki beşgende geçer; birini al
+				}
 			}
-
-			AddTriLines(d.triangles, d.lines);
 
 			return d;
 		}
@@ -608,7 +595,7 @@ namespace Nebula::Geometry {
 		pipeline.push_back(std::make_shared<StaticGenerator>("Tetrahedron", BuildTetrahedron()));
 		pipeline.push_back(std::make_shared<StaticGenerator>("Octahedron", BuildOctahedron()));
 		pipeline.push_back(std::make_shared<StaticGenerator>("Icosahedron", BuildIcosahedron()));
-		pipeline.push_back(std::make_shared<StaticGenerator>("Dodecahedron", BuildDodecahedron()));//hatalı
+		pipeline.push_back(std::make_shared<StaticGenerator>("Dodecahedron", BuildDodecahedron()));
 
 		// Prismatic shapes
 		pipeline.push_back(std::make_shared<StaticGenerator>("Triangular Prism", BuildTriangularPrism()));
@@ -643,8 +630,71 @@ namespace Nebula::Geometry {
 		return pipeline;
 	}
 
-	// The rest of the file (BuildMeshDescription, TransformPrimitive) remains unchanged
-	// ... (their implementations are as in the original code)
+	std::vector<uint32_t> ExtractFeatureEdges(const PrimitiveData& data, float creaseAngleDegrees) {
+		if (data.triangles.empty()) return data.lines;
+
+		struct EdgeInfo { Vec3 normal{}; int faceCount = 0; bool crease = false; bool longestInFace = false; };
+		std::unordered_map<uint64_t, EdgeInfo> edges;
+		std::vector<uint64_t> order; // kararlı (deterministik) çıktı sırası
+		const float cosThreshold = std::cos(creaseAngleDegrees * kPi / 180.0f);
+
+		for (size_t i = 0; i + 2 < data.triangles.size(); i += 3) {
+			const uint32_t idx[3] = { data.triangles[i], data.triangles[i + 1], data.triangles[i + 2] };
+			const Vec3& a = data.vertices[idx[0]];
+			const Vec3& b = data.vertices[idx[1]];
+			const Vec3& c = data.vertices[idx[2]];
+			const Vec3 n = Normalize(Cross({ b.x - a.x, b.y - a.y, b.z - a.z }, { c.x - a.x, c.y - a.y, c.z - a.z }));
+			float edgeLength[3];
+			for (int e = 0; e < 3; ++e) {
+				const Vec3& p0 = data.vertices[idx[e]];
+				const Vec3& p1 = data.vertices[idx[(e + 1) % 3]];
+				const Vec3 dv{ p1.x - p0.x, p1.y - p0.y, p1.z - p0.z };
+				edgeLength[e] = std::sqrt(dv.x * dv.x + dv.y * dv.y + dv.z * dv.z);
+			}
+			const float longest = std::max({ edgeLength[0], edgeLength[1], edgeLength[2] });
+			for (int e = 0; e < 3; ++e) {
+				const uint32_t v0 = std::min(idx[e], idx[(e + 1) % 3]);
+				const uint32_t v1 = std::max(idx[e], idx[(e + 1) % 3]);
+				const uint64_t key = (static_cast<uint64_t>(v0) << 32) | v1;
+				auto [it, inserted] = edges.try_emplace(key);
+				EdgeInfo& info = it->second;
+				if (inserted) { order.push_back(key); info.normal = n; }
+				else {
+					// Normal yönü (winding) tutarsız olabilir: mutlak değer ile karşılaştır.
+					const float d = std::fabs(info.normal.x * n.x + info.normal.y * n.y + info.normal.z * n.z);
+					if (d < cosThreshold) info.crease = true;
+				}
+				++info.faceCount;
+				if (edgeLength[e] >= longest * 0.999f) info.longestInFace = true;
+			}
+		}
+
+		std::vector<uint32_t> lines;
+		for (uint64_t key : order) {
+			const EdgeInfo& info = edges[key];
+			// Gizlenen kenar = iki yüzün paylaştığı, neredeyse düzlemsel ve en az bir üçgenin
+			// en uzun kenarı olan kenar (dörtgen / çokgen köşegeni). Izgara çizgileri, sınırlar
+			// ve keskin kenarlar korunur.
+			const bool isDiagonal = info.faceCount == 2 && !info.crease && info.longestInFace;
+			if (!isDiagonal) {
+				lines.push_back(static_cast<uint32_t>(key >> 32));
+				lines.push_back(static_cast<uint32_t>(key & 0xFFFFFFFFu));
+			}
+		}
+		return lines;
+	}
+
+	Bounds ComputeBounds(const PrimitiveData& data) {
+		Bounds b{};
+		if (data.vertices.empty()) return b;
+		b.min = b.max = data.vertices.front();
+		for (const Vec3& v : data.vertices) {
+			b.min = { std::min(b.min.x, v.x), std::min(b.min.y, v.y), std::min(b.min.z, v.z) };
+			b.max = { std::max(b.max.x, v.x), std::max(b.max.y, v.y), std::max(b.max.z, v.z) };
+			b.radius = std::max(b.radius, std::sqrt(v.x * v.x + v.y * v.y + v.z * v.z));
+		}
+		return b;
+	}
 
 	MeshDescription BuildMeshDescription(const PrimitiveData& data, PrimitiveBuildOptions options) {
 		MeshDescription m;

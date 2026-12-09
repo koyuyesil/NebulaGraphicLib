@@ -1,13 +1,22 @@
 #include "DirectX11Backend.h"
 
+#ifndef NOMINMAX
+#define NOMINMAX // windows.h'nin min/max makroları std::min/std::max ile çakışmasın
+#endif
+
+#include <algorithm>
+#include <cstring>
 #include <stdexcept>
+#include <string>
 #include <utility>
 
 #if defined(_WIN32) && defined(NEBULA_ENABLE_D3D11)
 #include <d3d11.h>
 #include <d3dcompiler.h>
+#include <dxgi1_2.h>
 #include <wrl/client.h>
 #pragma comment(lib, "d3d11.lib")
+#pragma comment(lib, "dxgi.lib")
 #pragma comment(lib, "D3DCompiler.lib")
 #endif
 
@@ -41,6 +50,36 @@ namespace Nebula
             Microsoft::WRL::ComPtr<ID3D11InputLayout> inputLayout;
 #endif
         };
+
+        struct DirectX11BufferResource final : BackendResource
+        {
+#if defined(_WIN32) && defined(NEBULA_ENABLE_D3D11)
+            Microsoft::WRL::ComPtr<ID3D11Buffer> buffer;
+            Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> srv;
+            Microsoft::WRL::ComPtr<ID3D11UnorderedAccessView> uav;
+#endif
+        };
+
+        struct DirectX11ComputeShaderResource final : BackendResource
+        {
+#if defined(_WIN32) && defined(NEBULA_ENABLE_D3D11)
+            Microsoft::WRL::ComPtr<ID3D11ComputeShader> shader;
+#endif
+        };
+
+        struct DirectX11RenderTargetResource final : BackendResource
+        {
+#if defined(_WIN32) && defined(NEBULA_ENABLE_D3D11)
+            Microsoft::WRL::ComPtr<ID3D11Texture2D> color;
+            Microsoft::WRL::ComPtr<ID3D11RenderTargetView> rtv;
+            Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> srv; // yalnızca tek örnekli hedeflerde
+            Microsoft::WRL::ComPtr<ID3D11Texture2D> depth;
+            Microsoft::WRL::ComPtr<ID3D11DepthStencilView> dsv;
+            DXGI_FORMAT format = DXGI_FORMAT_UNKNOWN;
+#endif
+            uint32_t width = 0;
+            uint32_t height = 0;
+        };
     }
 
 #if defined(_WIN32) && defined(NEBULA_ENABLE_D3D11)
@@ -54,12 +93,150 @@ namespace Nebula
             }
         }
 
+        constexpr DXGI_FORMAT BackBufferFormat = DXGI_FORMAT_R8G8B8A8_UNORM;
+        constexpr DXGI_FORMAT DepthFormat = DXGI_FORMAT_D24_UNORM_S8_UINT;
+
+        DXGI_FORMAT ToDxgiFormat(TextureFormat format)
+        {
+            switch (format)
+            {
+            case TextureFormat::RGBA16F: return DXGI_FORMAT_R16G16B16A16_FLOAT;
+            case TextureFormat::RGBA8:
+            default: return DXGI_FORMAT_R8G8B8A8_UNORM;
+            }
+        }
+
         Microsoft::WRL::ComPtr<ID3D11Device> g_device;
         Microsoft::WRL::ComPtr<ID3D11DeviceContext> g_context;
         Microsoft::WRL::ComPtr<IDXGISwapChain> g_swapChain;
         Microsoft::WRL::ComPtr<ID3D11RenderTargetView> g_backBufferView;
-        Microsoft::WRL::ComPtr<ID3D11RasterizerState> g_rasterizerStateAAOn;
-        Microsoft::WRL::ComPtr<ID3D11RasterizerState> g_rasterizerStateAAOff;
+        Microsoft::WRL::ComPtr<ID3D11Texture2D> g_depthTexture;
+        Microsoft::WRL::ComPtr<ID3D11DepthStencilView> g_depthView;
+        Microsoft::WRL::ComPtr<ID3D11Buffer> g_constantBuffer;
+        Microsoft::WRL::ComPtr<ID3D11SamplerState> g_linearClampSampler;
+
+        // [aa][depthBias]
+        Microsoft::WRL::ComPtr<ID3D11RasterizerState> g_rasterizerStates[2][2];
+        // DepthMode sırasıyla: TestWrite, TestOnly, Disabled
+        Microsoft::WRL::ComPtr<ID3D11DepthStencilState> g_depthStates[3];
+        // BlendMode sırasıyla: Opaque, Alpha, Additive
+        Microsoft::WRL::ComPtr<ID3D11BlendState> g_blendStates[3];
+
+        // Aktif render pass'in hedefi (ImGui gibi katmanlar durumu değiştirse de geri yüklenebilsin diye).
+        ID3D11RenderTargetView* g_currentRtv = nullptr;
+        ID3D11DepthStencilView* g_currentDsv = nullptr;
+        D3D11_VIEWPORT g_currentViewport{};
+
+        void CreatePipelineStates()
+        {
+            for (int aa = 0; aa < 2; ++aa)
+            {
+                for (int bias = 0; bias < 2; ++bias)
+                {
+                    D3D11_RASTERIZER_DESC rs{};
+                    rs.FillMode = D3D11_FILL_SOLID;
+                    rs.CullMode = D3D11_CULL_NONE;
+                    rs.DepthClipEnable = TRUE;
+                    // MSAA hedefte MultisampleEnable=TRUE: çizgiler dörtgen olarak örneklenir ve yumuşar.
+                    rs.MultisampleEnable = aa ? TRUE : FALSE;
+                    rs.AntialiasedLineEnable = FALSE;
+                    if (bias)
+                    {
+                        rs.DepthBias = 2000;
+                        rs.SlopeScaledDepthBias = 1.5f;
+                        rs.DepthBiasClamp = 0.0f;
+                    }
+                    ThrowIfFailed(g_device->CreateRasterizerState(&rs, &g_rasterizerStates[aa][bias]),
+                        "ID3D11Device::CreateRasterizerState failed.");
+                }
+            }
+
+            const struct { BOOL depthEnable; D3D11_DEPTH_WRITE_MASK writeMask; } depthModes[3] = {
+                { TRUE, D3D11_DEPTH_WRITE_MASK_ALL },
+                { TRUE, D3D11_DEPTH_WRITE_MASK_ZERO },
+                { FALSE, D3D11_DEPTH_WRITE_MASK_ZERO },
+            };
+            for (int i = 0; i < 3; ++i)
+            {
+                D3D11_DEPTH_STENCIL_DESC ds{};
+                ds.DepthEnable = depthModes[i].depthEnable;
+                ds.DepthWriteMask = depthModes[i].writeMask;
+                ds.DepthFunc = D3D11_COMPARISON_LESS_EQUAL;
+                ThrowIfFailed(g_device->CreateDepthStencilState(&ds, &g_depthStates[i]),
+                    "ID3D11Device::CreateDepthStencilState failed.");
+            }
+
+            for (int i = 0; i < 3; ++i)
+            {
+                D3D11_BLEND_DESC bd{};
+                auto& rt = bd.RenderTarget[0];
+                rt.RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_ALL;
+                rt.BlendEnable = i == 0 ? FALSE : TRUE;
+                rt.BlendOp = D3D11_BLEND_OP_ADD;
+                rt.BlendOpAlpha = D3D11_BLEND_OP_ADD;
+                rt.SrcBlendAlpha = D3D11_BLEND_ONE;
+                rt.DestBlendAlpha = D3D11_BLEND_INV_SRC_ALPHA;
+                rt.SrcBlend = D3D11_BLEND_SRC_ALPHA;
+                rt.DestBlend = i == 1 ? D3D11_BLEND_INV_SRC_ALPHA : D3D11_BLEND_ONE;
+                ThrowIfFailed(g_device->CreateBlendState(&bd, &g_blendStates[i]),
+                    "ID3D11Device::CreateBlendState failed.");
+            }
+
+            D3D11_BUFFER_DESC cb{};
+            cb.ByteWidth = static_cast<UINT>(sizeof(DrawConstants::data));
+            cb.Usage = D3D11_USAGE_DYNAMIC;
+            cb.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
+            cb.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
+            ThrowIfFailed(g_device->CreateBuffer(&cb, nullptr, &g_constantBuffer),
+                "ID3D11Device::CreateBuffer failed for constant buffer.");
+
+            D3D11_SAMPLER_DESC sd{};
+            sd.Filter = D3D11_FILTER_MIN_MAG_MIP_LINEAR;
+            sd.AddressU = D3D11_TEXTURE_ADDRESS_CLAMP;
+            sd.AddressV = D3D11_TEXTURE_ADDRESS_CLAMP;
+            sd.AddressW = D3D11_TEXTURE_ADDRESS_CLAMP;
+            sd.ComparisonFunc = D3D11_COMPARISON_NEVER;
+            sd.MaxLOD = D3D11_FLOAT32_MAX;
+            ThrowIfFailed(g_device->CreateSamplerState(&sd, &g_linearClampSampler), "CreateSamplerState failed.");
+        }
+
+        void UploadConstants(const DrawConstants& constants)
+        {
+            D3D11_MAPPED_SUBRESOURCE mapped{};
+            if (SUCCEEDED(g_context->Map(g_constantBuffer.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &mapped)))
+            {
+                std::memcpy(mapped.pData, constants.data.data(), sizeof(constants.data));
+                g_context->Unmap(g_constantBuffer.Get(), 0);
+            }
+        }
+
+        void UnbindShaderResources()
+        {
+            ID3D11ShaderResourceView* nullViews[FullscreenPass::MaxInputs] = {};
+            g_context->PSSetShaderResources(0, FullscreenPass::MaxInputs, nullViews);
+        }
+
+        void BindCurrentTarget()
+        {
+            g_context->OMSetRenderTargets(1, &g_currentRtv, g_currentDsv);
+            g_context->RSSetViewports(1, &g_currentViewport);
+        }
+
+        D3D11_VIEWPORT MakeViewport(uint32_t width, uint32_t height)
+        {
+            D3D11_VIEWPORT viewport{};
+            viewport.Width = static_cast<FLOAT>(width);
+            viewport.Height = static_cast<FLOAT>(height);
+            viewport.MinDepth = 0.0f;
+            viewport.MaxDepth = 1.0f;
+            return viewport;
+        }
+
+        std::string BlobText(ID3DBlob* blob)
+        {
+            if (!blob) return {};
+            return std::string(static_cast<const char*>(blob->GetBufferPointer()), blob->GetBufferSize());
+        }
     }
 #endif
 
@@ -70,85 +247,494 @@ namespace Nebula
 
     void DirectX11Backend::Initialize(const BackendInitInfo& initInfo)
     {
+        m_antialiasingEnabled = initInfo.antialiasingEnabled;
+        m_vsyncEnabled = initInfo.vsyncEnabled;
 #if defined(_WIN32) && defined(NEBULA_ENABLE_D3D11)
         if (!initInfo.nativeWindow)
         {
             throw std::invalid_argument("DirectX11Backend requires a valid HWND in BackendInitInfo::nativeWindow.");
         }
 
-        DXGI_SWAP_CHAIN_DESC swapChainDescription{};
-        swapChainDescription.BufferCount = 1;
-        swapChainDescription.BufferDesc.Width = initInfo.width;
-        swapChainDescription.BufferDesc.Height = initInfo.height;
-        swapChainDescription.BufferDesc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
-        swapChainDescription.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT;
-        swapChainDescription.OutputWindow = static_cast<HWND>(initInfo.nativeWindow);
-        swapChainDescription.SampleDesc.Count = 1;
-        swapChainDescription.Windowed = TRUE;
-
         const UINT deviceFlags = initInfo.enableDebugLayer ? D3D11_CREATE_DEVICE_DEBUG : 0;
-        ThrowIfFailed(D3D11CreateDeviceAndSwapChain(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, deviceFlags, nullptr, 0,
-            D3D11_SDK_VERSION, &swapChainDescription, &g_swapChain, &g_device, nullptr, &g_context),
-            "D3D11CreateDeviceAndSwapChain failed.");
+        const D3D_FEATURE_LEVEL levels[] = { D3D_FEATURE_LEVEL_11_1, D3D_FEATURE_LEVEL_11_0 };
+        HRESULT hr = D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, deviceFlags, levels, 2,
+            D3D11_SDK_VERSION, &g_device, nullptr, &g_context);
+        if (hr == E_INVALIDARG) // 11.1'i tanımayan eski çalışma zamanları
+        {
+            hr = D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, deviceFlags, levels + 1, 1,
+                D3D11_SDK_VERSION, &g_device, nullptr, &g_context);
+        }
+        ThrowIfFailed(hr, "D3D11CreateDevice failed (feature level 11_0 gerekli).");
 
-        Microsoft::WRL::ComPtr<ID3D11Texture2D> backBuffer;
-        ThrowIfFailed(g_swapChain->GetBuffer(0, __uuidof(ID3D11Texture2D), reinterpret_cast<void**>(backBuffer.GetAddressOf())),
-            "IDXGISwapChain::GetBuffer failed.");
-        ThrowIfFailed(g_device->CreateRenderTargetView(backBuffer.Get(), nullptr, &g_backBufferView),
-            "ID3D11Device::CreateRenderTargetView failed.");
+        // HDR (RGBA16F) render target'ları ve derinlik için ortak desteklenen en yüksek MSAA seviyesi.
+        m_maxSampleCount = 1;
+        for (UINT count : { 8u, 4u, 2u })
+        {
+            UINT colorQuality = 0, depthQuality = 0;
+            if (SUCCEEDED(g_device->CheckMultisampleQualityLevels(DXGI_FORMAT_R16G16B16A16_FLOAT, count, &colorQuality)) && colorQuality > 0 &&
+                SUCCEEDED(g_device->CheckMultisampleQualityLevels(DepthFormat, count, &depthQuality)) && depthQuality > 0)
+            {
+                m_maxSampleCount = count;
+                break;
+            }
+        }
 
-        D3D11_VIEWPORT viewport{};
-        viewport.TopLeftX = 0.0f;
-        viewport.TopLeftY = 0.0f;
-        viewport.Width = static_cast<FLOAT>(initInfo.width);
-        viewport.Height = static_cast<FLOAT>(initInfo.height);
-        viewport.MinDepth = 0.0f;
-        viewport.MaxDepth = 1.0f;
-        g_context->RSSetViewports(1, &viewport);
+        Microsoft::WRL::ComPtr<IDXGIDevice> dxgiDevice;
+        Microsoft::WRL::ComPtr<IDXGIAdapter> adapter;
+        Microsoft::WRL::ComPtr<IDXGIFactory2> factory;
+        ThrowIfFailed(g_device.As(&dxgiDevice), "QueryInterface IDXGIDevice failed.");
+        ThrowIfFailed(dxgiDevice->GetAdapter(&adapter), "IDXGIDevice::GetAdapter failed.");
+        ThrowIfFailed(adapter->GetParent(__uuidof(IDXGIFactory2), reinterpret_cast<void**>(factory.GetAddressOf())),
+            "IDXGIAdapter::GetParent(IDXGIFactory2) failed.");
 
-        D3D11_RASTERIZER_DESC rsDesc{};
-        rsDesc.FillMode = D3D11_FILL_SOLID;
-        rsDesc.CullMode = D3D11_CULL_NONE;
-        rsDesc.DepthClipEnable = TRUE;
-        rsDesc.MultisampleEnable = TRUE;
-        rsDesc.AntialiasedLineEnable = TRUE;
-        ThrowIfFailed(g_device->CreateRasterizerState(&rsDesc, &g_rasterizerStateAAOn),
-            "ID3D11Device::CreateRasterizerState failed for AA on.");
+        {
+            DXGI_ADAPTER_DESC adapterDesc{};
+            adapter->GetDesc(&adapterDesc);
+            const int length = WideCharToMultiByte(CP_UTF8, 0, adapterDesc.Description, -1, nullptr, 0, nullptr, nullptr);
+            std::string name(static_cast<size_t>(std::max(length, 1)) - 1, '\0');
+            WideCharToMultiByte(CP_UTF8, 0, adapterDesc.Description, -1, name.data(), length, nullptr, nullptr);
+            const D3D_FEATURE_LEVEL level = g_device->GetFeatureLevel();
+            m_deviceDescription = name + " | D3D11 FL " + (level >= D3D_FEATURE_LEVEL_11_1 ? "11_1" : "11_0");
+        }
 
-        rsDesc.MultisampleEnable = FALSE;
-        rsDesc.AntialiasedLineEnable = FALSE;
-        ThrowIfFailed(g_device->CreateRasterizerState(&rsDesc, &g_rasterizerStateAAOff),
-            "ID3D11Device::CreateRasterizerState failed for AA off.");
+        // Flip modeli swap chain (Windows 10+ önerilen yol). Sahne MSAA'lı ekran dışı hedefte çizildiği için
+        // back buffer'ın kendisi tek örneklidir.
+        DXGI_SWAP_CHAIN_DESC1 sd{};
+        sd.Width = initInfo.width;
+        sd.Height = initInfo.height;
+        sd.Format = BackBufferFormat;
+        sd.SampleDesc.Count = 1;
+        sd.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT;
+        sd.BufferCount = 2;
+        sd.SwapEffect = DXGI_SWAP_EFFECT_FLIP_DISCARD;
+        sd.Scaling = DXGI_SCALING_STRETCH;
+        sd.AlphaMode = DXGI_ALPHA_MODE_IGNORE;
+        Microsoft::WRL::ComPtr<IDXGISwapChain1> swapChain1;
+        const HWND hwnd = static_cast<HWND>(initInfo.nativeWindow);
+        ThrowIfFailed(factory->CreateSwapChainForHwnd(g_device.Get(), hwnd, &sd, nullptr, nullptr, &swapChain1),
+            "IDXGIFactory2::CreateSwapChainForHwnd failed.");
+        ThrowIfFailed(swapChain1.As(&g_swapChain), "QueryInterface IDXGISwapChain failed.");
+        factory->MakeWindowAssociation(hwnd, DXGI_MWA_NO_ALT_ENTER);
 
-        g_context->RSSetState(initInfo.antialiasingEnabled ? g_rasterizerStateAAOn.Get() : g_rasterizerStateAAOff.Get());
+        CreatePipelineStates();
+        CreateSizeDependentResources(initInfo.width, initInfo.height);
 #else
         (void)initInfo;
 #endif
         m_initialized = true;
     }
 
-    void DirectX11Backend::BeginFrame(float clearR, float clearG, float clearB, float clearA)
+    void DirectX11Backend::CreateSizeDependentResources(uint32_t width, uint32_t height)
+    {
+        m_backBufferWidth = width;
+        m_backBufferHeight = height;
+#if defined(_WIN32) && defined(NEBULA_ENABLE_D3D11)
+        Microsoft::WRL::ComPtr<ID3D11Texture2D> backBuffer;
+        ThrowIfFailed(g_swapChain->GetBuffer(0, __uuidof(ID3D11Texture2D), reinterpret_cast<void**>(backBuffer.GetAddressOf())),
+            "IDXGISwapChain::GetBuffer failed.");
+        ThrowIfFailed(g_device->CreateRenderTargetView(backBuffer.Get(), nullptr, &g_backBufferView),
+            "ID3D11Device::CreateRenderTargetView failed.");
+
+        D3D11_TEXTURE2D_DESC dd{};
+        dd.Width = width;
+        dd.Height = height;
+        dd.MipLevels = 1;
+        dd.ArraySize = 1;
+        dd.Format = DepthFormat;
+        dd.SampleDesc.Count = 1;
+        dd.Usage = D3D11_USAGE_DEFAULT;
+        dd.BindFlags = D3D11_BIND_DEPTH_STENCIL;
+        ThrowIfFailed(g_device->CreateTexture2D(&dd, nullptr, &g_depthTexture), "CreateTexture2D failed for depth buffer.");
+        ThrowIfFailed(g_device->CreateDepthStencilView(g_depthTexture.Get(), nullptr, &g_depthView),
+            "CreateDepthStencilView failed.");
+#else
+        (void)width;
+        (void)height;
+#endif
+    }
+
+    void DirectX11Backend::ReleaseSizeDependentResources()
     {
 #if defined(_WIN32) && defined(NEBULA_ENABLE_D3D11)
-        const float clearColor[] = { clearR, clearG, clearB, clearA };
-        g_context->OMSetRenderTargets(1, g_backBufferView.GetAddressOf(), nullptr);
-        g_context->ClearRenderTargetView(g_backBufferView.Get(), clearColor);
+        if (g_context)
+        {
+            g_context->OMSetRenderTargets(0, nullptr, nullptr);
+            UnbindShaderResources();
+        }
+        g_currentRtv = nullptr;
+        g_currentDsv = nullptr;
+        g_backBufferView.Reset();
+        g_depthView.Reset();
+        g_depthTexture.Reset();
+#endif
+    }
+
+    void DirectX11Backend::Resize(uint32_t width, uint32_t height)
+    {
+#if defined(_WIN32) && defined(NEBULA_ENABLE_D3D11)
+        if (!g_swapChain || width == 0 || height == 0)
+        {
+            return;
+        }
+        ReleaseSizeDependentResources();
+        g_context->Flush();
+        ThrowIfFailed(g_swapChain->ResizeBuffers(0, width, height, DXGI_FORMAT_UNKNOWN, 0), "IDXGISwapChain::ResizeBuffers failed.");
+        CreateSizeDependentResources(width, height);
 #else
-        (void)clearR;
-        (void)clearG;
-        (void)clearB;
-        (void)clearA;
+        (void)width;
+        (void)height;
+#endif
+    }
+
+    void DirectX11Backend::BeginFrame(float clearR, float clearG, float clearB, float clearA)
+    {
+        const float clearColor[] = { clearR, clearG, clearB, clearA };
+        BeginRenderPass(nullptr, clearColor, true);
+    }
+
+    uint32_t DirectX11Backend::GetMaxSampleCount() const
+    {
+        return m_maxSampleCount;
+    }
+
+    std::shared_ptr<RenderTarget> DirectX11Backend::CreateRenderTarget(const RenderTargetDescription& description)
+    {
+        auto resource = std::make_shared<DirectX11RenderTargetResource>();
+        resource->width = description.width;
+        resource->height = description.height;
+#if defined(_WIN32) && defined(NEBULA_ENABLE_D3D11)
+        const UINT samples = std::max(1u, std::min(description.sampleCount, m_maxSampleCount));
+        resource->format = ToDxgiFormat(description.format);
+
+        D3D11_TEXTURE2D_DESC td{};
+        td.Width = std::max(1u, description.width);
+        td.Height = std::max(1u, description.height);
+        td.MipLevels = 1;
+        td.ArraySize = 1;
+        td.Format = resource->format;
+        td.SampleDesc.Count = samples;
+        td.Usage = D3D11_USAGE_DEFAULT;
+        td.BindFlags = D3D11_BIND_RENDER_TARGET | (samples == 1 ? D3D11_BIND_SHADER_RESOURCE : 0);
+        ThrowIfFailed(g_device->CreateTexture2D(&td, nullptr, &resource->color), "CreateTexture2D failed for render target.");
+        ThrowIfFailed(g_device->CreateRenderTargetView(resource->color.Get(), nullptr, &resource->rtv), "CreateRenderTargetView failed.");
+        if (samples == 1)
+        {
+            ThrowIfFailed(g_device->CreateShaderResourceView(resource->color.Get(), nullptr, &resource->srv), "CreateShaderResourceView failed.");
+        }
+
+        if (description.withDepth)
+        {
+            D3D11_TEXTURE2D_DESC dd = td;
+            dd.Format = DepthFormat;
+            dd.BindFlags = D3D11_BIND_DEPTH_STENCIL;
+            ThrowIfFailed(g_device->CreateTexture2D(&dd, nullptr, &resource->depth), "CreateTexture2D failed for render target depth.");
+            ThrowIfFailed(g_device->CreateDepthStencilView(resource->depth.Get(), nullptr, &resource->dsv), "CreateDepthStencilView failed.");
+        }
+
+        RenderTargetDescription actual = description;
+        actual.sampleCount = samples;
+        return std::make_shared<RenderTarget>(actual, resource);
+#else
+        return std::make_shared<RenderTarget>(description, resource);
+#endif
+    }
+
+    void DirectX11Backend::BeginRenderPass(const std::shared_ptr<RenderTarget>& target, const float* clearColor, bool clearDepth)
+    {
+#if defined(_WIN32) && defined(NEBULA_ENABLE_D3D11)
+        // Bir doku aynı anda hem okunup (SRV) hem yazılamaz (RTV); önce tüm girdileri çöz.
+        UnbindShaderResources();
+        if (target)
+        {
+            const auto rt = std::static_pointer_cast<DirectX11RenderTargetResource>(target->GetNativeResource());
+            g_currentRtv = rt->rtv.Get();
+            g_currentDsv = rt->dsv.Get();
+            g_currentViewport = MakeViewport(rt->width, rt->height);
+        }
+        else
+        {
+            g_currentRtv = g_backBufferView.Get();
+            g_currentDsv = g_depthView.Get();
+            g_currentViewport = MakeViewport(m_backBufferWidth, m_backBufferHeight);
+        }
+        BindCurrentTarget();
+        if (clearColor)
+        {
+            g_context->ClearRenderTargetView(g_currentRtv, clearColor);
+        }
+        if (clearDepth && g_currentDsv)
+        {
+            g_context->ClearDepthStencilView(g_currentDsv, D3D11_CLEAR_DEPTH | D3D11_CLEAR_STENCIL, 1.0f, 0);
+        }
+#else
+        (void)target;
+        (void)clearColor;
+        (void)clearDepth;
+#endif
+    }
+
+    void DirectX11Backend::ResolveRenderTarget(const std::shared_ptr<RenderTarget>& source, const std::shared_ptr<RenderTarget>& destination)
+    {
+#if defined(_WIN32) && defined(NEBULA_ENABLE_D3D11)
+        const auto src = std::static_pointer_cast<DirectX11RenderTargetResource>(source->GetNativeResource());
+        const auto dst = std::static_pointer_cast<DirectX11RenderTargetResource>(destination->GetNativeResource());
+        if (src->width != dst->width || src->height != dst->height || src->format != dst->format)
+        {
+            throw std::invalid_argument("ResolveRenderTarget: kaynak ve hedef ayni boyut/formatta olmali.");
+        }
+        UnbindShaderResources();
+        if (source->GetDescription().sampleCount > 1)
+        {
+            g_context->ResolveSubresource(dst->color.Get(), 0, src->color.Get(), 0, src->format);
+        }
+        else
+        {
+            g_context->CopyResource(dst->color.Get(), src->color.Get());
+        }
+#else
+        (void)source;
+        (void)destination;
+#endif
+    }
+
+    void DirectX11Backend::DrawFullscreen(const FullscreenPass& pass)
+    {
+#if defined(_WIN32) && defined(NEBULA_ENABLE_D3D11)
+        const auto shaderResource = std::static_pointer_cast<DirectX11ShaderResource>(pass.shader->GetNativeResource());
+
+        // Tam ekran geçişte derinlik kullanılmaz: hedefi derinliksiz bağla.
+        g_context->OMSetRenderTargets(1, &g_currentRtv, nullptr);
+        g_context->RSSetViewports(1, &g_currentViewport);
+
+        UploadConstants(pass.constants);
+        const float blendFactor[4] = { 0, 0, 0, 0 };
+        g_context->OMSetBlendState(g_blendStates[static_cast<int>(pass.blend)].Get(), blendFactor, 0xFFFFFFFF);
+        g_context->OMSetDepthStencilState(g_depthStates[static_cast<int>(DepthMode::Disabled)].Get(), 0);
+        g_context->RSSetState(g_rasterizerStates[0][0].Get());
+
+        ID3D11ShaderResourceView* views[FullscreenPass::MaxInputs] = {};
+        for (size_t i = 0; i < FullscreenPass::MaxInputs; ++i)
+        {
+            if (pass.inputs[i])
+            {
+                const auto rt = std::static_pointer_cast<DirectX11RenderTargetResource>(pass.inputs[i]->GetNativeResource());
+                if (!rt->srv) throw std::invalid_argument("DrawFullscreen: MSAA hedef dogrudan okunamaz, once resolve edin.");
+                views[i] = rt->srv.Get();
+            }
+        }
+
+        g_context->IASetInputLayout(nullptr);
+        g_context->IASetVertexBuffers(0, 0, nullptr, nullptr, nullptr);
+        g_context->IASetIndexBuffer(nullptr, DXGI_FORMAT_UNKNOWN, 0);
+        g_context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+        g_context->VSSetShader(shaderResource->vertexShader.Get(), nullptr, 0);
+        g_context->PSSetShader(shaderResource->pixelShader.Get(), nullptr, 0);
+        g_context->VSSetConstantBuffers(0, 1, g_constantBuffer.GetAddressOf());
+        g_context->PSSetConstantBuffers(0, 1, g_constantBuffer.GetAddressOf());
+        g_context->PSSetShaderResources(0, FullscreenPass::MaxInputs, views);
+        g_context->PSSetSamplers(0, 1, g_linearClampSampler.GetAddressOf());
+        g_context->Draw(3, 0);
+
+        UnbindShaderResources();
+        g_context->OMSetRenderTargets(1, &g_currentRtv, g_currentDsv);
+#else
+        (void)pass;
+#endif
+    }
+
+    bool DirectX11Backend::SupportsCompute() const
+    {
+        return true; // feature level 11_0 zorunlu tutuluyor: cs_5_0 her zaman mevcut
+    }
+
+    std::string DirectX11Backend::GetDeviceDescription() const
+    {
+        return m_deviceDescription;
+    }
+
+    std::shared_ptr<GpuBuffer> DirectX11Backend::CreateGpuBuffer(const GpuBufferDescription& description)
+    {
+        auto resource = std::make_shared<DirectX11BufferResource>();
+#if defined(_WIN32) && defined(NEBULA_ENABLE_D3D11)
+        D3D11_BUFFER_DESC bd{};
+        bd.ByteWidth = description.elementSize * description.elementCount;
+        bd.Usage = D3D11_USAGE_DEFAULT;
+        bd.BindFlags = D3D11_BIND_SHADER_RESOURCE | (description.unorderedAccess ? D3D11_BIND_UNORDERED_ACCESS : 0);
+        bd.MiscFlags = D3D11_RESOURCE_MISC_BUFFER_STRUCTURED;
+        bd.StructureByteStride = description.elementSize;
+        D3D11_SUBRESOURCE_DATA init{};
+        init.pSysMem = description.initialData;
+        ThrowIfFailed(g_device->CreateBuffer(&bd, description.initialData ? &init : nullptr, &resource->buffer),
+            "CreateBuffer failed for structured buffer.");
+
+        D3D11_SHADER_RESOURCE_VIEW_DESC sd{};
+        sd.Format = DXGI_FORMAT_UNKNOWN;
+        sd.ViewDimension = D3D11_SRV_DIMENSION_BUFFER;
+        sd.Buffer.FirstElement = 0;
+        sd.Buffer.NumElements = description.elementCount;
+        ThrowIfFailed(g_device->CreateShaderResourceView(resource->buffer.Get(), &sd, &resource->srv), "CreateShaderResourceView failed for buffer.");
+
+        if (description.unorderedAccess)
+        {
+            D3D11_UNORDERED_ACCESS_VIEW_DESC ud{};
+            ud.Format = DXGI_FORMAT_UNKNOWN;
+            ud.ViewDimension = D3D11_UAV_DIMENSION_BUFFER;
+            ud.Buffer.FirstElement = 0;
+            ud.Buffer.NumElements = description.elementCount;
+            ThrowIfFailed(g_device->CreateUnorderedAccessView(resource->buffer.Get(), &ud, &resource->uav), "CreateUnorderedAccessView failed.");
+        }
+#endif
+        return std::make_shared<GpuBuffer>(description, resource);
+    }
+
+    std::shared_ptr<ComputeShader> DirectX11Backend::CreateComputeShader(const ComputeShaderDescription& description)
+    {
+        if (description.language != ShaderLanguage::HLSL)
+        {
+            throw std::invalid_argument("DirectX11Backend only accepts HLSL compute shaders.");
+        }
+        auto resource = std::make_shared<DirectX11ComputeShaderResource>();
+#if defined(_WIN32) && defined(NEBULA_ENABLE_D3D11)
+        Microsoft::WRL::ComPtr<ID3DBlob> blob;
+        Microsoft::WRL::ComPtr<ID3DBlob> errors;
+        if (FAILED(D3DCompile(description.source.data(), description.source.size(), description.debugName.c_str(), nullptr, nullptr,
+            "CSMain", "cs_5_0", D3DCOMPILE_OPTIMIZATION_LEVEL3, 0, &blob, &errors)))
+        {
+            throw std::runtime_error("D3DCompile failed for compute shader (" + description.debugName + "):\n" + BlobText(errors.Get()));
+        }
+        ThrowIfFailed(g_device->CreateComputeShader(blob->GetBufferPointer(), blob->GetBufferSize(), nullptr, &resource->shader),
+            "CreateComputeShader failed.");
+#endif
+        return std::make_shared<ComputeShader>(description, resource);
+    }
+
+    void DirectX11Backend::Dispatch(const ComputeDispatch& dispatch)
+    {
+#if defined(_WIN32) && defined(NEBULA_ENABLE_D3D11)
+        const auto cs = std::static_pointer_cast<DirectX11ComputeShaderResource>(dispatch.shader->GetNativeResource());
+
+        // Vertex shader'a okunmak üzere bağlı kalmış buffer'lar UAV olarak bağlanamaz: önce çöz.
+        ID3D11ShaderResourceView* nullSrvs[MaxBufferBindings] = {};
+        g_context->VSSetShaderResources(0, MaxBufferBindings, nullSrvs);
+
+        ID3D11ShaderResourceView* srvs[MaxBufferBindings] = {};
+        ID3D11UnorderedAccessView* uavs[MaxBufferBindings] = {};
+        for (size_t i = 0; i < MaxBufferBindings; ++i)
+        {
+            if (dispatch.readBuffers[i])
+                srvs[i] = std::static_pointer_cast<DirectX11BufferResource>(dispatch.readBuffers[i]->GetNativeResource())->srv.Get();
+            if (dispatch.writeBuffers[i])
+            {
+                const auto b = std::static_pointer_cast<DirectX11BufferResource>(dispatch.writeBuffers[i]->GetNativeResource());
+                if (!b->uav) throw std::invalid_argument("Dispatch: yazilan buffer unorderedAccess ile olusturulmali.");
+                uavs[i] = b->uav.Get();
+            }
+        }
+
+        UploadConstants(dispatch.constants);
+        g_context->CSSetShader(cs->shader.Get(), nullptr, 0);
+        g_context->CSSetConstantBuffers(0, 1, g_constantBuffer.GetAddressOf());
+        g_context->CSSetShaderResources(0, MaxBufferBindings, srvs);
+        g_context->CSSetUnorderedAccessViews(0, MaxBufferBindings, uavs, nullptr);
+        g_context->Dispatch(dispatch.groupsX, dispatch.groupsY, dispatch.groupsZ);
+
+        // D3D11 sürücüsü UAV yazma -> okuma bağımlılıklarını kendisi sıralar; bağları çözmek yeterli.
+        ID3D11UnorderedAccessView* nullUavs[MaxBufferBindings] = {};
+        g_context->CSSetShaderResources(0, MaxBufferBindings, nullSrvs);
+        g_context->CSSetUnorderedAccessViews(0, MaxBufferBindings, nullUavs, nullptr);
+        g_context->CSSetShader(nullptr, nullptr, 0);
+#else
+        (void)dispatch;
+#endif
+    }
+
+    void DirectX11Backend::ReadGpuBuffer(const std::shared_ptr<GpuBuffer>& buffer, uint32_t firstElement, uint32_t elementCount, void* destination)
+    {
+#if defined(_WIN32) && defined(NEBULA_ENABLE_D3D11)
+        const uint32_t stride = buffer->GetDescription().elementSize;
+        const auto source = std::static_pointer_cast<DirectX11BufferResource>(buffer->GetNativeResource());
+        D3D11_BUFFER_DESC sd{};
+        sd.ByteWidth = stride * elementCount;
+        sd.Usage = D3D11_USAGE_STAGING;
+        sd.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+        Microsoft::WRL::ComPtr<ID3D11Buffer> staging;
+        ThrowIfFailed(g_device->CreateBuffer(&sd, nullptr, &staging), "CreateBuffer failed for staging buffer.");
+        const D3D11_BOX box{ firstElement * stride, 0, 0, (firstElement + elementCount) * stride, 1, 1 };
+        g_context->CopySubresourceRegion(staging.Get(), 0, 0, 0, 0, source->buffer.Get(), 0, &box);
+        D3D11_MAPPED_SUBRESOURCE mapped{};
+        ThrowIfFailed(g_context->Map(staging.Get(), 0, D3D11_MAP_READ, 0, &mapped), "Map failed for staging buffer.");
+        std::memcpy(destination, mapped.pData, sd.ByteWidth);
+        g_context->Unmap(staging.Get(), 0);
+#else
+        (void)buffer; (void)firstElement; (void)elementCount; (void)destination;
+#endif
+    }
+
+    void DirectX11Backend::DrawProcedural(const ProceduralDraw& draw)
+    {
+#if defined(_WIN32) && defined(NEBULA_ENABLE_D3D11)
+        const auto shaderResource = std::static_pointer_cast<DirectX11ShaderResource>(draw.shader->GetNativeResource());
+        BindCurrentTarget();
+        UploadConstants(draw.constants);
+
+        const float blendFactor[4] = { 0, 0, 0, 0 };
+        g_context->OMSetBlendState(g_blendStates[static_cast<int>(draw.state.blend)].Get(), blendFactor, 0xFFFFFFFF);
+        g_context->OMSetDepthStencilState(g_depthStates[static_cast<int>(draw.state.depth)].Get(), 0);
+        g_context->RSSetState(g_rasterizerStates[m_antialiasingEnabled ? 1 : 0][draw.state.depthBias ? 1 : 0].Get());
+
+        ID3D11ShaderResourceView* srvs[MaxBufferBindings] = {};
+        for (size_t i = 0; i < MaxBufferBindings; ++i)
+        {
+            if (draw.buffers[i])
+                srvs[i] = std::static_pointer_cast<DirectX11BufferResource>(draw.buffers[i]->GetNativeResource())->srv.Get();
+        }
+
+        D3D11_PRIMITIVE_TOPOLOGY topology = D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST;
+        if (draw.topology == PrimitiveTopology::Lines) topology = D3D11_PRIMITIVE_TOPOLOGY_LINELIST;
+        else if (draw.topology == PrimitiveTopology::Points) topology = D3D11_PRIMITIVE_TOPOLOGY_POINTLIST;
+
+        g_context->IASetInputLayout(nullptr);
+        g_context->IASetVertexBuffers(0, 0, nullptr, nullptr, nullptr);
+        g_context->IASetIndexBuffer(nullptr, DXGI_FORMAT_UNKNOWN, 0);
+        g_context->IASetPrimitiveTopology(topology);
+        g_context->VSSetShader(shaderResource->vertexShader.Get(), nullptr, 0);
+        g_context->PSSetShader(shaderResource->pixelShader.Get(), nullptr, 0);
+        g_context->VSSetConstantBuffers(0, 1, g_constantBuffer.GetAddressOf());
+        g_context->PSSetConstantBuffers(0, 1, g_constantBuffer.GetAddressOf());
+        g_context->VSSetShaderResources(0, MaxBufferBindings, srvs);
+        g_context->Draw(draw.vertexCount, 0);
+
+        ID3D11ShaderResourceView* nullSrvs[MaxBufferBindings] = {};
+        g_context->VSSetShaderResources(0, MaxBufferBindings, nullSrvs);
+#else
+        (void)draw;
 #endif
     }
 
     void DirectX11Backend::Execute(const CommandBuffer& commandBuffer)
     {
+#if defined(_WIN32) && defined(NEBULA_ENABLE_D3D11)
+        BindCurrentTarget();
+        g_context->VSSetConstantBuffers(0, 1, g_constantBuffer.GetAddressOf());
+        g_context->PSSetConstantBuffers(0, 1, g_constantBuffer.GetAddressOf());
+#endif
         for (const DrawCommand& command : commandBuffer.GetCommands())
         {
             const auto meshResource = std::static_pointer_cast<DirectX11MeshResource>(command.mesh->GetNativeResource());
             const auto shaderResource = std::static_pointer_cast<DirectX11ShaderResource>(command.material->GetShader()->GetNativeResource());
+            if (!meshResource || meshResource->indexCount == 0)
+            {
+                continue;
+            }
 
 #if defined(_WIN32) && defined(NEBULA_ENABLE_D3D11)
+            UploadConstants(command.constants);
+
+            const float blendFactor[4] = { 0, 0, 0, 0 };
+            g_context->OMSetBlendState(g_blendStates[static_cast<int>(command.state.blend)].Get(), blendFactor, 0xFFFFFFFF);
+            g_context->OMSetDepthStencilState(g_depthStates[static_cast<int>(command.state.depth)].Get(), 0);
+            g_context->RSSetState(g_rasterizerStates[m_antialiasingEnabled ? 1 : 0][command.state.depthBias ? 1 : 0].Get());
+
             const UINT stride = meshResource->vertexStrideBytes;
             const UINT offset = 0;
             ID3D11Buffer* vertexBuffer = meshResource->vertexBuffer.Get();
@@ -164,7 +750,6 @@ namespace Nebula
             g_context->PSSetShader(shaderResource->pixelShader.Get(), nullptr, 0);
             g_context->DrawIndexed(meshResource->indexCount, 0, 0);
 #else
-            (void)meshResource;
             (void)shaderResource;
 #endif
         }
@@ -173,16 +758,20 @@ namespace Nebula
     void DirectX11Backend::EndFrame()
     {
 #if defined(_WIN32) && defined(NEBULA_ENABLE_D3D11)
-        g_swapChain->Present(1, 0);
+        g_swapChain->Present(m_vsyncEnabled ? 1 : 0, 0);
 #endif
     }
 
     void DirectX11Backend::Shutdown()
     {
 #if defined(_WIN32) && defined(NEBULA_ENABLE_D3D11)
-        g_rasterizerStateAAOn.Reset();
-        g_rasterizerStateAAOff.Reset();
-        g_backBufferView.Reset();
+        ReleaseSizeDependentResources();
+        if (g_context) g_context->ClearState();
+        for (auto& row : g_rasterizerStates) for (auto& s : row) s.Reset();
+        for (auto& s : g_depthStates) s.Reset();
+        for (auto& s : g_blendStates) s.Reset();
+        g_linearClampSampler.Reset();
+        g_constantBuffer.Reset();
         g_swapChain.Reset();
         g_context.Reset();
         g_device.Reset();
@@ -192,12 +781,22 @@ namespace Nebula
 
     void DirectX11Backend::SetAntiAliasingEnabled(bool enabled)
     {
+        m_antialiasingEnabled = enabled;
+    }
+
+    void DirectX11Backend::SetVSyncEnabled(bool enabled)
+    {
+        m_vsyncEnabled = enabled;
+    }
+
+    BackendNativeHandles DirectX11Backend::GetNativeHandles() const
+    {
+        BackendNativeHandles handles{};
 #if defined(_WIN32) && defined(NEBULA_ENABLE_D3D11)
-        if (!g_context) { return; }
-        g_context->RSSetState(enabled ? g_rasterizerStateAAOn.Get() : g_rasterizerStateAAOff.Get());
-#else
-        (void)enabled;
+        handles.device = g_device.Get();
+        handles.context = g_context.Get();
 #endif
+        return handles;
     }
 
     std::shared_ptr<Mesh> DirectX11Backend::CreateMesh(const MeshDescription& description)
@@ -207,9 +806,16 @@ namespace Nebula
         resource->indexCount = static_cast<uint32_t>(description.indices.size());
 
 #if defined(_WIN32) && defined(NEBULA_ENABLE_D3D11)
+        // Boş buffer (ByteWidth = 0) D3D11'de hata verir; boş mesh çizilmeden geçilir.
+        if (description.vertices.empty() || description.indices.empty())
+        {
+            resource->indexCount = 0;
+            return std::make_shared<Mesh>(description, resource);
+        }
+
         D3D11_BUFFER_DESC vertexBufferDescription{};
         vertexBufferDescription.ByteWidth = static_cast<UINT>(description.vertices.size() * sizeof(float));
-        vertexBufferDescription.Usage = D3D11_USAGE_DEFAULT;
+        vertexBufferDescription.Usage = D3D11_USAGE_IMMUTABLE;
         vertexBufferDescription.BindFlags = D3D11_BIND_VERTEX_BUFFER;
 
         D3D11_SUBRESOURCE_DATA vertexData{};
@@ -219,7 +825,7 @@ namespace Nebula
 
         D3D11_BUFFER_DESC indexBufferDescription{};
         indexBufferDescription.ByteWidth = static_cast<UINT>(description.indices.size() * sizeof(uint32_t));
-        indexBufferDescription.Usage = D3D11_USAGE_DEFAULT;
+        indexBufferDescription.Usage = D3D11_USAGE_IMMUTABLE;
         indexBufferDescription.BindFlags = D3D11_BIND_INDEX_BUFFER;
 
         D3D11_SUBRESOURCE_DATA indexData{};
@@ -241,13 +847,13 @@ namespace Nebula
         textureDescription.Height = description.height;
         textureDescription.MipLevels = 1;
         textureDescription.ArraySize = 1;
-        textureDescription.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+        textureDescription.Format = ToDxgiFormat(description.format);
         textureDescription.SampleDesc.Count = 1;
         textureDescription.BindFlags = D3D11_BIND_SHADER_RESOURCE;
 
         D3D11_SUBRESOURCE_DATA pixelData{};
         pixelData.pSysMem = description.pixels.empty() ? nullptr : description.pixels.data();
-        pixelData.SysMemPitch = description.width * 4;
+        pixelData.SysMemPitch = description.width * (description.format == TextureFormat::RGBA16F ? 8 : 4);
 
         ThrowIfFailed(g_device->CreateTexture2D(&textureDescription, description.pixels.empty() ? nullptr : &pixelData, &resource->texture),
             "ID3D11Device::CreateTexture2D failed.");
@@ -270,23 +876,32 @@ namespace Nebula
 #if defined(_WIN32) && defined(NEBULA_ENABLE_D3D11)
         Microsoft::WRL::ComPtr<ID3DBlob> vertexBlob;
         Microsoft::WRL::ComPtr<ID3DBlob> pixelBlob;
-        ThrowIfFailed(D3DCompile(description.vertexSource.data(), description.vertexSource.size(), nullptr, nullptr, nullptr,
-            "VSMain", "vs_5_0", 0, 0, &vertexBlob, nullptr),
-            "D3DCompile failed for vertex shader.");
-        ThrowIfFailed(D3DCompile(description.fragmentOrPixelSource.data(), description.fragmentOrPixelSource.size(), nullptr, nullptr, nullptr,
-            "PSMain", "ps_5_0", 0, 0, &pixelBlob, nullptr),
-            "D3DCompile failed for pixel shader.");
+        Microsoft::WRL::ComPtr<ID3DBlob> errors;
+        if (FAILED(D3DCompile(description.vertexSource.data(), description.vertexSource.size(), description.debugName.c_str(), nullptr, nullptr,
+            "VSMain", "vs_5_0", D3DCOMPILE_OPTIMIZATION_LEVEL3, 0, &vertexBlob, &errors)))
+        {
+            throw std::runtime_error("D3DCompile failed for vertex shader (" + description.debugName + "):\n" + BlobText(errors.Get()));
+        }
+        errors.Reset();
+        if (FAILED(D3DCompile(description.fragmentOrPixelSource.data(), description.fragmentOrPixelSource.size(), description.debugName.c_str(), nullptr, nullptr,
+            "PSMain", "ps_5_0", D3DCOMPILE_OPTIMIZATION_LEVEL3, 0, &pixelBlob, &errors)))
+        {
+            throw std::runtime_error("D3DCompile failed for pixel shader (" + description.debugName + "):\n" + BlobText(errors.Get()));
+        }
 
         ThrowIfFailed(g_device->CreateVertexShader(vertexBlob->GetBufferPointer(), vertexBlob->GetBufferSize(), nullptr, &resource->vertexShader),
             "ID3D11Device::CreateVertexShader failed.");
         ThrowIfFailed(g_device->CreatePixelShader(pixelBlob->GetBufferPointer(), pixelBlob->GetBufferSize(), nullptr, &resource->pixelShader),
             "ID3D11Device::CreatePixelShader failed.");
 
-        const D3D11_INPUT_ELEMENT_DESC inputElements[] = {
-            { "POSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 0, D3D11_INPUT_PER_VERTEX_DATA, 0 }
-        };
-        ThrowIfFailed(g_device->CreateInputLayout(inputElements, 1, vertexBlob->GetBufferPointer(), vertexBlob->GetBufferSize(), &resource->inputLayout),
-            "ID3D11Device::CreateInputLayout failed.");
+        if (description.usesVertexInput)
+        {
+            const D3D11_INPUT_ELEMENT_DESC inputElements[] = {
+                { "POSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 0, D3D11_INPUT_PER_VERTEX_DATA, 0 }
+            };
+            ThrowIfFailed(g_device->CreateInputLayout(inputElements, 1, vertexBlob->GetBufferPointer(), vertexBlob->GetBufferSize(), &resource->inputLayout),
+                "ID3D11Device::CreateInputLayout failed.");
+        }
 #endif
 
         return std::make_shared<Shader>(description, resource);

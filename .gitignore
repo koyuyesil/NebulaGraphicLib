@@ -367,3 +367,5 @@ FodyWeavers.xsd
 !Dependencies/**/*
 /enc_temp_folder/
 /enc_temp_folder/**/*
+# ImGui pencere yerleşimi (çalışma zamanında oluşur)
+imgui_viewer.ini
