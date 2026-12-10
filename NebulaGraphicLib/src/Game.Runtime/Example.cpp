@@ -1,13 +1,32 @@
+// Nebula Graphic Lib — düzenleyici ve simülasyon çalışma zamanı.
+//
+// Katmanlar:
+//   Engine/Scene      : varlık + bileşen sahne modeli (grafik API'sinden ve arayüzden bağımsız)
+//   Engine/Physics    : rijit cisim öteleme dinamiği (yerçekimi, Newton kütleçekimi, hız-Verlet)
+//   Engine/Simulation : GPU simülasyonları (N-cisim, Kerr ışın izleme, kütleçekim dalgası)
+//   Game.Runtime/App      : ayarlar ve işletim sistemi penceresi
+//   Game.Runtime/Rendering: tel kafes çizim katmanı (malzeme/efekt, mesh önbelleği)
+//   Game.Runtime/Editor   : düzenleyici pencereleri (Hiyerarşi, Özellikler, Sahne ayarları), hazır sahneler
+// Bu dosya yalnızca bunları birleştirir: ana döngü, girdi, ana menü ve simülasyon/efekt/grafik pencereleri.
+
 #include "../Engine/Graphics/Backends/DirectX11/DirectX11Backend.h"
 #include "../Engine/Graphics/Backends/OpenGL/OpenGLBackend.h"
 #include "../Engine/Graphics/Renderer/Renderer.h"
 #include "../Engine/Graphics/PostProcess/PostProcessChain.h"
+#include "../Engine/Physics/PhysicsWorld.h"
+#include "../Engine/Scene/Scene.h"
 #include "../Engine/Simulation/NBodySimulation.h"
 #include "../Engine/Simulation/BlackHoleRenderer.h"
 #include "../Engine/Simulation/GravitationalWaves.h"
 
+#include "App/AppSettings.h"
+#include "App/Win32Window.h"
+#include "Editor/EditorPanels.h"
+#include "Editor/OrbitCamera.h"
+#include "Editor/ScenePresets.h"
 #include "ImGuiLayer.h"
 #include "PrimitiveSystem.h"
+#include "Rendering/ViewerRendering.h"
 #include "ViewerMath.h"
 #include "ViewerShaders.h"
 
@@ -17,32 +36,20 @@
 #include <algorithm>
 #include <array>
 #include <chrono>
-#include <cctype>
 #include <cmath>
 #include <cstdint>
+#include <cstdio>
 #include <filesystem>
-#include <fstream>
 #include <iostream>
 #include <memory>
+#include <optional>
 #include <sstream>
 #include <stdexcept>
 #include <string>
 #include <thread>
 #include <vector>
 
-#if defined(_WIN32)
-#ifndef WIN32_LEAN_AND_MEAN
-#define WIN32_LEAN_AND_MEAN
-#endif
-#ifndef NOMINMAX
-#define NOMINMAX
-#endif
-#include <Windows.h>
-extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam);
-#endif
-
-using NebulaApp::Mat4;
-using NebulaApp::Vec3;
+using namespace NebulaApp;
 
 namespace
 {
@@ -51,371 +58,7 @@ namespace
 	constexpr float MoveSpeedUnitsPerSecond = 1.8f;
 	constexpr float RotationSpeedDegreesPerSecond = 90.0f;
 
-	// ------------------------------------------------------------------
-	// Ayarlar (settings.json)
-	// ------------------------------------------------------------------
-	struct AppSettings
-	{
-		uint32_t width = 1280;
-		uint32_t height = 720;
-		bool antialiasing = true;
-		bool vsync = true;
-		std::string backend = "opengl";
-		std::string title = "Nebula Graphic Lib - Wireframe Viewer";
-	};
-
-#if defined(_WIN32)
-	constexpr const char* OsDefaultBackend = "d3d11";
-#else
-	constexpr const char* OsDefaultBackend = "opengl";
-#endif
-
-	std::string ToLower(std::string text)
-	{
-		std::transform(text.begin(), text.end(), text.begin(), [](unsigned char c) {
-			return static_cast<char>(std::tolower(c));
-			});
-		return text;
-	}
-
-	std::string ReadTextFile(const std::filesystem::path& file)
-	{
-		std::ifstream stream(file);
-		if (!stream)
-		{
-			return {};
-		}
-		std::ostringstream buffer;
-		buffer << stream.rdbuf();
-		return buffer.str();
-	}
-
-	std::string ExtractJsonValue(const std::string& json, const std::string& key)
-	{
-		const std::string token = "\"" + key + "\"";
-		const size_t keyPos = json.find(token);
-		if (keyPos == std::string::npos) return {};
-		const size_t colonPos = json.find(':', keyPos + token.size());
-		if (colonPos == std::string::npos) return {};
-		size_t start = colonPos + 1;
-		while (start < json.size() && std::isspace(static_cast<unsigned char>(json[start]))) ++start;
-		if (start >= json.size()) return {};
-
-		if (json[start] == '"')
-		{
-			const size_t end = json.find('"', start + 1);
-			if (end == std::string::npos) return {};
-			return json.substr(start + 1, end - start - 1);
-		}
-
-		size_t end = start;
-		while (end < json.size() && json[end] != ',' && json[end] != '}' && !std::isspace(static_cast<unsigned char>(json[end]))) ++end;
-		return json.substr(start, end - start);
-	}
-
-	bool TryParseUInt(const std::string& value, uint32_t minValue, uint32_t& outValue)
-	{
-		try
-		{
-			const int parsed = std::stoi(value);
-			outValue = static_cast<uint32_t>(std::max<int>(static_cast<int>(minValue), parsed));
-			return true;
-		}
-		catch (...)
-		{
-			return false;
-		}
-	}
-
-	bool TryParseBool(const std::string& raw, bool& out)
-	{
-		const std::string value = ToLower(raw);
-		if (value == "true" || value == "false")
-		{
-			out = value == "true";
-			return true;
-		}
-		return false;
-	}
-
-	bool IsBackendSupportedOnPlatform(const std::string& backend)
-	{
-#if defined(_WIN32)
-		return backend == "d3d11" || backend == "opengl";
-#else
-		return backend == "opengl";
-#endif
-	}
-
-	std::string GetBackendDisplayName(const std::string& backend)
-	{
-		if (backend == "d3d11") return "Direct3D 11";
-		if (backend == "opengl") return "OpenGL";
-		return "Unknown";
-	}
-
-	void SaveSettings(const std::filesystem::path& file, const AppSettings& settings)
-	{
-		std::ofstream stream(file);
-		stream << "{\n"
-			<< "  \"resolution\": {\n"
-			<< "    \"width\": " << settings.width << ",\n"
-			<< "    \"height\": " << settings.height << "\n"
-			<< "  },\n"
-			<< "  \"antialiasing\": " << (settings.antialiasing ? "true" : "false") << ",\n"
-			<< "  \"vsync\": " << (settings.vsync ? "true" : "false") << ",\n"
-			<< "  \"backend\": \"" << settings.backend << "\",\n"
-			<< "  \"title\": \"" << settings.title << "\"\n"
-			<< "}\n";
-	}
-
-	AppSettings LoadSettings(const std::filesystem::path& file)
-	{
-		AppSettings settings;
-		bool shouldRewrite = false;
-
-		const std::string json = ReadTextFile(file);
-		if (json.empty())
-		{
-			settings.backend = OsDefaultBackend;
-			SaveSettings(file, settings);
-			std::cout << "[Settings] settings.json bulunamadi/gecersiz, varsayilan olusturuldu.\n";
-			return settings;
-		}
-
-		const std::string width = ExtractJsonValue(json, "width");
-		const std::string height = ExtractJsonValue(json, "height");
-		const std::string antialiasing = ExtractJsonValue(json, "antialiasing");
-		const std::string vsync = ExtractJsonValue(json, "vsync");
-		const std::string backend = ToLower(ExtractJsonValue(json, "backend"));
-		const std::string title = ExtractJsonValue(json, "title");
-
-		uint32_t parsed = 0;
-		if (!width.empty()) { if (TryParseUInt(width, 320, parsed)) settings.width = parsed; else shouldRewrite = true; }
-		if (!height.empty()) { if (TryParseUInt(height, 240, parsed)) settings.height = parsed; else shouldRewrite = true; }
-		if (!antialiasing.empty() && !TryParseBool(antialiasing, settings.antialiasing)) shouldRewrite = true;
-		if (vsync.empty()) shouldRewrite = true; // yeni anahtar: dosyaya eklensin
-		else if (!TryParseBool(vsync, settings.vsync)) shouldRewrite = true;
-		if (!backend.empty()) settings.backend = backend;
-		if (!title.empty()) settings.title = title;
-
-		if (!IsBackendSupportedOnPlatform(settings.backend))
-		{
-			std::cout << "[Settings] Secilen backend desteklenmiyor: " << settings.backend
-				<< ". Varsayilan backend kullanilacak: " << OsDefaultBackend << "\n";
-			settings.backend = OsDefaultBackend;
-			shouldRewrite = true;
-		}
-
-		if (shouldRewrite)
-		{
-			SaveSettings(file, settings);
-			std::cout << "[Settings] Ayar dosyasi guncellendi.\n";
-		}
-		return settings;
-	}
-
-	// ------------------------------------------------------------------
-	// Pencere
-	// ------------------------------------------------------------------
-#if defined(_WIN32)
-	struct WindowEvents
-	{
-		uint32_t pendingWidth = 0;
-		uint32_t pendingHeight = 0;
-		bool resizePending = false;
-		bool suppressQuit = false; // backend geçişinde pencere kapatılırken uygulama sonlanmasın
-	};
-	WindowEvents g_windowEvents;
-
-	LRESULT CALLBACK WindowProcedure(HWND window, UINT message, WPARAM wParam, LPARAM lParam)
-	{
-		if (ImGui::GetCurrentContext() && ImGui_ImplWin32_WndProcHandler(window, message, wParam, lParam))
-		{
-			return 1;
-		}
-
-		switch (message)
-		{
-		case WM_SIZE:
-			if (wParam != SIZE_MINIMIZED)
-			{
-				g_windowEvents.pendingWidth = LOWORD(lParam);
-				g_windowEvents.pendingHeight = HIWORD(lParam);
-				g_windowEvents.resizePending = true;
-			}
-			return 0;
-		case WM_SYSCOMMAND:
-			if ((wParam & 0xFFF0) == SC_KEYMENU) return 0; // Alt tuşu menüyü açıp döngüyü dondurmasın
-			break;
-		case WM_CLOSE:
-			DestroyWindow(window);
-			return 0;
-		case WM_DESTROY:
-			if (!g_windowEvents.suppressQuit) PostQuitMessage(0);
-			return 0;
-		default:
-			break;
-		}
-		return DefWindowProcW(window, message, wParam, lParam);
-	}
-
-	class ExampleWindow
-	{
-	public:
-		ExampleWindow(uint32_t width, uint32_t height, const std::wstring& initialTitle, int x = CW_USEDEFAULT, int y = CW_USEDEFAULT)
-		{
-			const HINSTANCE instance = GetModuleHandleW(nullptr);
-			WNDCLASSEXW wc{};
-			wc.cbSize = sizeof(wc);
-			wc.style = CS_OWNDC; // OpenGL için kalıcı DC
-			wc.lpfnWndProc = WindowProcedure;
-			wc.hInstance = instance;
-			wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
-			wc.lpszClassName = L"NebulaGraphicLibExampleWindow";
-			static bool registered = false; // pencere sınıfı süreç başına bir kez kaydedilir
-			if (!registered)
-			{
-				if (!RegisterClassExW(&wc)) throw std::runtime_error("RegisterClassExW failed");
-				registered = true;
-			}
-			RECT r{ 0, 0, static_cast<LONG>(width), static_cast<LONG>(height) };
-			AdjustWindowRect(&r, WS_OVERLAPPEDWINDOW, FALSE);
-			// Pencere çalışma alanından (görev çubuğu hariç ekran) büyükse sığdır.
-			RECT workArea{};
-			if (SystemParametersInfoW(SPI_GETWORKAREA, 0, &workArea, 0))
-			{
-				const LONG maxW = workArea.right - workArea.left;
-				const LONG maxH = workArea.bottom - workArea.top;
-				if (r.right - r.left > maxW) r.right = r.left + maxW;
-				if (r.bottom - r.top > maxH) r.bottom = r.top + maxH;
-			}
-			m_handle = CreateWindowExW(0, wc.lpszClassName, initialTitle.c_str(), WS_OVERLAPPEDWINDOW,
-				x, y, r.right - r.left, r.bottom - r.top, nullptr, nullptr, instance, nullptr);
-			if (!m_handle) throw std::runtime_error("CreateWindowExW failed");
-			ShowWindow(m_handle, SW_SHOW);
-			UpdateWindow(m_handle);
-		}
-
-		~ExampleWindow()
-		{
-			if (m_handle && IsWindow(m_handle))
-			{
-				g_windowEvents.suppressQuit = true;
-				DestroyWindow(m_handle);
-				g_windowEvents.suppressQuit = false;
-			}
-		}
-		ExampleWindow(const ExampleWindow&) = delete;
-		ExampleWindow& operator=(const ExampleWindow&) = delete;
-
-		HWND GetHandle() const { return m_handle; }
-
-		void GetPosition(int& x, int& y) const
-		{
-			RECT wr{};
-			GetWindowRect(m_handle, &wr);
-			x = wr.left;
-			y = wr.top;
-		}
-
-		void GetClientSize(uint32_t& width, uint32_t& height) const
-		{
-			RECT rc{};
-			GetClientRect(m_handle, &rc);
-			width = static_cast<uint32_t>(std::max<LONG>(1, rc.right - rc.left));
-			height = static_cast<uint32_t>(std::max<LONG>(1, rc.bottom - rc.top));
-		}
-
-		bool PumpMessages()
-		{
-			MSG msg{};
-			while (PeekMessageW(&msg, nullptr, 0, 0, PM_REMOVE))
-			{
-				if (msg.message == WM_QUIT) return false;
-				TranslateMessage(&msg);
-				DispatchMessageW(&msg);
-			}
-			return true;
-		}
-
-		bool IsMinimized() const { return IsIconic(m_handle) != FALSE; }
-
-		void SetTitle(const std::string& title) const
-		{
-			const int length = MultiByteToWideChar(CP_UTF8, 0, title.c_str(), -1, nullptr, 0);
-			std::wstring wide(static_cast<size_t>(std::max(length, 1)), L'\0');
-			MultiByteToWideChar(CP_UTF8, 0, title.c_str(), -1, wide.data(), length);
-			SetWindowTextW(m_handle, wide.c_str());
-		}
-
-	private:
-		HWND m_handle = nullptr;
-	};
-#endif
-
-	// ------------------------------------------------------------------
-	// Viewer durumu
-	// ------------------------------------------------------------------
-	enum class RenderMode { Wireframe, HiddenLine, Solid, SolidWireframe, XRay, Points, Count };
-	enum class ColorMode { Flat, HeightGradient, DepthGradient, Rainbow, Position, Count };
-
-	const char* RenderModeName(RenderMode mode)
-	{
-		switch (mode)
-		{
-		case RenderMode::Wireframe: return "Tel kafes (Wireframe)";
-		case RenderMode::HiddenLine: return "Gizli çizgi (Hidden line)";
-		case RenderMode::Solid: return "Katı (gölgeli)";
-		case RenderMode::SolidWireframe: return "Katı + tel kafes";
-		case RenderMode::XRay: return "X-Ray (eklemeli)";
-		case RenderMode::Points: return "Noktalar";
-		default: return "?";
-		}
-	}
-
-	const char* ColorModeName(ColorMode mode)
-	{
-		switch (mode)
-		{
-		case ColorMode::Flat: return "Düz renk";
-		case ColorMode::HeightGradient: return "Yükseklik gradyanı";
-		case ColorMode::DepthGradient: return "Derinlik gradyanı";
-		case ColorMode::Rainbow: return "Gökkuşağı (animasyonlu)";
-		case ColorMode::Position: return "Konum renkleri (RGB)";
-		default: return "?";
-		}
-	}
-
-	struct EffectSettings
-	{
-		RenderMode renderMode = RenderMode::Wireframe;
-		ColorMode colorMode = ColorMode::HeightGradient;
-		float lineColor[4] = { 0.0f, 1.0f, 1.0f, 1.0f };
-		float gradientColor[4] = { 0.85f, 0.25f, 1.0f, 1.0f };
-		float fillColor[4] = { 0.08f, 0.20f, 0.24f, 1.0f };
-		float background[3] = { 0.015f, 0.02f, 0.035f };
-		float intensity = 1.6f;       // HDR: 1.0 üstü değerler bloom eşiğini aşar
-
-		bool featureEdges = true;     // düzlemsel köşegenleri gizle
-		float creaseAngle = 15.0f;
-
-		bool depthFog = true;
-		float fogFarVisibility = 0.18f;
-
-		bool pulse = false;
-		float pulseSpeed = 0.35f;
-		float pulseWidth = 0.07f;
-		float pulseStrength = 1.6f;
-
-
-		float scanlines = 0.0f;       // hologram tarama çizgileri
-
-		bool vertexDots = false;
-		float pointSize = 4.0f;
-	};
-
-	enum class DemoScene { Primitives, Galaxy, PhysicalGalaxy, BlackHole, GravitationalWaves, LocalGroup };
+	enum class DemoScene { Editor, Galaxy, PhysicalGalaxy, BlackHole, GravitationalWaves, LocalGroup };
 
 	bool IsGalaxyScene(DemoScene scene)
 	{
@@ -463,254 +106,32 @@ namespace
 		return state;
 	}
 
-	struct SceneSettings
+	const char* DemoSceneName(DemoScene scene)
 	{
-		bool showGrid = true;
-		bool gridFollowsObject = true;
-		float gridHeight = -1.0f;
-		bool showAxes = true;
-		bool showPanel = true;
-	};
-
-	struct ObjectTransform
-	{
-		Vec3 position{ 0, 0, 0 };
-		Vec3 rotationDeg{ 0, 0, 0 }; // pitch (X), yaw (Y), roll (Z)
-		Vec3 scale{ 1, 1, 1 };
-		bool autoRotate = true;
-		float autoRotateSpeed = 25.0f; // derece / sn
-
-		Mat4 ModelMatrix() const
+		switch (scene)
 		{
-			return Mat4::Translation(position)
-				* Mat4::RotationZ(rotationDeg.z * DegToRad)
-				* Mat4::RotationY(rotationDeg.y * DegToRad)
-				* Mat4::RotationX(rotationDeg.x * DegToRad)
-				* Mat4::Scale(scale);
+		case DemoScene::Galaxy: return "Galaksi çarpışması (GPU N-cisim)";
+		case DemoScene::PhysicalGalaxy: return "Galaksi çarpışması — fiziksel birimler";
+		case DemoScene::BlackHole: return "Kara delik (Kerr ışın izleme)";
+		case DemoScene::GravitationalWaves: return "Kütleçekim dalgası (doğrusal GR)";
+		case DemoScene::LocalGroup: return "Yerel Küme — Samanyolu, M31, M33";
+		default: return "Düzenleyici";
 		}
-
-		float MaxScale() const { return std::max({ std::fabs(scale.x), std::fabs(scale.y), std::fabs(scale.z) }); }
-	};
-
-	struct OrbitCamera
-	{
-		Vec3 target{ 0, 0, 0 };
-		float distance = 4.5f;
-		float yawDeg = 35.0f;
-		float pitchDeg = 22.0f;
-		float fovDeg = 50.0f;
-		bool orthographic = false;
-
-		Vec3 Eye() const
-		{
-			const float yaw = yawDeg * DegToRad;
-			const float pitch = pitchDeg * DegToRad;
-			const Vec3 offset{ std::cos(pitch) * std::sin(yaw), std::sin(pitch), std::cos(pitch) * std::cos(yaw) };
-			return target + offset * distance;
-		}
-
-		Mat4 View() const { return Mat4::LookAt(Eye(), target, { 0, 1, 0 }); }
-
-		Mat4 Projection(float aspect, float sceneRadius) const
-		{
-			const float nearPlane = std::max(0.01f, distance * 0.01f);
-			const float farPlane = distance + sceneRadius * 4.0f + 50.0f;
-			if (orthographic)
-			{
-				const float halfHeight = distance * std::tan(fovDeg * DegToRad * 0.5f);
-				return Mat4::Orthographic(halfHeight, aspect, nearPlane, farPlane);
-			}
-			return Mat4::Perspective(fovDeg * DegToRad, aspect, nearPlane, farPlane);
-		}
-
-		// Nesneyi görüş açısına sığdıracak mesafe.
-		void Frame(float radius)
-		{
-			const float halfFov = std::max(5.0f, fovDeg) * DegToRad * 0.5f;
-			distance = std::clamp(radius / std::sin(halfFov) * 1.6f, 0.5f, 5000.0f);
-		}
-	};
-
-	// ------------------------------------------------------------------
-	// Shader sabitleri (ViewerShaders.h'deki düzen ile aynı)
-	// ------------------------------------------------------------------
-	// Kullanıcının seçtiği renkler sRGB'dir; ışık/karışım/bloom hesapları doğrusal uzayda yapılmalıdır.
-	// Dönüşüm: IEC 61966-2-1 (sRGB) ters transfer fonksiyonu. Çıkışta composite shader tekrar sRGB'ye kodlar.
-	float SrgbToLinear(float c)
-	{
-		return c <= 0.04045f ? c / 12.92f : std::pow((c + 0.055f) / 1.055f, 2.4f);
 	}
 
-	class ViewerConstants
+	// Yüzer pencerelerin görünürlüğü (konum ve boyutları ImGui ini dosyasında saklanır).
+	struct EditorWindows
 	{
-	public:
-		Nebula::DrawConstants value{};
-
-		void SetMatrix(int slot, const Mat4& m) { std::copy(m.m, m.m + 16, value.data.begin() + slot * 4); }
-		void SetVec4(int slot, float x, float y, float z, float w)
-		{
-			float* p = value.data.data() + slot * 4;
-			p[0] = x; p[1] = y; p[2] = z; p[3] = w;
-		}
-		// sRGB renk alır, doğrusal olarak yazar (alfa doğrusaldır, dönüştürülmez).
-		void SetColor(int slot, const float* c, float alphaOverride = -1.0f)
-		{
-			SetVec4(slot, SrgbToLinear(c[0]), SrgbToLinear(c[1]), SrgbToLinear(c[2]), alphaOverride >= 0.0f ? alphaOverride : c[3]);
-		}
+		bool hierarchy = true;
+		bool inspector = true;
+		bool sceneSettings = true;
+		bool simulation = true;
+		bool effects = false;
+		bool graphics = false;
+		bool stats = true;
+		bool shortcuts = false;
 	};
 
-	struct FrameContext
-	{
-		Mat4 viewProjection;
-		Vec3 cameraPosition;
-		float time = 0.0f;
-		float objectFogNear = 0.0f;
-		float objectFogFar = 1.0f;
-		const float* background = nullptr;
-	};
-
-	struct DrawParams
-	{
-		Mat4 model;
-		const float* colorA = nullptr;
-		const float* colorB = nullptr;
-		ColorMode colorMode = ColorMode::Flat;
-		float alpha = 1.0f;
-		float intensity = 1.0f;
-		bool fog = false;
-		float fogNear = 0.0f;
-		float fogFar = 1.0f;
-		float fogFarVisibility = 1.0f;
-		bool lit = false;
-		float localMinY = -1.0f;
-		float localMaxY = 1.0f;
-		bool pulse = false;
-		float pulseSpeed = 0.0f;
-		float pulseWidth = 0.1f;
-		float pulseStrength = 0.0f;
-		float scanlines = 0.0f;
-		float pointSize = 1.0f;
-		bool additiveBackground = false; // eklemeli karışımda sis siyaha doğru solmalı
-	};
-
-	Nebula::DrawConstants BuildConstants(const FrameContext& frame, const DrawParams& p)
-	{
-		ViewerConstants c;
-		c.SetMatrix(0, frame.viewProjection * p.model);
-		c.SetMatrix(4, p.model);
-		c.SetColor(8, p.colorA);
-		c.SetColor(9, p.colorB ? p.colorB : p.colorA);
-		c.SetVec4(10, static_cast<float>(p.colorMode), frame.time, p.intensity, p.alpha);
-		c.SetVec4(11, p.fog ? 1.0f : 0.0f, p.fogNear, p.fogFar, p.fogFarVisibility);
-		if (p.additiveBackground) c.SetVec4(12, 0, 0, 0, 0);
-		else c.SetColor(12, frame.background, 1.0f);
-		c.SetVec4(13, p.pulse ? 1.0f : 0.0f, p.pulseSpeed, p.pulseWidth, p.pulseStrength);
-		c.SetVec4(14, p.localMinY, p.localMaxY, p.lit ? 1.0f : 0.0f, p.pointSize);
-		c.SetVec4(15, frame.cameraPosition.x, frame.cameraPosition.y, frame.cameraPosition.z, p.scanlines);
-		return c.value;
-	}
-
-	// ------------------------------------------------------------------
-	// GPU mesh önbelleği: her primitive yalnızca bir kez yüklenir.
-	// ------------------------------------------------------------------
-	struct PrimitiveEntry
-	{
-		bool built = false;
-		std::string name;
-		NebulaApp::PrimitiveData data;
-		Nebula::Geometry::Bounds bounds;
-		std::shared_ptr<Nebula::Mesh> lines;
-		std::shared_ptr<Nebula::Mesh> triangles;
-		std::shared_ptr<Nebula::Mesh> points;
-		std::shared_ptr<Nebula::Mesh> featureLines;
-		float featureAngle = -1.0f;
-		size_t featureLineCount = 0;
-	};
-
-	class PrimitiveCache
-	{
-	public:
-		PrimitiveCache(Nebula::Renderer& renderer, std::vector<std::shared_ptr<NebulaApp::IPrimitiveGenerator>> generators)
-			: m_renderer(renderer), m_generators(std::move(generators)), m_entries(m_generators.size())
-		{
-			for (size_t i = 0; i < m_generators.size(); ++i) m_entries[i].name = m_generators[i]->Name();
-		}
-
-		size_t Count() const { return m_entries.size(); }
-		const std::string& Name(size_t index) const { return m_entries[index].name; }
-
-		PrimitiveEntry& Get(size_t index, bool needFeatureLines, float creaseAngle)
-		{
-			PrimitiveEntry& e = m_entries[index];
-			if (!e.built)
-			{
-				e.data = m_generators[index]->Generate();
-				e.bounds = Nebula::Geometry::ComputeBounds(e.data);
-				Nebula::Geometry::PrimitiveBuildOptions lineOptions{};
-				lineOptions.wireframe = true;
-				Nebula::Geometry::PrimitiveBuildOptions triOptions{};
-				triOptions.wireframe = false;
-				Nebula::Geometry::PrimitiveBuildOptions pointOptions{};
-				pointOptions.asPoints = true;
-				if (!e.data.pointCloud)
-				{
-					e.lines = m_renderer.CreateMesh(Nebula::Geometry::BuildMeshDescription(e.data, lineOptions));
-					e.triangles = m_renderer.CreateMesh(Nebula::Geometry::BuildMeshDescription(e.data, triOptions));
-				}
-				e.points = m_renderer.CreateMesh(Nebula::Geometry::BuildMeshDescription(e.data, pointOptions));
-				e.built = true;
-			}
-			if (needFeatureLines && !e.data.pointCloud && std::fabs(e.featureAngle - creaseAngle) > 0.01f)
-			{
-				NebulaApp::PrimitiveData edgeData = e.data;
-				edgeData.lines = Nebula::Geometry::ExtractFeatureEdges(e.data, creaseAngle);
-				e.featureLineCount = edgeData.lines.size() / 2;
-				Nebula::Geometry::PrimitiveBuildOptions lineOptions{};
-				lineOptions.wireframe = true;
-				e.featureLines = m_renderer.CreateMesh(Nebula::Geometry::BuildMeshDescription(edgeData, lineOptions));
-				e.featureAngle = creaseAngle;
-			}
-			return e;
-		}
-
-		void Clear() { m_entries.clear(); }
-
-	private:
-		Nebula::Renderer& m_renderer;
-		std::vector<std::shared_ptr<NebulaApp::IPrimitiveGenerator>> m_generators;
-		std::vector<PrimitiveEntry> m_entries;
-	};
-
-	Nebula::MeshDescription BuildLineMesh(const std::vector<Vec3>& vertices)
-	{
-		Nebula::MeshDescription m;
-		m.layout = { { Nebula::VertexAttributeSemantic::Position, 0, 0, 3 } };
-		m.vertexStrideBytes = 3 * sizeof(float);
-		m.topology = Nebula::PrimitiveTopology::Lines;
-		for (uint32_t i = 0; i < vertices.size(); ++i)
-		{
-			m.vertices.insert(m.vertices.end(), { vertices[i].x, vertices[i].y, vertices[i].z });
-			m.indices.push_back(i);
-		}
-		return m;
-	}
-
-	Nebula::MeshDescription BuildGridMesh(float halfExtent, float step)
-	{
-		std::vector<Vec3> v;
-		const int count = static_cast<int>(halfExtent / step);
-		for (int i = -count; i <= count; ++i)
-		{
-			const float t = i * step;
-			v.push_back({ t, 0, -halfExtent }); v.push_back({ t, 0, halfExtent });
-			v.push_back({ -halfExtent, 0, t }); v.push_back({ halfExtent, 0, t });
-		}
-		return BuildLineMesh(v);
-	}
-
-	// ------------------------------------------------------------------
-	// Kare istatistikleri
-	// ------------------------------------------------------------------
 	struct FrameStats
 	{
 		std::array<float, 120> frameTimesMs{};
@@ -733,34 +154,6 @@ namespace
 			}
 		}
 	};
-
-	void HelpMarker(const char* text)
-	{
-		ImGui::SameLine();
-		ImGui::TextDisabled("(?)");
-		if (ImGui::BeginItemTooltip())
-		{
-			ImGui::PushTextWrapPos(ImGui::GetFontSize() * 30.0f);
-			ImGui::TextUnformatted(text);
-			ImGui::PopTextWrapPos();
-			ImGui::EndTooltip();
-		}
-	}
-
-	void ResetView(ObjectTransform& transform, OrbitCamera& camera, float radius)
-	{
-		const bool autoRotate = transform.autoRotate;
-		const float speed = transform.autoRotateSpeed;
-		transform = ObjectTransform{};
-		transform.autoRotate = autoRotate;
-		transform.autoRotateSpeed = speed;
-		const float fov = camera.fovDeg;
-		const bool ortho = camera.orthographic;
-		camera = OrbitCamera{};
-		camera.fovDeg = fov;
-		camera.orthographic = ortho;
-		camera.Frame(radius);
-	}
 }
 
 #if defined(_WIN32)
@@ -788,10 +181,16 @@ int main(int argc, char** argv)
 
 		// Backend geçişinde korunan uygulama durumu; pencere ve tüm GPU kaynakları her geçişte yeniden kurulur.
 		EffectSettings fx;
-		SceneSettings scene;
-		ObjectTransform transform;
+		EditorWindows windows;
+		bool uiVisible = true;
+		Nebula::Scene editorScene;                    // düzenleyici sahnesi (oyun nesneleri)
+		BuildScenePreset(editorScene, ScenePreset::Default);
+		EditorSelection selection;
+		if (!editorScene.Entities().empty()) selection.entity = editorScene.Entities().front().id;
+		Nebula::PhysicsWorld physics;
+		std::optional<Nebula::Scene> playSnapshot;    // Oynat'a basıldığı andaki sahne (Durdur geri yükler)
+		bool physicsPlaying = false;
 		OrbitCamera camera;
-		size_t primitiveIndex = 0;
 		Nebula::PostProcessSettings postSettings;
 		const Nebula::PhysicalUnitSystem physicalUnits;
 		GalaxySceneState galaxyStates[3] = { GalaxySceneState{}, MakePhysicalGalaxyState(physicalUnits), MakeLocalGroupState() }; // [1]: fiziksel, [2]: Yerel Küme
@@ -800,9 +199,8 @@ int main(int argc, char** argv)
 		Nebula::GravitationalWaveStepSettings gravitationalWaveStep;
 		Nebula::GravitationalWaveRenderSettings gravitationalWaveRender;
 		float gravitationalWaveMassMsun = 60.0f;   // yalnızca fiziksel birim gösterimi için
-		DemoScene demoScene = DemoScene::Primitives;
+		DemoScene demoScene = DemoScene::Editor;
 		float rayTraceScale = 0.75f;     // kara delik ışın izleme çözünürlük ölçeği
-		bool showGraphicsWindow = false;
 		bool firstRun = true;
 		bool switchBackend = false;
 		uint32_t windowWidth = settings.width;
@@ -828,7 +226,7 @@ int main(int argc, char** argv)
 				shaderDescription = NebulaApp::CreateViewerShaderGLSL();
 			}
 
-	#if defined(_WIN32)
+#if defined(_WIN32)
 			ImGui_ImplWin32_EnableDpiAwareness();
 			const std::wstring initialTitle(settings.title.begin(), settings.title.end());
 			g_windowEvents = WindowEvents{};
@@ -837,25 +235,25 @@ int main(int argc, char** argv)
 			uint32_t viewportHeight = settings.height;
 			window.GetClientSize(viewportWidth, viewportHeight);
 			const float dpiScale = ImGui_ImplWin32_GetDpiScaleForHwnd(window.GetHandle());
-	#else
+#else
 			uint32_t viewportWidth = settings.width;
 			uint32_t viewportHeight = settings.height;
 			const float dpiScale = 1.0f;
-	#endif
+#endif
 
 			Nebula::Renderer renderer(std::move(backend));
 			Nebula::BackendInitInfo initInfo{};
 			initInfo.width = viewportWidth;
 			initInfo.height = viewportHeight;
-	#if defined(_WIN32)
+#if defined(_WIN32)
 			initInfo.nativeWindow = window.GetHandle();
-	#endif
+#endif
 			initInfo.antialiasingEnabled = settings.antialiasing;
 			initInfo.vsyncEnabled = settings.vsync;
 			renderer.Initialize(initInfo);
 
 			NebulaApp::ImGuiLayer ui;
-	#if defined(_WIN32)
+#if defined(_WIN32)
 			ui.Initialize(window.GetHandle(), renderer, dpiScale);
 			{
 				// Türkçe karakterler (ş, ğ, ı, İ) için sistem fontu; yoksa ImGui'nin gömülü fontu kalır.
@@ -874,7 +272,7 @@ int main(int argc, char** argv)
 					}
 				}
 			}
-	#endif
+#endif
 
 			{
 				// Tüm GPU kaynakları bu blokta yaşar: renderer.Shutdown()'dan önce serbest kalırlar.
@@ -893,8 +291,8 @@ int main(int argc, char** argv)
 				auto sceneSampleCount = [&]() { return settings.antialiasing ? renderer.GetMaxSampleCount() : 1u; };
 				post.Resize(viewportWidth, viewportHeight, sceneSampleCount());
 
+
 				FrameStats stats;
-				if (firstRun) camera.Frame(primitives.Get(primitiveIndex, false, fx.creaseAngle).bounds.radius);
 
 				// Galaksi çarpışması demosu: fizik (compute) + çizim (vertex pulling) tamamen GPU'da.
 				const bool computeAvailable = renderer.SupportsCompute();
@@ -938,6 +336,31 @@ int main(int argc, char** argv)
 					camera.distance = 30.0f;
 					camera.orthographic = false;
 				};
+				// Düzenleyici sahnesi: nesne yarıçapı mesh'in sınır küresinden (ölçekle) bulunur.
+				auto entityRadius = [&](const Nebula::Entity& e) -> float {
+					if (!e.meshRenderer) return 0.25f;
+					const int index = primitives.Find(e.meshRenderer->mesh);
+					if (index < 0) return 0.25f;
+					return std::max(primitives.Get(static_cast<size_t>(index), false, fx.creaseAngle).bounds.radius * MaxAbsScale(e.transform), 0.01f);
+				};
+				auto focusEntity = [&](Nebula::EntityId id) {
+					const Nebula::Entity* e = editorScene.Find(id);
+					if (!e) return;
+					camera.target = e->transform.position;
+					camera.Frame(entityRadius(*e));
+				};
+				// Tüm sahneyi orijin merkezli bir küreyle sığdırır.
+				auto frameEditorScene = [&]() {
+					float radius = 0.5f;
+					for (const Nebula::Entity& e : editorScene.Entities())
+						if (e.active) radius = std::max(radius, Length(e.transform.position) + entityRadius(e));
+					const float fov = camera.fovDeg;
+					const bool ortho = camera.orthographic;
+					camera = OrbitCamera{};
+					camera.fovDeg = fov;
+					camera.orthographic = ortho;
+					camera.Frame(radius);
+				};
 				auto setScene = [&](DemoScene next) {
 					if (IsGalaxyScene(next) && !computeAvailable) return;
 					demoScene = next;
@@ -964,7 +387,7 @@ int main(int argc, char** argv)
 					}
 					else if (next == DemoScene::GravitationalWaves)
 					{
-						if (!computeAvailable) { demoScene = DemoScene::Primitives; return; }
+						if (!computeAvailable) { demoScene = DemoScene::Editor; return; }
 						if (!gravitationalWaves.IsReady())
 						{
 							gravitationalWaves.Initialize(renderer);
@@ -974,7 +397,7 @@ int main(int argc, char** argv)
 					}
 					else
 					{
-						ResetView(transform, camera, primitives.Get(primitiveIndex, false, fx.creaseAngle).bounds.radius);
+						frameEditorScene();
 					}
 				};
 				// Tek tuşla (Backspace) tüm görsel efektler varsayılana döner; fizik parametrelerine dokunulmaz.
@@ -986,8 +409,58 @@ int main(int argc, char** argv)
 					blackHoleSettings = Nebula::BlackHoleSettings{};
 					blackHoleSettings.spin = spin;
 				};
+				// Oynat / Duraklat / Durdur (oyun motorlarındaki Play modu): Oynat'ta sahne saklanır, Durdur'da geri yüklenir.
+				auto applyPlayAction = [&](PlayAction action) {
+					switch (action)
+					{
+					case PlayAction::Play:
+						if (!playSnapshot) { playSnapshot = editorScene; physics.Reset(); }
+						physicsPlaying = true;
+						break;
+					case PlayAction::Pause:
+						physicsPlaying = false;
+						break;
+					case PlayAction::Stop:
+						if (playSnapshot) { editorScene = *playSnapshot; playSnapshot.reset(); }
+						physicsPlaying = false;
+						physics.Reset();
+						break;
+					case PlayAction::StepOnce:
+						if (!playSnapshot) { playSnapshot = editorScene; physics.Reset(); }
+						physicsPlaying = false;
+						physics.Step(editorScene);
+						Nebula::UpdateTrails(editorScene);
+						break;
+					case PlayAction::RestartMeasurement:
+						physics.RestartMeasurement();
+						break;
+					default:
+						break;
+					}
+				};
+				auto loadPreset = [&](ScenePreset preset) {
+					playSnapshot.reset();
+					physicsPlaying = false;
+					physics.Reset();
+					BuildScenePreset(editorScene, preset);
+					selection.entity = editorScene.Entities().empty() ? Nebula::InvalidEntity : editorScene.Entities().front().id;
+					if (demoScene != DemoScene::Editor) setScene(DemoScene::Editor);
+					frameEditorScene();
+					if (ScenePresetAutoPlay(preset))
+					{
+						camera.pitchDeg = 55.0f; // yörünge düzlemi (xz) yukarıdan görünsün
+						applyPlayAction(PlayAction::Play);
+					}
+				};
+				auto duplicateSelection = [&]() {
+					if (editorScene.Find(selection.entity)) selection.entity = editorScene.Duplicate(selection.entity);
+				};
+				auto destroySelection = [&]() {
+					if (editorScene.Destroy(selection.entity)) selection.entity = Nebula::InvalidEntity;
+				};
 				if (firstRun)
 				{
+					frameEditorScene();
 					if (argc > 2 && ToLower(argv[2]) == "galaxy") setScene(DemoScene::Galaxy);
 					if (argc > 2 && ToLower(argv[2]) == "physical") setScene(DemoScene::PhysicalGalaxy);
 					if (argc > 2 && ToLower(argv[2]) == "waves") setScene(DemoScene::GravitationalWaves);
@@ -998,12 +471,13 @@ int main(int argc, char** argv)
 				{
 					// Backend geçişi: sahneyi kamerayı değiştirmeden yeni API'de yeniden kur.
 					const OrbitCamera keepCamera = camera;
-					if (demoScene != DemoScene::Primitives) setScene(demoScene);
-					if (IsGalaxyScene(demoScene) && !computeAvailable) demoScene = DemoScene::Primitives;
+					if (demoScene != DemoScene::Editor) setScene(demoScene);
+					if (IsGalaxyScene(demoScene) && !computeAvailable) demoScene = DemoScene::Editor;
 					camera = keepCamera;
 				}
 				firstRun = false;
 				float blackHoleInfoTimer = 0.0f;
+				bool resetLayout = false;
 
 				const std::string backendName = GetBackendDisplayName(requestedBackend);
 				std::cout << "[Renderer] Backend: " << backendName << "\n";
@@ -1019,7 +493,7 @@ int main(int argc, char** argv)
 					Nebula::GalaxyCollisionSetup& galaxySetup = galaxyStates[galaxyIndex()].setup;
 					Nebula::NBodyStepSettings& galaxyStep = galaxyStates[galaxyIndex()].step;
 					Nebula::NBodyRenderSettings& galaxyRender = galaxyStates[galaxyIndex()].render;
-	#if defined(_WIN32)
+#if defined(_WIN32)
 					if (!window.PumpMessages()) break;
 					if (window.IsMinimized())
 					{
@@ -1038,7 +512,7 @@ int main(int argc, char** argv)
 							post.Resize(viewportWidth, viewportHeight, sceneSampleCount());
 						}
 					}
-	#endif
+#endif
 					const auto now = std::chrono::steady_clock::now();
 					const float dt = std::min(std::chrono::duration<float>(now - lastFrame).count(), 0.1f);
 					lastFrame = now;
@@ -1049,48 +523,51 @@ int main(int argc, char** argv)
 					ImGuiIO& io = ImGui::GetIO();
 
 					// ---------------- Girdi ----------------
-					const size_t primitiveCount = primitives.Count();
-					bool primitiveChanged = false;
+					Nebula::SceneEnvironment& environment = editorScene.environment;
 					if (!ui.WantsKeyboard())
 					{
 						const float move = MoveSpeedUnitsPerSecond * dt;
 						const float rot = RotationSpeedDegreesPerSecond * dt;
-						if (demoScene == DemoScene::Primitives)
+						if (demoScene == DemoScene::Editor)
 						{
-							if (ImGui::IsKeyDown(ImGuiKey_W)) transform.position.z -= move;
-							if (ImGui::IsKeyDown(ImGuiKey_S)) transform.position.z += move;
-							if (ImGui::IsKeyDown(ImGuiKey_A)) transform.position.x -= move;
-							if (ImGui::IsKeyDown(ImGuiKey_D)) transform.position.x += move;
-							if (ImGui::IsKeyDown(ImGuiKey_Q)) transform.position.y -= move;
-							if (ImGui::IsKeyDown(ImGuiKey_E)) transform.position.y += move;
-							if (ImGui::IsKeyDown(ImGuiKey_UpArrow)) transform.rotationDeg.x -= rot;
-							if (ImGui::IsKeyDown(ImGuiKey_DownArrow)) transform.rotationDeg.x += rot;
-							if (ImGui::IsKeyDown(ImGuiKey_LeftArrow)) transform.rotationDeg.y -= rot;
-							if (ImGui::IsKeyDown(ImGuiKey_RightArrow)) transform.rotationDeg.y += rot;
-							if (ImGui::IsKeyDown(ImGuiKey_Z)) transform.rotationDeg.z -= rot;
-							if (ImGui::IsKeyDown(ImGuiKey_C)) transform.rotationDeg.z += rot;
+							// Seçili nesne klavyeyle taşınır/döndürülür (rijit cisimse fizik yeni konumu alır).
+							Nebula::Entity* sel = io.KeyCtrl ? nullptr : editorScene.Find(selection.entity); // Ctrl+D çoğaltırken taşıma
+							if (sel)
+							{
+								Nebula::TransformComponent& t = sel->transform;
+								if (ImGui::IsKeyDown(ImGuiKey_W)) t.position.z -= move;
+								if (ImGui::IsKeyDown(ImGuiKey_S)) t.position.z += move;
+								if (ImGui::IsKeyDown(ImGuiKey_A)) t.position.x -= move;
+								if (ImGui::IsKeyDown(ImGuiKey_D)) t.position.x += move;
+								if (ImGui::IsKeyDown(ImGuiKey_Q)) t.position.y -= move;
+								if (ImGui::IsKeyDown(ImGuiKey_E)) t.position.y += move;
+								if (ImGui::IsKeyDown(ImGuiKey_UpArrow)) t.rotationDeg.x -= rot;
+								if (ImGui::IsKeyDown(ImGuiKey_DownArrow)) t.rotationDeg.x += rot;
+								if (ImGui::IsKeyDown(ImGuiKey_LeftArrow)) t.rotationDeg.y -= rot;
+								if (ImGui::IsKeyDown(ImGuiKey_RightArrow)) t.rotationDeg.y += rot;
+								if (ImGui::IsKeyDown(ImGuiKey_Z)) t.rotationDeg.z -= rot;
+								if (ImGui::IsKeyDown(ImGuiKey_C)) t.rotationDeg.z += rot;
 
-							if (ImGui::IsKeyPressed(ImGuiKey_M, false) || ImGui::IsKeyPressed(ImGuiKey_PageDown, false))
-							{
-								primitiveIndex = (primitiveIndex + 1) % primitiveCount;
-								primitiveChanged = true;
-							}
-							if (ImGui::IsKeyPressed(ImGuiKey_N, false) || ImGui::IsKeyPressed(ImGuiKey_PageUp, false))
-							{
-								primitiveIndex = (primitiveIndex + primitiveCount - 1) % primitiveCount;
-								primitiveChanged = true;
+								const bool next = ImGui::IsKeyPressed(ImGuiKey_M, false) || ImGui::IsKeyPressed(ImGuiKey_PageDown, false);
+								const bool previous = ImGui::IsKeyPressed(ImGuiKey_N, false) || ImGui::IsKeyPressed(ImGuiKey_PageUp, false);
+								if ((next || previous) && sel->meshRenderer && primitives.Count() > 0)
+								{
+									const int count = static_cast<int>(primitives.Count());
+									const int current = std::max(primitives.Find(sel->meshRenderer->mesh), 0);
+									sel->meshRenderer->mesh = primitives.Name(static_cast<size_t>((current + (next ? 1 : count - 1)) % count));
+									focusEntity(sel->id);
+								}
 							}
 							if (ImGui::IsKeyPressed(ImGuiKey_F, false))
 							{
 								fx.renderMode = static_cast<RenderMode>((static_cast<int>(fx.renderMode) + 1) % static_cast<int>(RenderMode::Count));
 							}
-							if (ImGui::IsKeyPressed(ImGuiKey_R, false))
-							{
-								ResetView(transform, camera, primitives.Get(primitiveIndex, false, fx.creaseAngle).bounds.radius);
-							}
-							if (ImGui::IsKeyPressed(ImGuiKey_Space, false)) transform.autoRotate = !transform.autoRotate;
-							if (ImGui::IsKeyPressed(ImGuiKey_G, false)) scene.showGrid = !scene.showGrid;
+							if (ImGui::IsKeyPressed(ImGuiKey_R, false)) frameEditorScene();
+							if (ImGui::IsKeyPressed(ImGuiKey_Space, false)) applyPlayAction(physicsPlaying ? PlayAction::Pause : PlayAction::Play);
+							if (ImGui::IsKeyPressed(ImGuiKey_G, false)) environment.showGrid = !environment.showGrid;
 							if (ImGui::IsKeyPressed(ImGuiKey_T, false)) fx.featureEdges = !fx.featureEdges;
+							if (ImGui::IsKeyPressed(ImGuiKey_Delete, false)) destroySelection();
+							if (ImGui::IsKeyDown(ImGuiKey_LeftCtrl) && ImGui::IsKeyPressed(ImGuiKey_D, false)) duplicateSelection();
 						}
 						else if (demoScene == DemoScene::BlackHole)
 						{
@@ -1108,22 +585,23 @@ int main(int argc, char** argv)
 							if (ImGui::IsKeyPressed(ImGuiKey_Space, false)) galaxyStep.paused = !galaxyStep.paused;
 							if (ImGui::IsKeyPressed(ImGuiKey_Enter, false) || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter, false)) restartGalaxy();
 							if (ImGui::IsKeyPressed(ImGuiKey_R, false)) frameGalaxy();
-							if (ImGui::IsKeyPressed(ImGuiKey_G, false)) scene.showGrid = !scene.showGrid;
+							if (ImGui::IsKeyPressed(ImGuiKey_G, false)) environment.showGrid = !environment.showGrid;
 						}
 						if (ImGui::IsKeyPressed(ImGuiKey_F2, false))
-							setScene(demoScene == DemoScene::Galaxy ? DemoScene::Primitives : DemoScene::Galaxy);
+							setScene(demoScene == DemoScene::Galaxy ? DemoScene::Editor : DemoScene::Galaxy);
 						if (ImGui::IsKeyPressed(ImGuiKey_F7, false))
-							setScene(demoScene == DemoScene::LocalGroup ? DemoScene::Primitives : DemoScene::LocalGroup);
+							setScene(demoScene == DemoScene::LocalGroup ? DemoScene::Editor : DemoScene::LocalGroup);
 						if (ImGui::IsKeyPressed(ImGuiKey_F6, false))
-							setScene(demoScene == DemoScene::GravitationalWaves ? DemoScene::Primitives : DemoScene::GravitationalWaves);
+							setScene(demoScene == DemoScene::GravitationalWaves ? DemoScene::Editor : DemoScene::GravitationalWaves);
 						if (ImGui::IsKeyPressed(ImGuiKey_F5, false))
-							setScene(demoScene == DemoScene::PhysicalGalaxy ? DemoScene::Primitives : DemoScene::PhysicalGalaxy);
-						if (ImGui::IsKeyPressed(ImGuiKey_F4, false)) showGraphicsWindow = !showGraphicsWindow;
+							setScene(demoScene == DemoScene::PhysicalGalaxy ? DemoScene::Editor : DemoScene::PhysicalGalaxy);
 						if (ImGui::IsKeyPressed(ImGuiKey_F3, false))
-							setScene(demoScene == DemoScene::BlackHole ? DemoScene::Primitives : DemoScene::BlackHole);
+							setScene(demoScene == DemoScene::BlackHole ? DemoScene::Editor : DemoScene::BlackHole);
+						if (ImGui::IsKeyPressed(ImGuiKey_F4, false)) windows.graphics = !windows.graphics;
+						if (ImGui::IsKeyPressed(ImGuiKey_F8, false)) windows.effects = !windows.effects;
 						if (ImGui::IsKeyPressed(ImGuiKey_Backspace, false)) resetEffects();
 						if (ImGui::IsKeyPressed(ImGuiKey_P, false)) camera.orthographic = !camera.orthographic;
-						if (ImGui::IsKeyPressed(ImGuiKey_F1, false) || ImGui::IsKeyPressed(ImGuiKey_Tab, false)) scene.showPanel = !scene.showPanel;
+						if (ImGui::IsKeyPressed(ImGuiKey_F1, false) || ImGui::IsKeyPressed(ImGuiKey_Tab, false)) uiVisible = !uiVisible;
 						if (ImGui::IsKeyDown(ImGuiKey_LeftCtrl) && ImGui::IsKeyPressed(ImGuiKey_Keypad1, false))
 						{
 							settings.antialiasing = !settings.antialiasing;
@@ -1168,14 +646,17 @@ int main(int argc, char** argv)
 						}
 						else if (ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left))
 						{
-							camera.target = transform.position;
-							camera.Frame(primitives.Get(primitiveIndex, false, fx.creaseAngle).bounds.radius * transform.MaxScale());
+							if (editorScene.Find(selection.entity)) focusEntity(selection.entity);
+							else frameEditorScene();
 						}
 					}
 
-					if (transform.autoRotate && demoScene == DemoScene::Primitives)
+					// ---------------- Sahne güncellemesi ----------------
+					if (demoScene == DemoScene::Editor)
 					{
-						transform.rotationDeg.y = std::fmod(transform.rotationDeg.y + transform.autoRotateSpeed * dt, 360.0f);
+						Nebula::UpdateRotators(editorScene, dt);
+						if (physicsPlaying) physics.Update(editorScene, dt);
+						Nebula::UpdateTrails(editorScene);
 					}
 					if (demoScene == DemoScene::BlackHole)
 					{
@@ -1205,173 +686,32 @@ int main(int argc, char** argv)
 						}
 					}
 
-					// ---------------- Panel ----------------
-					if (scene.showPanel)
-					{
-						ImGui::SetNextWindowPos(ImVec2(12.0f * dpiScale, 12.0f * dpiScale), ImGuiCond_FirstUseEver);
-						ImGui::SetNextWindowSize(ImVec2(380.0f * dpiScale, 720.0f * dpiScale), ImGuiCond_FirstUseEver);
-						ImGui::Begin("Nebula Viewer", &scene.showPanel);
+					// ---------------- Pencereler ----------------
+					EditorContext editor{ editorScene, selection, primitives, fx, focusEntity };
+					const char* simulationName = demoScene == DemoScene::Editor ? nullptr : DemoSceneName(demoScene);
+					const float menuHeight = uiVisible ? ImGui::GetFrameHeight() : 0.0f;
+					const float leftWidth = 310.0f * dpiScale;
+					const float rightWidth = 410.0f * dpiScale;
+					const float pad = 6.0f * dpiScale;
+					const ImGuiCond layoutCond = resetLayout ? ImGuiCond_Always : ImGuiCond_FirstUseEver;
+					resetLayout = false;
+					auto placeWindow = [&](float x, float y, float w, float h) {
+						ImGui::SetNextWindowPos(ImVec2(x, y), layoutCond);
+						ImGui::SetNextWindowSize(ImVec2(w, h), layoutCond);
+					};
+					const float columnTop = menuHeight + pad;
+					const float columnHeight = std::max(200.0f, io.DisplaySize.y - columnTop - pad);
 
-						ImGui::Text("%s  |  %.0f FPS  |  %.2f ms", backendName.c_str(), stats.fps, stats.fps > 0 ? 1000.0f / stats.fps : 0.0f);
-						ImGui::PlotLines("##frametimes", stats.frameTimesMs.data(), static_cast<int>(stats.frameTimesMs.size()),
-							static_cast<int>(stats.cursor), "kare süresi (ms)", 0.0f, 40.0f, ImVec2(-1.0f, 42.0f * dpiScale));
-						ImGui::TextDisabled("%s", deviceDescription.c_str());
-
-						if (ImGui::RadioButton("Primitif", demoScene == DemoScene::Primitives)) setScene(DemoScene::Primitives);
-						ImGui::SameLine();
-						ImGui::BeginDisabled(!computeAvailable);
-						if (ImGui::RadioButton("Galaksi (F2)", demoScene == DemoScene::Galaxy)) setScene(DemoScene::Galaxy);
-						ImGui::EndDisabled();
-						ImGui::SameLine();
-						if (ImGui::RadioButton("Kara delik (F3)", demoScene == DemoScene::BlackHole)) setScene(DemoScene::BlackHole);
-						ImGui::BeginDisabled(!computeAvailable);
-						if (ImGui::RadioButton("Galaksi — fiziksel birimler (F5)", demoScene == DemoScene::PhysicalGalaxy)) setScene(DemoScene::PhysicalGalaxy);
-						if (ImGui::RadioButton("Kütleçekim dalgası (F6)", demoScene == DemoScene::GravitationalWaves)) setScene(DemoScene::GravitationalWaves);
-						ImGui::SameLine();
-						if (ImGui::RadioButton("Yerel Küme (F7)", demoScene == DemoScene::LocalGroup)) setScene(DemoScene::LocalGroup);
-						ImGui::EndDisabled();
-						if (!computeAvailable) ImGui::TextDisabled("Compute desteklenmiyor (OpenGL 4.3 gerekli).");
-						if (ImGui::Button("Efektleri sıfırla (Backspace)", ImVec2(-1.0f, 0.0f))) resetEffects();
-						if (ImGui::Button("Grafik ayarları (F4)", ImVec2(-1.0f, 0.0f))) showGraphicsWindow = !showGraphicsWindow;
-
-						auto drawGalaxyViewPanel = [&]() {
-							if (!ImGui::CollapsingHeader("Görünüm (galaksi)", ImGuiTreeNodeFlags_DefaultOpen)) return;
-							const char* colorModes[] = { "Galaksiye göre", "Hıza göre" };
-							int colorMode = static_cast<int>(galaxyRender.colorMode);
-							if (ImGui::Combo("Renk", &colorMode, colorModes, IM_ARRAYSIZE(colorModes)))
-								galaxyRender.colorMode = static_cast<Nebula::StarColorMode>(colorMode);
-							ImGui::ColorEdit3(galaxyRender.colorMode == Nebula::StarColorMode::ByGalaxy ? "1. galaksi" : "Yavaş", galaxyRender.colorA, ImGuiColorEditFlags_NoInputs);
-							ImGui::SameLine();
-							ImGui::ColorEdit3(galaxyRender.colorMode == Nebula::StarColorMode::ByGalaxy ? "2. galaksi" : "Hızlı", galaxyRender.colorB, ImGuiColorEditFlags_NoInputs);
-							if (galaxyRender.colorMode == Nebula::StarColorMode::BySpeed)
-								ImGui::SliderFloat("Hız ölçeği", &galaxyRender.speedScale, 0.1f, 4.0f);
-							ImGui::SliderFloat("Yıldız boyutu", &galaxyRender.starSizePx, 1.0f, 8.0f, "%.1f px");
-							ImGui::SliderFloat("Parlaklık (HDR) ", &galaxyRender.brightness, 0.05f, 8.0f, "%.2f", ImGuiSliderFlags_Logarithmic);
-							ImGui::Checkbox("Kara delik işaretçisi", &galaxyRender.showBlackHoleMarkers);
-							HelpMarker("Kara delik ışık yaymaz; halka yalnızca konumunu gösteren bir işaretçidir.");
-						};
-
-						if (demoScene == DemoScene::Primitives)
+					// Simülasyon penceresi: etkin sahnenin fizik parametreleri ve durumu.
+					auto drawSimulationWindow = [&]() {
+						if (!ImGui::Begin("Simülasyon", &windows.simulation))
 						{
-							if (ImGui::CollapsingHeader("Nesne", ImGuiTreeNodeFlags_DefaultOpen))
-							{
-								if (ImGui::ArrowButton("##prev", ImGuiDir_Left))
-								{
-									primitiveIndex = (primitiveIndex + primitiveCount - 1) % primitiveCount;
-									primitiveChanged = true;
-								}
-								ImGui::SameLine();
-								ImGui::SetNextItemWidth(-ImGui::GetFrameHeight() - ImGui::GetStyle().ItemSpacing.x);
-								if (ImGui::BeginCombo("##primitive", primitives.Name(primitiveIndex).c_str()))
-								{
-									for (size_t i = 0; i < primitiveCount; ++i)
-									{
-										const bool selected = i == primitiveIndex;
-										if (ImGui::Selectable(primitives.Name(i).c_str(), selected))
-										{
-											primitiveIndex = i;
-											primitiveChanged = true;
-										}
-										if (selected) ImGui::SetItemDefaultFocus();
-									}
-									ImGui::EndCombo();
-								}
-								ImGui::SameLine();
-								if (ImGui::ArrowButton("##next", ImGuiDir_Right))
-								{
-									primitiveIndex = (primitiveIndex + 1) % primitiveCount;
-									primitiveChanged = true;
-								}
-
-								const PrimitiveEntry& info = primitives.Get(primitiveIndex, fx.featureEdges, fx.creaseAngle);
-								ImGui::TextDisabled("Köşe: %zu   Üçgen: %zu   Kenar: %zu",
-									info.data.vertices.size(), info.data.triangles.size() / 3,
-									fx.featureEdges && !info.data.pointCloud ? info.featureLineCount : info.data.lines.size() / 2);
-
-								ImGui::DragFloat3("Konum", &transform.position.x, 0.01f);
-								ImGui::DragFloat3("Dönüş (°)", &transform.rotationDeg.x, 0.5f);
-								ImGui::DragFloat3("Ölçek", &transform.scale.x, 0.01f, 0.01f, 20.0f);
-								ImGui::Checkbox("Otomatik döndür", &transform.autoRotate);
-								ImGui::SameLine();
-								ImGui::SetNextItemWidth(-1.0f);
-								ImGui::SliderFloat("##spin", &transform.autoRotateSpeed, -180.0f, 180.0f, "%.0f °/sn");
-								if (ImGui::Button("Sıfırla (R)"))
-								{
-									ResetView(transform, camera, info.bounds.radius);
-								}
-							}
-
-							if (ImGui::CollapsingHeader("Görünüm modu", ImGuiTreeNodeFlags_DefaultOpen))
-							{
-								for (int i = 0; i < static_cast<int>(RenderMode::Count); ++i)
-								{
-									if (ImGui::RadioButton(RenderModeName(static_cast<RenderMode>(i)), fx.renderMode == static_cast<RenderMode>(i)))
-									{
-										fx.renderMode = static_cast<RenderMode>(i);
-									}
-									if (i % 2 == 0) ImGui::SameLine(190.0f * dpiScale);
-								}
-
-								ImGui::Separator();
-								bool showTriangles = !fx.featureEdges;
-								if (ImGui::Checkbox("Üçgenleri göster (T)", &showTriangles))
-								{
-									fx.featureEdges = !showTriangles;
-								}
-								HelpMarker("Açık: yüzeyi oluşturan tüm üçgen kenarları çizilir (köşegenler dahil).\n"
-									"Kapalı: yalnızca gerçek yüz kenarları çizilir; küp kare, küre ve torus enlem/boylam ızgarası olarak görünür.");
-							}
-
-							if (ImGui::CollapsingHeader("Tel kafes efektleri", ImGuiTreeNodeFlags_DefaultOpen))
-							{
-								if (ImGui::BeginCombo("Renk modu", ColorModeName(fx.colorMode)))
-								{
-									for (int i = 0; i < static_cast<int>(ColorMode::Count); ++i)
-									{
-										if (ImGui::Selectable(ColorModeName(static_cast<ColorMode>(i)), fx.colorMode == static_cast<ColorMode>(i)))
-											fx.colorMode = static_cast<ColorMode>(i);
-									}
-									ImGui::EndCombo();
-								}
-								ImGui::ColorEdit4("Çizgi rengi", fx.lineColor, ImGuiColorEditFlags_NoInputs);
-								ImGui::SameLine();
-								ImGui::ColorEdit4("Gradyan", fx.gradientColor, ImGuiColorEditFlags_NoInputs);
-								ImGui::SameLine();
-								ImGui::ColorEdit4("Dolgu", fx.fillColor, ImGuiColorEditFlags_NoInputs);
-								ImGui::SliderFloat("Parlaklık (HDR)", &fx.intensity, 0.1f, 8.0f, "%.2f", ImGuiSliderFlags_Logarithmic);
-
-								if (fx.featureEdges)
-								{
-									ImGui::SeparatorText("Kenarlar");
-									ImGui::SliderFloat("Açı eşiği", &fx.creaseAngle, 0.5f, 60.0f, "%.1f°");
-									HelpMarker("Üçgenler gizliyken: iki üçgen arasındaki açı bu değerden küçükse aynı yüz sayılır ve aradaki köşegen çizilmez.");
-								}
-
-								ImGui::SeparatorText("Efektler");
-								ImGui::Checkbox("Derinlik sisi", &fx.depthFog);
-								HelpMarker("Kameradan uzaklaşan çizgiler arka plan rengine doğru solar; derinlik algısını güçlendirir.");
-								if (fx.depthFog) ImGui::SliderFloat("Uzak görünürlük", &fx.fogFarVisibility, 0.0f, 1.0f);
-
-								ImGui::Checkbox("Tarama darbesi", &fx.pulse);
-								HelpMarker("Nesne boyunca aşağıdan yukarı ilerleyen parlak bir bant.");
-								if (fx.pulse)
-								{
-									ImGui::SliderFloat("Hız", &fx.pulseSpeed, -2.0f, 2.0f);
-									ImGui::SliderFloat("Bant genişliği", &fx.pulseWidth, 0.01f, 0.4f);
-									ImGui::SliderFloat("Şiddet", &fx.pulseStrength, 0.1f, 4.0f);
-								}
-
-								ImGui::SliderFloat("Hologram çizgileri", &fx.scanlines, 0.0f, 1.0f);
-								ImGui::Checkbox("Köşe noktaları", &fx.vertexDots);
-								ImGui::SameLine();
-								ImGui::SetNextItemWidth(-1.0f);
-								ImGui::SliderFloat("##pointsize", &fx.pointSize, 1.0f, 12.0f, "nokta %.0f px");
-								if (requestedBackend == "d3d11")
-								{
-									ImGui::TextDisabled("Not: D3D11'de nokta boyutu her zaman 1 pikseldir.");
-								}
-							}
-
+							ImGui::End();
+							return;
+						}
+						if (demoScene == DemoScene::Editor)
+						{
+							applyPlayAction(DrawPhysicsControls(editorScene, physics, physicsPlaying, playSnapshot.has_value()));
 						}
 						else if (demoScene == DemoScene::BlackHole)
 						{
@@ -1390,8 +730,6 @@ int main(int argc, char** argv)
 									"Disk: Page & Thorne 1974 göreli ince disk akısı, iç kenar ISCO.\n"
 									"Renk: Doppler + kütleçekimsel kayma g; gözlenen tayf g·T sıcaklığında Planck eğrisi, "
 									"CIE 1931 eşleme fonksiyonlarıyla (Wyman ve ark. 2013) sRGB'ye çevrilir.");
-								ImGui::Checkbox("Yığılma diski", &blackHoleSettings.showDisk);
-								ImGui::SameLine();
 								ImGui::Checkbox("Frekans kayması", &blackHoleSettings.frequencyShift);
 								HelpMarker("Kapalı: disk durgun çerçevedeki rengiyle çizilir (Doppler ışıması ve kütleçekimsel kızıla kayma yok).");
 								ImGui::Checkbox("Disk iç kenarı = ISCO", &blackHoleSettings.diskInnerAtIsco);
@@ -1399,9 +737,6 @@ int main(int argc, char** argv)
 									ImGui::SliderFloat("Disk iç yarıçapı", &blackHoleSettings.diskInner, 1.0f, 15.0f, "%.1f M");
 								ImGui::SliderFloat("Disk dış yarıçapı", &blackHoleSettings.diskOuter, 8.0f, 60.0f, "%.1f M");
 								ImGui::SliderFloat("Tepe sıcaklığı", &blackHoleSettings.peakTemperatureK, 1500.0f, 30000.0f, "%.0f K", ImGuiSliderFlags_Logarithmic);
-								ImGui::SliderFloat("Disk parlaklığı", &blackHoleSettings.diskBrightness, 0.05f, 8.0f, "%.2f", ImGuiSliderFlags_Logarithmic);
-								ImGui::SliderFloat("Yıldız parlaklığı", &blackHoleSettings.starBrightness, 0.0f, 4.0f);
-								ImGui::Checkbox("Damalı gökyüzü (merceklenme)", &blackHoleSettings.checkerSky);
 								ImGui::SeparatorText("İntegrasyon");
 								ImGui::SliderFloat("Adım ölçeği", &blackHoleSettings.stepScale, 0.005f, 0.1f, "%.3f · r", ImGuiSliderFlags_Logarithmic);
 								ImGui::SliderInt("En fazla adım", &blackHoleSettings.maxSteps, 100, 5000);
@@ -1480,42 +815,6 @@ int main(int argc, char** argv)
 								const double lengthUnit = 1.476625 * gravitationalWaveMassMsun;    // G M☉ / c² = 1,476625 km
 								ImGui::Text("1 M = %.3g s = %.3g km", timeUnit, lengthUnit);
 								ImGui::Text("f_GW = %.3g Hz   ISCO'ya kalan: %.3g s", fGw / timeUnit, std::max(0.0, tIsco - t) * timeUnit);
-							}
-							if (ImGui::CollapsingHeader("Görünüm (kafes)", ImGuiTreeNodeFlags_DefaultOpen))
-							{
-								{
-									int mode = static_cast<int>(gravitationalWaveRender.mode);
-									const char* modes[] = { "Kenar çizgileri (vertex shader)", "Piksel shader (deforme yapraklar)" };
-									if (ImGui::Combo("Çizim yöntemi", &mode, modes, 2))
-										gravitationalWaveRender.mode = static_cast<Nebula::GravitationalWaveLatticeMode>(mode);
-									HelpMarker("Kenar çizgileri: düğümler arasında çizgi geometrisi.\n"
-										"Piksel shader: her kafes katmanı ince bölünmüş, deforme bir yaprak olarak çizilir; çizgiler ve\n"
-										"gerilme rengi piksel başına referans koordinattan üretilir (fwidth ile sabit kalınlık, kenar yumuşatma).");
-									if (gravitationalWaveRender.mode == Nebula::GravitationalWaveLatticeMode::PixelShader)
-									{
-										ImGui::SliderFloat("Çizgi kalınlığı", &gravitationalWaveRender.lineWidthPx, 0.5f, 4.0f, "%.1f px");
-										ImGui::SliderInt("Yaprak bölünmesi", &gravitationalWaveRender.sheetTessellation, 1, 12);
-									}
-									ImGui::SliderInt("Gömme yinelemesi", &gravitationalWaveRender.relaxIterations, 0, 200);
-									HelpMarker("YAKLAŞIK YÖNTEM (görselleştirme): düğüm yer değiştirmeleri, her kenarın (6 eksen + 12 yüz\n"
-										"köşegeni) uzunluk değişimi metrikten gelen öz uzunluk değişimine en küçük kareler anlamında en iyi\n"
-										"uyacak biçimde çözülür (doğrusal elastik gömme, GPU'da Jacobi yinelemesi, sıcak başlangıç).\n"
-										"Kenarlar düğümleri paylaştığından kafes kopmaz. Dalganın taşıdığı eğrilik nedeniyle uzay düz 3B'ye\n"
-										"tam gömülemez; kalan uyumsuzluk kenarlara dağıtılır.");
-								}
-								ImGui::SliderInt("Kafes düğümü", &gravitationalWaveRender.latticeNodes, 5, 41);
-								HelpMarker("Tek sayıya yuvarlanır: yörünge düzlemi (y = 0) bir düğüm katmanıdır.");
-								ImGui::SliderFloat("Kafes yarı boyu", &gravitationalWaveRender.latticeHalfSize, 20.0f, 400.0f, "%.0f M");
-								ImGui::Checkbox("Yalnızca yörünge düzlemi", &gravitationalWaveRender.orbitalPlaneOnly);
-								ImGui::SameLine();
-								ImGui::Checkbox("Derinlik soldurma", &gravitationalWaveRender.depthCue);
-								ImGui::SliderFloat("Görsel büyütme", &gravitationalWaveRender.amplification, 1.0f, 500.0f, "× %.0f", ImGuiSliderFlags_Logarithmic);
-								HelpMarker("Kafes kenarları TT ayarındaki öz uzunluğa göre çizilir: δL/L = ½ h^TT_ij n^i n^j\n"
-									"(Maggiore 2008 §1.3; Schutz 2009 §9.1). Gerçek gerilme çok küçük olduğu için çizimde bu katsayıyla\n"
-									"büyütülür; yalnızca görüntüyü etkiler, fiziğe dokunmaz.\n"
-									"Kırmızı: uzama, mavi: kısalma. TT izdüşümü (n̂ = radyal) dalga bölgesinde (r >> λ) anlamlıdır.");
-								ImGui::SliderFloat("Renk kazancı", &gravitationalWaveRender.strainColorGain, 1.0f, 200.0f, "%.0f", ImGuiSliderFlags_Logarithmic);
-								ImGui::SliderFloat("Parlaklık (HDR)  ", &gravitationalWaveRender.brightness, 0.05f, 4.0f, "%.2f", ImGuiSliderFlags_Logarithmic);
 							}
 						}
 						else if (demoScene == DemoScene::LocalGroup)
@@ -1628,21 +927,6 @@ int main(int argc, char** argv)
 										"Samanyolu kara deliği (4,1e6 M☉) bir parçacıktan hafif olabilir; konumu gürültüyle salınır (Merritt 2013, §7.1).");
 								}
 							}
-							if (ImGui::CollapsingHeader("Görünüm (Yerel Küme)", ImGuiTreeNodeFlags_DefaultOpen))
-							{
-								ImGui::ColorEdit3("Samanyolu", galaxyRender.colorA, ImGuiColorEditFlags_NoInputs);
-								ImGui::SameLine();
-								ImGui::ColorEdit3("M31", galaxyRender.colorB, ImGuiColorEditFlags_NoInputs);
-								ImGui::SameLine();
-								ImGui::ColorEdit3("M33", galaxyRender.colorC, ImGuiColorEditFlags_NoInputs);
-								ImGui::SliderFloat("Yıldız boyutu", &galaxyRender.starSizePx, 1.0f, 8.0f, "%.1f px");
-								ImGui::SliderFloat("Parlaklık (HDR) ", &galaxyRender.brightness, 0.05f, 8.0f, "%.2f", ImGuiSliderFlags_Logarithmic);
-								ImGui::Checkbox("Karanlık maddeyi göster", &galaxyRender.showDarkMatter);
-								HelpMarker("Karanlık madde ışık yaymaz ve normalde görünmez; bu seçenek yalnızca dağılımını görmek içindir.");
-								if (galaxyRender.showDarkMatter)
-									ImGui::SliderFloat("Karanlık madde parlaklığı", &galaxyRender.darkMatterBrightness, 0.01f, 1.0f, "%.2f", ImGuiSliderFlags_Logarithmic);
-								ImGui::Checkbox("Kara delik işaretçisi", &galaxyRender.showBlackHoleMarkers);
-							}
 						}
 						else if (demoScene == DemoScene::PhysicalGalaxy)
 						{
@@ -1751,7 +1035,6 @@ int main(int argc, char** argv)
 										ImGui::TextColored(ImVec4(1.0f, 0.75f, 0.3f, 1.0f), "Ayrılık < ε: çift çözünürlük sınırında");
 								}
 							}
-							drawGalaxyViewPanel();
 						}
 						else
 						{
@@ -1827,93 +1110,208 @@ int main(int argc, char** argv)
 									ImGui::Text("Birleşme gözlendi: t ≈ %.2f", galaxy.GetMergeTime());
 
 							}
-							drawGalaxyViewPanel();
 						}
+						ImGui::End();
+					};
 
-						if (ImGui::CollapsingHeader("Kamera"))
+					// Efekt ayarları: son işlem (bloom, ton eşleme) ve etkin sahnenin görünüm/malzeme ayarları.
+					auto drawEffectsWindow = [&]() {
+						if (!ImGui::Begin("Efekt ayarları", &windows.effects))
 						{
-							ImGui::Checkbox("Ortografik (P)", &camera.orthographic);
-							ImGui::SliderFloat("Görüş açısı (FOV)", &camera.fovDeg, 10.0f, 120.0f, "%.0f°");
-							ImGui::SliderFloat("Mesafe", &camera.distance, 0.2f, 60.0f, "%.2f", ImGuiSliderFlags_Logarithmic);
-							ImGui::SliderFloat("Yatay açı", &camera.yawDeg, -180.0f, 180.0f, "%.0f°");
-							ImGui::SliderFloat("Dikey açı", &camera.pitchDeg, -89.0f, 89.0f, "%.0f°");
-							ImGui::DragFloat3("Hedef", &camera.target.x, 0.01f);
-							if (ImGui::Button("Nesneye odaklan"))
+							ImGui::End();
+							return;
+						}
+						if (ImGui::Button("Efektleri sıfırla (Backspace)", ImVec2(-1.0f, 0.0f))) resetEffects();
+						if (ImGui::CollapsingHeader("Son işlem: bloom ve ton eşleme", ImGuiTreeNodeFlags_DefaultOpen))
+						{
+							ImGui::Checkbox("Bloom (B)", &postSettings.bloomEnabled);
+							HelpMarker("HDR bloom: parlak bölgeler eşiklenir, 1/2, 1/4, 1/8... çözünürlüğe 13 dokunuşlu filtreyle "
+								"küçültülür, çadır filtresiyle büyütülerek toplanır ve sahneye eklenir.\n"
+								"Kaynak: Jimenez, \"Next Generation Post Processing in Call of Duty: Advanced Warfare\", SIGGRAPH 2014.");
+							if (postSettings.bloomEnabled)
 							{
-								camera.target = transform.position;
-								camera.Frame(primitives.Get(primitiveIndex, false, fx.creaseAngle).bounds.radius * transform.MaxScale());
+								ImGui::SliderFloat("Eşik", &postSettings.bloomThreshold, 0.0f, 4.0f);
+								ImGui::SliderFloat("Yumuşak diz", &postSettings.bloomSoftKnee, 0.0f, 1.0f);
+								ImGui::SliderFloat("Bloom yoğunluğu", &postSettings.bloomIntensity, 0.0f, 4.0f);
+								ImGui::SliderFloat("Yayılım yarıçapı", &postSettings.bloomRadius, 0.5f, 3.0f);
+								const int available = std::max(1, static_cast<int>(post.GetBloomLevelCount()));
+								postSettings.bloomMaxLevels = std::clamp(postSettings.bloomMaxLevels, 1, available);
+								ImGui::SliderInt("Kademe", &postSettings.bloomMaxLevels, 1, available);
+							}
+							const char* toneMappers[] = { "Yok (kırp)", "Reinhard", "ACES (Narkowicz)" };
+							int toneMapper = static_cast<int>(postSettings.toneMapper);
+							if (ImGui::Combo("Ton eşleme", &toneMapper, toneMappers, IM_ARRAYSIZE(toneMappers)))
+								postSettings.toneMapper = static_cast<Nebula::ToneMapper>(toneMapper);
+							ImGui::SliderFloat("Pozlama", &postSettings.exposure, 0.1f, 4.0f, "%.2f", ImGuiSliderFlags_Logarithmic);
+						}
+						if (demoScene == DemoScene::Editor)
+						{
+							if (ImGui::CollapsingHeader("Görünüm modu", ImGuiTreeNodeFlags_DefaultOpen))
+							{
+								for (int i = 0; i < static_cast<int>(RenderMode::Count); ++i)
+								{
+									if (ImGui::RadioButton(RenderModeName(static_cast<RenderMode>(i)), fx.renderMode == static_cast<RenderMode>(i)))
+									{
+										fx.renderMode = static_cast<RenderMode>(i);
+									}
+									if (i % 2 == 0) ImGui::SameLine(190.0f * dpiScale);
+								}
+
+								ImGui::Separator();
+								bool showTriangles = !fx.featureEdges;
+								if (ImGui::Checkbox("Üçgenleri göster (T)", &showTriangles))
+								{
+									fx.featureEdges = !showTriangles;
+								}
+								HelpMarker("Açık: yüzeyi oluşturan tüm üçgen kenarları çizilir (köşegenler dahil).\n"
+									"Kapalı: yalnızca gerçek yüz kenarları çizilir; küp kare, küre ve torus enlem/boylam ızgarası olarak görünür.");
+							}
+							if (ImGui::CollapsingHeader("Tel kafes malzemesi", ImGuiTreeNodeFlags_DefaultOpen))
+							{
+								if (ImGui::BeginCombo("Renk modu", ColorModeName(fx.colorMode)))
+								{
+									for (int i = 0; i < static_cast<int>(ColorMode::Count); ++i)
+									{
+										if (ImGui::Selectable(ColorModeName(static_cast<ColorMode>(i)), fx.colorMode == static_cast<ColorMode>(i)))
+											fx.colorMode = static_cast<ColorMode>(i);
+									}
+									ImGui::EndCombo();
+								}
+								ImGui::ColorEdit4("Çizgi rengi", fx.lineColor, ImGuiColorEditFlags_NoInputs);
+								ImGui::SameLine();
+								ImGui::ColorEdit4("Gradyan", fx.gradientColor, ImGuiColorEditFlags_NoInputs);
+								ImGui::SameLine();
+								ImGui::ColorEdit4("Dolgu", fx.fillColor, ImGuiColorEditFlags_NoInputs);
+								ImGui::SliderFloat("Parlaklık (HDR)", &fx.intensity, 0.1f, 8.0f, "%.2f", ImGuiSliderFlags_Logarithmic);
+
+								if (fx.featureEdges)
+								{
+									ImGui::SeparatorText("Kenarlar");
+									ImGui::SliderFloat("Açı eşiği", &fx.creaseAngle, 0.5f, 60.0f, "%.1f°");
+									HelpMarker("Üçgenler gizliyken: iki üçgen arasındaki açı bu değerden küçükse aynı yüz sayılır ve aradaki köşegen çizilmez.");
+								}
+
+								ImGui::SeparatorText("Efektler");
+								ImGui::Checkbox("Derinlik sisi", &fx.depthFog);
+								HelpMarker("Kameradan uzaklaşan çizgiler arka plan rengine doğru solar; derinlik algısını güçlendirir.");
+								if (fx.depthFog) ImGui::SliderFloat("Uzak görünürlük", &fx.fogFarVisibility, 0.0f, 1.0f);
+
+								ImGui::Checkbox("Tarama darbesi", &fx.pulse);
+								HelpMarker("Nesne boyunca aşağıdan yukarı ilerleyen parlak bir bant.");
+								if (fx.pulse)
+								{
+									ImGui::SliderFloat("Hız", &fx.pulseSpeed, -2.0f, 2.0f);
+									ImGui::SliderFloat("Bant genişliği", &fx.pulseWidth, 0.01f, 0.4f);
+									ImGui::SliderFloat("Şiddet", &fx.pulseStrength, 0.1f, 4.0f);
+								}
+
+								ImGui::SliderFloat("Hologram çizgileri", &fx.scanlines, 0.0f, 1.0f);
+								ImGui::Checkbox("Köşe noktaları", &fx.vertexDots);
+								ImGui::SameLine();
+								ImGui::SetNextItemWidth(-1.0f);
+								ImGui::SliderFloat("##pointsize", &fx.pointSize, 1.0f, 12.0f, "nokta %.0f px");
+								if (requestedBackend == "d3d11")
+								{
+									ImGui::TextDisabled("Not: D3D11'de nokta boyutu her zaman 1 pikseldir.");
+								}
 							}
 						}
-
-						if (ImGui::CollapsingHeader("Sahne"))
+						else if (demoScene == DemoScene::BlackHole)
 						{
-							ImGui::ColorEdit3("Arka plan", fx.background);
-							ImGui::Checkbox("Zemin ızgarası (G)", &scene.showGrid);
-							ImGui::SameLine();
-							ImGui::Checkbox("Eksenler", &scene.showAxes);
-							ImGui::Checkbox("Izgara nesnenin altında", &scene.gridFollowsObject);
-							if (!scene.gridFollowsObject) ImGui::SliderFloat("Izgara yüksekliği", &scene.gridHeight, -5.0f, 5.0f);
+							if (ImGui::CollapsingHeader("Görünüm (kara delik)", ImGuiTreeNodeFlags_DefaultOpen))
+							{
+								ImGui::Checkbox("Yığılma diski", &blackHoleSettings.showDisk);
+								ImGui::SliderFloat("Disk parlaklığı", &blackHoleSettings.diskBrightness, 0.05f, 8.0f, "%.2f", ImGuiSliderFlags_Logarithmic);
+								ImGui::SliderFloat("Yıldız parlaklığı", &blackHoleSettings.starBrightness, 0.0f, 4.0f);
+								ImGui::Checkbox("Damalı gökyüzü (merceklenme)", &blackHoleSettings.checkerSky);
+							}
 						}
-
-						if (ImGui::CollapsingHeader("Kısayollar"))
-						{
-							ImGui::TextUnformatted(
-								"Sol sürükle   : kamerayı yörüngede döndür\n"
-								"Sağ/orta sürükle: kaydır\n"
-								"Tekerlek      : yakınlaş / uzaklaş\n"
-								"Çift tık      : nesneye odaklan\n"
-								"M / N         : sonraki / önceki nesne\n"
-								"F             : görünüm modunu değiştir\n"
-								"WASD QE       : nesneyi taşı\n"
-								"Oklar, Z / C  : nesneyi döndür\n"
-								"Boşluk        : otomatik dönüş\n"
-								"T             : üçgenleri göster / gizle\n"
-								"B             : bloom aç / kapat\n"
-								"Backspace     : tüm efektleri sıfırla\n"
-								"F2            : galaksi çarpışması demosu\n"
-								"F3            : kara delik demosu\n"
-								"F5            : galaksi çarpışması, fiziksel birimler\n"
-								"F6            : kütleçekim dalgası (doğrusal GR)\n"
-								"F4            : grafik ayarları (API, MSAA, VSync, bloom)\n"
-								"Demo: Boşluk duraklat, Enter yeniden başlat, R kamera\n"
-								"G / P / R     : ızgara / ortografik / sıfırla\n"
-								"F1 / Tab      : paneli gizle / göster");
-						}
-						ImGui::End();
-					}
-					else
-					{
-						ImGui::SetNextWindowPos(ImVec2(10.0f * dpiScale, 10.0f * dpiScale));
-						ImGui::SetNextWindowBgAlpha(0.35f);
-						ImGui::Begin("##hint", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize |
-							ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav);
-						if (demoScene == DemoScene::BlackHole)
-							ImGui::Text("Kara delik  |  r = %.1f M  |  %.0f FPS  |  F1: panel", camera.distance, stats.fps);
 						else if (demoScene == DemoScene::GravitationalWaves)
-							ImGui::Text("Kütleçekim dalgası  |  t = %.0f M  |  a = %.2f M  |  %.0f FPS  |  F1: panel", gravitationalWaves.GetTime(),
-								gravitationalWaves.Separation(gravitationalWaves.GetTime()), stats.fps);
-						else if (demoScene == DemoScene::Galaxy)
-							ImGui::Text("Galaksi çarpışması  |  %u parçacık  |  t = %.2f  |  %.0f FPS  |  F1: panel",
-								galaxy.GetParticleCount(), galaxy.GetSimulationTime(), stats.fps);
+						{
+							if (ImGui::CollapsingHeader("Görünüm (kafes)", ImGuiTreeNodeFlags_DefaultOpen))
+							{
+								{
+									int mode = static_cast<int>(gravitationalWaveRender.mode);
+									const char* modes[] = { "Kenar çizgileri (vertex shader)", "Piksel shader (deforme yapraklar)" };
+									if (ImGui::Combo("Çizim yöntemi", &mode, modes, 2))
+										gravitationalWaveRender.mode = static_cast<Nebula::GravitationalWaveLatticeMode>(mode);
+									HelpMarker("Kenar çizgileri: düğümler arasında çizgi geometrisi.\n"
+										"Piksel shader: her kafes katmanı ince bölünmüş, deforme bir yaprak olarak çizilir; çizgiler ve\n"
+										"gerilme rengi piksel başına referans koordinattan üretilir (fwidth ile sabit kalınlık, kenar yumuşatma).");
+									if (gravitationalWaveRender.mode == Nebula::GravitationalWaveLatticeMode::PixelShader)
+									{
+										ImGui::SliderFloat("Çizgi kalınlığı", &gravitationalWaveRender.lineWidthPx, 0.5f, 4.0f, "%.1f px");
+										ImGui::SliderInt("Yaprak bölünmesi", &gravitationalWaveRender.sheetTessellation, 1, 12);
+									}
+									ImGui::SliderInt("Gömme yinelemesi", &gravitationalWaveRender.relaxIterations, 0, 200);
+									HelpMarker("YAKLAŞIK YÖNTEM (görselleştirme): düğüm yer değiştirmeleri, her kenarın (6 eksen + 12 yüz\n"
+										"köşegeni) uzunluk değişimi metrikten gelen öz uzunluk değişimine en küçük kareler anlamında en iyi\n"
+										"uyacak biçimde çözülür (doğrusal elastik gömme, GPU'da Jacobi yinelemesi, sıcak başlangıç).\n"
+										"Kenarlar düğümleri paylaştığından kafes kopmaz. Dalganın taşıdığı eğrilik nedeniyle uzay düz 3B'ye\n"
+										"tam gömülemez; kalan uyumsuzluk kenarlara dağıtılır.");
+								}
+								ImGui::SliderInt("Kafes düğümü", &gravitationalWaveRender.latticeNodes, 5, 41);
+								HelpMarker("Tek sayıya yuvarlanır: yörünge düzlemi (y = 0) bir düğüm katmanıdır.");
+								ImGui::SliderFloat("Kafes yarı boyu", &gravitationalWaveRender.latticeHalfSize, 20.0f, 400.0f, "%.0f M");
+								ImGui::Checkbox("Yalnızca yörünge düzlemi", &gravitationalWaveRender.orbitalPlaneOnly);
+								ImGui::SameLine();
+								ImGui::Checkbox("Derinlik soldurma", &gravitationalWaveRender.depthCue);
+								ImGui::SliderFloat("Görsel büyütme", &gravitationalWaveRender.amplification, 1.0f, 500.0f, "× %.0f", ImGuiSliderFlags_Logarithmic);
+								HelpMarker("Kafes kenarları TT ayarındaki öz uzunluğa göre çizilir: δL/L = ½ h^TT_ij n^i n^j\n"
+									"(Maggiore 2008 §1.3; Schutz 2009 §9.1). Gerçek gerilme çok küçük olduğu için çizimde bu katsayıyla\n"
+									"büyütülür; yalnızca görüntüyü etkiler, fiziğe dokunmaz.\n"
+									"Kırmızı: uzama, mavi: kısalma. TT izdüşümü (n̂ = radyal) dalga bölgesinde (r >> λ) anlamlıdır.");
+								ImGui::SliderFloat("Renk kazancı", &gravitationalWaveRender.strainColorGain, 1.0f, 200.0f, "%.0f", ImGuiSliderFlags_Logarithmic);
+								ImGui::SliderFloat("Parlaklık (HDR)  ", &gravitationalWaveRender.brightness, 0.05f, 4.0f, "%.2f", ImGuiSliderFlags_Logarithmic);
+							}
+						}
 						else if (demoScene == DemoScene::LocalGroup)
-							ImGui::Text("Yerel Küme  |  %u parçacık  |  t = %.3f milyar yıl  |  %.0f FPS  |  F1: panel",
-								galaxy.GetParticleCount(), galaxy.GetSimulationTime() * galaxyStates[2].localGroup.units.TimeMyr() * 1e-3, stats.fps);
-						else if (demoScene == DemoScene::PhysicalGalaxy)
-							ImGui::Text("Galaksi (fiziksel)  |  %u parçacık  |  t = %.1f milyon yıl  |  %.0f FPS  |  F1: panel",
-								galaxy.GetParticleCount(), galaxy.GetSimulationTime() * physicalUnits.TimeMyr(), stats.fps);
+						{
+							if (ImGui::CollapsingHeader("Görünüm (Yerel Küme)", ImGuiTreeNodeFlags_DefaultOpen))
+							{
+								ImGui::ColorEdit3("Samanyolu", galaxyRender.colorA, ImGuiColorEditFlags_NoInputs);
+								ImGui::SameLine();
+								ImGui::ColorEdit3("M31", galaxyRender.colorB, ImGuiColorEditFlags_NoInputs);
+								ImGui::SameLine();
+								ImGui::ColorEdit3("M33", galaxyRender.colorC, ImGuiColorEditFlags_NoInputs);
+								ImGui::SliderFloat("Yıldız boyutu", &galaxyRender.starSizePx, 1.0f, 8.0f, "%.1f px");
+								ImGui::SliderFloat("Parlaklık (HDR) ", &galaxyRender.brightness, 0.05f, 8.0f, "%.2f", ImGuiSliderFlags_Logarithmic);
+								ImGui::Checkbox("Karanlık maddeyi göster", &galaxyRender.showDarkMatter);
+								HelpMarker("Karanlık madde ışık yaymaz ve normalde görünmez; bu seçenek yalnızca dağılımını görmek içindir.");
+								if (galaxyRender.showDarkMatter)
+									ImGui::SliderFloat("Karanlık madde parlaklığı", &galaxyRender.darkMatterBrightness, 0.01f, 1.0f, "%.2f", ImGuiSliderFlags_Logarithmic);
+								ImGui::Checkbox("Kara delik işaretçisi", &galaxyRender.showBlackHoleMarkers);
+							}
+						}
 						else
-							ImGui::Text("%s  |  %.0f FPS  |  Üçgenler: %s (T)  |  F1: panel", primitives.Name(primitiveIndex).c_str(), stats.fps,
-								fx.featureEdges ? "gizli" : "açık");
+						{
+							if (ImGui::CollapsingHeader("Görünüm (galaksi)", ImGuiTreeNodeFlags_DefaultOpen))
+							{
+								const char* colorModes[] = { "Galaksiye göre", "Hıza göre" };
+								int colorMode = static_cast<int>(galaxyRender.colorMode);
+								if (ImGui::Combo("Renk", &colorMode, colorModes, IM_ARRAYSIZE(colorModes)))
+									galaxyRender.colorMode = static_cast<Nebula::StarColorMode>(colorMode);
+								ImGui::ColorEdit3(galaxyRender.colorMode == Nebula::StarColorMode::ByGalaxy ? "1. galaksi" : "Yavaş", galaxyRender.colorA, ImGuiColorEditFlags_NoInputs);
+								ImGui::SameLine();
+								ImGui::ColorEdit3(galaxyRender.colorMode == Nebula::StarColorMode::ByGalaxy ? "2. galaksi" : "Hızlı", galaxyRender.colorB, ImGuiColorEditFlags_NoInputs);
+								if (galaxyRender.colorMode == Nebula::StarColorMode::BySpeed)
+									ImGui::SliderFloat("Hız ölçeği", &galaxyRender.speedScale, 0.1f, 4.0f);
+								ImGui::SliderFloat("Yıldız boyutu", &galaxyRender.starSizePx, 1.0f, 8.0f, "%.1f px");
+								ImGui::SliderFloat("Parlaklık (HDR) ", &galaxyRender.brightness, 0.05f, 8.0f, "%.2f", ImGuiSliderFlags_Logarithmic);
+								ImGui::Checkbox("Kara delik işaretçisi", &galaxyRender.showBlackHoleMarkers);
+								HelpMarker("Kara delik ışık yaymaz; halka yalnızca konumunu gösteren bir işaretçidir.");
+							}
+						}
 						ImGui::End();
-					}
+					};
 
-					// ---------------- Grafik ayarları ----------------
-					if (showGraphicsWindow)
-					{
-						ImGui::SetNextWindowPos(ImVec2(io.DisplaySize.x - 400.0f * dpiScale, 12.0f * dpiScale), ImGuiCond_FirstUseEver);
-						ImGui::SetNextWindowSize(ImVec2(388.0f * dpiScale, 560.0f * dpiScale), ImGuiCond_FirstUseEver);
-						ImGui::Begin("Grafik ayarları", &showGraphicsWindow);
-
+					// Grafik ayarları: API, kenar yumuşatma, VSync, ışın izleme çözünürlüğü.
+					auto drawGraphicsWindow = [&]() {
+						if (!ImGui::Begin("Grafik ayarları", &windows.graphics))
+						{
+							ImGui::End();
+							return;
+						}
 						ImGui::SeparatorText("Grafik API");
 						ImGui::TextDisabled("%s", deviceDescription.c_str());
 						const bool usingD3D = requestedBackend == "d3d11";
@@ -1945,55 +1343,211 @@ int main(int argc, char** argv)
 							"Fizik değişmez; düşük değer daha hızlıdır ama görüntüyü yumuşatır.");
 						if (demoScene == DemoScene::BlackHole)
 							ImGui::TextDisabled("İzleme çözünürlüğü: %u x %u", blackHole.GetTraceWidth(), blackHole.GetTraceHeight());
+						ImGui::End();
+					};
 
-						if (ImGui::CollapsingHeader("Bloom ve ton eşleme", ImGuiTreeNodeFlags_DefaultOpen))
+					auto drawStatsWindow = [&]() {
+						if (!ImGui::Begin("İstatistik", &windows.stats, ImGuiWindowFlags_AlwaysAutoResize))
 						{
-							ImGui::Checkbox("Bloom (B)", &postSettings.bloomEnabled);
-							HelpMarker("HDR bloom: parlak bölgeler eşiklenir, 1/2, 1/4, 1/8... çözünürlüğe 13 dokunuşlu filtreyle "
-								"küçültülür, çadır filtresiyle büyütülerek toplanır ve sahneye eklenir.\n"
-								"Kaynak: Jimenez, \"Next Generation Post Processing in Call of Duty: Advanced Warfare\", SIGGRAPH 2014.");
-							if (postSettings.bloomEnabled)
-							{
-								ImGui::SliderFloat("Eşik", &postSettings.bloomThreshold, 0.0f, 4.0f);
-								ImGui::SliderFloat("Yumuşak diz", &postSettings.bloomSoftKnee, 0.0f, 1.0f);
-								ImGui::SliderFloat("Bloom yoğunluğu", &postSettings.bloomIntensity, 0.0f, 4.0f);
-								ImGui::SliderFloat("Yayılım yarıçapı", &postSettings.bloomRadius, 0.5f, 3.0f);
-								const int available = std::max(1, static_cast<int>(post.GetBloomLevelCount()));
-								postSettings.bloomMaxLevels = std::clamp(postSettings.bloomMaxLevels, 1, available);
-								ImGui::SliderInt("Kademe", &postSettings.bloomMaxLevels, 1, available);
-							}
-							const char* toneMappers[] = { "Yok (kırp)", "Reinhard", "ACES (Narkowicz)" };
-							int toneMapper = static_cast<int>(postSettings.toneMapper);
-							if (ImGui::Combo("Ton eşleme", &toneMapper, toneMappers, IM_ARRAYSIZE(toneMappers)))
-								postSettings.toneMapper = static_cast<Nebula::ToneMapper>(toneMapper);
-							ImGui::SliderFloat("Pozlama", &postSettings.exposure, 0.1f, 4.0f, "%.2f", ImGuiSliderFlags_Logarithmic);
+							ImGui::End();
+							return;
 						}
+						ImGui::Text("%s  |  %.0f FPS  |  %.2f ms", backendName.c_str(), stats.fps, stats.fps > 0 ? 1000.0f / stats.fps : 0.0f);
+						ImGui::PlotLines("##frametimes", stats.frameTimesMs.data(), static_cast<int>(stats.frameTimesMs.size()),
+							static_cast<int>(stats.cursor), "kare süresi (ms)", 0.0f, 40.0f, ImVec2(300.0f * dpiScale, 42.0f * dpiScale));
+						ImGui::TextDisabled("%s", deviceDescription.c_str());
+						if (!computeAvailable) ImGui::TextDisabled("Compute desteklenmiyor (OpenGL 4.3 gerekli).");
+						ImGui::End();
+					};
+
+					auto drawShortcutsWindow = [&]() {
+						if (!ImGui::Begin("Kısayollar", &windows.shortcuts, ImGuiWindowFlags_AlwaysAutoResize))
+						{
+							ImGui::End();
+							return;
+						}
+						ImGui::TextUnformatted(
+							"Sol sürükle      : kamerayı yörüngede döndür\n"
+							"Sağ/orta sürükle : kaydır\n"
+							"Tekerlek         : yakınlaş / uzaklaş\n"
+							"Çift tık         : seçili nesneye odaklan\n"
+							"\n"
+							"Düzenleyici\n"
+							"  WASD QE        : seçili nesneyi taşı\n"
+							"  Oklar, Z / C   : seçili nesneyi döndür\n"
+							"  M / N          : seçili nesnenin mesh'ini değiştir\n"
+							"  Delete, Ctrl+D : sil, çoğalt\n"
+							"  Boşluk         : fiziği oynat / duraklat\n"
+							"  F              : görünüm modu\n"
+							"  T              : üçgenleri göster / gizle\n"
+							"  G / P / R      : ızgara / ortografik / sahneyi sığdır\n"
+							"\n"
+							"Simülasyonlar: Boşluk duraklat, Enter yeniden başlat, R kamera\n"
+							"  F2 galaksi çarpışması, F3 kara delik, F5 fiziksel galaksi,\n"
+							"  F6 kütleçekim dalgası, F7 Yerel Küme\n"
+							"\n"
+							"F4 grafik ayarları, F8 efekt ayarları, B bloom\n"
+							"Backspace tüm efektleri sıfırla\n"
+							"F1 / Tab arayüzü gizle / göster");
+						ImGui::End();
+					};
+
+					if (uiVisible)
+					{
+						if (ImGui::BeginMainMenuBar())
+						{
+							if (ImGui::BeginMenu("Dosya"))
+							{
+#if defined(_WIN32)
+								if (ImGui::MenuItem("Çıkış", "Alt+F4")) PostMessageW(window.GetHandle(), WM_CLOSE, 0, 0);
+#endif
+								ImGui::EndMenu();
+							}
+							if (ImGui::BeginMenu("Sahne"))
+							{
+								ImGui::SeparatorText("Düzenleyici");
+								if (ImGui::MenuItem("Düzenleyici sahnesi", nullptr, demoScene == DemoScene::Editor)) setScene(DemoScene::Editor);
+								if (ImGui::BeginMenu("Hazır sahne yükle"))
+								{
+									for (int i = 0; i < static_cast<int>(ScenePreset::Count); ++i)
+										if (ImGui::MenuItem(ScenePresetName(static_cast<ScenePreset>(i)))) loadPreset(static_cast<ScenePreset>(i));
+									ImGui::EndMenu();
+								}
+								ImGui::SeparatorText("GPU simülasyonları");
+								if (ImGui::MenuItem("Galaksi çarpışması", "F2", demoScene == DemoScene::Galaxy, computeAvailable)) setScene(DemoScene::Galaxy);
+								if (ImGui::MenuItem("Kara delik (Kerr)", "F3", demoScene == DemoScene::BlackHole)) setScene(DemoScene::BlackHole);
+								if (ImGui::MenuItem("Galaksi — fiziksel birimler", "F5", demoScene == DemoScene::PhysicalGalaxy, computeAvailable)) setScene(DemoScene::PhysicalGalaxy);
+								if (ImGui::MenuItem("Kütleçekim dalgası", "F6", demoScene == DemoScene::GravitationalWaves, computeAvailable)) setScene(DemoScene::GravitationalWaves);
+								if (ImGui::MenuItem("Yerel Küme", "F7", demoScene == DemoScene::LocalGroup, computeAvailable)) setScene(DemoScene::LocalGroup);
+								ImGui::EndMenu();
+							}
+							if (ImGui::BeginMenu("Nesne", demoScene == DemoScene::Editor))
+							{
+								DrawCreateEntityMenuItems(editor);
+								ImGui::Separator();
+								const bool hasSelection = editorScene.Find(selection.entity) != nullptr;
+								if (ImGui::MenuItem("Odaklan", "Çift tık", false, hasSelection)) focusEntity(selection.entity);
+								if (ImGui::MenuItem("Çoğalt", "Ctrl+D", false, hasSelection)) duplicateSelection();
+								if (ImGui::MenuItem("Sil", "Delete", false, hasSelection)) destroySelection();
+								ImGui::EndMenu();
+							}
+							if (ImGui::BeginMenu("Pencere"))
+							{
+								ImGui::MenuItem("Hiyerarşi", nullptr, &windows.hierarchy);
+								ImGui::MenuItem("Özellikler", nullptr, &windows.inspector);
+								ImGui::MenuItem("Sahne ayarları", nullptr, &windows.sceneSettings);
+								ImGui::MenuItem("Simülasyon", nullptr, &windows.simulation);
+								ImGui::MenuItem("Efekt ayarları", "F8", &windows.effects);
+								ImGui::MenuItem("Grafik ayarları", "F4", &windows.graphics);
+								ImGui::MenuItem("İstatistik", nullptr, &windows.stats);
+								ImGui::Separator();
+								if (ImGui::MenuItem("Yerleşimi sıfırla")) resetLayout = true;
+								if (ImGui::MenuItem("Arayüzü gizle", "F1 / Tab")) uiVisible = false;
+								ImGui::EndMenu();
+							}
+							if (ImGui::BeginMenu("Yardım"))
+							{
+								ImGui::MenuItem("Kısayollar", nullptr, &windows.shortcuts);
+								ImGui::EndMenu();
+							}
+							char status[128];
+							std::snprintf(status, sizeof(status), "%s  |  %s  |  %.0f FPS", DemoSceneName(demoScene), backendName.c_str(), stats.fps);
+							const float statusWidth = ImGui::CalcTextSize(status).x;
+							ImGui::SameLine(std::max(ImGui::GetCursorPosX(), ImGui::GetWindowWidth() - statusWidth - 16.0f * dpiScale));
+							ImGui::TextDisabled("%s", status);
+							ImGui::EndMainMenuBar();
+						}
+
+						// Varsayılan yerleşim (oyun motoru düzeni): solda Hiyerarşi + Özellikler, sağda Simülasyon + Sahne ayarları,
+						// Efekt ve Grafik ayarları ortada açılır. Konum yalnızca pencere çizilecekse verilir: SetNextWindow*
+						// çağrısı bir sonraki Begin'e uygulanır ve gizli pencerenin değeri başka bir pencereye kaymamalıdır.
+						const float leftTopHeight = columnHeight * 0.40f;
+						const float rightX = io.DisplaySize.x - rightWidth - pad;
+						const float rightTopHeight = columnHeight * 0.62f;
+						if (windows.hierarchy)
+						{
+							placeWindow(pad, columnTop, leftWidth, leftTopHeight - pad);
+							DrawHierarchyWindow(&windows.hierarchy, editor, simulationName);
+						}
+						if (windows.inspector)
+						{
+							placeWindow(pad, columnTop + leftTopHeight, leftWidth, columnHeight - leftTopHeight);
+							DrawInspectorWindow(&windows.inspector, editor, simulationName);
+						}
+						if (windows.simulation)
+						{
+							placeWindow(rightX, columnTop, rightWidth, rightTopHeight - pad);
+							drawSimulationWindow();
+						}
+						if (windows.sceneSettings)
+						{
+							placeWindow(rightX, columnTop + rightTopHeight, rightWidth, columnHeight - rightTopHeight);
+							DrawSceneSettingsWindow(&windows.sceneSettings, editorScene, camera, demoScene == DemoScene::Editor,
+								[&]() { focusEntity(selection.entity); });
+						}
+						if (windows.effects)
+						{
+							placeWindow(rightX - rightWidth - pad, columnTop, rightWidth, columnHeight * 0.80f);
+							drawEffectsWindow();
+						}
+						if (windows.graphics)
+						{
+							placeWindow(rightX - rightWidth - pad, columnTop + 40.0f * dpiScale, 390.0f * dpiScale, 330.0f * dpiScale);
+							drawGraphicsWindow();
+						}
+						if (windows.stats)
+						{
+							ImGui::SetNextWindowPos(ImVec2(leftWidth + 2.0f * pad, columnTop), layoutCond);
+							drawStatsWindow();
+						}
+						if (windows.shortcuts)
+						{
+							ImGui::SetNextWindowPos(ImVec2(io.DisplaySize.x * 0.5f, io.DisplaySize.y * 0.5f), ImGuiCond_FirstUseEver, ImVec2(0.5f, 0.5f));
+							drawShortcutsWindow();
+						}
+					}
+					else
+					{
+						ImGui::SetNextWindowPos(ImVec2(10.0f * dpiScale, 10.0f * dpiScale));
+						ImGui::SetNextWindowBgAlpha(0.35f);
+						ImGui::Begin("##hint", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize |
+							ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav);
+						if (demoScene == DemoScene::BlackHole)
+							ImGui::Text("Kara delik  |  r = %.1f M  |  %.0f FPS  |  F1: panel", camera.distance, stats.fps);
+						else if (demoScene == DemoScene::GravitationalWaves)
+							ImGui::Text("Kütleçekim dalgası  |  t = %.0f M  |  a = %.2f M  |  %.0f FPS  |  F1: panel", gravitationalWaves.GetTime(),
+								gravitationalWaves.Separation(gravitationalWaves.GetTime()), stats.fps);
+						else if (demoScene == DemoScene::Galaxy)
+							ImGui::Text("Galaksi çarpışması  |  %u parçacık  |  t = %.2f  |  %.0f FPS  |  F1: panel",
+								galaxy.GetParticleCount(), galaxy.GetSimulationTime(), stats.fps);
+						else if (demoScene == DemoScene::LocalGroup)
+							ImGui::Text("Yerel Küme  |  %u parçacık  |  t = %.3f milyar yıl  |  %.0f FPS  |  F1: panel",
+								galaxy.GetParticleCount(), galaxy.GetSimulationTime() * galaxyStates[2].localGroup.units.TimeMyr() * 1e-3, stats.fps);
+						else if (demoScene == DemoScene::PhysicalGalaxy)
+							ImGui::Text("Galaksi (fiziksel)  |  %u parçacık  |  t = %.1f milyon yıl  |  %.0f FPS  |  F1: panel",
+								galaxy.GetParticleCount(), galaxy.GetSimulationTime() * physicalUnits.TimeMyr(), stats.fps);
+						else
+							ImGui::Text("%s  |  %zu nesne  |  %.0f FPS  |  fizik: %s  |  F1: arayüz", editorScene.name.c_str(), editorScene.Entities().size(),
+								stats.fps, physicsPlaying ? "oynatılıyor" : "durdu");
 						ImGui::End();
 					}
 
-					if (primitiveChanged)
-					{
-						camera.target = transform.position;
-						camera.Frame(primitives.Get(primitiveIndex, false, fx.creaseAngle).bounds.radius * transform.MaxScale());
-					}
-
 					// ---------------- Sahne çizimi ----------------
-					const PrimitiveEntry& entry = primitives.Get(primitiveIndex, fx.featureEdges, fx.creaseAngle);
 					const float aspect = static_cast<float>(viewportWidth) / static_cast<float>(std::max(1u, viewportHeight));
-					const float objectRadius = std::max(entry.bounds.radius * transform.MaxScale(), 0.01f);
-					const Mat4 model = transform.ModelMatrix();
 					const Vec3 eye = camera.Eye();
+					float sceneRadius = 1.0f;
+					if (demoScene == DemoScene::Editor)
+						for (const Nebula::Entity& e : editorScene.Entities())
+							if (e.active) sceneRadius = std::max(sceneRadius, Length(e.transform.position) + entityRadius(e));
 
 					FrameContext frame;
-					frame.viewProjection = camera.Projection(aspect, objectRadius + Length(transform.position)) * camera.View();
+					frame.viewProjection = camera.Projection(aspect, sceneRadius) * camera.View();
 					frame.cameraPosition = eye;
 					frame.time = time;
-					frame.background = fx.background;
-					const float centerDistance = Length(transform.position - eye);
-					frame.objectFogNear = std::max(0.0f, centerDistance - objectRadius);
-					frame.objectFogFar = centerDistance + objectRadius;
+					frame.background = environment.background;
 
-					const float clearLinear[4] = { SrgbToLinear(fx.background[0]), SrgbToLinear(fx.background[1]), SrgbToLinear(fx.background[2]), 1.0f };
+					const float clearLinear[4] = { SrgbToLinear(environment.background[0]), SrgbToLinear(environment.background[1]),
+						SrgbToLinear(environment.background[2]), 1.0f };
 					if (demoScene == DemoScene::BlackHole)
 					{
 						const Vec3 eyePosition = camera.Eye();
@@ -2032,25 +1586,62 @@ int main(int argc, char** argv)
 					}
 					else
 					{
-						// Zemin ızgarası
-						if (scene.showGrid)
+						// Zemin ızgarası: kamera hedefini izlerken çizgi aralığının (0,5 m) katlarıyla taşınır.
+						if (environment.showGrid)
 						{
-							const float gridY = scene.gridFollowsObject
-								? transform.position.y - objectRadius * 1.02f // dönen nesnenin en alt noktası en fazla bu kadar iner
-								: scene.gridHeight;
+							Vec3 gridCenter{ 0.0f, environment.gridHeight, 0.0f };
+							if (environment.gridFollowsCamera)
+							{
+								gridCenter.x = std::round(camera.target.x / 0.5f) * 0.5f;
+								gridCenter.z = std::round(camera.target.z / 0.5f) * 0.5f;
+							}
 							static const float gridColor[4] = { 0.20f, 0.42f, 0.50f, 0.55f };
 							DrawParams p;
-							p.model = Mat4::Translation({ transform.position.x, gridY, transform.position.z });
+							p.model = Mat4::Translation(gridCenter);
 							p.colorA = gridColor;
 							p.fog = true;
-							p.fogNear = centerDistance * 0.5f;
-							p.fogFar = centerDistance + 10.0f;
+							p.fogNear = camera.distance * 0.5f;
+							p.fogFar = camera.distance + 10.0f;
 							p.fogFarVisibility = 0.0f;
 							renderer.Submit(gridMesh, material, BuildConstants(frame, p), { Nebula::DepthMode::TestWrite, Nebula::BlendMode::Alpha, false });
 						}
 
-						if (scene.showAxes)
+						// Sahne nesneleri
+						for (const Nebula::Entity& e : editorScene.Entities())
 						{
+							if (!e.active || !e.meshRenderer || !e.meshRenderer->visible) continue;
+							const int index = primitives.Find(e.meshRenderer->mesh);
+							if (index < 0) continue;
+							const PrimitiveEntry& entry = primitives.Get(static_cast<size_t>(index), fx.featureEdges, fx.creaseAngle);
+							const float radius = std::max(entry.bounds.radius * MaxAbsScale(e.transform), 0.01f);
+							const float centerDistance = Length(e.transform.position - eye);
+							SubmitPrimitive(renderer, material, frame, fx, entry, TransformMatrix(e.transform),
+								std::max(0.0f, centerDistance - radius), centerDistance + radius, dpiScale);
+						}
+
+						// Yörünge izleri (her karede küçük bir çizgi mesh'i olarak yüklenir).
+						for (const Nebula::Entity& e : editorScene.Entities())
+						{
+							if (!e.active || !e.trail || e.trail->points.size() < 2) continue;
+							std::vector<Vec3> segments;
+							segments.reserve(e.trail->points.size() * 2);
+							for (size_t i = 1; i < e.trail->points.size(); ++i)
+							{
+								segments.push_back(e.trail->points[i - 1]);
+								segments.push_back(e.trail->points[i]);
+							}
+							auto trailMesh = renderer.CreateMesh(BuildLineMesh(segments));
+							DrawParams p;
+							p.colorA = e.trail->color;
+							p.alpha = e.trail->color[3];
+							renderer.Submit(trailMesh, material, BuildConstants(frame, p), { Nebula::DepthMode::TestOnly, Nebula::BlendMode::Alpha, false });
+						}
+
+						// Seçili nesnenin eksenleri
+						const Nebula::Entity* selected = editorScene.Find(selection.entity);
+						if (environment.showSelectionAxes && selected && selected->active && uiVisible)
+						{
+							const float radius = entityRadius(*selected);
 							static const float red[4] = { 1.0f, 0.25f, 0.3f, 1.0f };
 							static const float green[4] = { 0.3f, 1.0f, 0.35f, 1.0f };
 							static const float blue[4] = { 0.3f, 0.5f, 1.0f, 1.0f };
@@ -2058,149 +1649,55 @@ int main(int argc, char** argv)
 							for (const auto& [mesh, color] : axes)
 							{
 								DrawParams p;
-								p.model = Mat4::Translation(transform.position) * Mat4::Scale({ objectRadius, objectRadius, objectRadius });
+								p.model = Mat4::Translation(selected->transform.position) * Mat4::Scale({ radius, radius, radius });
 								p.colorA = color;
 								p.alpha = 0.8f;
-								renderer.Submit(mesh, material, BuildConstants(frame, p), { Nebula::DepthMode::TestWrite, Nebula::BlendMode::Alpha, false });
+								renderer.Submit(mesh, material, BuildConstants(frame, p), { Nebula::DepthMode::Disabled, Nebula::BlendMode::Alpha, false });
 							}
 						}
-
-						// Nesne için ortak efekt parametreleri
-						DrawParams base;
-						base.model = model;
-						base.colorA = fx.lineColor;
-						base.colorB = fx.gradientColor;
-						base.colorMode = fx.colorMode;
-						base.intensity = fx.intensity;
-						base.fog = fx.depthFog;
-						base.fogNear = frame.objectFogNear;
-						base.fogFar = frame.objectFogFar;
-						base.fogFarVisibility = fx.fogFarVisibility;
-						base.localMinY = entry.bounds.min.y;
-						base.localMaxY = entry.bounds.max.y;
-						base.pulse = fx.pulse;
-						base.pulseSpeed = fx.pulseSpeed;
-						base.pulseWidth = fx.pulseWidth;
-						base.pulseStrength = fx.pulseStrength;
-						base.scanlines = fx.scanlines;
-						base.pointSize = fx.pointSize * dpiScale;
-
-						const std::shared_ptr<Nebula::Mesh>& lineMesh = (fx.featureEdges && entry.featureLines) ? entry.featureLines : entry.lines;
-						const RenderMode mode = entry.data.pointCloud ? RenderMode::Points : fx.renderMode;
-						const bool xray = mode == RenderMode::XRay;
-
-						auto submitFill = [&](const float* color, bool lit, bool useColorMode) {
-							DrawParams p = base;
-							p.colorA = color;
-							p.colorB = useColorMode ? fx.gradientColor : (lit ? fx.lineColor : color);
-							p.colorMode = useColorMode ? fx.colorMode : ColorMode::Flat;
-							p.lit = lit;
-							p.pulse = lit && fx.pulse;
-							p.scanlines = lit ? fx.scanlines : 0.0f;
-							p.fog = lit && fx.depthFog;
-							renderer.Submit(entry.triangles, material, BuildConstants(frame, p), { Nebula::DepthMode::TestWrite, Nebula::BlendMode::Opaque, true });
-						};
-
-						auto submitLines = [&](Nebula::DepthMode depth, Nebula::BlendMode blend) {
-							DrawParams p = base;
-							p.additiveBackground = blend == Nebula::BlendMode::Additive;
-							renderer.Submit(lineMesh, material, BuildConstants(frame, p), { depth, blend, false });
-
-						};
-
-						switch (mode)
-						{
-						case RenderMode::Wireframe:
-							submitLines(Nebula::DepthMode::TestWrite, Nebula::BlendMode::Alpha);
-							break;
-						case RenderMode::HiddenLine:
-						{
-							const float bg[4] = { fx.background[0], fx.background[1], fx.background[2], 1.0f };
-							submitFill(bg, false, false);
-							submitLines(Nebula::DepthMode::TestWrite, Nebula::BlendMode::Alpha);
-							break;
-						}
-						case RenderMode::Solid:
-							submitFill(fx.lineColor, true, true);
-							break;
-						case RenderMode::SolidWireframe:
-							submitFill(fx.fillColor, true, false);
-							submitLines(Nebula::DepthMode::TestWrite, Nebula::BlendMode::Alpha);
-							break;
-						case RenderMode::XRay:
-						{
-							DrawParams p = base;
-							p.alpha = 0.07f;
-							p.fog = false;
-							p.additiveBackground = true;
-							renderer.Submit(entry.triangles, material, BuildConstants(frame, p), { Nebula::DepthMode::Disabled, Nebula::BlendMode::Additive, false });
-							submitLines(Nebula::DepthMode::Disabled, Nebula::BlendMode::Additive);
-							break;
-						}
-						case RenderMode::Points:
-						default:
-						{
-							DrawParams p = base;
-							renderer.Submit(entry.points, material, BuildConstants(frame, p), { Nebula::DepthMode::TestWrite, Nebula::BlendMode::Alpha, false });
-							break;
-						}
-						}
-
-						if (fx.vertexDots && mode != RenderMode::Points)
-						{
-							static const float white[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
-							DrawParams p = base;
-							p.colorA = white;
-							p.colorMode = ColorMode::Flat;
-							p.pulse = false;
-							p.additiveBackground = xray;
-							renderer.Submit(entry.points, material, BuildConstants(frame, p),
-								{ xray ? Nebula::DepthMode::Disabled : Nebula::DepthMode::TestOnly, Nebula::BlendMode::Alpha, false });
-						}
-
 					}
 
-					renderer.Flush();
-					post.Finish(postSettings);
-					if (IsGalaxyScene(demoScene) && galaxy.IsReady())
-					{
-						const Mat4 markerViewProjection = camera.Projection(aspect, galaxy.GetSceneRadius() * 3.0f) * camera.View();
-						galaxy.DrawMarkers(markerViewProjection.m, viewportWidth, viewportHeight, galaxyRender);
-						renderer.Flush();
+							renderer.Flush();
+							post.Finish(postSettings);
+							if (IsGalaxyScene(demoScene) && galaxy.IsReady())
+							{
+								const Mat4 markerViewProjection = camera.Projection(aspect, galaxy.GetSceneRadius() * 3.0f) * camera.View();
+								galaxy.DrawMarkers(markerViewProjection.m, viewportWidth, viewportHeight, galaxyRender);
+								renderer.Flush();
+							}
+							ui.Render();
+							renderer.EndFrame();
+
+#if defined(_WIN32)
+							titleTimer += dt;
+							if (titleTimer >= 0.5f)
+							{
+								titleTimer = 0.0f;
+								std::ostringstream title;
+								title << settings.title << "  |  " << backendName << "  |  " << static_cast<int>(stats.fps + 0.5f) << " FPS";
+								window.SetTitle(title.str());
+							}
+#endif
+							if (switchBackend) break;
+						}
+
+						if (switchBackend)
+						{
+							for (int g = 0; g < 3; ++g) // simülasyonlar yeni API'de kaldığı yerden sürer
+								if (galaxies[g].IsReady()) galaxyStates[g].snapshot = galaxies[g].Capture();
+#if defined(_WIN32)
+							window.GetPosition(windowX, windowY);
+							windowWidth = viewportWidth;
+							windowHeight = viewportHeight;
+#endif
+						}
+
+						primitives.Clear();
+						for (Nebula::NBodySimulation& sim : galaxies) sim.Shutdown();
+						blackHole.Shutdown();
+						gravitationalWaves.Shutdown();
+						post.Shutdown();
 					}
-					ui.Render();
-					renderer.EndFrame();
-
-	#if defined(_WIN32)
-					titleTimer += dt;
-					if (titleTimer >= 0.5f)
-					{
-						titleTimer = 0.0f;
-						std::ostringstream title;
-						title << settings.title << "  |  " << backendName << "  |  " << static_cast<int>(stats.fps + 0.5f) << " FPS";
-						window.SetTitle(title.str());
-					}
-	#endif
-					if (switchBackend) break;
-				}
-
-				if (switchBackend)
-				{
-					for (int g = 0; g < 3; ++g) // simülasyonlar yeni API'de kaldığı yerden sürer
-						if (galaxies[g].IsReady()) galaxyStates[g].snapshot = galaxies[g].Capture();
-	#if defined(_WIN32)
-					window.GetPosition(windowX, windowY);
-					windowWidth = viewportWidth;
-					windowHeight = viewportHeight;
-	#endif
-				}
-
-				primitives.Clear();
-				for (Nebula::NBodySimulation& sim : galaxies) sim.Shutdown();
-				blackHole.Shutdown();
-				gravitationalWaves.Shutdown();
-				post.Shutdown();
-			}
 
 			ui.Shutdown();
 			renderer.Shutdown();

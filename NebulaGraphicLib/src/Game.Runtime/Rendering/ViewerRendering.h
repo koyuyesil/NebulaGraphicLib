@@ -1,0 +1,132 @@
+#pragma once
+
+// Tel kafes görüntüleyicinin çizim katmanı: malzeme/efekt ayarları, shader sabitleri, GPU mesh önbelleği.
+// Sabit düzeni ViewerShaders.h'deki shader ile aynıdır.
+
+#include "../../Engine/Graphics/Renderer/Renderer.h"
+#include "../../Engine/Scene/Scene.h"
+#include "../PrimitiveSystem.h"
+#include "../ViewerMath.h"
+
+#include <memory>
+#include <string>
+#include <vector>
+
+namespace NebulaApp
+{
+    enum class RenderMode { Wireframe, HiddenLine, Solid, SolidWireframe, XRay, Points, Count };
+    enum class ColorMode { Flat, HeightGradient, DepthGradient, Rainbow, Position, Count };
+
+    const char* RenderModeName(RenderMode mode);
+    const char* ColorModeName(ColorMode mode);
+
+    // Nesnelerin malzeme ve tel kafes efektleri (tüm sahne nesnelerine uygulanır).
+    struct EffectSettings
+    {
+        RenderMode renderMode = RenderMode::Wireframe;
+        ColorMode colorMode = ColorMode::HeightGradient;
+        float lineColor[4] = { 0.0f, 1.0f, 1.0f, 1.0f };
+        float gradientColor[4] = { 0.85f, 0.25f, 1.0f, 1.0f };
+        float fillColor[4] = { 0.08f, 0.20f, 0.24f, 1.0f };
+        float intensity = 1.6f;       // HDR: 1.0 üstü değerler bloom eşiğini aşar
+
+        bool featureEdges = false;    // false: tüm üçgen kenarları görünür; true: düzlemsel köşegenleri gizle
+        float creaseAngle = 15.0f;
+
+        bool depthFog = true;
+        float fogFarVisibility = 0.18f;
+
+        bool pulse = false;
+        float pulseSpeed = 0.35f;
+        float pulseWidth = 0.07f;
+        float pulseStrength = 1.6f;
+
+        float scanlines = 0.0f;       // hologram tarama çizgileri
+
+        bool vertexDots = false;
+        float pointSize = 4.0f;
+    };
+
+    // Kullanıcının seçtiği renkler sRGB'dir; ışık/karışım/bloom hesapları doğrusal uzayda yapılmalıdır.
+    // Dönüşüm: IEC 61966-2-1 (sRGB) ters transfer fonksiyonu. Çıkışta composite shader tekrar sRGB'ye kodlar.
+    float SrgbToLinear(float c);
+
+    struct FrameContext
+    {
+        Mat4 viewProjection;
+        Vec3 cameraPosition;
+        float time = 0.0f;
+        const float* background = nullptr; // sRGB
+    };
+
+    struct DrawParams
+    {
+        Mat4 model;
+        const float* colorA = nullptr;
+        const float* colorB = nullptr;
+        ColorMode colorMode = ColorMode::Flat;
+        float alpha = 1.0f;
+        float intensity = 1.0f;
+        bool fog = false;
+        float fogNear = 0.0f;
+        float fogFar = 1.0f;
+        float fogFarVisibility = 1.0f;
+        bool lit = false;
+        float localMinY = -1.0f;
+        float localMaxY = 1.0f;
+        bool pulse = false;
+        float pulseSpeed = 0.0f;
+        float pulseWidth = 0.1f;
+        float pulseStrength = 0.0f;
+        float scanlines = 0.0f;
+        float pointSize = 1.0f;
+        bool additiveBackground = false; // eklemeli karışımda sis siyaha doğru solmalı
+    };
+
+    Nebula::DrawConstants BuildConstants(const FrameContext& frame, const DrawParams& p);
+
+    // GPU mesh önbelleği: her primitive yalnızca ilk kullanıldığında üretilir ve yüklenir.
+    struct PrimitiveEntry
+    {
+        bool built = false;
+        std::string name;
+        PrimitiveData data;
+        Nebula::Geometry::Bounds bounds;
+        std::shared_ptr<Nebula::Mesh> lines;
+        std::shared_ptr<Nebula::Mesh> triangles;
+        std::shared_ptr<Nebula::Mesh> points;
+        std::shared_ptr<Nebula::Mesh> featureLines;
+        float featureAngle = -1.0f;
+        size_t featureLineCount = 0;
+    };
+
+    class PrimitiveCache
+    {
+    public:
+        PrimitiveCache(Nebula::Renderer& renderer, std::vector<std::shared_ptr<IPrimitiveGenerator>> generators);
+
+        size_t Count() const { return m_entries.size(); }
+        const std::string& Name(size_t index) const { return m_entries[index].name; }
+        // Ada göre dizin; bulunamazsa -1.
+        int Find(const std::string& name) const;
+        PrimitiveEntry& Get(size_t index, bool needFeatureLines, float creaseAngle);
+        void Clear() { m_entries.clear(); }
+
+    private:
+        Nebula::Renderer& m_renderer;
+        std::vector<std::shared_ptr<IPrimitiveGenerator>> m_generators;
+        std::vector<PrimitiveEntry> m_entries;
+    };
+
+    // Model matrisi: T · Rz · Ry · Rx · S (sütun vektörü kuralı).
+    Mat4 TransformMatrix(const Nebula::TransformComponent& t);
+    float MaxAbsScale(const Nebula::TransformComponent& t);
+
+    Nebula::MeshDescription BuildLineMesh(const std::vector<Vec3>& vertices);
+    Nebula::MeshDescription BuildGridMesh(float halfExtent, float step);
+
+    // Bir primitive'i seçili görünüm moduyla (tel kafes, gizli çizgi, katı, X-ray, nokta) çizer.
+    void SubmitPrimitive(Nebula::Renderer& renderer, const std::shared_ptr<Nebula::Material>& material,
+        const FrameContext& frame, const EffectSettings& fx, const PrimitiveEntry& entry, const Mat4& model,
+        float fogNear, float fogFar, float dpiScale);
+}

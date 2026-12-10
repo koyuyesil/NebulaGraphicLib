@@ -394,3 +394,25 @@ Bu ayrım compile-time dependency ve include hell’i dramatik azaltır.
 - **Frostbite-benzeri:** data-driven pipeline + büyük ölçek tooling.
 
 Bu projede hedef; bu yaklaşımların dengeli sentezi: küçük public API, güçlü backend abstraction, deterministik runtime, ve uzun vadeli bakım kolaylığı.
+
+---
+
+## Uygulanan durum (sahne + fizik + düzenleyici katmanı)
+
+Blueprint'in ilk somut adımı; tek `main()` içindeki görüntüleyici katmanlara ayrıldı:
+
+| Katman | Dosyalar | Görev |
+|---|---|---|
+| `Engine/Scene` | `Scene.h/.cpp` | Varlık + isteğe bağlı bileşenler (Transform, MeshRenderer, RigidBody, Rotator, Trail) ve `SceneEnvironment` (dünya ayarları: ortam, yerçekimi, zaman adımı). Grafik API'sinden ve arayüzden bağımsız. |
+| `Engine/Physics` | `PhysicsWorld.h/.cpp` | Rijit cisim öteleme dinamiği: düzgün yerçekimi + Newton kütleçekimi, hız-Verlet, sabit adım + biriktirici, enerji/momentum ölçümü. |
+| `Engine/Simulation` | (mevcut) | GPU simülasyonları: N-cisim, Kerr ışın izleme, kütleçekim dalgası. |
+| `Game.Runtime/App` | `AppSettings`, `Win32Window` | settings.json, işletim sistemi penceresi. |
+| `Game.Runtime/Rendering` | `ViewerRendering` | Malzeme/efekt ayarları, shader sabitleri, mesh önbelleği, görünüm modlarıyla çizim. |
+| `Game.Runtime/Editor` | `EditorPanels`, `OrbitCamera`, `ScenePresets` | Hiyerarşi, Özellikler, Sahne ayarları, fizik denetimi (Oynat/Duraklat/Durdur), hazır sahneler. |
+| `Game.Runtime/Example.cpp` | | Ana döngü, girdi, ana menü; Simülasyon/Efekt/Grafik pencereleri. |
+
+Yeni bir nesne özelliği eklemek: `Scene.h`'de bileşen yapısı (yalnızca veri) → onu işleyen sistem (`PhysicsWorld` gibi) →
+`EditorPanels.cpp`'de Özellikler penceresine çizimi ve "Bileşen ekle" menüsüne kaydı.
+
+Sıradaki adımlar: çarpışma (şekil bileşenleri + temas çözümü), dönme dinamiği (eylemsizlik tensörü, açısal momentum),
+sahne kaydetme/yükleme (serileştirme), görüntü alanında fareyle nesne seçimi, model dosyası yükleme.
