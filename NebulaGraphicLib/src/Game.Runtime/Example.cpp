@@ -13,16 +13,21 @@
 #include "../Engine/Graphics/Backends/OpenGL/OpenGLBackend.h"
 #include "../Engine/Graphics/Renderer/Renderer.h"
 #include "../Engine/Graphics/PostProcess/PostProcessChain.h"
+#include "../Engine/Gameplay/GameplaySystem.h"
 #include "../Engine/Physics/PhysicsWorld.h"
 #include "../Engine/Scene/Scene.h"
+#include "../Engine/Scene/SceneSerializer.h"
 #include "../Engine/Simulation/NBodySimulation.h"
 #include "../Engine/Simulation/BlackHoleRenderer.h"
 #include "../Engine/Simulation/GravitationalWaves.h"
 
 #include "App/AppSettings.h"
+#include "App/FileDialogs.h"
 #include "App/Win32Window.h"
+#include "Editor/EditorHistory.h"
 #include "Editor/EditorPanels.h"
 #include "Editor/OrbitCamera.h"
+#include "Editor/ScenePicking.h"
 #include "Editor/ScenePresets.h"
 #include "ImGuiLayer.h"
 #include "PrimitiveSystem.h"
@@ -32,6 +37,8 @@
 
 #include "imgui.h"
 #include "imgui_impl_win32.h"
+#include "imgui_internal.h"   // DockBuilder (varsayılan pencere yerleşimi)
+#include "ImGuizmo.h"
 
 #include <algorithm>
 #include <array>
@@ -132,6 +139,20 @@ namespace
 		bool shortcuts = false;
 	};
 
+	// Sahne penceresi (viewport) ve dönüştürme tutamacı (gizmo) durumu.
+	struct EditorViewportState
+	{
+		ImVec2 position{ 0, 0 };          // görüntünün ekran konumu (piksel)
+		ImVec2 size{ 0, 0 };              // görüntü alanı boyutu (piksel); sahne bu çözünürlükte çizilir
+		bool hovered = false;             // geçen karede fare sahne görüntüsünün üzerindeydi
+		bool cameraDrag = false;          // kamera sürüklemesi sahnede başladı (fare dışarı çıksa da sürer)
+		bool gizmoBusy = false;           // geçen karede gizmo üzerindeydi veya sürükleniyordu
+		ImGuizmo::OPERATION operation = ImGuizmo::TRANSLATE;
+		bool gizmoVisible = true;         // Q: gizmo kapalı (yalnız seçim)
+		ImGuizmo::MODE space = ImGuizmo::LOCAL;
+		bool snap = false;                // Ctrl basılıyken de adımlı
+	};
+
 	struct FrameStats
 	{
 		std::array<float, 120> frameTimesMs{};
@@ -190,6 +211,12 @@ int main(int argc, char** argv)
 		Nebula::PhysicsWorld physics;
 		std::optional<Nebula::Scene> playSnapshot;    // Oynat'a basıldığı andaki sahne (Durdur geri yükler)
 		bool physicsPlaying = false;
+		Nebula::GameplaySystem gameplay;              // oyun mantığı (Oyuncu, Toplanabilir); yalnız Oynat'ta çalışır
+		EditorHistory history;                        // geri al / yinele + kaydedilmemiş değişiklik takibi
+		history.Reset(editorScene, true);
+		std::string scenePath;                        // açık sahne dosyası (boş: kaydedilmemiş)
+		std::string sceneMessage;                     // son kaydet/aç sonucu (durum satırı)
+		EditorViewportState viewportUi;
 		OrbitCamera camera;
 		Nebula::PostProcessSettings postSettings;
 		const Nebula::PhysicalUnitSystem physicalUnits;
@@ -240,6 +267,9 @@ int main(int argc, char** argv)
 			uint32_t viewportHeight = settings.height;
 			const float dpiScale = 1.0f;
 #endif
+			// Sahnenin çizildiği çözünürlük: arayüz açıkken "Sahne" penceresinin görüntü alanı, kapalıyken pencerenin tamamı.
+			uint32_t sceneWidth = viewportWidth;
+			uint32_t sceneHeight = viewportHeight;
 
 			Nebula::Renderer renderer(std::move(backend));
 			Nebula::BackendInitInfo initInfo{};
@@ -289,8 +319,23 @@ int main(int argc, char** argv)
 				Nebula::PostProcessChain post;
 				post.Initialize(renderer);
 				auto sceneSampleCount = [&]() { return settings.antialiasing ? renderer.GetMaxSampleCount() : 1u; };
-				post.Resize(viewportWidth, viewportHeight, sceneSampleCount());
-
+				post.Resize(sceneWidth, sceneHeight, sceneSampleCount());
+				// Sahne penceresinin görüntüsü: post-process zincirinin çıktısı (tek örnekli RGBA8, sRGB kodlu).
+				std::shared_ptr<Nebula::RenderTarget> sceneOutput;
+				// Yeniden boyutlanınca eski hedef, bu karenin ImGui çizimi (ImGui::Image eski tutamacı kaydetti) bitene kadar
+				// canlı tutulur: ertelenmiş kaynak silme. Aksi hâlde ui.Render() serbest bırakılmış SRV/dokuyu bağlar.
+				std::shared_ptr<Nebula::RenderTarget> retiredSceneOutput;
+				auto ensureSceneOutput = [&]() {
+					const auto* d = sceneOutput ? &sceneOutput->GetDescription() : nullptr;
+					if (d && d->width == sceneWidth && d->height == sceneHeight) return;
+					Nebula::RenderTargetDescription desc;
+					desc.width = sceneWidth;
+					desc.height = sceneHeight;
+					desc.format = Nebula::TextureFormat::RGBA8;
+					desc.debugName = "EditorViewport";
+					retiredSceneOutput = std::move(sceneOutput);
+					sceneOutput = renderer.CreateRenderTarget(desc);
+				};
 
 				FrameStats stats;
 
@@ -348,6 +393,13 @@ int main(int argc, char** argv)
 					if (!e) return;
 					camera.target = e->transform.position;
 					camera.Frame(entityRadius(*e));
+				};
+				// Düzenleyici sahnesini içine alan orijin merkezli kürenin yarıçapı (kamera uzak düzlemi için).
+				auto editorSceneRadius = [&]() {
+					float radius = 1.0f;
+					for (const Nebula::Entity& e : editorScene.Entities())
+						if (e.active) radius = std::max(radius, Length(e.transform.position) + entityRadius(e));
+					return radius;
 				};
 				// Tüm sahneyi orijin merkezli bir küreyle sığdırır.
 				auto frameEditorScene = [&]() {
@@ -414,19 +466,21 @@ int main(int argc, char** argv)
 					switch (action)
 					{
 					case PlayAction::Play:
-						if (!playSnapshot) { playSnapshot = editorScene; physics.Reset(); }
+						if (!playSnapshot) { playSnapshot = editorScene; physics.Reset(); gameplay.Reset(); }
 						physicsPlaying = true;
 						break;
 					case PlayAction::Pause:
 						physicsPlaying = false;
+						Nebula::GameplaySystem::ClearForces(editorScene);
 						break;
 					case PlayAction::Stop:
 						if (playSnapshot) { editorScene = *playSnapshot; playSnapshot.reset(); }
 						physicsPlaying = false;
 						physics.Reset();
+						gameplay.Reset();
 						break;
 					case PlayAction::StepOnce:
-						if (!playSnapshot) { playSnapshot = editorScene; physics.Reset(); }
+						if (!playSnapshot) { playSnapshot = editorScene; physics.Reset(); gameplay.Reset(); }
 						physicsPlaying = false;
 						physics.Step(editorScene);
 						Nebula::UpdateTrails(editorScene);
@@ -438,11 +492,64 @@ int main(int argc, char** argv)
 						break;
 					}
 				};
+				// Sahne dosyası (.nscene): Yeni / Aç / Kaydet / Farklı kaydet. Oynatılırken kaydedilen, düzenleme halidir.
+				auto newScene = [&]() {
+					applyPlayAction(PlayAction::Stop);
+					BuildScenePreset(editorScene, ScenePreset::Empty);
+					editorScene.name = "Yeni sahne";
+					selection.entity = Nebula::InvalidEntity;
+					scenePath.clear();
+					sceneMessage = "Yeni sahne";
+					history.Reset(editorScene, true);
+					if (demoScene != DemoScene::Editor) setScene(DemoScene::Editor);
+				};
+				auto saveSceneTo = [&](const std::string& path) {
+					if (path.empty()) return;
+					const Nebula::Scene& toSave = playSnapshot ? *playSnapshot : editorScene;
+					std::string error;
+					if (Nebula::SceneSerializer::Save(toSave, path, &error))
+					{
+						scenePath = path;
+						sceneMessage = "Kaydedildi: " + path;
+						if (!playSnapshot) history.Capture(editorScene); // henüz kaydedilmemiş son düzenleme
+						history.MarkSaved();
+					}
+					else sceneMessage = "Kaydedilemedi: " + error;
+				};
+				auto saveSceneAs = [&]() {
+#if defined(_WIN32)
+					saveSceneTo(SaveSceneFileDialog(window.GetHandle(), editorScene.name + ".nscene"));
+#endif
+				};
+				auto saveScene = [&]() {
+					if (scenePath.empty()) saveSceneAs();
+					else saveSceneTo(scenePath);
+				};
+				auto openScene = [&]() {
+#if defined(_WIN32)
+					const std::string path = OpenSceneFileDialog(window.GetHandle());
+					if (path.empty()) return;
+					Nebula::Scene loaded;
+					std::string error;
+					if (!Nebula::SceneSerializer::Load(loaded, path, &error)) { sceneMessage = "Açılamadı: " + error; return; }
+					applyPlayAction(PlayAction::Stop);
+					editorScene = std::move(loaded);
+					selection.entity = Nebula::InvalidEntity;
+					scenePath = path;
+					sceneMessage = "Açıldı: " + path;
+					history.Reset(editorScene, true);
+					if (demoScene != DemoScene::Editor) setScene(DemoScene::Editor);
+					frameEditorScene();
+#endif
+				};
 				auto loadPreset = [&](ScenePreset preset) {
 					playSnapshot.reset();
 					physicsPlaying = false;
+					scenePath.clear();
 					physics.Reset();
 					BuildScenePreset(editorScene, preset);
+					gameplay.Reset();
+					history.Reset(editorScene, true);
 					selection.entity = editorScene.Entities().empty() ? Nebula::InvalidEntity : editorScene.Entities().front().id;
 					if (demoScene != DemoScene::Editor) setScene(DemoScene::Editor);
 					frameEditorScene();
@@ -457,6 +564,41 @@ int main(int argc, char** argv)
 				};
 				auto destroySelection = [&]() {
 					if (editorScene.Destroy(selection.entity)) selection.entity = Nebula::InvalidEntity;
+				};
+				// Geri al / yinele: oynatırken kapalı (Durdur sahneyi zaten Oynat anına döndürür).
+				auto applyHistory = [&](bool forward) {
+					if (playSnapshot || demoScene != DemoScene::Editor) return;
+					history.Capture(editorScene); // henüz geçmişe girmemiş son düzenleme de geri alınabilsin
+					if (forward ? history.Redo(editorScene) : history.Undo(editorScene))
+					{
+						physics.Reset();
+						if (!editorScene.Find(selection.entity)) selection.entity = Nebula::InvalidEntity;
+					}
+				};
+				// Oyun HUD'u: puan, süre, kontroller (Sahne penceresinin veya ekranın sol üstünde).
+				auto drawGameHud = [&](ImDrawList* list, ImVec2 origin) {
+					const Nebula::GameplayState& g = gameplay.State();
+					char line1[160];
+					std::snprintf(line1, sizeof(line1), "Halka %d / %d    Puan %d    Süre %.1f s%s", g.collected, g.totalPickups, g.score, g.time,
+						g.grounded ? "" : "    (havada)");
+					const char* line2 = "WASD / oklar: hareket (kameraya göre)   Boşluk: zıpla   Esc: durdur";
+					const float pad = 8.0f * dpiScale;
+					const float lineHeight = ImGui::GetTextLineHeightWithSpacing();
+					const ImVec2 size1 = ImGui::CalcTextSize(line1), size2 = ImGui::CalcTextSize(line2);
+					const ImVec2 a(origin.x + 10.0f * dpiScale, origin.y + 10.0f * dpiScale);
+					const ImVec2 b(a.x + std::max(size1.x, size2.x) + 2.0f * pad, a.y + 2.0f * lineHeight + 2.0f * pad);
+					list->AddRectFilled(a, b, IM_COL32(0, 0, 0, 150), 6.0f * dpiScale);
+					list->AddText(ImVec2(a.x + pad, a.y + pad), IM_COL32(255, 220, 90, 255), line1);
+					list->AddText(ImVec2(a.x + pad, a.y + pad + lineHeight), IM_COL32(200, 200, 200, 255), line2);
+					if (g.finished)
+					{
+						char done[128];
+						std::snprintf(done, sizeof(done), "Tüm halkalar toplandı!  Süre: %.1f s  —  Esc: düzenlemeye dön", g.time);
+						const ImVec2 size = ImGui::CalcTextSize(done);
+						const ImVec2 c(a.x, b.y + 8.0f * dpiScale);
+						list->AddRectFilled(c, ImVec2(c.x + size.x + 2.0f * pad, c.y + size.y + 2.0f * pad), IM_COL32(20, 90, 40, 220), 6.0f * dpiScale);
+						list->AddText(ImVec2(c.x + pad, c.y + pad), IM_COL32(255, 255, 255, 255), done);
+					}
 				};
 				if (firstRun)
 				{
@@ -509,7 +651,7 @@ int main(int argc, char** argv)
 							viewportWidth = g_windowEvents.pendingWidth;
 							viewportHeight = g_windowEvents.pendingHeight;
 							renderer.Resize(viewportWidth, viewportHeight);
-							post.Resize(viewportWidth, viewportHeight, sceneSampleCount());
+							post.Resize(sceneWidth, sceneHeight, sceneSampleCount());
 						}
 					}
 #endif
@@ -524,29 +666,59 @@ int main(int argc, char** argv)
 
 					// ---------------- Girdi ----------------
 					Nebula::SceneEnvironment& environment = editorScene.environment;
+					// Oyun kontrolleri: oynatılan sahnede Oyuncu/Toplanabilir varsa WASD, oklar, Boşluk ve Esc oyuna gider;
+					// bu tuşların düzenleyici karşılıkları (gizmo, kaydırma, oynat/duraklat) o sürede devre dışıdır.
+					const bool gameControls = demoScene == DemoScene::Editor && physicsPlaying && Nebula::GameplaySystem::HasGameplay(editorScene);
+					Nebula::GameInput gameInput;
 					if (!ui.WantsKeyboard())
 					{
 						const float move = MoveSpeedUnitsPerSecond * dt;
 						const float rot = RotationSpeedDegreesPerSecond * dt;
 						if (demoScene == DemoScene::Editor)
 						{
-							// Seçili nesne klavyeyle taşınır/döndürülür (rijit cisimse fizik yeni konumu alır).
-							Nebula::Entity* sel = io.KeyCtrl ? nullptr : editorScene.Find(selection.entity); // Ctrl+D çoğaltırken taşıma
+							// Hazel/Unity düzeni: Q seçim (gizmo yok), W taşı, E döndür, R ölçekle, L yerel/dünya ekseni.
+							// Ok tuşları seçili nesneyi yatay düzlemde kaydırır (ince ayar).
+							(void)rot;
+							if (gameControls && !io.KeyCtrl)
+							{
+								// Hareket yönü kameraya göre: ileri = bakış yönünün yatay izdüşümü, sağ = ileri × yukarı.
+								float forward = 0.0f, strafe = 0.0f;
+								if (ImGui::IsKeyDown(ImGuiKey_W) || ImGui::IsKeyDown(ImGuiKey_UpArrow)) forward += 1.0f;
+								if (ImGui::IsKeyDown(ImGuiKey_S) || ImGui::IsKeyDown(ImGuiKey_DownArrow)) forward -= 1.0f;
+								if (ImGui::IsKeyDown(ImGuiKey_D) || ImGui::IsKeyDown(ImGuiKey_RightArrow)) strafe += 1.0f;
+								if (ImGui::IsKeyDown(ImGuiKey_A) || ImGui::IsKeyDown(ImGuiKey_LeftArrow)) strafe -= 1.0f;
+								Vec3 look = camera.target - camera.Eye();
+								look.y = 0.0f;
+								if (Length(look) < 1e-4f) look = { 0.0f, 0.0f, -1.0f };
+								look = Normalize(look);
+								const Vec3 side{ -look.z, 0.0f, look.x };
+								gameInput.moveX = look.x * forward + side.x * strafe;
+								gameInput.moveZ = look.z * forward + side.z * strafe;
+								gameInput.jumpPressed = ImGui::IsKeyPressed(ImGuiKey_Space, false);
+								if (ImGui::IsKeyPressed(ImGuiKey_Escape, false)) applyPlayAction(PlayAction::Stop);
+							}
+							if (!io.KeyCtrl && !ImGuizmo::IsUsing() && !gameControls)
+							{
+								if (ImGui::IsKeyPressed(ImGuiKey_Q, false)) viewportUi.gizmoVisible = false;
+								if (ImGui::IsKeyPressed(ImGuiKey_W, false)) { viewportUi.gizmoVisible = true; viewportUi.operation = ImGuizmo::TRANSLATE; }
+								if (ImGui::IsKeyPressed(ImGuiKey_E, false)) { viewportUi.gizmoVisible = true; viewportUi.operation = ImGuizmo::ROTATE; }
+								if (ImGui::IsKeyPressed(ImGuiKey_R, false)) { viewportUi.gizmoVisible = true; viewportUi.operation = ImGuizmo::SCALE; }
+								if (ImGui::IsKeyPressed(ImGuiKey_L, false))
+									viewportUi.space = viewportUi.space == ImGuizmo::LOCAL ? ImGuizmo::WORLD : ImGuizmo::LOCAL;
+							}
+							if (io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_N, false)) newScene();
+							if (io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_O, false)) openScene();
+							if (io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_S, false)) { if (io.KeyShift) saveSceneAs(); else saveScene(); }
+							if (io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_Z, false)) applyHistory(io.KeyShift);
+							if (io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_Y, false)) applyHistory(true);
+							Nebula::Entity* sel = (io.KeyCtrl || gameControls) ? nullptr : editorScene.Find(selection.entity);
 							if (sel)
 							{
 								Nebula::TransformComponent& t = sel->transform;
-								if (ImGui::IsKeyDown(ImGuiKey_W)) t.position.z -= move;
-								if (ImGui::IsKeyDown(ImGuiKey_S)) t.position.z += move;
-								if (ImGui::IsKeyDown(ImGuiKey_A)) t.position.x -= move;
-								if (ImGui::IsKeyDown(ImGuiKey_D)) t.position.x += move;
-								if (ImGui::IsKeyDown(ImGuiKey_Q)) t.position.y -= move;
-								if (ImGui::IsKeyDown(ImGuiKey_E)) t.position.y += move;
-								if (ImGui::IsKeyDown(ImGuiKey_UpArrow)) t.rotationDeg.x -= rot;
-								if (ImGui::IsKeyDown(ImGuiKey_DownArrow)) t.rotationDeg.x += rot;
-								if (ImGui::IsKeyDown(ImGuiKey_LeftArrow)) t.rotationDeg.y -= rot;
-								if (ImGui::IsKeyDown(ImGuiKey_RightArrow)) t.rotationDeg.y += rot;
-								if (ImGui::IsKeyDown(ImGuiKey_Z)) t.rotationDeg.z -= rot;
-								if (ImGui::IsKeyDown(ImGuiKey_C)) t.rotationDeg.z += rot;
+								if (ImGui::IsKeyDown(ImGuiKey_UpArrow)) t.position.z -= move;
+								if (ImGui::IsKeyDown(ImGuiKey_DownArrow)) t.position.z += move;
+								if (ImGui::IsKeyDown(ImGuiKey_LeftArrow)) t.position.x -= move;
+								if (ImGui::IsKeyDown(ImGuiKey_RightArrow)) t.position.x += move;
 
 								const bool next = ImGui::IsKeyPressed(ImGuiKey_M, false) || ImGui::IsKeyPressed(ImGuiKey_PageDown, false);
 								const bool previous = ImGui::IsKeyPressed(ImGuiKey_N, false) || ImGui::IsKeyPressed(ImGuiKey_PageUp, false);
@@ -558,12 +730,17 @@ int main(int argc, char** argv)
 									focusEntity(sel->id);
 								}
 							}
-							if (ImGui::IsKeyPressed(ImGuiKey_F, false))
+							if (ImGui::IsKeyPressed(ImGuiKey_V, false))
 							{
 								fx.renderMode = static_cast<RenderMode>((static_cast<int>(fx.renderMode) + 1) % static_cast<int>(RenderMode::Count));
 							}
-							if (ImGui::IsKeyPressed(ImGuiKey_R, false)) frameEditorScene();
-							if (ImGui::IsKeyPressed(ImGuiKey_Space, false)) applyPlayAction(physicsPlaying ? PlayAction::Pause : PlayAction::Play);
+							// F: seçili nesneye odaklan (Unity "Frame Selected"); seçim yoksa tüm sahne.
+							if (ImGui::IsKeyPressed(ImGuiKey_F, false))
+							{
+								if (editorScene.Find(selection.entity)) focusEntity(selection.entity);
+								else frameEditorScene();
+							}
+							if (!gameControls && ImGui::IsKeyPressed(ImGuiKey_Space, false)) applyPlayAction(physicsPlaying ? PlayAction::Pause : PlayAction::Play);
 							if (ImGui::IsKeyPressed(ImGuiKey_G, false)) environment.showGrid = !environment.showGrid;
 							if (ImGui::IsKeyPressed(ImGuiKey_T, false)) fx.featureEdges = !fx.featureEdges;
 							if (ImGui::IsKeyPressed(ImGuiKey_Delete, false)) destroySelection();
@@ -606,13 +783,26 @@ int main(int argc, char** argv)
 						{
 							settings.antialiasing = !settings.antialiasing;
 							renderer.SetAntiAliasingEnabled(settings.antialiasing);
-							post.Resize(viewportWidth, viewportHeight, sceneSampleCount());
+							post.Resize(sceneWidth, sceneHeight, sceneSampleCount());
 							SaveSettings(settingsPath, settings);
 						}
 						if (ImGui::IsKeyPressed(ImGuiKey_B, false)) postSettings.bloomEnabled = !postSettings.bloomEnabled;
 					}
 
-					if (!ui.WantsMouse())
+					// Arayüz açıkken sahne "Sahne" penceresinde gösterilir: kamera yalnızca fare sahne görüntüsünün
+					// üzerindeyken (veya sürükleme orada başladıysa) yönetilir; gizmo kullanılırken kamera dönmez.
+					bool sceneMouse = !ui.WantsMouse();
+					if (uiVisible)
+					{
+						const bool anyDown = ImGui::IsMouseDown(ImGuiMouseButton_Left) || ImGui::IsMouseDown(ImGuiMouseButton_Right) ||
+							ImGui::IsMouseDown(ImGuiMouseButton_Middle);
+						const bool anyClicked = ImGui::IsMouseClicked(ImGuiMouseButton_Left) || ImGui::IsMouseClicked(ImGuiMouseButton_Right) ||
+							ImGui::IsMouseClicked(ImGuiMouseButton_Middle);
+						if (!anyDown) viewportUi.cameraDrag = false;
+						if (anyClicked && viewportUi.hovered && !viewportUi.gizmoBusy) viewportUi.cameraDrag = true;
+						sceneMouse = viewportUi.cameraDrag || (viewportUi.hovered && !anyDown && !viewportUi.gizmoBusy);
+					}
+					if (sceneMouse)
 					{
 						const ImVec2 delta = io.MouseDelta;
 						if (ImGui::IsMouseDown(ImGuiMouseButton_Left))
@@ -654,8 +844,21 @@ int main(int argc, char** argv)
 					// ---------------- Sahne güncellemesi ----------------
 					if (demoScene == DemoScene::Editor)
 					{
-						Nebula::UpdateRotators(editorScene, dt);
-						if (physicsPlaying) physics.Update(editorScene, dt);
+						if (physicsPlaying)
+						{
+							// Sıra (Gregory, GEA §16.6): girdi → kuvvet, fizik adımları, tetikler ve kurallar.
+							// Animasyon da yalnız oynatırken ilerler: düzenleme hali (ve geri al geçmişi) değişmez.
+							Nebula::UpdateRotators(editorScene, dt);
+							gameplay.PrePhysics(editorScene, gameInput, dt);
+							physics.Update(editorScene, dt);
+							gameplay.PostPhysics(editorScene, dt);
+							// Kamera takibi: hedefe üstel yaklaşma, zaman sabiti 1/8 s (kare hızından bağımsız).
+							if (const Nebula::Entity* followed = editorScene.Find(Nebula::GameplaySystem::CameraTarget(editorScene)))
+							{
+								const float k = 1.0f - std::exp(-8.0f * dt);
+								camera.target = camera.target + (followed->transform.position - camera.target) * k;
+							}
+						}
 						Nebula::UpdateTrails(editorScene);
 					}
 					if (demoScene == DemoScene::BlackHole)
@@ -689,18 +892,6 @@ int main(int argc, char** argv)
 					// ---------------- Pencereler ----------------
 					EditorContext editor{ editorScene, selection, primitives, fx, focusEntity };
 					const char* simulationName = demoScene == DemoScene::Editor ? nullptr : DemoSceneName(demoScene);
-					const float menuHeight = uiVisible ? ImGui::GetFrameHeight() : 0.0f;
-					const float leftWidth = 310.0f * dpiScale;
-					const float rightWidth = 410.0f * dpiScale;
-					const float pad = 6.0f * dpiScale;
-					const ImGuiCond layoutCond = resetLayout ? ImGuiCond_Always : ImGuiCond_FirstUseEver;
-					resetLayout = false;
-					auto placeWindow = [&](float x, float y, float w, float h) {
-						ImGui::SetNextWindowPos(ImVec2(x, y), layoutCond);
-						ImGui::SetNextWindowSize(ImVec2(w, h), layoutCond);
-					};
-					const float columnTop = menuHeight + pad;
-					const float columnHeight = std::max(200.0f, io.DisplaySize.y - columnTop - pad);
 
 					// Simülasyon penceresi: etkin sahnenin fizik parametreleri ve durumu.
 					auto drawSimulationWindow = [&]() {
@@ -1325,7 +1516,7 @@ int main(int argc, char** argv)
 						if (ImGui::Checkbox("Kenar yumuşatma (MSAA)", &settings.antialiasing))
 						{
 							renderer.SetAntiAliasingEnabled(settings.antialiasing);
-							post.Resize(viewportWidth, viewportHeight, sceneSampleCount());
+							post.Resize(sceneWidth, sceneHeight, sceneSampleCount());
 							SaveSettings(settingsPath, settings);
 						}
 						ImGui::SameLine();
@@ -1335,7 +1526,7 @@ int main(int argc, char** argv)
 							renderer.SetVSyncEnabled(settings.vsync);
 							SaveSettings(settingsPath, settings);
 						}
-						ImGui::Text("Çözünürlük: %u x %u", viewportWidth, viewportHeight);
+						ImGui::Text("Sahne: %u x %u   pencere: %u x %u", sceneWidth, sceneHeight, viewportWidth, viewportHeight);
 
 						ImGui::SeparatorText("Işın izleme (kara delik)");
 						ImGui::SliderFloat("Çözünürlük ölçeği", &rayTraceScale, 0.25f, 1.0f, "%.2f");
@@ -1355,6 +1546,12 @@ int main(int argc, char** argv)
 						ImGui::Text("%s  |  %.0f FPS  |  %.2f ms", backendName.c_str(), stats.fps, stats.fps > 0 ? 1000.0f / stats.fps : 0.0f);
 						ImGui::PlotLines("##frametimes", stats.frameTimesMs.data(), static_cast<int>(stats.frameTimesMs.size()),
 							static_cast<int>(stats.cursor), "kare süresi (ms)", 0.0f, 40.0f, ImVec2(300.0f * dpiScale, 42.0f * dpiScale));
+						{
+							const Nebula::RenderFrameStats& rs = renderer.GetLastFrameStats();
+							ImGui::Text("Çizim çağrısı: %u   (mesh %u, tam ekran %u, prosedürel %u)", rs.DrawCalls(), rs.meshDraws, rs.fullscreenPasses, rs.proceduralDraws);
+							ImGui::Text("Compute dispatch: %u   prosedürel köşe: %llu", rs.computeDispatches, static_cast<unsigned long long>(rs.proceduralVertices));
+							ImGui::Text("Sahne çözünürlüğü: %u x %u", sceneWidth, sceneHeight);
+						}
 						ImGui::TextDisabled("%s", deviceDescription.c_str());
 						if (!computeAvailable) ImGui::TextDisabled("Compute desteklenmiyor (OpenGL 4.3 gerekli).");
 						ImGui::End();
@@ -1367,20 +1564,22 @@ int main(int argc, char** argv)
 							return;
 						}
 						ImGui::TextUnformatted(
-							"Sol sürükle      : kamerayı yörüngede döndür\n"
-							"Sağ/orta sürükle : kaydır\n"
-							"Tekerlek         : yakınlaş / uzaklaş\n"
-							"Çift tık         : seçili nesneye odaklan\n"
+							"Sahne penceresi\n"
+							"  Sol tık        : nesne seç (sürüklemeden)\n"
+							"  Sol sürükle    : kamerayı yörüngede döndür\n"
+							"  Sağ/orta sürükle: kaydır,  tekerlek: yakınlaş\n"
+							"  Çift tık / F   : seçili nesneye odaklan (seçim yoksa sahne)\n"
 							"\n"
-							"Düzenleyici\n"
-							"  WASD QE        : seçili nesneyi taşı\n"
-							"  Oklar, Z / C   : seçili nesneyi döndür\n"
+							"Düzenleyici (Hazel/Unity düzeni)\n"
+							"  Q / W / E / R  : seç / taşı / döndür / ölçekle tutamacı\n"
+							"  L              : tutamaç ekseni yerel / dünya;  Ctrl ile adımlı\n"
+							"  Oklar          : seçili nesneyi yatayda kaydır\n"
 							"  M / N          : seçili nesnenin mesh'ini değiştir\n"
 							"  Delete, Ctrl+D : sil, çoğalt\n"
 							"  Boşluk         : fiziği oynat / duraklat\n"
-							"  F              : görünüm modu\n"
-							"  T              : üçgenleri göster / gizle\n"
-							"  G / P / R      : ızgara / ortografik / sahneyi sığdır\n"
+							"  Ctrl+N/O/S     : yeni / aç / kaydet,  Ctrl+Shift+S farklı kaydet\n"
+							"  V / T          : görünüm modu / üçgenleri göster-gizle\n"
+							"  G / P          : ızgara / ortografik\n"
 							"\n"
 							"Simülasyonlar: Boşluk duraklat, Enter yeniden başlat, R kamera\n"
 							"  F2 galaksi çarpışması, F3 kara delik, F5 fiziksel galaksi,\n"
@@ -1398,9 +1597,28 @@ int main(int argc, char** argv)
 						{
 							if (ImGui::BeginMenu("Dosya"))
 							{
+								if (ImGui::MenuItem("Yeni sahne", "Ctrl+N")) newScene();
+								if (ImGui::MenuItem("Sahne aç...", "Ctrl+O")) openScene();
+								if (ImGui::MenuItem("Sahneyi kaydet", "Ctrl+S")) saveScene();
+								if (ImGui::MenuItem("Farklı kaydet...", "Ctrl+Shift+S")) saveSceneAs();
+								if (!scenePath.empty()) ImGui::TextDisabled("%s", scenePath.c_str());
+								ImGui::Separator();
 #if defined(_WIN32)
 								if (ImGui::MenuItem("Çıkış", "Alt+F4")) PostMessageW(window.GetHandle(), WM_CLOSE, 0, 0);
 #endif
+								ImGui::EndMenu();
+							}
+							if (ImGui::BeginMenu("Düzen", demoScene == DemoScene::Editor))
+							{
+								const bool editing = !playSnapshot;
+								if (ImGui::MenuItem("Geri al", "Ctrl+Z", false, editing && history.CanUndo())) applyHistory(false);
+								if (ImGui::MenuItem("Yinele", "Ctrl+Y", false, editing && history.CanRedo())) applyHistory(true);
+								ImGui::TextDisabled("Geçmiş: %zu geri, %zu ileri", history.UndoCount(), history.RedoCount());
+								if (!editing) ImGui::TextDisabled("Oynatırken kapalı: Durdur sahneyi Oynat anına döndürür.");
+								ImGui::Separator();
+								const bool hasSelection = editorScene.Find(selection.entity) != nullptr;
+								if (ImGui::MenuItem("Çoğalt", "Ctrl+D", false, hasSelection)) duplicateSelection();
+								if (ImGui::MenuItem("Sil", "Delete", false, hasSelection)) destroySelection();
 								ImGui::EndMenu();
 							}
 							if (ImGui::BeginMenu("Sahne"))
@@ -1450,61 +1668,208 @@ int main(int argc, char** argv)
 								ImGui::MenuItem("Kısayollar", nullptr, &windows.shortcuts);
 								ImGui::EndMenu();
 							}
-							char status[128];
-							std::snprintf(status, sizeof(status), "%s  |  %s  |  %.0f FPS", DemoSceneName(demoScene), backendName.c_str(), stats.fps);
+							// Simülasyon modu: sahnenin fiziği kesin yöntemle mi (fizik modu) yoksa oyun motorlarının
+							// yaklaşık yöntemleriyle mi (oyun modu) çözülecek. Sahnenin bir ayarıdır.
+							{
+								Nebula::SimulationMode& mode = editorScene.environment.mode;
+								const bool physicsMode = mode == Nebula::SimulationMode::Physics;
+								ImGui::PushStyleColor(ImGuiCol_Text, physicsMode ? ImVec4(0.55f, 0.85f, 1.0f, 1.0f) : ImVec4(1.0f, 0.75f, 0.35f, 1.0f));
+								const bool open = ImGui::BeginMenu(physicsMode ? "Mod: Fizik" : "Mod: Oyun", demoScene == DemoScene::Editor);
+								ImGui::PopStyleColor();
+								if (open)
+								{
+									if (ImGui::MenuItem(Nebula::SimulationModeName(Nebula::SimulationMode::Physics), nullptr, physicsMode))
+										mode = Nebula::SimulationMode::Physics;
+									ImGui::TextDisabled("  Hız-Verlet, kesin çarpışma anı, Newton çarpma yasası,");
+									ImGui::TextDisabled("  enerji ve momentum hesabı. Yaklaşık yöntem yok.");
+									if (ImGui::MenuItem(Nebula::SimulationModeName(Nebula::SimulationMode::Game), nullptr, !physicsMode))
+										mode = Nebula::SimulationMode::Game;
+									ImGui::TextDisabled("  Yarı örtük Euler, ayrık çarpışma, ardışık dürtüler,");
+									ImGui::TextDisabled("  konum düzeltme, sürtünme (Catto 2006). Hızlı ve kararlı.");
+									ImGui::EndMenu();
+								}
+							}
+							char status[160];
+							std::snprintf(status, sizeof(status), "%s  |  %s  |  %s  |  %.0f FPS", DemoSceneName(demoScene),
+								demoScene == DemoScene::Editor ? (playSnapshot ? (physicsPlaying ? "Oynatılıyor" : "Duraklatıldı") : "Düzenleme") : "GPU",
+								backendName.c_str(), stats.fps);
 							const float statusWidth = ImGui::CalcTextSize(status).x;
 							ImGui::SameLine(std::max(ImGui::GetCursorPosX(), ImGui::GetWindowWidth() - statusWidth - 16.0f * dpiScale));
 							ImGui::TextDisabled("%s", status);
 							ImGui::EndMainMenuBar();
 						}
 
-						// Varsayılan yerleşim (oyun motoru düzeni): solda Hiyerarşi + Özellikler, sağda Simülasyon + Sahne ayarları,
-						// Efekt ve Grafik ayarları ortada açılır. Konum yalnızca pencere çizilecekse verilir: SetNextWindow*
-						// çağrısı bir sonraki Begin'e uygulanır ve gizli pencerenin değeri başka bir pencereye kaymamalıdır.
-						const float leftTopHeight = columnHeight * 0.40f;
-						const float rightX = io.DisplaySize.x - rightWidth - pad;
-						const float rightTopHeight = columnHeight * 0.62f;
-						if (windows.hierarchy)
+						// ---- Kenetleme alanı (docking) ----
+						// Varsayılan yerleşim (oyun motoru düzeni): ortada Sahne, solda Hiyerarşi + Özellikler, sağda Simülasyon /
+						// Efekt ayarları ve Sahne ayarları / Grafik ayarları sekmeleri, altta İstatistik. ini dosyasında yerleşim
+						// yoksa veya "Yerleşimi sıfırla" seçildiyse DockBuilder ile kurulur.
+						const ImGuiID dockspaceId = ImGui::GetID("NebulaDockSpace");
+						if (resetLayout || ImGui::DockBuilderGetNode(dockspaceId) == nullptr)
 						{
-							placeWindow(pad, columnTop, leftWidth, leftTopHeight - pad);
-							DrawHierarchyWindow(&windows.hierarchy, editor, simulationName);
+							resetLayout = false;
+							const ImGuiViewport* mainViewport = ImGui::GetMainViewport();
+							ImGui::DockBuilderRemoveNode(dockspaceId);
+							ImGui::DockBuilderAddNode(dockspaceId, ImGuiDockNodeFlags_DockSpace);
+							ImGui::DockBuilderSetNodeSize(dockspaceId, mainViewport->WorkSize);
+							ImGuiID center = dockspaceId;
+							ImGuiID left = ImGui::DockBuilderSplitNode(center, ImGuiDir_Left, 0.19f, nullptr, &center);
+							ImGuiID right = ImGui::DockBuilderSplitNode(center, ImGuiDir_Right, 0.28f, nullptr, &center);
+							ImGuiID leftBottom = ImGui::DockBuilderSplitNode(left, ImGuiDir_Down, 0.58f, nullptr, &left);
+							ImGuiID rightBottom = ImGui::DockBuilderSplitNode(right, ImGuiDir_Down, 0.45f, nullptr, &right);
+							ImGuiID bottom = ImGui::DockBuilderSplitNode(center, ImGuiDir_Down, 0.18f, nullptr, &center);
+							ImGui::DockBuilderDockWindow("Sahne", center);
+							ImGui::DockBuilderDockWindow("Hiyerarşi", left);
+							ImGui::DockBuilderDockWindow("Özellikler", leftBottom);
+							ImGui::DockBuilderDockWindow("Simülasyon", right);
+							ImGui::DockBuilderDockWindow("Efekt ayarları", right);
+							ImGui::DockBuilderDockWindow("Sahne ayarları", rightBottom);
+							ImGui::DockBuilderDockWindow("Grafik ayarları", rightBottom);
+							ImGui::DockBuilderDockWindow("İstatistik", bottom);
+							ImGui::DockBuilderDockWindow("Kısayollar", bottom);
+							ImGui::DockBuilderFinish(dockspaceId);
 						}
-						if (windows.inspector)
-						{
-							placeWindow(pad, columnTop + leftTopHeight, leftWidth, columnHeight - leftTopHeight);
-							DrawInspectorWindow(&windows.inspector, editor, simulationName);
-						}
-						if (windows.simulation)
-						{
-							placeWindow(rightX, columnTop, rightWidth, rightTopHeight - pad);
-							drawSimulationWindow();
-						}
+						ImGui::DockSpaceOverViewport(dockspaceId, ImGui::GetMainViewport());
+
+						if (windows.hierarchy) DrawHierarchyWindow(&windows.hierarchy, editor, simulationName);
+						if (windows.inspector) DrawInspectorWindow(&windows.inspector, editor, simulationName);
+						if (windows.simulation) drawSimulationWindow();
 						if (windows.sceneSettings)
-						{
-							placeWindow(rightX, columnTop + rightTopHeight, rightWidth, columnHeight - rightTopHeight);
 							DrawSceneSettingsWindow(&windows.sceneSettings, editorScene, camera, demoScene == DemoScene::Editor,
 								[&]() { focusEntity(selection.entity); });
-						}
-						if (windows.effects)
+						if (windows.effects) drawEffectsWindow();
+						if (windows.graphics) drawGraphicsWindow();
+						if (windows.stats) drawStatsWindow();
+						if (windows.shortcuts) drawShortcutsWindow();
+
+						// ---- Sahne penceresi (viewport) ----
+						// Sahne, pencerenin görüntü alanı boyutunda ekran dışı bir hedefe çizilir ve burada gösterilir (Hazel/Unity düzeni).
+						ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
+						const bool sceneWindowOpen = ImGui::Begin("Sahne", nullptr, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse | ImGuiWindowFlags_NoCollapse);
+						ImGui::PopStyleVar();
+						viewportUi.hovered = false;
+						viewportUi.gizmoBusy = false;
+						if (sceneWindowOpen)
 						{
-							placeWindow(rightX - rightWidth - pad, columnTop, rightWidth, columnHeight * 0.80f);
-							drawEffectsWindow();
+							// Araç çubuğu: Oynat / Duraklat / Adım / Durdur, simülasyon modu, gizmo işlemi ve ekseni.
+							ImGui::SetCursorPos(ImVec2(6.0f * dpiScale, 4.0f * dpiScale));
+							ImGui::BeginGroup();
+							if (demoScene == DemoScene::Editor)
+							{
+								const bool inPlay = playSnapshot.has_value();
+								ImGui::PushStyleColor(ImGuiCol_Button, physicsPlaying ? ImVec4(0.55f, 0.35f, 0.0f, 0.9f) : ImVec4(0.0f, 0.45f, 0.20f, 0.9f));
+								if (ImGui::Button(physicsPlaying ? "Duraklat" : "Oynat")) applyPlayAction(physicsPlaying ? PlayAction::Pause : PlayAction::Play);
+								ImGui::PopStyleColor();
+								ImGui::SetItemTooltip("Boşluk. Oynat: sahne saklanır ve fizik çalışır; Durdur saklanan hali geri yükler.");
+								ImGui::SameLine();
+								ImGui::BeginDisabled(physicsPlaying);
+								if (ImGui::Button("Adım")) applyPlayAction(PlayAction::StepOnce);
+								ImGui::EndDisabled();
+								ImGui::SameLine();
+								ImGui::BeginDisabled(!inPlay);
+								if (ImGui::Button("Durdur")) applyPlayAction(PlayAction::Stop);
+								ImGui::EndDisabled();
+								ImGui::SameLine();
+								const bool physicsMode = environment.mode == Nebula::SimulationMode::Physics;
+								ImGui::TextColored(physicsMode ? ImVec4(0.55f, 0.85f, 1.0f, 1.0f) : ImVec4(1.0f, 0.75f, 0.35f, 1.0f), "%s",
+									physicsMode ? "| Fizik modu" : "| Oyun modu (yaklaşık)");
+								ImGui::SameLine();
+								ImGui::TextDisabled("|");
+								struct GizmoButton { const char* label; bool visible; ImGuizmo::OPERATION op; const char* tip; };
+								const GizmoButton gizmoButtons[] = {
+									{ "Seç", false, ImGuizmo::TRANSLATE, "Q: yalnızca seçim (tutamaç yok)" },
+									{ "Taşı", true, ImGuizmo::TRANSLATE, "W: taşıma tutamacı" },
+									{ "Döndür", true, ImGuizmo::ROTATE, "E: döndürme tutamacı" },
+									{ "Ölçekle", true, ImGuizmo::SCALE, "R: ölçekleme tutamacı" } };
+								for (const GizmoButton& b : gizmoButtons)
+								{
+									ImGui::SameLine();
+									const bool active = b.visible ? (viewportUi.gizmoVisible && viewportUi.operation == b.op) : !viewportUi.gizmoVisible;
+									if (active) ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(ImGuiCol_ButtonActive));
+									if (ImGui::Button(b.label)) { viewportUi.gizmoVisible = b.visible; viewportUi.operation = b.op; }
+									if (active) ImGui::PopStyleColor();
+									ImGui::SetItemTooltip("%s", b.tip);
+								}
+								ImGui::SameLine();
+								if (ImGui::Button(viewportUi.space == ImGuizmo::LOCAL ? "Yerel" : "Dünya"))
+									viewportUi.space = viewportUi.space == ImGuizmo::LOCAL ? ImGuizmo::WORLD : ImGuizmo::LOCAL;
+								ImGui::SetItemTooltip("L: tutamaç eksenleri nesnenin yerel ekseni mi, dünya ekseni mi");
+								ImGui::SameLine();
+								ImGui::Checkbox("Adımlı", &viewportUi.snap);
+								ImGui::SetItemTooltip("Ctrl basılıyken de: 0,5 m / 15° / 0,1 adımlarla");
+							}
+							else
+							{
+								ImGui::TextDisabled("%s  (GPU simülasyonu)", DemoSceneName(demoScene));
+							}
+							ImGui::EndGroup();
+							ImGui::SetCursorPosX(0.0f);
+							ImGui::SetCursorPosY(ImGui::GetCursorPosY() + 2.0f * dpiScale);
+
+							const ImVec2 avail = ImGui::GetContentRegionAvail();
+							viewportUi.position = ImGui::GetCursorScreenPos();
+							viewportUi.size = ImVec2(std::max(avail.x, 1.0f), std::max(avail.y, 1.0f));
+							const uint64_t texture = sceneOutput ? renderer.GetRenderTargetUITexture(sceneOutput) : 0;
+							if (texture != 0)
+							{
+								// OpenGL'de dokunun ilk satırı görüntünün altıdır: v koordinatı çevrilir.
+								const bool bottomUp = renderer.IsRenderTargetBottomUp();
+								ImGui::Image(ImTextureRef(static_cast<ImTextureID>(texture)), viewportUi.size, ImVec2(0.0f, bottomUp ? 1.0f : 0.0f),
+									ImVec2(1.0f, bottomUp ? 0.0f : 1.0f));
+							}
+							else
+							{
+								ImGui::Dummy(viewportUi.size);
+							}
+							viewportUi.hovered = ImGui::IsItemHovered();
+
+							if (demoScene == DemoScene::Editor)
+							{
+								const float viewAspect = viewportUi.size.x / viewportUi.size.y;
+								const Mat4 view = camera.View();
+								const Mat4 projection = camera.Projection(viewAspect, editorSceneRadius());
+
+								// Dönüştürme tutamacı (ImGuizmo, ImGui çizim listesiyle çizer: iki grafik API'sinde aynıdır).
+								// Matrisler sütun-öncelikli ve OpenGL clip kuralında: ImGuizmo'nun beklediği düzen.
+								Nebula::Entity* sel = editorScene.Find(selection.entity);
+								if (sel && viewportUi.gizmoVisible && uiVisible)
+								{
+									ImGuizmo::SetOrthographic(camera.orthographic);
+									ImGuizmo::SetDrawlist();
+									ImGuizmo::SetRect(viewportUi.position.x, viewportUi.position.y, viewportUi.size.x, viewportUi.size.y);
+									Mat4 model = TransformMatrix(sel->transform);
+									const float translateSnap[3] = { 0.5f, 0.5f, 0.5f }, rotateSnap[3] = { 15.0f, 15.0f, 15.0f }, scaleSnap[3] = { 0.1f, 0.1f, 0.1f };
+									const ImGuizmo::OPERATION op = viewportUi.operation;
+									const float* snapValues = (io.KeyCtrl || viewportUi.snap)
+										? (op == ImGuizmo::ROTATE ? rotateSnap : (op == ImGuizmo::SCALE ? scaleSnap : translateSnap)) : nullptr;
+									const ImGuizmo::MODE space = op == ImGuizmo::SCALE ? ImGuizmo::LOCAL : viewportUi.space;
+									if (ImGuizmo::Manipulate(view.m, projection.m, op, space, model.m, nullptr, snapValues))
+									{
+										// Model = T · Rz · Ry · Rx · S; ayrıştırma aynı sırayı kullanır. Yalnızca etkin işlemin bileşeni
+										// yazılır: Euler açılarının eşdeğer başka bir üçlüye dönüşmesi önlenir.
+										float t[3], r[3], s[3];
+										ImGuizmo::DecomposeMatrixToComponents(model.m, t, r, s);
+										if (op == ImGuizmo::TRANSLATE) sel->transform.position = { t[0], t[1], t[2] };
+										else if (op == ImGuizmo::ROTATE) sel->transform.rotationDeg = { r[0], r[1], r[2] };
+										else sel->transform.scale = { s[0], s[1], s[2] };
+									}
+									viewportUi.gizmoBusy = ImGuizmo::IsOver() || ImGuizmo::IsUsing();
+								}
+
+								if (playSnapshot && Nebula::GameplaySystem::HasGameplay(editorScene))
+									drawGameHud(ImGui::GetWindowDrawList(), viewportUi.position);
+
+								// Fareyle seçme: sürüklemeden bırakılan sol tık (sürükleme kamerayı döndürür).
+								const float clickSlop = 4.0f * dpiScale;
+								if (viewportUi.hovered && ImGui::IsMouseReleased(ImGuiMouseButton_Left) && !viewportUi.gizmoBusy &&
+									io.MouseDragMaxDistanceSqr[ImGuiMouseButton_Left] <= clickSlop * clickSlop)
+								{
+									const float ndcX = (io.MousePos.x - viewportUi.position.x) / viewportUi.size.x * 2.0f - 1.0f;
+									const float ndcY = 1.0f - (io.MousePos.y - viewportUi.position.y) / viewportUi.size.y * 2.0f;
+									selection.entity = PickEntity(editorScene, primitives, projection * view, ndcX, ndcY, fx.creaseAngle);
+								}
+							}
 						}
-						if (windows.graphics)
-						{
-							placeWindow(rightX - rightWidth - pad, columnTop + 40.0f * dpiScale, 390.0f * dpiScale, 330.0f * dpiScale);
-							drawGraphicsWindow();
-						}
-						if (windows.stats)
-						{
-							ImGui::SetNextWindowPos(ImVec2(leftWidth + 2.0f * pad, columnTop), layoutCond);
-							drawStatsWindow();
-						}
-						if (windows.shortcuts)
-						{
-							ImGui::SetNextWindowPos(ImVec2(io.DisplaySize.x * 0.5f, io.DisplaySize.y * 0.5f), ImGuiCond_FirstUseEver, ImVec2(0.5f, 0.5f));
-							drawShortcutsWindow();
-						}
+						ImGui::End();
 					}
 					else
 					{
@@ -1530,15 +1895,38 @@ int main(int argc, char** argv)
 							ImGui::Text("%s  |  %zu nesne  |  %.0f FPS  |  fizik: %s  |  F1: arayüz", editorScene.name.c_str(), editorScene.Entities().size(),
 								stats.fps, physicsPlaying ? "oynatılıyor" : "durdu");
 						ImGui::End();
+						if (demoScene == DemoScene::Editor && playSnapshot && Nebula::GameplaySystem::HasGameplay(editorScene))
+							drawGameHud(ImGui::GetForegroundDrawList(), ImVec2(0.0f, 40.0f * dpiScale));
+					}
+
+					// Geri al geçmişi: düzenleme durulunca (sürükleme, yazma, gizmo, ok tuşu bitince) sahne değiştiyse
+					// tek adım olarak kaydedilir. Oynatırken kaydedilmez.
+					if (demoScene == DemoScene::Editor && !playSnapshot)
+					{
+						const bool busy = ImGui::IsAnyItemActive() || ImGuizmo::IsUsing() || ImGui::IsMouseDown(ImGuiMouseButton_Left) ||
+							ImGui::IsKeyDown(ImGuiKey_UpArrow) || ImGui::IsKeyDown(ImGuiKey_DownArrow) ||
+							ImGui::IsKeyDown(ImGuiKey_LeftArrow) || ImGui::IsKeyDown(ImGuiKey_RightArrow);
+						if (!busy) history.Capture(editorScene);
 					}
 
 					// ---------------- Sahne çizimi ----------------
-					const float aspect = static_cast<float>(viewportWidth) / static_cast<float>(std::max(1u, viewportHeight));
+					// Arayüz açıkken sahne, Sahne penceresinin görüntü alanı çözünürlüğünde ekran dışı hedefe çizilir;
+					// kapalıyken (F1) doğrudan pencerenin tamamına.
+					{
+						const bool panelKnown = uiVisible && viewportUi.size.x >= 8.0f && viewportUi.size.y >= 8.0f; // ilk karede boyut henüz yok
+						const uint32_t wantWidth = panelKnown ? static_cast<uint32_t>(viewportUi.size.x) : viewportWidth;
+						const uint32_t wantHeight = panelKnown ? static_cast<uint32_t>(viewportUi.size.y) : viewportHeight;
+						if (wantWidth != sceneWidth || wantHeight != sceneHeight)
+						{
+							sceneWidth = wantWidth;
+							sceneHeight = wantHeight;
+							post.Resize(sceneWidth, sceneHeight, sceneSampleCount());
+						}
+						if (uiVisible) ensureSceneOutput();
+					}
+					const float aspect = static_cast<float>(sceneWidth) / static_cast<float>(std::max(1u, sceneHeight));
 					const Vec3 eye = camera.Eye();
-					float sceneRadius = 1.0f;
-					if (demoScene == DemoScene::Editor)
-						for (const Nebula::Entity& e : editorScene.Entities())
-							if (e.active) sceneRadius = std::max(sceneRadius, Length(e.transform.position) + entityRadius(e));
+					const float sceneRadius = demoScene == DemoScene::Editor ? editorSceneRadius() : 1.0f;
 
 					FrameContext frame;
 					frame.viewProjection = camera.Projection(aspect, sceneRadius) * camera.View();
@@ -1563,7 +1951,7 @@ int main(int argc, char** argv)
 						}
 						bh.tanHalfFov = std::tan(camera.fovDeg * DegToRad * 0.5f);
 						bh.aspect = aspect;
-						blackHole.Trace(bh, blackHoleSettings, viewportWidth, viewportHeight, rayTraceScale);
+						blackHole.Trace(bh, blackHoleSettings, sceneWidth, sceneHeight, rayTraceScale);
 					}
 
 					post.BeginScene(clearLinear);
@@ -1576,13 +1964,13 @@ int main(int argc, char** argv)
 					{
 						gravitationalWaves.Step(gravitationalWaveStep);
 						const Mat4 waveViewProjection = camera.Projection(aspect, gravitationalWaveRender.latticeHalfSize * 8.0f) * camera.View();
-						gravitationalWaves.Draw(waveViewProjection.m, viewportWidth, viewportHeight, camera.distance, gravitationalWaveRender);
+						gravitationalWaves.Draw(waveViewProjection.m, sceneWidth, sceneHeight, camera.distance, gravitationalWaveRender);
 					}
 					else if (IsGalaxyScene(demoScene))
 					{
 						galaxy.Step(galaxyStep);
 						const Mat4 galaxyViewProjection = camera.Projection(aspect, galaxy.GetSceneRadius() * 3.0f) * camera.View();
-						galaxy.Draw(galaxyViewProjection.m, viewportWidth, viewportHeight, galaxyRender);
+						galaxy.Draw(galaxyViewProjection.m, sceneWidth, sceneHeight, galaxyRender);
 					}
 					else
 					{
@@ -1616,7 +2004,8 @@ int main(int argc, char** argv)
 							const float radius = std::max(entry.bounds.radius * MaxAbsScale(e.transform), 0.01f);
 							const float centerDistance = Length(e.transform.position - eye);
 							SubmitPrimitive(renderer, material, frame, fx, entry, TransformMatrix(e.transform),
-								std::max(0.0f, centerDistance - radius), centerDistance + radius, dpiScale);
+								std::max(0.0f, centerDistance - radius), centerDistance + radius, dpiScale,
+								e.meshRenderer->useColor ? e.meshRenderer->color : nullptr);
 						}
 
 						// Yörünge izleri (her karede küçük bir çizgi mesh'i olarak yüklenir).
@@ -1639,7 +2028,7 @@ int main(int argc, char** argv)
 
 						// Seçili nesnenin eksenleri
 						const Nebula::Entity* selected = editorScene.Find(selection.entity);
-						if (environment.showSelectionAxes && selected && selected->active && uiVisible)
+						if (environment.showSelectionAxes && selected && selected->active && uiVisible && !viewportUi.gizmoVisible)
 						{
 							const float radius = entityRadius(*selected);
 							static const float red[4] = { 1.0f, 0.25f, 0.3f, 1.0f };
@@ -1658,15 +2047,22 @@ int main(int argc, char** argv)
 					}
 
 							renderer.Flush();
-							post.Finish(postSettings);
+							post.Finish(postSettings, uiVisible ? sceneOutput : nullptr);
 							if (IsGalaxyScene(demoScene) && galaxy.IsReady())
 							{
 								const Mat4 markerViewProjection = camera.Projection(aspect, galaxy.GetSceneRadius() * 3.0f) * camera.View();
-								galaxy.DrawMarkers(markerViewProjection.m, viewportWidth, viewportHeight, galaxyRender);
+								galaxy.DrawMarkers(markerViewProjection.m, sceneWidth, sceneHeight, galaxyRender);
 								renderer.Flush();
+							}
+							if (uiVisible)
+							{
+								// Arayüz pencereyi kaplar; sahne kendi hedefinde. Pencere tamponu UI'dan önce temizlenir.
+								const float uiClear[4] = { 0.02f, 0.025f, 0.03f, 1.0f };
+								renderer.BeginRenderPass(nullptr, uiClear, true);
 							}
 							ui.Render();
 							renderer.EndFrame();
+							retiredSceneOutput.reset(); // kare gönderildi; eski görüntü hedefi artık kullanılmıyor
 
 #if defined(_WIN32)
 							titleTimer += dt;
@@ -1674,7 +2070,7 @@ int main(int argc, char** argv)
 							{
 								titleTimer = 0.0f;
 								std::ostringstream title;
-								title << settings.title << "  |  " << backendName << "  |  " << static_cast<int>(stats.fps + 0.5f) << " FPS";
+								title << settings.title << (history.IsDirty() ? " *" : "") << "  |  " << backendName << "  |  " << static_cast<int>(stats.fps + 0.5f) << " FPS";
 								window.SetTitle(title.str());
 							}
 #endif

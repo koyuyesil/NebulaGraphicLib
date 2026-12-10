@@ -31,6 +31,9 @@ namespace Nebula
     {
         std::string mesh = "Cube";
         bool visible = true;
+        // Nesneye özgü renk (sRGB). Kapalıysa Efekt ayarlarındaki ortak çizgi/dolgu rengi kullanılır.
+        bool useColor = false;
+        float color[3] = { 1.0f, 1.0f, 1.0f };
     };
 
     // Animasyon (fizik değildir): nesneyi sabit açısal hızla döndürür.
@@ -41,7 +44,7 @@ namespace Nebula
     };
 
     // Rijit cisim (öteleme dinamiği). Birimler SI: kg, m, m/s.
-    // Cisim, kütle merkezinde toplanmış bir nokta kütledir; dönme dinamiği ve çarpışma henüz modellenmez.
+    // Kütle merkezinde toplanmış kütle; dönme dinamiği henüz modellenmez. Çarpışma için ColliderComponent gerekir.
     struct RigidBodyComponent
     {
         double mass = 1.0;                 // kg
@@ -49,6 +52,14 @@ namespace Nebula
         bool useGravity = true;            // sahnenin düzgün yerçekimi alanı (SceneEnvironment::gravity)
         bool mutualGravity = true;         // diğer cisimlerle Newton kütleçekimi (çift yönlü, momentum korunur)
         bool kinematic = false;            // kuvvetlerden etkilenmez; sabit hızla dışarıdan sürülür
+        // Hava direnci (karesel sürükleme, Newton'un direnç yasası): F = -k |v| v, k = ½ ρ C_d A (kg/m).
+        // Yalnızca oyun modunda uygulanır: hıza bağlı kuvvet, fizik modu çözücüsünün "adım içinde ivme sabit"
+        // varsayımını bozar (kesin çarpışma zamanı polinomu geçersiz olur).
+        double drag = 0.0;
+
+        // Dış kuvvet (N): oyun kodu (ör. PlayerController) her karede yazar; fizik bu karenin tüm adımlarında
+        // sabit uygular (girdi kare başına örneklenir). Dosyaya yazılmaz.
+        double externalForce[3] = { 0, 0, 0 };
 
         // Fizik sisteminin iç durumu: konum çift duyarlıkla tutulur, Transform'a float olarak yazılır.
         // Transform dışarıdan (editör, oyun kodu) değiştirilirse fizik bir sonraki adımda yeni konumu alır.
@@ -61,6 +72,23 @@ namespace Nebula
         bool simSynced = false;
     };
 
+    // Çarpışma şekli.
+    //  - Küre: merkez Transform konumunda, dünya yarıçapı = radius × en büyük mutlak ölçek.
+    //  - Düzlem: Transform konumundan geçen sonsuz düzlem; normal, yerel +Y ekseninin Transform dönüşüyle
+    //    döndürülmüş halidir. Düzlem her zaman durağandır (sonsuz kütle).
+    // Rijit cismi olmayan bir çarpıştırıcı durağan engeldir.
+    enum class ColliderShape { Sphere, Plane, Count };
+    const char* ColliderShapeName(ColliderShape shape);
+
+    struct ColliderComponent
+    {
+        ColliderShape shape = ColliderShape::Sphere;
+        float radius = 1.0f;          // yerel yarıçap (Ico Sphere mesh'inin yarıçapı 1'dir)
+        // Yalnızca oyun modunda kullanılır (fizik modunda çarpışma katsayısı sahne ayarındadır, bkz. SceneEnvironment).
+        double restitution = 0.3;     // sekme katsayısı e
+        double friction = 0.5;        // Coulomb sürtünme katsayısı μ
+    };
+
     // Görselleştirme: cismin geçtiği yolu çizgi olarak saklar.
     struct TrailComponent
     {
@@ -68,6 +96,26 @@ namespace Nebula
         float minSpacing = 0.02f;           // m: bu kadar ilerlemeden yeni nokta eklenmez
         float color[4] = { 1.0f, 0.75f, 0.3f, 0.8f };
         std::deque<Geometry::Vec3> points;  // çalışma anı verisi
+    };
+
+    // Oyun mantığı bileşenleri (davranışı GameplaySystem çalıştırır; yalnızca Oynat sırasında).
+    // Oyuncu: girdi yönünde yatay itme kuvveti uygular, yerdeyken zıplama dürtüsü verir, düşerse başlangıca döner.
+    // RigidBodyComponent gerektirir; zemin tespiti için ColliderComponent (küre) önerilir.
+    struct PlayerControllerComponent
+    {
+        double moveForce = 40.0;        // N: girdi tam basılıyken yatay itme kuvveti
+        double jumpImpulse = 4.0;       // N·s: zıplama dürtüsü (Δv = J / m)
+        float respawnHeight = -10.0f;   // m: bu yüksekliğin altına düşerse başlangıç konumuna döner
+        bool cameraFollows = true;      // Oynatırken düzenleyici kamerası bu nesneyi izler
+        bool enabled = true;
+    };
+
+    // Toplanabilir nesne: oyuncunun çarpıştırıcı küresi tetik küresine değince toplanır (nesne etkisizleşir, puan eklenir).
+    // Tetik fiziksel bir çarpışma değildir: kuvvet uygulamaz, yalnızca örtüşme sınaması yapılır.
+    struct PickupComponent
+    {
+        int value = 1;
+        float radius = 1.0f;            // yerel tetik yarıçapı (dünya = radius × en büyük mutlak ölçek)
     };
 
     struct Entity
@@ -79,8 +127,19 @@ namespace Nebula
         std::optional<MeshRendererComponent> meshRenderer;
         std::optional<RotatorComponent> rotator;
         std::optional<RigidBodyComponent> rigidBody;
+        std::optional<ColliderComponent> collider;
         std::optional<TrailComponent> trail;
+        std::optional<PlayerControllerComponent> playerController;
+        std::optional<PickupComponent> pickup;
     };
+
+    // Simülasyon modu: sahnenin fiziğinin hangi yöntemle çözüleceği.
+    //  - Physics (fizik modu): yalnızca fizik yasaları. Hız-Verlet, olay güdümlü kesin çarpışma zamanı,
+    //    Newton çarpma yasası; enerji ve momentum hesabı tutulur. Yaklaşık yöntem kullanılmaz.
+    //  - Game (oyun modu): oyun motorlarının hız/kararlılık için kullandığı yaklaşık yöntemler
+    //    (yarı örtük Euler, ayrık çarpışma tespiti, ardışık dürtüler, Baumgarte konum düzeltmesi, sürtünme).
+    enum class SimulationMode { Physics, Game, Count };
+    const char* SimulationModeName(SimulationMode mode);
 
     // Sahnenin dünya ayarları (Unreal "World Settings" / Unity "Lighting + Physics" karşılığı).
     struct SceneEnvironment
@@ -93,11 +152,23 @@ namespace Nebula
         bool showSelectionAxes = true;
 
         // Fizik
+        SimulationMode mode = SimulationMode::Physics;
         double gravity[3] = { 0.0, -9.80665, 0.0 };        // m/s²; standart yerçekimi ivmesi g_n (3. CGPM, 1901)
         bool mutualGravity = true;                         // cisimler arası Newton kütleçekimi
         double fixedTimeStep = 1.0 / 240.0;                // s
         double timeScale = 1.0;
         int maxSubSteps = 32;                              // kare başına en fazla fizik adımı
+
+        // Fizik modu: Newton'un çarpma katsayısı e (çarpışma sonrası/öncesi bağıl normal hız oranı, Newton 1687).
+        // e bir malzeme ÇİFTİNİN özelliğidir; tek nesnelerin değerlerinden türetilemeyeceği için sahne başına verilir.
+        // e = 1: tam esnek (kinetik enerji korunur), e = 0: tam esnek olmayan (cisimler ayrılmaz, temas kalır).
+        double restitution = 1.0;
+
+        // Oyun modu çözücüsü (yaklaşık yöntem; Catto 2006, "Fast and Simple Physics using Sequential Impulses").
+        int solverIterations = 10;
+        double baumgarte = 0.2;                            // konum düzeltme oranı β
+        double penetrationSlop = 0.005;                    // m: bu kadar iç içe geçmeye izin verilir (titreşimi önler)
+        double restitutionThreshold = 1.0;                 // m/s: bundan yavaş çarpışmada sekme yok (Box2D varsayılanı)
     };
 
     class Scene
@@ -111,6 +182,8 @@ namespace Nebula
 
         // Döndürülen referans bir sonraki CreateEntity/Destroy çağrısına kadar geçerlidir.
         Entity& CreateEntity(const std::string& entityName);
+        // Belirli kimlikle oluşturur (sahne dosyası ve geri al/yinele kimlikleri korur). Kimlik kullanılıyorsa yeni atanır.
+        Entity& CreateEntityWithId(const std::string& entityName, EntityId id);
         EntityId Duplicate(EntityId id);
         bool Destroy(EntityId id);
         void Clear();

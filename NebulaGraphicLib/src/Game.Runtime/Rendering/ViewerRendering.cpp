@@ -165,13 +165,21 @@ namespace NebulaApp
 
     void SubmitPrimitive(Nebula::Renderer& renderer, const std::shared_ptr<Nebula::Material>& material,
         const FrameContext& frame, const EffectSettings& fx, const PrimitiveEntry& entry, const Mat4& model,
-        float fogNear, float fogFar, float dpiScale)
+        float fogNear, float fogFar, float dpiScale, const float* tint)
     {
+        // Nesne rengi: çizgiler ve katı dolgu bu renkte; katı + tel kafes modunda dolgu aynı rengin koyusudur.
+        float lineColor[4] = { fx.lineColor[0], fx.lineColor[1], fx.lineColor[2], fx.lineColor[3] };
+        float fillColor[4] = { fx.fillColor[0], fx.fillColor[1], fx.fillColor[2], fx.fillColor[3] };
+        if (tint)
+        {
+            for (int k = 0; k < 3; ++k) { lineColor[k] = tint[k]; fillColor[k] = tint[k] * 0.3f; }
+            lineColor[3] = fillColor[3] = 1.0f;
+        }
         DrawParams base;
         base.model = model;
-        base.colorA = fx.lineColor;
-        base.colorB = fx.gradientColor;
-        base.colorMode = fx.colorMode;
+        base.colorA = lineColor;
+        base.colorB = tint ? lineColor : fx.gradientColor;
+        base.colorMode = tint ? ColorMode::Flat : fx.colorMode;
         base.intensity = fx.intensity;
         base.fog = fx.depthFog;
         base.fogNear = fogNear;
@@ -193,8 +201,8 @@ namespace NebulaApp
         auto submitFill = [&](const float* color, bool lit, bool useColorMode) {
             DrawParams p = base;
             p.colorA = color;
-            p.colorB = useColorMode ? fx.gradientColor : (lit ? fx.lineColor : color);
-            p.colorMode = useColorMode ? fx.colorMode : ColorMode::Flat;
+            p.colorB = useColorMode ? base.colorB : (lit ? lineColor : color);
+            p.colorMode = useColorMode ? base.colorMode : ColorMode::Flat;
             p.lit = lit;
             p.pulse = lit && fx.pulse;
             p.scanlines = lit ? fx.scanlines : 0.0f;
@@ -221,10 +229,10 @@ namespace NebulaApp
             break;
         }
         case RenderMode::Solid:
-            submitFill(fx.lineColor, true, true);
+            submitFill(lineColor, true, true);
             break;
         case RenderMode::SolidWireframe:
-            submitFill(fx.fillColor, true, false);
+            submitFill(fillColor, true, false);
             submitLines(Nebula::DepthMode::TestWrite, Nebula::BlendMode::Alpha);
             break;
         case RenderMode::XRay:

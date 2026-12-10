@@ -33,6 +33,8 @@ namespace Nebula
         uint32_t BeginReadback(const std::shared_ptr<GpuBuffer>& buffer, uint32_t firstElement, uint32_t elementCount) override;
         bool TryCompleteReadback(uint32_t ticket, void* destination) override;
         std::string GetDeviceDescription() const override;
+        uint64_t GetRenderTargetUITexture(const std::shared_ptr<RenderTarget>& target) const override;
+        bool IsRenderTargetBottomUp() const override;
 
         std::shared_ptr<Mesh> CreateMesh(const MeshDescription& description) override;
         std::shared_ptr<Texture> CreateTexture(const TextureDescription& description) override;

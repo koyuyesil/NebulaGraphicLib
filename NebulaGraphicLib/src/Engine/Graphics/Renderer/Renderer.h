@@ -8,9 +8,22 @@
 
 namespace Nebula
 {
+    // Kare başına GPU iş sayaçları (İstatistik penceresi).
+    struct RenderFrameStats
+    {
+        uint32_t meshDraws = 0;         // Submit (mesh çizim çağrısı)
+        uint32_t fullscreenPasses = 0;  // post-process / ışın izleme tam ekran geçişleri
+        uint32_t proceduralDraws = 0;   // vertex pulling çizimleri (GPU simülasyonları)
+        uint64_t proceduralVertices = 0;
+        uint32_t computeDispatches = 0;
+        uint32_t DrawCalls() const { return meshDraws + fullscreenPasses + proceduralDraws; }
+    };
+
     class Renderer
     {
     public:
+        // Son tamamlanan karenin sayaçları (EndFrame'de güncellenir).
+        const RenderFrameStats& GetLastFrameStats() const { return m_lastFrameStats; }
         explicit Renderer(std::unique_ptr<IRenderBackend> backend);
         ~Renderer();
 
@@ -44,6 +57,8 @@ namespace Nebula
         uint32_t BeginReadback(const std::shared_ptr<GpuBuffer>& buffer, uint32_t firstElement, uint32_t elementCount);
         bool TryCompleteReadback(uint32_t ticket, void* destination);
         std::string GetDeviceDescription() const;
+        uint64_t GetRenderTargetUITexture(const std::shared_ptr<RenderTarget>& target) const;
+        bool IsRenderTargetBottomUp() const;
 
         BackendType GetBackendType() const;
         BackendNativeHandles GetNativeHandles() const;
@@ -57,5 +72,7 @@ namespace Nebula
         std::unique_ptr<IRenderBackend> m_backend;
         CommandBuffer m_commandBuffer;
         bool m_initialized = false;
+        RenderFrameStats m_frameStats;
+        RenderFrameStats m_lastFrameStats;
     };
 }

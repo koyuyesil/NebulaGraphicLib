@@ -416,3 +416,42 @@ Yeni bir nesne özelliği eklemek: `Scene.h`'de bileşen yapısı (yalnızca ver
 
 Sıradaki adımlar: çarpışma (şekil bileşenleri + temas çözümü), dönme dinamiği (eylemsizlik tensörü, açısal momentum),
 sahne kaydetme/yükleme (serileştirme), görüntü alanında fareyle nesne seçimi, model dosyası yükleme.
+
+## Simülasyon modları ve düzenleyici (Hazel düzeni)
+
+**İki mod** (`SceneEnvironment::mode`, sahne başına; menü çubuğunda "Mod"):
+
+| | Fizik modu (kesin) | Oyun modu (yaklaşık yöntem) |
+|---|---|---|
+| İntegratör | Hız-Verlet | Yarı örtük Euler |
+| Çarpışma tespiti | Olay güdümlü: temas anı adım içinde polinom kökü olarak bulunur | Ayrık: adım sonunda iç içe geçme |
+| Çarpma | Newton çarpma yasası + momentum; sahne başına e | Ardışık dürtüler; nesne başına e, μ (Box2D karışımı) |
+| Dinlenen temas | Signorini koşullu LCP (Baraff 1994), Zeno limiti | Baumgarte düzeltmesi + izin verilen pay |
+| Enerji | K + U + dağılan hesabı tutulur | Tutulmaz |
+
+Kaynaklar `src/Engine/Physics/PhysicsWorld.h` başındadır. Bileşen: `ColliderComponent` (küre, sonsuz düzlem).
+
+**Düzenleyici** (ImGui v1.92.8-docking + ImGuizmo):
+- Kenetlenen pencereler; ortadaki "Sahne" penceresi post-process çıktısını ekran dışı hedeften gösterir
+  (`IRenderBackend::GetRenderTargetUITexture`: D3D11 SRV / OpenGL doku adı; OpenGL'de v çevrilir).
+- Fareyle seçme CPU'da ışın–üçgen (Möller–Trumbore) ile: iki API'de aynı sonuç, GPU geri okuması yok.
+- Q/W/E/R tutamaçları ImGuizmo ile; matris düzeni (sütun-öncelikli, T·Rz·Ry·Rx·S) bizimkiyle aynıdır.
+- Sahne dosyası `.nscene` (`SceneSerializer`): satır tabanlı metin, `%.17g` ile bit bit geri dönüş.
+- İstatistik: kare başına çizim çağrısı / compute dispatch (`Renderer::GetLastFrameStats`).
+
+## Oyun mantığı katmanı ve düzenleyici geçmişi
+
+**Oyun mantığı** (`src/Engine/Gameplay/GameplaySystem`): grafik API'sinden ve arayüzden bağımsız; girdi `GameInput` ile gelir
+(klavye, gamepad veya yapay zekâ aynı yoldan). Kare sırası: girdi → kuvvet (`PrePhysics`), fizik adımları, tetikler ve kurallar
+(`PostPhysics`); yalnız Oynat sırasında çalışır, Durdur sahneyi Oynat anına döndürür.
+- `PlayerControllerComponent`: yatay itme kuvveti (N), zıplama dürtüsü (N·s; yalnız zemin sınaması olumluyken), düşme sınırı, kamera takibi.
+- `PickupComponent`: tetik küresi örtüşmesiyle toplanır, puan eklenir.
+- Fiziğe yalnız fiziksel büyüklüklerle girilir: `RigidBodyComponent::externalForce` (her iki mod; fizik modunda kesin),
+  `drag` = karesel hava direnci (yalnız oyun modu; yaklaşık yöntem).
+- Yeni oyun bileşeni eklemek: Scene.h'de veri yapısı → GameplaySystem'de davranış → SceneSerializer'da bir satır → EditorPanels'te çizici.
+
+**Geri al / yinele** (`Game.Runtime/Editor/EditorHistory`): sahnenin tamamının metin anlık görüntüsü (memento). Düzenleme
+durulunca değişiklik varsa tek adım kaydedilir; bu yüzden yeni bileşenler ek iş gerektirmeden geri alınabilir. Nesne kimlikleri
+dosyaya yazıldığı için geri almada seçim korunur. Pencere başlığındaki `*` kaydedilmemiş değişikliği gösterir.
+
+**Nesne rengi**: `MeshRendererComponent::useColor/color`; kapalıyken Efekt ayarlarındaki ortak renk kullanılır.

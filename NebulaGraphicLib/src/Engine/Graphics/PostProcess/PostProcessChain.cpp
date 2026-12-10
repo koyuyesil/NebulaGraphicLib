@@ -360,7 +360,7 @@ void main()
         m_renderer->BeginRenderPass(m_scene, clearColorLinear, true);
     }
 
-    void PostProcessChain::Finish(const PostProcessSettings& settings)
+    void PostProcessChain::Finish(const PostProcessSettings& settings, const std::shared_ptr<RenderTarget>& output)
     {
         // 1) MSAA çöz
         std::shared_ptr<RenderTarget> source = m_scene;
@@ -420,7 +420,7 @@ void main()
         }
         SetVec4(composite.constants, 2, settings.bloomIntensity, settings.exposure,
             static_cast<float>(settings.toneMapper), bloom ? 1.0f : 0.0f);
-        m_renderer->BeginRenderPass(nullptr, nullptr, false);
+        m_renderer->BeginRenderPass(output, nullptr, false);
         m_renderer->DrawFullscreen(composite);
     }
 }

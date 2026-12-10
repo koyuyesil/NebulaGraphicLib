@@ -53,6 +53,12 @@ namespace Nebula
         // MSAA hedefini aynı boyut ve formattaki tek örnekli hedefe çözer.
         virtual void ResolveRenderTarget(const std::shared_ptr<RenderTarget>& source, const std::shared_ptr<RenderTarget>& destination) = 0;
         virtual void DrawFullscreen(const FullscreenPass& pass) = 0;
+        // Tek örnekli bir render hedefinin UI'da (ImGui::Image) gösterilecek API tutamacı.
+        // D3D11: ID3D11ShaderResourceView*, OpenGL: doku adı (GLuint). 0: gösterilemez (MSAA hedef).
+        virtual uint64_t GetRenderTargetUITexture(const std::shared_ptr<RenderTarget>& target) const = 0;
+        // true: dokunun ilk satırı görüntünün altıdır (OpenGL çerçeve tamponu kuralı, glReadPixels/glTexImage2D);
+        // false: ilk satır üsttür (D3D). UI'da gösterirken v koordinatı buna göre çevrilir.
+        virtual bool IsRenderTargetBottomUp() const = 0;
 
         // --- GPU hesaplama (compute) ---
         virtual bool SupportsCompute() const = 0;

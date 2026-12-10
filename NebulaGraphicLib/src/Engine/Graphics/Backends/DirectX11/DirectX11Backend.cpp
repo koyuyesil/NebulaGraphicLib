@@ -552,6 +552,19 @@ namespace Nebula
         return true; // feature level 11_0 zorunlu tutuluyor: cs_5_0 her zaman mevcut
     }
 
+    uint64_t DirectX11Backend::GetRenderTargetUITexture(const std::shared_ptr<RenderTarget>& target) const
+    {
+        if (!target) return 0;
+#if defined(_WIN32) && defined(NEBULA_ENABLE_D3D11)
+        const auto rt = std::static_pointer_cast<DirectX11RenderTargetResource>(target->GetNativeResource());
+        return reinterpret_cast<uint64_t>(rt->srv.Get());
+#else
+        return 0;
+#endif
+    }
+
+    bool DirectX11Backend::IsRenderTargetBottomUp() const { return false; }
+
     std::string DirectX11Backend::GetDeviceDescription() const
     {
         return m_deviceDescription;

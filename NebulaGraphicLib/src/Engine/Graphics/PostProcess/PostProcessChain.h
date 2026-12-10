@@ -50,8 +50,9 @@ namespace Nebula
 
         // Sahne çizimini HDR hedefe yönlendirir. clearColorLinear doğrusal renk uzayındadır.
         void BeginScene(const float clearColorLinear[4]);
-        // Sahneyi işler ve sonucu pencerenin back buffer'ına yazar (UI bundan sonra çizilir).
-        void Finish(const PostProcessSettings& settings);
+        // Sahneyi işler ve sonucu output hedefine yazar (nullptr: pencerenin back buffer'ı; UI bundan sonra çizilir).
+        // Düzenleyicinin sahne penceresi için output, görüntü alanı boyutunda tek örnekli RGBA8 bir hedeftir.
+        void Finish(const PostProcessSettings& settings, const std::shared_ptr<RenderTarget>& output = nullptr);
 
         uint32_t GetSampleCount() const { return m_sampleCount; }
         size_t GetBloomLevelCount() const { return m_bloomLevels.size(); }

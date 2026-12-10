@@ -41,6 +41,7 @@ namespace Nebula
             throw std::invalid_argument("Renderer::Submit requires a mesh and material.");
         }
 
+        ++m_frameStats.meshDraws;
         m_commandBuffer.Add(DrawCommand{ std::move(mesh), std::move(material), constants, state });
     }
 
@@ -52,6 +53,8 @@ namespace Nebula
 
     void Renderer::EndFrame()
     {
+        m_lastFrameStats = m_frameStats;
+        m_frameStats = RenderFrameStats{};
         m_backend->EndFrame();
     }
 
@@ -120,6 +123,7 @@ namespace Nebula
         {
             Flush();
         }
+        ++m_frameStats.fullscreenPasses;
         m_backend->DrawFullscreen(pass);
     }
 
@@ -156,6 +160,7 @@ namespace Nebula
         {
             Flush();
         }
+        ++m_frameStats.computeDispatches;
         m_backend->Dispatch(dispatch);
     }
 
@@ -169,6 +174,8 @@ namespace Nebula
         {
             Flush();
         }
+        ++m_frameStats.proceduralDraws;
+        m_frameStats.proceduralVertices += draw.vertexCount;
         m_backend->DrawProcedural(draw);
     }
 
@@ -211,6 +218,16 @@ namespace Nebula
     std::string Renderer::GetDeviceDescription() const
     {
         return m_backend->GetDeviceDescription();
+    }
+
+    uint64_t Renderer::GetRenderTargetUITexture(const std::shared_ptr<RenderTarget>& target) const
+    {
+        return m_backend->GetRenderTargetUITexture(target);
+    }
+
+    bool Renderer::IsRenderTargetBottomUp() const
+    {
+        return m_backend->IsRenderTargetBottomUp();
     }
 
     BackendType Renderer::GetBackendType() const

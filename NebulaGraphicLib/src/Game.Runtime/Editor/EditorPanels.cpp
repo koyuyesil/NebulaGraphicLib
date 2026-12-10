@@ -76,6 +76,14 @@ namespace NebulaApp
                     ImGui::EndCombo();
                 }
                 ImGui::Checkbox("Görünür", &mr.visible);
+                ImGui::SameLine();
+                ImGui::Checkbox("Kendi rengi", &mr.useColor);
+                if (mr.useColor)
+                {
+                    ImGui::SameLine();
+                    ImGui::ColorEdit3("##color", mr.color, ImGuiColorEditFlags_NoInputs);
+                }
+                HelpMarker("Kapalıyken Efekt ayarlarındaki ortak çizgi rengi ve renk geçişi kullanılır.");
                 if (current >= 0)
                 {
                     const PrimitiveEntry& info = c.meshes.Get(static_cast<size_t>(current), c.effects.featureEdges, c.effects.creaseAngle);
@@ -124,12 +132,80 @@ namespace NebulaApp
                     "Karşılıklı kütleçekimi açıksa diğer cisimleri çekmeye devam eder; bu durumda dış iş yapıldığı için\n"
                     "toplam enerji korunmaz.");
 
+                {
+                    const bool gameMode = scene.environment.mode == Nebula::SimulationMode::Game;
+                    ImGui::BeginDisabled(!gameMode);
+                    double drag = rb.drag;
+                    if (ImGui::InputDouble("Hava direnci k (kg/m)", &drag, 0.01, 0.1, "%.4g")) rb.drag = std::max(drag, 0.0);
+                    ImGui::EndDisabled();
+                    HelpMarker("Karesel sürükleme (Newton'un direnç yasası): F = -k |v| v, k = ½ ρ C_d A.\n"
+                        "Örnek: 25 cm yarıçaplı top, havada (ρ = 1,2 kg/m³, C_d = 0,47): k ≈ 0,055 kg/m.\n"
+                        "Yalnızca oyun modunda uygulanır (yaklaşık yöntem: adım başındaki hızla hesaplanır). Fizik modunda\n"
+                        "hıza bağlı kuvvet kesin çarpışma zamanı hesabının sabit ivme varsayımını bozacağı için kullanılmaz.");
+                    const double* f = rb.externalForce;
+                    if (f[0] != 0.0 || f[1] != 0.0 || f[2] != 0.0)
+                        ImGui::TextDisabled("Dış kuvvet (oyun kodu): %.3g, %.3g, %.3g N", f[0], f[1], f[2]);
+                }
                 const double v2 = rb.velocity[0] * rb.velocity[0] + rb.velocity[1] * rb.velocity[1] + rb.velocity[2] * rb.velocity[2];
                 ImGui::TextDisabled("|v| = %.4g m/s   K = %.4g J   |p| = %.4g kg m/s", std::sqrt(v2), 0.5 * rb.mass * v2, rb.mass * std::sqrt(v2));
                 if (ImGui::Button("Hızı sıfırla")) rb.velocity[0] = rb.velocity[1] = rb.velocity[2] = 0.0;
-                ImGui::TextDisabled("Cisim nokta kütledir; çarpışma henüz modellenmez.");
+                if (!e.collider) ImGui::TextDisabled("Çarpıştırıcı yok: diğer cisimlerin içinden geçer.");
+                ImGui::TextDisabled("Dönme dinamiği henüz modellenmez (öteleme).");
             }
             if (!keep) e.rigidBody.reset();
+        }
+
+        void DrawCollider(EditorContext& c, const Nebula::Scene& scene, Nebula::Entity& e)
+        {
+            bool keep = true;
+            if (ImGui::CollapsingHeader("Çarpıştırıcı", &keep, ImGuiTreeNodeFlags_DefaultOpen))
+            {
+                Nebula::ColliderComponent& col = *e.collider;
+                if (ImGui::BeginCombo("Şekil", Nebula::ColliderShapeName(col.shape)))
+                {
+                    for (int i = 0; i < static_cast<int>(Nebula::ColliderShape::Count); ++i)
+                    {
+                        const auto shape = static_cast<Nebula::ColliderShape>(i);
+                        if (ImGui::Selectable(Nebula::ColliderShapeName(shape), col.shape == shape)) col.shape = shape;
+                    }
+                    ImGui::EndCombo();
+                }
+                if (col.shape == Nebula::ColliderShape::Sphere)
+                {
+                    ImGui::DragFloat("Yarıçap (yerel)", &col.radius, 0.005f, 0.0001f, 1000.0f, "%.4f");
+                    const Nebula::Geometry::Vec3& s = e.transform.scale;
+                    const float world = col.radius * std::max({ std::fabs(s.x), std::fabs(s.y), std::fabs(s.z) });
+                    ImGui::TextDisabled("Dünya yarıçapı: %.4f m (yarıçap × en büyük ölçek)", world);
+                    if (e.meshRenderer && ImGui::SmallButton("Mesh'e uydur"))
+                    {
+                        const int index = c.meshes.Find(e.meshRenderer->mesh);
+                        if (index >= 0) col.radius = c.meshes.Get(static_cast<size_t>(index), false, c.effects.creaseAngle).bounds.radius;
+                    }
+                    HelpMarker("Küre kesin geometridir. Mesh çokyüzlü bir yaklaşımsa (ör. Ico Sphere) köşeleri küre üzerindedir,\n"
+                        "yüzleri biraz içeride kalır: çarpışma kürenin kendisiyle hesaplanır.");
+                }
+                else
+                {
+                    ImGui::TextDisabled("Transform konumundan geçen sonsuz düzlem; normal yerel +Y.");
+                    ImGui::TextDisabled("Düzlem her zaman durağandır (sonsuz kütle).");
+                }
+
+                const bool gameMode = scene.environment.mode == Nebula::SimulationMode::Game;
+                ImGui::SeparatorText(gameMode ? "Malzeme (oyun modu)" : "Malzeme");
+                ImGui::BeginDisabled(!gameMode);
+                const double zero = 0.0, one = 1.0, two = 2.0;
+                ImGui::SliderScalar("Sekme e", ImGuiDataType_Double, &col.restitution, &zero, &one, "%.2f");
+                ImGui::SliderScalar("Sürtünme μ", ImGuiDataType_Double, &col.friction, &zero, &two, "%.2f");
+                ImGui::EndDisabled();
+                if (!gameMode)
+                    HelpMarker("Fizik modunda çarpma katsayısı bir malzeme ÇİFTİNİN özelliğidir ve Sahne ayarlarında verilir.\n"
+                        "Küreler pürüzsüzdür (sürtünmesiz): sürtünme dönme dinamiği gerektirir.");
+                else
+                    HelpMarker("Oyun modu (yaklaşık yöntem): çift değeri Box2D kuralıyla karışır:\n"
+                        "e = max(e₁, e₂), μ = √(μ₁ μ₂). Sürtünme dönmeyen cisme uygulanır.");
+                if (!e.rigidBody) ImGui::TextDisabled("Rijit cisim yok: durağan engel.");
+            }
+            if (!keep) e.collider.reset();
         }
 
         void DrawTrail(Nebula::Entity& e)
@@ -147,6 +223,56 @@ namespace NebulaApp
             }
             if (!keep) e.trail.reset();
         }
+
+        void DrawPlayerController(Nebula::Entity& e)
+        {
+            bool keep = true;
+            if (ImGui::CollapsingHeader("Oyuncu kontrolü (oyun mantığı)", &keep, ImGuiTreeNodeFlags_DefaultOpen))
+            {
+                Nebula::PlayerControllerComponent& pc = *e.playerController;
+                ImGui::Checkbox("Etkin", &pc.enabled);
+                ImGui::SameLine();
+                ImGui::Checkbox("Kamera izlesin", &pc.cameraFollows);
+                double force = pc.moveForce, impulse = pc.jumpImpulse;
+                if (ImGui::InputDouble("İtme kuvveti (N)", &force, 1.0, 10.0, "%.4g")) pc.moveForce = std::max(force, 0.0);
+                if (ImGui::InputDouble("Zıplama dürtüsü (N·s)", &impulse, 0.1, 1.0, "%.4g")) pc.jumpImpulse = std::max(impulse, 0.0);
+                ImGui::DragFloat("Düşme sınırı y (m)", &pc.respawnHeight, 0.1f);
+                if (e.rigidBody && e.rigidBody->mass > 0.0)
+                {
+                    const double m = e.rigidBody->mass;
+                    const double g = 9.80665;
+                    const double dv = pc.jumpImpulse / m;
+                    ImGui::TextDisabled("a = F/m = %.3g m/s²   zıplama Δv = %.3g m/s   yükseklik ≈ v²/2g = %.3g m", pc.moveForce / m, dv, dv * dv / (2.0 * g));
+                    if (e.rigidBody->drag > 0.0)
+                        ImGui::TextDisabled("Son hız (F = k v²): %.3g m/s", std::sqrt(pc.moveForce / e.rigidBody->drag));
+                }
+                else
+                {
+                    ImGui::TextColored(ImVec4(1.0f, 0.6f, 0.3f, 1.0f), "Rijit cisim gerekli.");
+                }
+                if (!e.collider) ImGui::TextColored(ImVec4(1.0f, 0.6f, 0.3f, 1.0f), "Zıplama için küre çarpıştırıcı gerekli (zemin sınaması).");
+                HelpMarker("Oynatırken: WASD / ok tuşları kameraya göre itme kuvveti, Boşluk zıplama (yalnız yerdeyken),\n"
+                    "Esc durdurur. Kuvvet ve dürtü fiziğe verilir; hareketi fizik çözücüsü hesaplar.\n"
+                    "Düşme sınırının altına inen oyuncu başlangıç konumuna döner (oyun kuralı).");
+            }
+            if (!keep) e.playerController.reset();
+        }
+
+        void DrawPickup(Nebula::Entity& e)
+        {
+            bool keep = true;
+            if (ImGui::CollapsingHeader("Toplanabilir (oyun mantığı)", &keep, ImGuiTreeNodeFlags_DefaultOpen))
+            {
+                Nebula::PickupComponent& pk = *e.pickup;
+                ImGui::InputInt("Puan", &pk.value);
+                ImGui::DragFloat("Tetik yarıçapı (yerel)", &pk.radius, 0.01f, 0.0f, 100.0f, "%.3f");
+                const Nebula::Geometry::Vec3& s = e.transform.scale;
+                ImGui::TextDisabled("Dünya tetik yarıçapı: %.3f m", pk.radius * std::max({ std::fabs(s.x), std::fabs(s.y), std::fabs(s.z) }));
+                HelpMarker("Oyuncunun çarpıştırıcı küresi bu tetik küresine değince nesne toplanır (etkisizleşir) ve puan eklenir.\n"
+                    "Tetik bir kuvvet uygulamaz; yalnızca örtüşme sınanır. Durdur'a basınca sahne geri yüklenir.");
+            }
+            if (!keep) e.pickup.reset();
+        }
     }
 
     void DrawCreateEntityMenuItems(EditorContext& c)
@@ -160,16 +286,25 @@ namespace NebulaApp
                     c.selection.entity = CreateMeshEntity(c.scene, c.meshes.Name(i), false);
             ImGui::EndMenu();
         }
-        if (ImGui::MenuItem("Fiziksel küre (rijit cisim + iz)"))
+        if (ImGui::MenuItem("Fiziksel küre (rijit cisim + çarpıştırıcı + iz)"))
         {
             const Nebula::EntityId id = CreateMeshEntity(c.scene, "Ico Sphere", true);
             if (Nebula::Entity* e = c.scene.Find(id))
             {
                 e->name = "Fiziksel küre";
                 e->transform.scale = { 0.25f, 0.25f, 0.25f };
+                e->collider = Nebula::ColliderComponent{};
             }
             c.selection.entity = id;
         }
+        if (ImGui::MenuItem("Zemin (sonsuz düzlem)"))
+        {
+            c.selection.entity = CreateGroundEntity(c.scene, -1.0f);
+        }
+        ImGui::SeparatorText("Oyun");
+        if (ImGui::MenuItem("Oyuncu topu")) c.selection.entity = CreatePlayerEntity(c.scene, { 0.0f, 0.5f, 0.0f });
+        if (ImGui::MenuItem("Toplanabilir")) c.selection.entity = CreatePickupEntity(c.scene, { 0.0f, 0.5f, 0.0f });
+        if (ImGui::MenuItem("Duvar (sonsuz düzlem)")) c.selection.entity = CreateWallEntity(c.scene, { 0.0f, 0.0f, -5.0f }, 0.0f, 10.0f);
     }
 
     void DrawHierarchyWindow(bool* open, EditorContext& c, const char* simulationName)
@@ -280,8 +415,11 @@ namespace NebulaApp
         DrawTransform(e->transform);
         if (e->meshRenderer) DrawMeshRenderer(c, *e);
         if (e->rigidBody) DrawRigidBody(c.scene, *e);
+        if (e->collider) DrawCollider(c, c.scene, *e);
         if (e->rotator) DrawRotator(*e);
         if (e->trail) DrawTrail(*e);
+        if (e->playerController) DrawPlayerController(*e);
+        if (e->pickup) DrawPickup(*e);
 
         ImGui::Separator();
         if (ImGui::Button("Bileşen ekle", ImVec2(-1.0f, 0.0f))) ImGui::OpenPopup("##addcomponent");
@@ -289,8 +427,12 @@ namespace NebulaApp
         {
             if (ImGui::MenuItem("Mesh Renderer", nullptr, false, !e->meshRenderer)) e->meshRenderer = Nebula::MeshRendererComponent{};
             if (ImGui::MenuItem("Rijit cisim (fizik)", nullptr, false, !e->rigidBody)) e->rigidBody = Nebula::RigidBodyComponent{};
+            if (ImGui::MenuItem("Çarpıştırıcı", nullptr, false, !e->collider)) e->collider = Nebula::ColliderComponent{};
             if (ImGui::MenuItem("Döndürücü (animasyon)", nullptr, false, !e->rotator)) e->rotator = Nebula::RotatorComponent{};
             if (ImGui::MenuItem("İz (yörünge çizgisi)", nullptr, false, !e->trail)) e->trail = Nebula::TrailComponent{};
+            ImGui::SeparatorText("Oyun mantığı");
+            if (ImGui::MenuItem("Oyuncu kontrolü", nullptr, false, !e->playerController)) e->playerController = Nebula::PlayerControllerComponent{};
+            if (ImGui::MenuItem("Toplanabilir", nullptr, false, !e->pickup)) e->pickup = Nebula::PickupComponent{};
             ImGui::EndPopup();
         }
         if (ImGui::Button("Odaklan", ImVec2(-1.0f, 0.0f)) && c.focusEntity) c.focusEntity(e->id);
@@ -319,6 +461,36 @@ namespace NebulaApp
             ImGui::Checkbox("Izgara kamera hedefini izlesin", &env.gridFollowsCamera);
             HelpMarker("Izgara kamera hedefinin altına, çizgi aralığının katlarıyla taşınır: çizgiler dünyaya sabit kalır,\n"
                 "ızgara sonsuz bir zemin gibi görünür.");
+
+            ImGui::SeparatorText("Simülasyon modu");
+            for (int i = 0; i < static_cast<int>(Nebula::SimulationMode::Count); ++i)
+            {
+                const auto mode = static_cast<Nebula::SimulationMode>(i);
+                if (i > 0) ImGui::SameLine();
+                if (ImGui::RadioButton(mode == Nebula::SimulationMode::Physics ? "Fizik" : "Oyun", env.mode == mode)) env.mode = mode;
+            }
+            HelpMarker("Fizik modu: yalnızca fizik yasaları. Hız-Verlet, çarpışma anı adım içinde kesin bulunur (olay güdümlü),\n"
+                "Newton çarpma yasası, kalıcı temasta Signorini koşulu; kayıp enerji hesapta tutulur.\n\n"
+                "Oyun modu (yaklaşık yöntem): oyun motorlarındaki gibi yarı örtük Euler, ayrık çarpışma tespiti,\n"
+                "ardışık dürtüler, Baumgarte konum düzeltmesi ve sürtünme (Catto 2006). Hızlıdır, kararlıdır;\n"
+                "enerji korunmaz, küçük iç içe geçmeler olur.");
+            if (env.mode == Nebula::SimulationMode::Physics)
+            {
+                const double zero = 0.0, one = 1.0;
+                ImGui::SliderScalar("Çarpma katsayısı e", ImGuiDataType_Double, &env.restitution, &zero, &one, "%.3f");
+                HelpMarker("Newton'un çarpma yasası: çarpışma sonrası bağıl normal hız = -e × önceki.\n"
+                    "e = 1 tam esnek (kinetik enerji korunur), e = 0 tam esnek olmayan (cisimler birlikte kalır).\n"
+                    "e bir malzeme çiftinin özelliğidir; sahnedeki tüm çiftler için geçerlidir.");
+            }
+            else
+            {
+                ImGui::SliderInt("Çözücü yinelemesi", &env.solverIterations, 1, 50);
+                const double bMin = 0.0, bMax = 1.0, sMin = 0.0, sMax = 0.05, tMin = 0.0, tMax = 5.0;
+                ImGui::SliderScalar("Baumgarte β", ImGuiDataType_Double, &env.baumgarte, &bMin, &bMax, "%.2f");
+                ImGui::SliderScalar("İç içe geçme payı", ImGuiDataType_Double, &env.penetrationSlop, &sMin, &sMax, "%.4f m");
+                ImGui::SliderScalar("Sekme eşiği", ImGuiDataType_Double, &env.restitutionThreshold, &tMin, &tMax, "%.2f m/s");
+                HelpMarker("Yaklaşık yöntem parametreleri (Catto 2006; Box2D varsayılanları: 0,2 / 0,005 m / 1 m/s).");
+            }
 
             ImGui::SeparatorText("Fizik (dünya)");
             ImGui::DragScalarN("Yerçekimi (m/s²)", ImGuiDataType_Double, env.gravity, 3, 0.01f, nullptr, nullptr, "%.5f");
@@ -385,7 +557,23 @@ namespace NebulaApp
             HelpMarker("Kuvvetler: düzgün yerçekimi alanı ve Newton'un evrensel çekim yasası (nokta kütleler, yumuşatma yok).\n"
                 "İntegrasyon: hız-Verlet (Verlet 1967; Swope ve ark. 1982), simplektik: enerji hatası sınırlı kalır,\n"
                 "zamanla sürüklenmez (Hairer, Lubich & Wanner 2003). Konumlar çift duyarlıkla (double) tutulur.\n"
-                "Çarpışma ve dönme dinamiği henüz yok.");
+                "Çarpışma: fizik modunda olay güdümlü kesin yöntem, oyun modunda ardışık dürtüler (yaklaşık).\n"
+                "Dönme dinamiği henüz yok.");
+
+            ImGui::SeparatorText(env.mode == Nebula::SimulationMode::Physics ? "Çarpışma (fizik modu)" : "Çarpışma (oyun modu — yaklaşık)");
+            ImGui::Text("Çarpıştırıcı: %d   çarpışma: %llu", d.colliderCount, static_cast<unsigned long long>(d.collisions));
+            if (env.mode == Nebula::SimulationMode::Physics)
+            {
+                ImGui::Text("Kalıcı temas: %d   mesafe hatası: %.2e m", d.restingContacts, d.maxContactDrift);
+                if (d.overlappingPairs > 0)
+                    ImGui::TextColored(ImVec4(1.0f, 0.5f, 0.4f, 1.0f), "%d çift iç içe yerleştirilmiş: fiziksel değil, çarpışmaları atlanır", d.overlappingPairs);
+                if (d.eventLimitHit)
+                    ImGui::TextColored(ImVec4(1.0f, 0.5f, 0.4f, 1.0f), "Adımdaki olay sınırı aşıldı: adımın kalanı atlandı");
+            }
+            else
+            {
+                ImGui::Text("Temas: %d   en büyük iç içe geçme: %.4f m", d.gameContacts, d.maxPenetration);
+            }
 
             ImGui::SeparatorText("Korunum ölçümü");
             if (d.energyValid)
@@ -394,12 +582,18 @@ namespace NebulaApp
                 const double dE = E - d.baselineEnergy;
                 ImGui::Text("K = %.6g J   U = %.6g J", d.kineticEnergy, d.potentialEnergy);
                 ImGui::Text("E = %.9g J", E);
+                const bool gameMode = env.mode == Nebula::SimulationMode::Game;
+                if (!gameMode && d.dissipatedEnergy > 0.0)
+                    ImGui::Text("Çarpışmalarda dağılan: %.6g J", d.dissipatedEnergy);
+                const double balance = dE + (gameMode ? 0.0 : d.dissipatedEnergy);
                 if (std::fabs(d.baselineEnergy) > 0.0)
-                    ImGui::Text("ΔE / |E₀| = %.3e   (t₀ = %.3f s)", dE / std::fabs(d.baselineEnergy), d.baselineTime);
+                    ImGui::Text("(ΔE + dağılan) / |E₀| = %.3e   (t₀ = %.3f s)", balance / std::fabs(d.baselineEnergy), d.baselineTime);
                 else
-                    ImGui::Text("ΔE = %.3e J   (t₀ = %.3f s)", dE, d.baselineTime);
-                if (!d.energyConserved)
-                    ImGui::TextColored(ImVec4(1.0f, 0.75f, 0.3f, 1.0f), "Kinematik çekim kaynağı var: enerji korunmaz");
+                    ImGui::Text("ΔE + dağılan = %.3e J   (t₀ = %.3f s)", balance, d.baselineTime);
+                if (gameMode)
+                    ImGui::TextColored(ImVec4(1.0f, 0.75f, 0.3f, 1.0f), "Oyun modu: enerji hesabı tutulmaz (yaklaşık yöntem)");
+                else if (!d.energyConserved)
+                    ImGui::TextColored(ImVec4(1.0f, 0.75f, 0.3f, 1.0f), "Kinematik cisim dış iş yapıyor: enerji korunmaz");
                 const double p = std::sqrt(d.momentum[0] * d.momentum[0] + d.momentum[1] * d.momentum[1] + d.momentum[2] * d.momentum[2]);
                 ImGui::Text("Toplam momentum |P| = %.4g kg m/s", p);
                 const bool externalField = env.gravity[0] != 0.0 || env.gravity[1] != 0.0 || env.gravity[2] != 0.0;

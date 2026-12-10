@@ -5,11 +5,42 @@
 
 namespace Nebula
 {
+    const char* ColliderShapeName(ColliderShape shape)
+    {
+        switch (shape)
+        {
+        case ColliderShape::Sphere: return "Küre";
+        case ColliderShape::Plane: return "Sonsuz düzlem (zemin)";
+        default: return "?";
+        }
+    }
+
+    const char* SimulationModeName(SimulationMode mode)
+    {
+        switch (mode)
+        {
+        case SimulationMode::Physics: return "Fizik modu (kesin)";
+        case SimulationMode::Game: return "Oyun modu (yaklaşık yöntem)";
+        default: return "?";
+        }
+    }
+
     Entity& Scene::CreateEntity(const std::string& entityName)
     {
         Entity entity;
         entity.id = m_nextId++;
         entity.name = entityName.empty() ? "Nesne " + std::to_string(entity.id) : entityName;
+        m_entities.push_back(std::move(entity));
+        return m_entities.back();
+    }
+
+    Entity& Scene::CreateEntityWithId(const std::string& entityName, EntityId id)
+    {
+        if (id == InvalidEntity || Find(id)) return CreateEntity(entityName);
+        Entity entity;
+        entity.id = id;
+        entity.name = entityName.empty() ? "Nesne " + std::to_string(id) : entityName;
+        m_nextId = std::max(m_nextId, id + 1);
         m_entities.push_back(std::move(entity));
         return m_entities.back();
     }

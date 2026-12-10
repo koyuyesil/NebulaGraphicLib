@@ -479,6 +479,15 @@ namespace Nebula
         return m_supportsCompute;
     }
 
+    uint64_t OpenGLBackend::GetRenderTargetUITexture(const std::shared_ptr<RenderTarget>& target) const
+    {
+        if (!target) return 0;
+        const auto rt = std::static_pointer_cast<OpenGLRenderTargetResource>(target->GetNativeResource());
+        return rt->colorTexture;
+    }
+
+    bool OpenGLBackend::IsRenderTargetBottomUp() const { return true; }
+
     std::string OpenGLBackend::GetDeviceDescription() const
     {
         return m_deviceDescription;

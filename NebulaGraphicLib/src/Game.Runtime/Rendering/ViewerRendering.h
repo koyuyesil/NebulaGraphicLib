@@ -126,7 +126,8 @@ namespace NebulaApp
     Nebula::MeshDescription BuildGridMesh(float halfExtent, float step);
 
     // Bir primitive'i seçili görünüm moduyla (tel kafes, gizli çizgi, katı, X-ray, nokta) çizer.
+    // tint != nullptr: nesnenin kendi rengi (sRGB, 3 bileşen); ortak çizgi rengi ve renk geçişi yerine kullanılır.
     void SubmitPrimitive(Nebula::Renderer& renderer, const std::shared_ptr<Nebula::Material>& material,
         const FrameContext& frame, const EffectSettings& fx, const PrimitiveEntry& entry, const Mat4& model,
-        float fogNear, float fogFar, float dpiScale);
+        float fogNear, float fogFar, float dpiScale, const float* tint = nullptr);
 }

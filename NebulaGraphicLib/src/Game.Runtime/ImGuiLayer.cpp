@@ -2,6 +2,7 @@
 
 #include "imgui.h"
 #include "imgui_impl_win32.h"
+#include "ImGuizmo.h"
 #if defined(NEBULA_ENABLE_D3D11)
 #include "imgui_impl_dx11.h"
 #include <d3d11.h>
@@ -66,6 +67,9 @@ namespace NebulaApp
         // NavEnableKeyboard bilinçli olarak kapalı: açıkken odaktaki panel tüm klavyeyi
         // sahiplenir ve viewer kısayolları (M, F, WASD...) çalışmaz.
         io.IniFilename = "imgui_viewer.ini";
+        // Kenetlenebilir (docking) pencereler: ImGui docking dalı (v1.92.8-docking).
+        io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;
+        io.ConfigWindowsMoveFromTitleBarOnly = true; // sahne penceresinde sürükleme kamerayı döndürsün, pencereyi taşımasın
         ApplyNebulaStyle(dpiScale);
 
         m_backend = renderer.GetBackendType();
@@ -104,6 +108,7 @@ namespace NebulaApp
 #endif
         ImGui_ImplWin32_NewFrame();
         ImGui::NewFrame();
+        ImGuizmo::BeginFrame();
     }
 
     void ImGuiLayer::Render()
