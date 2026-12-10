@@ -8,12 +8,27 @@
 #include <algorithm>
 #include <stdexcept>
 #include <string>
+#include <unordered_map>
 #include <utility>
 
 namespace Nebula
 {
     namespace
     {
+#if defined(NEBULA_ENABLE_OPENGL)
+        // Eşzamansız okumalar: bilet -> kopya buffer + çit (fence).
+        struct PendingReadback { GLuint buffer = 0; GLsync fence = nullptr; GLsizeiptr size = 0; };
+        std::unordered_map<uint32_t, PendingReadback> g_readbacks;
+        uint32_t g_nextReadbackTicket = 1;
+
+        void ReleaseReadback(PendingReadback& r)
+        {
+            if (r.fence) glDeleteSync(r.fence);
+            if (r.buffer) glDeleteBuffers(1, &r.buffer);
+            r = {};
+        }
+#endif
+
         struct OpenGLMeshResource final : BackendResource
         {
 #if defined(NEBULA_ENABLE_OPENGL)
@@ -543,6 +558,53 @@ namespace Nebula
 #endif
     }
 
+    uint32_t OpenGLBackend::BeginReadback(const std::shared_ptr<GpuBuffer>& buffer, uint32_t firstElement, uint32_t elementCount)
+    {
+#if defined(NEBULA_ENABLE_OPENGL)
+        const GLsizeiptr stride = buffer->GetDescription().elementSize;
+        const auto source = std::static_pointer_cast<OpenGLBufferResource>(buffer->GetNativeResource());
+        PendingReadback pending;
+        pending.size = stride * elementCount;
+        glGenBuffers(1, &pending.buffer);
+        glBindBuffer(GL_COPY_WRITE_BUFFER, pending.buffer);
+        glBufferData(GL_COPY_WRITE_BUFFER, pending.size, nullptr, GL_STREAM_READ);
+        glMemoryBarrier(GL_BUFFER_UPDATE_BARRIER_BIT); // compute yazmaları kopyadan önce görünür olsun
+        glBindBuffer(GL_COPY_READ_BUFFER, source->buffer);
+        glCopyBufferSubData(GL_COPY_READ_BUFFER, GL_COPY_WRITE_BUFFER, firstElement * stride, 0, pending.size);
+        glBindBuffer(GL_COPY_READ_BUFFER, 0);
+        glBindBuffer(GL_COPY_WRITE_BUFFER, 0);
+        pending.fence = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
+        glFlush(); // çitin GPU'ya ulaşması için
+        const uint32_t ticket = g_nextReadbackTicket++;
+        if (g_nextReadbackTicket == 0) g_nextReadbackTicket = 1;
+        g_readbacks[ticket] = pending;
+        return ticket;
+#else
+        (void)buffer; (void)firstElement; (void)elementCount;
+        return 0;
+#endif
+    }
+
+    bool OpenGLBackend::TryCompleteReadback(uint32_t ticket, void* destination)
+    {
+#if defined(NEBULA_ENABLE_OPENGL)
+        const auto it = g_readbacks.find(ticket);
+        if (it == g_readbacks.end()) return false;
+        // Zaman aşımı 0: çit henüz geçilmediyse beklemeden döner.
+        const GLenum status = glClientWaitSync(it->second.fence, 0, 0);
+        if (status != GL_ALREADY_SIGNALED && status != GL_CONDITION_SATISFIED) return false;
+        glBindBuffer(GL_COPY_WRITE_BUFFER, it->second.buffer);
+        glGetBufferSubData(GL_COPY_WRITE_BUFFER, 0, it->second.size, destination);
+        glBindBuffer(GL_COPY_WRITE_BUFFER, 0);
+        ReleaseReadback(it->second);
+        g_readbacks.erase(it);
+        return true;
+#else
+        (void)ticket; (void)destination;
+        return false;
+#endif
+    }
+
     void OpenGLBackend::DrawProcedural(const ProceduralDraw& draw)
     {
 #if defined(NEBULA_ENABLE_OPENGL)
@@ -659,6 +721,8 @@ namespace Nebula
 #if defined(NEBULA_ENABLE_OPENGL)
         if (m_glrc)
         {
+            for (auto& entry : g_readbacks) ReleaseReadback(entry.second);
+            g_readbacks.clear();
             if (m_emptyVertexArray != 0)
             {
                 glDeleteVertexArrays(1, &m_emptyVertexArray);

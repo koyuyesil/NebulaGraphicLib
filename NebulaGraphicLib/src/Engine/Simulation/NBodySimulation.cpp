@@ -347,6 +347,165 @@ void main()
 }
 )glsl";
 
+        // Görelilik kayıp konisi (Schwarzschild): v << c (E ~ 1) ile yaklaşan bir cisim olay ufkuna ancak kara deliğe göre
+        // özgül açısal momentumu J < 4GM/c ise düşer (Shapiro & Teukolsky 1983, §12.4; MTW 1973, §25.5).
+        // Leapfrog'un drift aşamasında her cisim yarım adım hızıyla doğru boyunca ilerler; bağıl yörünge bu adımda en yakın
+        // noktasından geçtiyse (r·u işaret değiştirdi) ve bu nokta yumuşatma bölgesindeyse (r_min < ε: orada yörünge
+        // çözülemez), yakalama koşulu küresel potansiyelde korunan J ile sınanır. r_min > ε ise yörünge çözülmüştür ve
+        // en yakın geçiş 4GM/c^2 ölçeğinin milyonlarca katıdır: yakalama yoktur. Kütle, momentum ve kütle merkezi korunur.
+        // Sabitler: d[0] = (dt, ε², G, N), d[1] = (kara delik 0, kara delik 1, 4G/c, -).
+        const char* HlslLossCone = R"hlsl(
+cbuffer SimData : register(b0) { float4 d[16]; };
+StructuredBuffer<float4>   Acc : register(t0);
+RWStructuredBuffer<float4> Pos : register(u0);
+RWStructuredBuffer<float4> Vel : register(u1);
+
+groupshared float4 sumMomentum[256];
+groupshared float3 sumMoment[256];
+
+[numthreads(256, 1, 1)]
+void CSMain(uint3 gid : SV_GroupID, uint3 lid : SV_GroupThreadID)
+{
+    const uint  n     = (uint)(d[0].w + 0.5f);
+    const uint  self  = (uint)((gid.x == 0 ? d[1].x : d[1].y) + 0.5f);
+    const uint  other = (uint)((gid.x == 0 ? d[1].y : d[1].x) + 0.5f);
+    const float dt    = d[0].x;
+    const float eps2  = d[0].y;
+    const float4 bp = Pos[self];
+    const float4 bv = Vel[self];
+    const float4 op = Pos[other];
+    const float3 bu = bv.xyz - Acc[self].xyz * (0.5f * dt);   // kara deliğin drift (yarım adım) hızı
+    const float  jc = d[1].z * bp.w;                          // J_kritik = 4GM/c
+
+    float4 mom = float4(0, 0, 0, 0);
+    float3 mx = float3(0, 0, 0);
+    if (bp.w > 0.0f)
+    {
+        for (uint i = lid.x; i < n; i += 256)
+        {
+            if (i == self || i == other) continue;
+            const float4 p = Pos[i];
+            if (p.w <= 0.0f) continue;
+            const float4 v = Vel[i];
+            const float3 u  = v.xyz - Acc[i].xyz * (0.5f * dt) - bu;  // drift sırasındaki bağıl hız
+            const float3 d1 = p.xyz - bp.xyz;                         // adım sonu bağıl konum
+            const float3 d0 = d1 - u * dt;                            // adım başı bağıl konum
+            const float s0 = dot(d0, u);
+            if (!(s0 < 0.0f && dot(d1, u) >= 0.0f)) continue;         // en yakın geçiş bu adımda
+            const float uu = max(dot(u, u), 1e-30f);
+            if (dot(d0, d0) - s0 * s0 / uu > eps2) continue;          // en yakın geçiş çözülmüş: r_min > ε
+            const float3 j = cross(d1, u);
+            if (dot(j, j) >= jc * jc) continue;                       // J < 4GM/c: olay ufkuna düşer
+            if (op.w > 0.0f)
+            {
+                const float3 dq = p.xyz - op.xyz;
+                if (dot(dq, dq) < dot(d1, d1)) continue;              // öteki kara delik daha yakın: onun taraması karar verir
+            }
+            mom += float4(p.w * v.xyz, p.w);
+            mx += p.w * p.xyz;
+            Pos[i] = float4(p.xyz, 0.0f);
+            Vel[i] = float4(v.xyz, (float)((uint)(v.w + 0.5f) | 8u));
+        }
+    }
+    sumMomentum[lid.x] = mom;
+    sumMoment[lid.x] = mx;
+    GroupMemoryBarrierWithGroupSync();
+    for (uint stride = 128; stride > 0; stride >>= 1)
+    {
+        if (lid.x < stride)
+        {
+            sumMomentum[lid.x] += sumMomentum[lid.x + stride];
+            sumMoment[lid.x] += sumMoment[lid.x + stride];
+        }
+        GroupMemoryBarrierWithGroupSync();
+    }
+    if (lid.x == 0 && sumMomentum[0].w > 0.0f)
+    {
+        const float m = bp.w + sumMomentum[0].w;
+        Pos[self] = float4((bp.w * bp.xyz + sumMoment[0]) / m, m);
+        Vel[self] = float4((bp.w * bv.xyz + sumMomentum[0].xyz) / m, bv.w);
+    }
+}
+)hlsl";
+
+        const char* GlslLossCone = R"glsl(#version 430 core
+layout(local_size_x = 256) in;
+layout(std430, binding = 0) readonly buffer AccBuf { vec4 Acc[]; };
+layout(std430, binding = 4)          buffer PosBuf { vec4 Pos[]; };
+layout(std430, binding = 5)          buffer VelBuf { vec4 Vel[]; };
+uniform vec4 u_Data[16];
+
+shared vec4 sumMomentum[256];
+shared vec3 sumMoment[256];
+
+// Görelilik kayıp konisi: J < 4GM/c (Shapiro & Teukolsky 1983, §12.4). Ayrıntı HLSL sürümünde.
+void main()
+{
+    uint  n     = uint(u_Data[0].w + 0.5);
+    uint  lid   = gl_LocalInvocationID.x;
+    uint  self  = uint((gl_WorkGroupID.x == 0u ? u_Data[1].x : u_Data[1].y) + 0.5);
+    uint  other = uint((gl_WorkGroupID.x == 0u ? u_Data[1].y : u_Data[1].x) + 0.5);
+    float dt    = u_Data[0].x;
+    float eps2  = u_Data[0].y;
+    vec4 bp = Pos[self];
+    vec4 bv = Vel[self];
+    vec4 op = Pos[other];
+    vec3 bu = bv.xyz - Acc[self].xyz * (0.5 * dt);
+    float jc = u_Data[1].z * bp.w;
+
+    vec4 mom = vec4(0.0);
+    vec3 mx = vec3(0.0);
+    if (bp.w > 0.0)
+    {
+        for (uint i = lid; i < n; i += 256u)
+        {
+            if (i == self || i == other) continue;
+            vec4 p = Pos[i];
+            if (p.w <= 0.0) continue;
+            vec4 v = Vel[i];
+            vec3 u  = v.xyz - Acc[i].xyz * (0.5 * dt) - bu;
+            vec3 d1 = p.xyz - bp.xyz;
+            vec3 d0 = d1 - u * dt;
+            float s0 = dot(d0, u);
+            if (!(s0 < 0.0 && dot(d1, u) >= 0.0)) continue;
+            float uu = max(dot(u, u), 1e-30);
+            if (dot(d0, d0) - s0 * s0 / uu > eps2) continue;
+            vec3 j = cross(d1, u);
+            if (dot(j, j) >= jc * jc) continue;
+            if (op.w > 0.0)
+            {
+                vec3 dq = p.xyz - op.xyz;
+                if (dot(dq, dq) < dot(d1, d1)) continue;
+            }
+            mom += vec4(p.w * v.xyz, p.w);
+            mx += p.w * p.xyz;
+            Pos[i] = vec4(p.xyz, 0.0);
+            Vel[i] = vec4(v.xyz, float(uint(v.w + 0.5) | 8u));
+        }
+    }
+    sumMomentum[lid] = mom;
+    sumMoment[lid] = mx;
+    memoryBarrierShared();
+    barrier();
+    for (uint stride = 128u; stride > 0u; stride >>= 1u)
+    {
+        if (lid < stride)
+        {
+            sumMomentum[lid] += sumMomentum[lid + stride];
+            sumMoment[lid] += sumMoment[lid + stride];
+        }
+        memoryBarrierShared();
+        barrier();
+    }
+    if (lid == 0u && sumMomentum[0].w > 0.0)
+    {
+        float m = bp.w + sumMomentum[0].w;
+        Pos[self] = vec4((bp.w * bp.xyz + sumMoment[0]) / m, m);
+        Vel[self] = vec4((bp.w * bv.xyz + sumMomentum[0].xyz) / m, bv.w);
+    }
+}
+)glsl";
+
         const char* HlslDraw = R"hlsl(
 cbuffer DrawData : register(b0) { float4 d[16]; };
 StructuredBuffer<float4> Pos : register(t0);
@@ -367,12 +526,13 @@ VSOutput VSMain(uint id : SV_VertexID)
     const uint  tag = (uint)(V.w + 0.5f);
     const bool  hole = (tag & 2u) != 0;
     const bool  dead = (tag & 8u) != 0;
+    const bool  dark = (tag & 16u) != 0;      // karanlık madde: ışık yaymaz
 
     VSOutput o;
     // Matrisler column-major; float4x4(c0..c3) transpoz kurar, bu yüzden mul(v, M^T) == M * v.
     float4 clip = mul(float4(P.xyz, 1.0f), float4x4(d[0], d[1], d[2], d[3]));
     float radius = markerPass ? d[7].y : (hole ? 0.0f : d[4].x);   // kara delik ışık yaymaz
-    if (dead) radius = 0.0f;
+    if (dead || (dark && d[10].x < 0.5f)) radius = 0.0f;
     clip.xy += c * radius * 2.0f / d[4].zw * clip.w;  // piksel sabit boyut: noktasal kaynak
     clip.z = clip.z * 0.5f + clip.w * 0.5f;           // GL [-1,1] -> D3D [0,1]
     o.Position = clip;
@@ -380,8 +540,9 @@ VSOutput VSMain(uint id : SV_VertexID)
     o.Marker = markerPass ? 1.0f : 0.0f;
 
     float3 color;
-    if (d[5].w < 0.5f) color = (tag & 1u) ? d[6].rgb : d[5].rgb;
+    if (d[5].w < 0.5f) color = (tag & 32u) ? d[11].rgb : ((tag & 1u) ? d[6].rgb : d[5].rgb);
     else               color = lerp(d[5].rgb, d[6].rgb, saturate(length(V.xyz) / d[6].w));
+    if (dark) color *= d[10].y;
     o.Color = markerPass ? d[8].rgb : color * d[4].y;
     return o;
 }
@@ -422,18 +583,20 @@ void main()
     uint tag  = uint(V.w + 0.5);
     bool hole = (tag & 2u) != 0u;
     bool dead = (tag & 8u) != 0u;
+    bool dark = (tag & 16u) != 0u;
 
     vec4 clip = mat4(u_Data[0], u_Data[1], u_Data[2], u_Data[3]) * vec4(P.xyz, 1.0);
     float radius = markerPass ? u_Data[7].y : (hole ? 0.0 : u_Data[4].x);
-    if (dead) radius = 0.0;
+    if (dead || (dark && u_Data[10].x < 0.5)) radius = 0.0;
     clip.xy += c * radius * 2.0 / u_Data[4].zw * clip.w;
     gl_Position = clip;
     v_Corner = c;
     v_Marker = markerPass ? 1.0 : 0.0;
 
     vec3 color;
-    if (u_Data[5].w < 0.5) color = (tag & 1u) != 0u ? u_Data[6].rgb : u_Data[5].rgb;
+    if (u_Data[5].w < 0.5) color = (tag & 32u) != 0u ? u_Data[11].rgb : ((tag & 1u) != 0u ? u_Data[6].rgb : u_Data[5].rgb);
     else                   color = mix(u_Data[5].rgb, u_Data[6].rgb, clamp(length(V.xyz) / u_Data[6].w, 0.0, 1.0));
+    if (dark) color *= u_Data[10].y;
     v_Color = markerPass ? u_Data[8].rgb : color * u_Data[4].y;
 }
 )glsl";
@@ -485,12 +648,21 @@ void main()
 
         struct Float4 { float x, y, z, w; };
 
-        constexpr uint32_t TagSecondGalaxy = 1, TagBlackHole = 2, TagBulge = 4;
+        constexpr uint32_t TagSecondGalaxy = 1, TagBlackHole = 2, TagBulge = 4, TagHalo = 16, TagThirdGalaxy = 32;
 
         // Tek bir galaksinin denge modeli (G = 1): kara delik + Hernquist bulge + üstel disk.
         struct GalaxyModel
         {
             double blackHoleMass, bulgeMass, bulgeScale, diskMass, scaleLength, scaleHeight, softening, toomreQ;
+            // Hernquist 1990 karanlık madde halosu (Springel, Di Matteo & Hernquist 2005, §2.1); haloCut yarıçapında kesilir.
+            double haloMass = 0.0, haloScale = 1.0, haloCut = 0.0;
+
+            double HaloEnclosed(double r) const // M(<r) = M_H r² / (r + a)², r <= r_cut
+            {
+                if (haloMass <= 0.0) return 0.0;
+                const double x = std::min(r, haloCut);
+                return haloMass * x * x / ((x + haloScale) * (x + haloScale));
+            }
 
             double SurfaceDensity(double R) const // Σ(R) = Σ0 exp(-R/R_d), Σ0 = M_d / (2π R_d^2)
             {
@@ -508,7 +680,8 @@ void main()
                 const double hole = blackHoleMass * R * R / std::pow(R * R + softening * softening, 1.5);
                 // Hernquist 1990: M(<r) = M r^2 / (r + a)^2  ->  v^2 = G M r / (r + a)^2
                 const double bulge = bulgeMass * R / ((R + bulgeScale) * (R + bulgeScale));
-                return disk + hole + bulge;
+                const double halo = HaloEnclosed(R) / R;   // küresel: v² = G M(<r) / r
+                return disk + hole + bulge + halo;
             }
 
             double Omega2(double R) const { return CircularVelocity2(R) / (R * R); }
@@ -533,7 +706,7 @@ void main()
             {
                 const double x = r / scaleLength;
                 return blackHoleMass + bulgeMass * r * r / ((r + bulgeScale) * (r + bulgeScale))
-                    + diskMass * (1.0 - (1.0 + x) * std::exp(-x));
+                    + diskMass * (1.0 - (1.0 + x) * std::exp(-x)) + HaloEnclosed(r);
             }
         };
 
@@ -543,18 +716,21 @@ void main()
         {
             std::vector<double> logR, sigma2, psi;
 
-            void Build(const GalaxyModel& m)
+            void Build(const GalaxyModel& m) { Build(m, m.bulgeMass, m.bulgeScale, 1e30); }
+
+            // Bileşen: kütle M, ölçek a, rCut'ta kesilmiş Hernquist yoğunluğu; potansiyel modelin tüm kütlesinden.
+            void Build(const GalaxyModel& m, double componentMass, double componentScale, double rCut)
             {
                 const int n = 600;
-                const double rMin = 1e-4 * m.bulgeScale, rMax = 2000.0 * m.bulgeScale;
+                const double rMin = 1e-4 * componentScale, rMax = 2000.0 * componentScale;
                 logR.resize(n); sigma2.resize(n); psi.resize(n);
                 std::vector<double> r(n), rho(n), integrand(n), force(n);
                 for (int i = 0; i < n; ++i)
                 {
                     logR[i] = std::log(rMin) + (std::log(rMax) - std::log(rMin)) * i / (n - 1);
                     r[i] = std::exp(logR[i]);
-                    const double a = m.bulgeScale;
-                    rho[i] = m.bulgeMass * a / (2.0 * Pi * r[i] * std::pow(r[i] + a, 3.0)); // Hernquist yoğunluğu
+                    const double a = componentScale;
+                    rho[i] = r[i] > rCut ? 0.0 : componentMass * a / (2.0 * Pi * r[i] * std::pow(r[i] + a, 3.0)); // Hernquist yoğunluğu
                     force[i] = m.EnclosedMass(r[i]) / (r[i] * r[i]);
                     integrand[i] = rho[i] * force[i];
                 }
@@ -566,7 +742,7 @@ void main()
                     const double dr = r[i + 1] - r[i];
                     accRho += 0.5 * (integrand[i] + integrand[i + 1]) * dr;
                     accPsi += 0.5 * (force[i] + force[i + 1]) * dr;
-                    sigma2[i] = accRho / rho[i];
+                    sigma2[i] = rho[i] > 0.0 ? accRho / rho[i] : 0.0;
                     psi[i] = accPsi;
                 }
             }
@@ -582,9 +758,10 @@ void main()
             }
         };
 
-        void BuildGalaxy(std::vector<Float4>& pos, std::vector<Float4>& vel, uint32_t first, uint32_t count,
-            const GalaxyModel& model, double cutoff, float bulgeFraction, const V3& center, const V3& velocity,
-            const V3& normal, uint32_t galaxyTag, std::mt19937& rng)
+        // Bileşenler sırayla yazılır: [kara delik], bulge, disk, halo.
+        void BuildGalaxyParts(std::vector<Float4>& pos, std::vector<Float4>& vel, uint32_t first, const GalaxyModel& model,
+            double cutoff, bool hasBlackHole, uint32_t bulgeCount, uint32_t diskCount, uint32_t haloCount,
+            const V3& center, const V3& velocity, const V3& normal, uint32_t galaxyTag, std::mt19937& rng)
         {
             std::uniform_real_distribution<double> uniform(1e-9, 1.0 - 1e-9);
             std::normal_distribution<double> gauss(0.0, 1.0);
@@ -594,12 +771,12 @@ void main()
             const V3 e1 = Normalize(helper - n * Dot(helper, n));
             const V3 e2 = Cross(n, e1); // e1 x e2 = n: dönüş açısal momentumu n yönünde
 
-            // 0: kara delik
-            pos[first] = { float(center.x), float(center.y), float(center.z), float(model.blackHoleMass) };
-            vel[first] = { float(velocity.x), float(velocity.y), float(velocity.z), float(galaxyTag | TagBlackHole) };
-
-            const uint32_t bulgeCount = std::min(count - 2, static_cast<uint32_t>(std::lround((count - 1) * bulgeFraction)));
-            const uint32_t diskCount = count - 1 - bulgeCount;
+            if (hasBlackHole)
+            {
+                pos[first] = { float(center.x), float(center.y), float(center.z), float(model.blackHoleMass) };
+                vel[first] = { float(velocity.x), float(velocity.y), float(velocity.z), float(galaxyTag | TagBlackHole) };
+            }
+            const uint32_t base = first + (hasBlackHole ? 1u : 0u);
 
             // Hernquist bulge: M(<r)/M = s², s = r/(r+a)  ->  r = a s / (1 - s); 40a'da kesilir.
             if (bulgeCount > 0)
@@ -621,8 +798,8 @@ void main()
                     do { v = V3{ gauss(rng), gauss(rng), gauss(rng) } * sigma; } while (std::sqrt(Dot(v, v)) > 0.95 * vEscape); // Hernquist 1993
                     const V3 p = center + dir * r;
                     const V3 w = velocity + v;
-                    pos[first + 1 + k] = { float(p.x), float(p.y), float(p.z), float(bulgeParticleMass) };
-                    vel[first + 1 + k] = { float(w.x), float(w.y), float(w.z), float(galaxyTag | TagBulge) };
+                    pos[base + k] = { float(p.x), float(p.y), float(p.z), float(bulgeParticleMass) };
+                    vel[base + k] = { float(w.x), float(w.y), float(w.z), float(galaxyTag | TagBulge) };
                 }
             }
 
@@ -657,10 +834,47 @@ void main()
                 const V3 tangential = e1 * (-std::sin(phi)) + e2 * std::cos(phi);
                 const V3 p = center + radial * R + n * z;
                 const V3 v = velocity + radial * vR + tangential * vPhi + n * vZ;
-                const uint32_t index = first + 1 + bulgeCount + k;
+                const uint32_t index = base + bulgeCount + k;
                 pos[index] = { float(p.x), float(p.y), float(p.z), float(particleMass) };
                 vel[index] = { float(v.x), float(v.y), float(v.z), float(galaxyTag) };
             }
+
+            // Hernquist halo: M(<r)/M(<r_cut) = (s/s_cut)², s = r/(r+a) -> r = a s/(1-s). Hızlar izotropik Jeans
+            // denkleminden (tüm bileşenlerin kütlesiyle), kaçış hızının 0,95'iyle sınırlı (Hernquist 1993, §2.2).
+            if (haloCount > 0)
+            {
+                BulgeJeansTable jeans;
+                jeans.Build(model, model.haloMass, model.haloScale, model.haloCut);
+                const double sCut = model.haloCut / (model.haloCut + model.haloScale);
+                const double haloParticleMass = model.HaloEnclosed(model.haloCut) / haloCount;
+                for (uint32_t k = 0; k < haloCount; ++k)
+                {
+                    const double sq = sCut * std::sqrt(uniform(rng));
+                    const double r = model.haloScale * sq / (1.0 - sq);
+                    const double cosT = 2.0 * uniform(rng) - 1.0, sinT = std::sqrt(1.0 - cosT * cosT), phi = 2.0 * Pi * uniform(rng);
+                    const V3 dir{ sinT * std::cos(phi), sinT * std::sin(phi), cosT };
+                    double s2, psi;
+                    jeans.Lookup(r, s2, psi);
+                    const double sigma = std::sqrt(std::max(s2, 0.0));
+                    const double vEscape = std::sqrt(2.0 * psi);
+                    V3 v;
+                    do { v = V3{ gauss(rng), gauss(rng), gauss(rng) } * sigma; } while (std::sqrt(Dot(v, v)) > 0.95 * vEscape);
+                    const V3 p = center + dir * r;
+                    const V3 w = velocity + v;
+                    const uint32_t index = base + bulgeCount + diskCount + k;
+                    pos[index] = { float(p.x), float(p.y), float(p.z), float(haloParticleMass) };
+                    vel[index] = { float(w.x), float(w.y), float(w.z), float(galaxyTag | TagHalo) };
+                }
+            }
+        }
+
+        void BuildGalaxy(std::vector<Float4>& pos, std::vector<Float4>& vel, uint32_t first, uint32_t count,
+            const GalaxyModel& model, double cutoff, float bulgeFraction, const V3& center, const V3& velocity,
+            const V3& normal, uint32_t galaxyTag, std::mt19937& rng)
+        {
+            const uint32_t bulgeCount = std::min(count - 2, static_cast<uint32_t>(std::lround((count - 1) * bulgeFraction)));
+            const uint32_t diskCount = count - 1 - bulgeCount;
+            BuildGalaxyParts(pos, vel, first, model, cutoff, true, bulgeCount, diskCount, 0, center, velocity, normal, galaxyTag, rng);
         }
     }
 
@@ -678,6 +892,7 @@ void main()
         m_driftShader = renderer.CreateComputeShader({ language, hlsl ? HlslDrift : GlslDrift, "NBody Kick-Drift" });
         m_accreteShader = renderer.CreateComputeShader({ language, hlsl ? HlslAccrete : GlslAccrete, "NBody Sink Accretion" });
         m_mergeShader = renderer.CreateComputeShader({ language, hlsl ? HlslMerge : GlslMerge, "NBody Black Hole Merger" });
+        m_lossConeShader = renderer.CreateComputeShader({ language, hlsl ? HlslLossCone : GlslLossCone, "NBody Relativistic Loss Cone" });
 
         ShaderDescription draw;
         draw.language = language;
@@ -697,6 +912,7 @@ void main()
         m_driftShader.reset();
         m_accreteShader.reset();
         m_mergeShader.reset();
+        m_lossConeShader.reset();
         m_drawShader.reset();
         m_count = 0;
         m_renderer = nullptr;
@@ -769,11 +985,173 @@ void main()
         m_blackHoles[1].initialMass = static_cast<float>(model2.blackHoleMass);
         m_mergeTime = -1.0;
         m_softening = setup.softening;
+        {
+            const GalaxyModel* models[2] = { &model1, &model2 };
+            const uint32_t counts[2] = { count1, count2 };
+            for (int g = 0; g < 2; ++g)
+            {
+                const uint32_t bulgeCount = std::min(counts[g] - 2, static_cast<uint32_t>(std::lround((counts[g] - 1) * setup.bulgeParticleFraction)));
+                m_bulgeParticleMass[g] = bulgeCount > 0 ? static_cast<float>(models[g]->bulgeMass / bulgeCount) : 0.0f;
+            }
+        }
         m_time = 0.0;
         m_steps = 0;
         m_sceneRadius = static_cast<float>(r0 * 0.5 + setup.diskCutoff * std::max(model1.scaleLength, model2.scaleLength));
 
         DispatchForces(0.0f); // a(x0): ilk adımın ilk yarım kick'i için
+        UpdateBlackHoleInfo();
+    }
+
+    LocalGroupSetup LocalGroupSetup::Canonical()
+    {
+        // van der Marel ve ark. 2012, ApJ 753, 9 (Paper III), kanonik model.
+        LocalGroupSetup s;
+        LocalGroupGalaxy& mw = s.galaxies[0];
+        mw.name = "Samanyolu";
+        mw.virialMassMsun = 1.5e12; mw.concentration = 9.56; mw.haloScaleKpc = 62.5;              // Tablo 2, §3.1
+        mw.diskMassMsun = 0.75e11; mw.diskScaleKpc = 3.0; mw.diskHeightKpc = 0.3;                // Tablo 2, Tablo 1
+        mw.bulgeMassMsun = 1.0e10; mw.bulgeEffectiveKpc = 0.6;                                     // Tablo 1
+        mw.blackHoleMassMsun = 4.1e6;                                                              // §2.1 (Gültekin ve ark. 2009)
+        mw.spin[0] = 0; mw.spin[1] = 0; mw.spin[2] = -1;                                           // §3.2: Güneş X-Y'de saat yönünde döner
+        mw.particleWeight[0] = 500000; mw.particleWeight[1] = 750000; mw.particleWeight[2] = 100000; // Tablo 1
+
+        LocalGroupGalaxy& m31 = s.galaxies[1];
+        m31.name = "Andromeda (M31)";
+        m31.virialMassMsun = 1.5e12; m31.concentration = 9.56; m31.haloScaleKpc = 62.5;
+        m31.diskMassMsun = 1.2e11; m31.diskScaleKpc = 5.0; m31.diskHeightKpc = 0.5;
+        m31.bulgeMassMsun = 1.9e10; m31.bulgeEffectiveKpc = 1.0;
+        m31.blackHoleMassMsun = 1.5e8;                                                             // §2.1
+        m31.positionKpc[0] = -378.9; m31.positionKpc[1] = 612.7; m31.positionKpc[2] = -283.1;     // §3.4
+        m31.velocityKms[0] = 72.6; m31.velocityKms[1] = -69.7; m31.velocityKms[2] = 50.9;         // Tablo 2
+        m31.spin[0] = -0.412; m31.spin[1] = -0.767; m31.spin[2] = -0.492;                          // §3.2
+        m31.particleWeight[0] = 500000; m31.particleWeight[1] = 1200000; m31.particleWeight[2] = 190000;
+
+        LocalGroupGalaxy& m33 = s.galaxies[2];
+        m33.name = "Üçgen (M33)";
+        m33.virialMassMsun = 0.15e12; m33.concentration = 11.37; m33.haloScaleKpc = 24.9;
+        m33.diskMassMsun = 0.09e11; m33.diskScaleKpc = 1.3; m33.diskHeightKpc = 0.13;
+        m33.bulgeMassMsun = 0.0; m33.bulgeEffectiveKpc = 0.0;                                     // çekirdeksiz (Tablo 1)
+        m33.blackHoleMassMsun = 0.0;                                                               // < 3e3 M☉ (§2.1): ihmal
+        m33.positionKpc[0] = -476.1; m33.positionKpc[1] = 491.1; m33.positionKpc[2] = -412.9;     // §3.4
+        m33.velocityKms[0] = 43.1; m33.velocityKms[1] = 101.3; m33.velocityKms[2] = 138.8;        // Tablo 2
+        // Paper III dönme eksenini yalnızca gökyüzü geometrisiyle verir (Tablo 1: i = 52,9°, PA = 4,0°, yaklaşan taraf N,
+        // yakın taraf W). Galaktosentrik vektöre çevrildi; aynı dönüşüm M31 geometrisinden makaledeki vektörü ~1° içinde verir.
+        m33.spin[0] = 0.2529; m33.spin[1] = 0.8822; m33.spin[2] = -0.3973;
+        m33.particleWeight[0] = 50000; m33.particleWeight[1] = 93000; m33.particleWeight[2] = 0;
+        return s;
+    }
+
+    void NBodySimulation::ResetLocalGroup(const LocalGroupSetup& setup)
+    {
+        const PhysicalUnitSystem& u = setup.units;
+        const double M0 = u.massMsun, L0 = u.lengthKpc, V0 = u.VelocityKms();
+        const uint32_t count = std::max(4u * GroupSize, (setup.particleCount + GroupSize - 1) / GroupSize * GroupSize);
+
+        // Parçacık sayıları Tablo 1 oranlarıyla: bileşenlerin parçacık kütle oranları makaledekiyle aynı kalır.
+        int holes = 0;
+        double totalWeight = 0.0;
+        for (const LocalGroupGalaxy& g : setup.galaxies)
+        {
+            if (g.blackHoleMassMsun > 0.0) ++holes;
+            for (double w : g.particleWeight) totalWeight += w;
+        }
+        if (holes != 2) throw std::runtime_error("Yerel Kume: tam olarak iki galakside kara delik olmali (izlenen kara delik sayisi 2).");
+        uint32_t parts[3][3] = {};
+        uint32_t assigned = 0;
+        for (int g = 0; g < 3; ++g)
+            for (int c = 0; c < 3; ++c)
+            {
+                parts[g][c] = static_cast<uint32_t>(std::llround((count - holes) * setup.galaxies[g].particleWeight[c] / totalWeight));
+                assigned += parts[g][c];
+            }
+        parts[0][1] = static_cast<uint32_t>(int64_t(parts[0][1]) + int64_t(count - holes) - int64_t(assigned)); // yuvarlama artığı: MW diski
+
+        // Kozmoloji (Klypin ve ark. 2011, Bolshoi): H0 = 70 km/s/Mpc, Ω_m = 0,27.
+        // Δ_vir = 18π² + 82x - 39x², x = Ω_m - 1 (Bryan & Norman 1998, ApJ 495, 80; kritik yoğunluğa göre).
+        const double G = PhysicalUnitSystem::GravitationalConstant;
+        const double H = 0.070;                                  // km/s/kpc
+        const double rhoCrit = 3.0 * H * H / (8.0 * Pi * G);     // M☉ / kpc³
+        const double x = 0.27 - 1.0;
+        const double deltaVir = 18.0 * Pi * Pi + 82.0 * x - 39.0 * x * x;
+
+        GalaxyModel models[3];
+        double galaxyMass[3] = {};
+        for (int g = 0; g < 3; ++g)
+        {
+            const LocalGroupGalaxy& src = setup.galaxies[g];
+            GalaxyModel& m = models[g];
+            m = GalaxyModel{};
+            m.blackHoleMass = src.blackHoleMassMsun / M0;
+            m.bulgeMass = parts[g][2] > 0 ? src.bulgeMassMsun / M0 : 0.0;
+            // R^1/4 bulge, aynı etkin yarıçaplı Hernquist profiliyle temsil edilir: R_e = 1,8153 a (Hernquist 1990, denklem 38).
+            m.bulgeScale = std::max(src.bulgeEffectiveKpc / 1.8153, 1e-3) / L0;
+            m.diskMass = src.diskMassMsun / M0;
+            m.scaleLength = src.diskScaleKpc / L0;
+            m.scaleHeight = src.diskHeightKpc / L0;
+            m.softening = setup.softeningKpc / L0;
+            m.toomreQ = setup.toomreQ;
+            // Halo (Paper III §2.1; Paper II Ek A): M_vir,h = M_vir - M_d - M_b - M_KD. Hernquist ve NFW profillerinin
+            // r -> 0 yoğunlukları eşitlenir: M_H / (2π a²) = M_vir,h / (4π r_s² f(c)), f(c) = ln(1+c) - c/(1+c), r_s = r_vir / c.
+            const double rVir = std::cbrt(3.0 * src.virialMassMsun / (4.0 * Pi * deltaVir * rhoCrit));
+            const double rs = rVir / src.concentration;
+            const double c = src.concentration;
+            const double f = std::log(1.0 + c) - c / (1.0 + c);
+            const double haloVirial = src.virialMassMsun - src.diskMassMsun - src.bulgeMassMsun - src.blackHoleMassMsun;
+            const double a = src.haloScaleKpc;
+            m.haloMass = haloVirial * a * a / (2.0 * rs * rs * f) / M0;
+            m.haloScale = a / L0;
+            m.haloCut = setup.haloCutoff * a / L0;
+            galaxyMass[g] = m.blackHoleMass + m.bulgeMass + m.diskMass + m.HaloEnclosed(m.haloCut);
+        }
+
+        // Kütle merkezi çerçevesi (Galaktosentrik başlangıç koşullarının yalnızca ötelenmesi; dinamiği değiştirmez).
+        V3 centers[3], velocities[3], com{}, comVel{};
+        double totalMass = 0.0;
+        for (int g = 0; g < 3; ++g)
+        {
+            const LocalGroupGalaxy& src = setup.galaxies[g];
+            centers[g] = V3{ src.positionKpc[0], src.positionKpc[1], src.positionKpc[2] } * (1.0 / L0);
+            velocities[g] = V3{ src.velocityKms[0], src.velocityKms[1], src.velocityKms[2] } * (1.0 / V0);
+            com = com + centers[g] * galaxyMass[g];
+            comVel = comVel + velocities[g] * galaxyMass[g];
+            totalMass += galaxyMass[g];
+        }
+        com = com * (1.0 / totalMass);
+        comVel = comVel * (1.0 / totalMass);
+
+        std::vector<Float4> positions(count), velocitiesOut(count), zeros(count, Float4{ 0, 0, 0, 0 });
+        std::mt19937 rng(setup.seed);
+        const uint32_t tags[3] = { 0u, TagSecondGalaxy, TagThirdGalaxy };
+        uint32_t first = 0;
+        int hole = 0;
+        double sceneRadius = 0.0;
+        for (int g = 0; g < 3; ++g)
+        {
+            const LocalGroupGalaxy& src = setup.galaxies[g];
+            const bool hasHole = src.blackHoleMassMsun > 0.0;
+            const V3 c = centers[g] - com, v = velocities[g] - comVel;
+            BuildGalaxyParts(positions, velocitiesOut, first, models[g], setup.diskCutoff, hasHole, parts[g][2], parts[g][1], parts[g][0],
+                c, v, V3{ src.spin[0], src.spin[1], src.spin[2] }, tags[g], rng);
+            if (hasHole && hole < 2)
+            {
+                m_blackHoleIndex[hole] = first;
+                m_blackHoles[hole] = {};
+                m_blackHoles[hole].initialMass = static_cast<float>(models[g].blackHoleMass);
+                m_bulgeParticleMass[hole] = parts[g][1] > 0 ? static_cast<float>(models[g].diskMass / parts[g][1]) : 0.0f; // ışıklı parçacık kütlesi
+                ++hole;
+            }
+            first += (hasHole ? 1u : 0u) + parts[g][0] + parts[g][1] + parts[g][2];
+            sceneRadius = std::max(sceneRadius, std::sqrt(Dot(c, c)) + setup.diskCutoff * models[g].scaleLength);
+        }
+
+        CreateBuffers(positions.data(), velocitiesOut.data(), zeros.data(), count);
+        m_mergeTime = -1.0;
+        m_softening = static_cast<float>(setup.softeningKpc / L0);
+        m_time = 0.0;
+        m_steps = 0;
+        m_sceneRadius = static_cast<float>(sceneRadius);
+
+        DispatchForces(0.0f); // a(x0)
         UpdateBlackHoleInfo();
     }
 
@@ -817,7 +1195,20 @@ void main()
             force.groupsX = m_count / GroupSize;
             m_renderer->Dispatch(force);
 
-            if (settings.blackHoleSinks)
+            if (settings.blackHoleSinks && settings.captureModel == CaptureModel::RelativisticLossCone)
+            {
+                ComputeDispatch capture;
+                capture.shader = m_lossConeShader;
+                capture.readBuffers[0] = m_accelerations;
+                capture.writeBuffers[0] = m_positions;
+                capture.writeBuffers[1] = m_velocities;
+                SetVec4(capture.constants, 0, dt, m_softening * m_softening, 1.0f, static_cast<float>(m_count));
+                SetVec4(capture.constants, 1, static_cast<float>(m_blackHoleIndex[0]), static_cast<float>(m_blackHoleIndex[1]),
+                    4.0f / std::max(settings.speedOfLight, 1e-6f), 0); // J_kritik / M = 4G/c (G = 1)
+                capture.groupsX = 2; // kara delik başına bir iş grubu
+                m_renderer->Dispatch(capture);
+            }
+            else if (settings.blackHoleSinks)
             {
                 // Adım sonunda konum ve hızlar eşzamanlı: yutma, ardından kara delik birleşmesi.
                 ComputeDispatch accrete;
@@ -841,9 +1232,133 @@ void main()
         }
     }
 
-    void NBodySimulation::UpdateBlackHoleInfo()
+    void NBodySimulation::RequestBlackHoleInfo()
     {
         if (!IsReady()) return;
+        for (uint32_t t : m_infoTickets) if (t != 0) return; // önceki okuma sürüyor
+        for (int i = 0; i < 2; ++i)
+        {
+            m_infoTickets[2 * i] = m_renderer->BeginReadback(m_positions, m_blackHoleIndex[i], 1);
+            m_infoTickets[2 * i + 1] = m_renderer->BeginReadback(m_velocities, m_blackHoleIndex[i], 1);
+        }
+        m_infoRequestTime = m_time;
+        m_infoStale = false;
+    }
+
+    void NBodySimulation::PollBlackHoleInfo()
+    {
+        if (!IsReady()) return;
+        bool pending = false, any = false;
+        for (int k = 0; k < 4; ++k)
+        {
+            if (m_infoTickets[k] == 0) continue;
+            any = true;
+            if (m_renderer->TryCompleteReadback(m_infoTickets[k], m_infoData[k])) m_infoTickets[k] = 0;
+            else pending = true;
+        }
+        if (!any || pending) return;
+        if (m_infoStale) { m_infoStale = false; return; }
+        for (int i = 0; i < 2; ++i)
+        {
+            const float* p = m_infoData[2 * i];
+            const float* v = m_infoData[2 * i + 1];
+            BlackHoleState& b = m_blackHoles[i];
+            b.position[0] = p[0]; b.position[1] = p[1]; b.position[2] = p[2];
+            b.velocity[0] = v[0]; b.velocity[1] = v[1]; b.velocity[2] = v[2];
+            b.mass = p[3];
+            b.alive = p[3] > 0.0f;
+        }
+        if (m_mergeTime < 0.0 && (!m_blackHoles[0].alive || !m_blackHoles[1].alive))
+        {
+            m_mergeTime = m_infoRequestTime; // okuma aralığı kadar gecikmeyle gözlenir
+        }
+    }
+
+    void NBodySimulation::RequestGalaxyCenters()
+    {
+        if (!IsReady() || m_centerTickets[0] != 0 || m_centerTickets[1] != 0) return;
+        m_centerTickets[0] = m_renderer->BeginReadback(m_positions, 0, m_count);
+        m_centerTickets[1] = m_renderer->BeginReadback(m_velocities, 0, m_count);
+        m_centerRequestTime = m_time;
+        m_centerStale = false;
+    }
+
+    void NBodySimulation::PollGalaxyCenters()
+    {
+        if (!IsReady() || (m_centerTickets[0] == 0 && m_centerTickets[1] == 0)) return;
+        static std::vector<Float4> pos, vel;
+        pos.resize(m_count);
+        vel.resize(m_count);
+        if (m_centerTickets[0] != 0 && m_renderer->TryCompleteReadback(m_centerTickets[0], pos.data())) m_centerTickets[0] = 0;
+        if (m_centerTickets[1] != 0 && m_renderer->TryCompleteReadback(m_centerTickets[1], vel.data())) m_centerTickets[1] = 0;
+        if (m_centerTickets[0] != 0 || m_centerTickets[1] != 0) return;
+        if (m_centerStale) { m_centerStale = false; return; }
+
+        // Daralan küre: ışıklı (yıldız) parçacıkların kütle merkezinden başla; her adımda yarıçapı %2,5 küçült ve
+        // içerideki parçacıkların kütle merkezini yeniden al; küredeki parçacık sayısı başlangıcın %5'ine (en az 64)
+        // inince dur (Power ve ark. 2003, §2.5). Karanlık madde, kara delik ve yutulmuş parçacıklar dışarıda bırakılır.
+        std::vector<uint32_t> members;
+        for (int g = 0; g < 3; ++g)
+        {
+            members.clear();
+            for (uint32_t i = 0; i < m_count; ++i)
+            {
+                const uint32_t tag = static_cast<uint32_t>(vel[i].w + 0.5f);
+                if ((tag & (TagBlackHole | 8u | TagHalo)) != 0 || pos[i].w <= 0.0f) continue;
+                const int id = (tag & TagThirdGalaxy) ? 2 : ((tag & TagSecondGalaxy) ? 1 : 0);
+                if (id == g) members.push_back(i);
+            }
+            GalaxyCenter& c = m_centers[g];
+            c = {};
+            if (members.size() < 64) continue;
+            auto centerOf = [&](const V3& at, double r2, V3& com, V3& cov, uint32_t& n) {
+                double m = 0.0;
+                com = {}; cov = {}; n = 0;
+                for (uint32_t i : members)
+                {
+                    const V3 p{ pos[i].x, pos[i].y, pos[i].z };
+                    const V3 d = p - at;
+                    if (Dot(d, d) > r2) continue;
+                    com = com + p * pos[i].w;
+                    cov = cov + V3{ vel[i].x, vel[i].y, vel[i].z } * pos[i].w;
+                    m += pos[i].w;
+                    ++n;
+                }
+                if (m > 0.0) { com = com * (1.0 / m); cov = cov * (1.0 / m); }
+            };
+            V3 center, velocity;
+            uint32_t n = 0;
+            centerOf(V3{}, 1e30, center, velocity, n);
+            double r = 0.0;
+            for (uint32_t i : members)
+            {
+                const V3 d = V3{ pos[i].x, pos[i].y, pos[i].z } - center;
+                r = std::max(r, std::sqrt(Dot(d, d)));
+            }
+            const uint32_t stopAt = std::max<uint32_t>(64, static_cast<uint32_t>(members.size() / 20));
+            for (int it = 0; it < 2000 && n > stopAt; ++it)
+            {
+                r *= 0.975;
+                V3 nc, nv;
+                uint32_t nn = 0;
+                centerOf(center, r * r, nc, nv, nn);
+                if (nn < stopAt) break;
+                center = nc; velocity = nv; n = nn;
+            }
+            c.position[0] = float(center.x); c.position[1] = float(center.y); c.position[2] = float(center.z);
+            c.velocity[0] = float(velocity.x); c.velocity[1] = float(velocity.y); c.velocity[2] = float(velocity.z);
+            c.particles = n;
+            c.valid = true;
+        }
+        m_centerTime = m_centerRequestTime;
+    }
+
+    void NBodySimulation::UpdateBlackHoleInfo()
+    {
+        if (m_centerTickets[0] != 0 || m_centerTickets[1] != 0) m_centerStale = true;
+        for (GalaxyCenter& c : m_centers) c = {};
+        if (!IsReady()) return;
+        for (uint32_t t : m_infoTickets) if (t != 0) { m_infoStale = true; break; } // bekleyen okuma artık eski
         for (int i = 0; i < 2; ++i)
         {
             Float4 p{}, v{};
@@ -881,6 +1396,8 @@ void main()
         s.mergeTime = m_mergeTime;
         s.softening = m_softening;
         s.sceneRadius = m_sceneRadius;
+        s.bulgeParticleMass[0] = m_bulgeParticleMass[0];
+        s.bulgeParticleMass[1] = m_bulgeParticleMass[1];
         return s;
     }
 
@@ -897,6 +1414,8 @@ void main()
         m_mergeTime = s.mergeTime;
         m_softening = s.softening;
         m_sceneRadius = s.sceneRadius;
+        m_bulgeParticleMass[0] = s.bulgeParticleMass[0];
+        m_bulgeParticleMass[1] = s.bulgeParticleMass[1];
         UpdateBlackHoleInfo();
     }
 
@@ -916,6 +1435,8 @@ void main()
         SetVec4(draw.constants, 6, SrgbToLinear(settings.colorB[0]), SrgbToLinear(settings.colorB[1]), SrgbToLinear(settings.colorB[2]),
             std::max(settings.speedScale, 1e-3f));
         SetVec4(draw.constants, 9, 0.0f, 0, 0, 0);
+        SetVec4(draw.constants, 10, settings.showDarkMatter ? 1.0f : 0.0f, settings.darkMatterBrightness, 0, 0);
+        SetVec4(draw.constants, 11, SrgbToLinear(settings.colorC[0]), SrgbToLinear(settings.colorC[1]), SrgbToLinear(settings.colorC[2]), 0);
         draw.state = { DepthMode::Disabled, BlendMode::Additive, false };
         draw.topology = PrimitiveTopology::Triangles;
         draw.vertexCount = m_count * 6;

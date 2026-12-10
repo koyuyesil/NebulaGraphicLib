@@ -160,7 +160,13 @@
     <ClCompile Include="src/Engine/Simulation/NBodySimulation.cpp">
       <Filter>Kaynak Dosyalar</Filter>
     </ClCompile>
+    <ClCompile Include="src/Engine/Simulation/GravitationalWaves.cpp">
+      <Filter>Kaynak Dosyalar</Filter>
+    </ClCompile>
     <ClInclude Include="src/Engine/Simulation/NBodySimulation.h">
+      <Filter>Üst Bilgi Dosyaları</Filter>
+    </ClInclude>
+    <ClInclude Include="src/Engine/Simulation/GravitationalWaves.h">
       <Filter>Üst Bilgi Dosyaları</Filter>
     </ClInclude>
   </ItemGroup>

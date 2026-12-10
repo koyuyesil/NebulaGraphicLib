@@ -165,6 +165,7 @@
     <ClCompile Include="src/Engine/Graphics/Renderer/Resources.cpp" />
     <ClCompile Include="src/Engine/Graphics/PostProcess/PostProcessChain.cpp" />
     <ClCompile Include="src/Engine/Simulation/NBodySimulation.cpp" />
+    <ClCompile Include="src/Engine/Simulation/GravitationalWaves.cpp" />
     <ClCompile Include="src/Engine/Simulation/BlackHoleRenderer.cpp" />
     <ClCompile Include="src\glad.c" />
     <ClCompile Include="src\Game.Runtime\ImGuiLayer.cpp" />
@@ -190,6 +191,7 @@
     <ClInclude Include="src/Engine/Graphics/Renderer/Resources.h" />
     <ClInclude Include="src/Engine/Graphics/PostProcess/PostProcessChain.h" />
     <ClInclude Include="src/Engine/Simulation/NBodySimulation.h" />
+    <ClInclude Include="src/Engine/Simulation/GravitationalWaves.h" />
     <ClInclude Include="src/Engine/Simulation/BlackHoleRenderer.h" />
     <ClInclude Include="src\Game.Runtime\ImGuiLayer.h" />
     <ClInclude Include="src\Game.Runtime\ViewerMath.h" />

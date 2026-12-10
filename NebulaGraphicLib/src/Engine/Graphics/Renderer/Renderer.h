@@ -40,6 +40,9 @@ namespace Nebula
         void Dispatch(const ComputeDispatch& dispatch);
         void DrawProcedural(const ProceduralDraw& draw);
         void ReadGpuBuffer(const std::shared_ptr<GpuBuffer>& buffer, uint32_t firstElement, uint32_t elementCount, void* destination);
+        // Eşzamansız okuma (bkz. IRenderBackend): 0 = geçersiz bilet.
+        uint32_t BeginReadback(const std::shared_ptr<GpuBuffer>& buffer, uint32_t firstElement, uint32_t elementCount);
+        bool TryCompleteReadback(uint32_t ticket, void* destination);
         std::string GetDeviceDescription() const;
 
         BackendType GetBackendType() const;

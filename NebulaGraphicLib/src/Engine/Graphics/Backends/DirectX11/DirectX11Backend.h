@@ -30,6 +30,8 @@ namespace Nebula
         void Dispatch(const ComputeDispatch& dispatch) override;
         void DrawProcedural(const ProceduralDraw& draw) override;
         void ReadGpuBuffer(const std::shared_ptr<GpuBuffer>& buffer, uint32_t firstElement, uint32_t elementCount, void* destination) override;
+        uint32_t BeginReadback(const std::shared_ptr<GpuBuffer>& buffer, uint32_t firstElement, uint32_t elementCount) override;
+        bool TryCompleteReadback(uint32_t ticket, void* destination) override;
         std::string GetDeviceDescription() const override;
 
         std::shared_ptr<Mesh> CreateMesh(const MeshDescription& description) override;

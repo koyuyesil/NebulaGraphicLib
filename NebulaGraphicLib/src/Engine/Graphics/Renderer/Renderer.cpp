@@ -187,6 +187,27 @@ namespace Nebula
         m_backend->ReadGpuBuffer(buffer, firstElement, elementCount, destination);
     }
 
+    uint32_t Renderer::BeginReadback(const std::shared_ptr<GpuBuffer>& buffer, uint32_t firstElement, uint32_t elementCount)
+    {
+        if (!buffer || elementCount == 0) return 0;
+        const auto& d = buffer->GetDescription();
+        if (static_cast<uint64_t>(firstElement) + elementCount > d.elementCount)
+        {
+            throw std::out_of_range("Renderer::BeginReadback: aralik buffer disinda.");
+        }
+        if (!m_commandBuffer.IsEmpty())
+        {
+            Flush();
+        }
+        return m_backend->BeginReadback(buffer, firstElement, elementCount);
+    }
+
+    bool Renderer::TryCompleteReadback(uint32_t ticket, void* destination)
+    {
+        if (ticket == 0 || !destination) return false;
+        return m_backend->TryCompleteReadback(ticket, destination);
+    }
+
     std::string Renderer::GetDeviceDescription() const
     {
         return m_backend->GetDeviceDescription();

@@ -8,6 +8,7 @@
 #include <cstring>
 #include <stdexcept>
 #include <string>
+#include <unordered_map>
 #include <utility>
 
 #if defined(_WIN32) && defined(NEBULA_ENABLE_D3D11)
@@ -107,6 +108,10 @@ namespace Nebula
         }
 
         Microsoft::WRL::ComPtr<ID3D11Device> g_device;
+        // Eşzamansız okumalar: bilet -> staging buffer.
+        struct PendingReadback { Microsoft::WRL::ComPtr<ID3D11Buffer> staging; uint32_t size = 0; };
+        std::unordered_map<uint32_t, PendingReadback> g_readbacks;
+        uint32_t g_nextReadbackTicket = 1;
         Microsoft::WRL::ComPtr<ID3D11DeviceContext> g_context;
         Microsoft::WRL::ComPtr<IDXGISwapChain> g_swapChain;
         Microsoft::WRL::ComPtr<ID3D11RenderTargetView> g_backBufferView;
@@ -670,6 +675,50 @@ namespace Nebula
 #endif
     }
 
+    uint32_t DirectX11Backend::BeginReadback(const std::shared_ptr<GpuBuffer>& buffer, uint32_t firstElement, uint32_t elementCount)
+    {
+#if defined(_WIN32) && defined(NEBULA_ENABLE_D3D11)
+        const uint32_t stride = buffer->GetDescription().elementSize;
+        const auto source = std::static_pointer_cast<DirectX11BufferResource>(buffer->GetNativeResource());
+        PendingReadback pending;
+        pending.size = stride * elementCount;
+        D3D11_BUFFER_DESC sd{};
+        sd.ByteWidth = pending.size;
+        sd.Usage = D3D11_USAGE_STAGING;
+        sd.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+        ThrowIfFailed(g_device->CreateBuffer(&sd, nullptr, &pending.staging), "CreateBuffer failed for readback staging buffer.");
+        const D3D11_BOX box{ firstElement * stride, 0, 0, (firstElement + elementCount) * stride, 1, 1 };
+        g_context->CopySubresourceRegion(pending.staging.Get(), 0, 0, 0, 0, source->buffer.Get(), 0, &box);
+        const uint32_t ticket = g_nextReadbackTicket++;
+        if (g_nextReadbackTicket == 0) g_nextReadbackTicket = 1;
+        g_readbacks[ticket] = std::move(pending);
+        return ticket;
+#else
+        (void)buffer; (void)firstElement; (void)elementCount;
+        return 0;
+#endif
+    }
+
+    bool DirectX11Backend::TryCompleteReadback(uint32_t ticket, void* destination)
+    {
+#if defined(_WIN32) && defined(NEBULA_ENABLE_D3D11)
+        const auto it = g_readbacks.find(ticket);
+        if (it == g_readbacks.end()) return false;
+        D3D11_MAPPED_SUBRESOURCE mapped{};
+        // DO_NOT_WAIT: GPU kopyayı henüz bitirmediyse DXGI_ERROR_WAS_STILL_DRAWING döner, CPU beklemez.
+        const HRESULT hr = g_context->Map(it->second.staging.Get(), 0, D3D11_MAP_READ, D3D11_MAP_FLAG_DO_NOT_WAIT, &mapped);
+        if (hr == DXGI_ERROR_WAS_STILL_DRAWING) return false;
+        ThrowIfFailed(hr, "Map failed for readback staging buffer.");
+        std::memcpy(destination, mapped.pData, it->second.size);
+        g_context->Unmap(it->second.staging.Get(), 0);
+        g_readbacks.erase(it);
+        return true;
+#else
+        (void)ticket; (void)destination;
+        return false;
+#endif
+    }
+
     void DirectX11Backend::DrawProcedural(const ProceduralDraw& draw)
     {
 #if defined(_WIN32) && defined(NEBULA_ENABLE_D3D11)
@@ -701,11 +750,14 @@ namespace Nebula
         g_context->PSSetShader(shaderResource->pixelShader.Get(), nullptr, 0);
         g_context->VSSetConstantBuffers(0, 1, g_constantBuffer.GetAddressOf());
         g_context->PSSetConstantBuffers(0, 1, g_constantBuffer.GetAddressOf());
+        // Buffer'lar hem vertex hem pixel shader'a bağlanır (GL'de SSBO'lar tüm aşamalarda görünür).
         g_context->VSSetShaderResources(0, MaxBufferBindings, srvs);
+        g_context->PSSetShaderResources(0, MaxBufferBindings, srvs);
         g_context->Draw(draw.vertexCount, 0);
 
         ID3D11ShaderResourceView* nullSrvs[MaxBufferBindings] = {};
         g_context->VSSetShaderResources(0, MaxBufferBindings, nullSrvs);
+        g_context->PSSetShaderResources(0, MaxBufferBindings, nullSrvs);
 #else
         (void)draw;
 #endif
@@ -766,6 +818,7 @@ namespace Nebula
     {
 #if defined(_WIN32) && defined(NEBULA_ENABLE_D3D11)
         ReleaseSizeDependentResources();
+        g_readbacks.clear();
         if (g_context) g_context->ClearState();
         for (auto& row : g_rasterizerStates) for (auto& s : row) s.Reset();
         for (auto& s : g_depthStates) s.Reset();

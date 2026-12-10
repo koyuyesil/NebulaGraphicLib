@@ -63,6 +63,10 @@ namespace Nebula
         virtual void DrawProcedural(const ProceduralDraw& draw) = 0;
         // GPU buffer'ının bir aralığını CPU'ya kopyalar (eşzamanlı; yalnızca tanı ve backend geçişi için).
         virtual void ReadGpuBuffer(const std::shared_ptr<GpuBuffer>& buffer, uint32_t firstElement, uint32_t elementCount, void* destination) = 0;
+        // Eşzamansız okuma: kopya GPU kuyruğuna eklenir, CPU beklemez. TryCompleteReadback veri hazırsa kopyalayıp
+        // true döner (ve bileti serbest bırakır); hazır değilse beklemeden false döner. Her karede sorgulanabilir.
+        virtual uint32_t BeginReadback(const std::shared_ptr<GpuBuffer>& buffer, uint32_t firstElement, uint32_t elementCount) = 0;
+        virtual bool TryCompleteReadback(uint32_t ticket, void* destination) = 0;
         // Kullanılan cihazın adı / API sürümü (tanı amaçlı).
         virtual std::string GetDeviceDescription() const = 0;
 
