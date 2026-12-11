@@ -369,3 +369,7 @@ FodyWeavers.xsd
 /enc_temp_folder/**/*
 # ImGui pencere yerleşimi (çalışma zamanında oluşur)
 imgui_viewer.ini
+
+# Nebula düzenleyici: betik derleme çıktıları ve kullanıcıya özel dosyalar
+NebulaGraphicLib/Scripts/.build/
+recent_scenes.txt

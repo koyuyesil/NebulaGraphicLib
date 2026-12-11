@@ -13,6 +13,7 @@
 
 #include <cstdint>
 #include <string>
+#include <vector>
 
 namespace NebulaApp
 {
@@ -22,6 +23,7 @@ namespace NebulaApp
 		uint32_t pendingHeight = 0;
 		bool resizePending = false;
 		bool suppressQuit = false; // backend geçişinde pencere kapatılırken uygulama sonlanmasın
+		std::vector<std::string> droppedFiles; // Gezgin'den pencereye bırakılan dosyalar (UTF-8); uygulama boşaltır
 	};
 	extern WindowEvents g_windowEvents;
 

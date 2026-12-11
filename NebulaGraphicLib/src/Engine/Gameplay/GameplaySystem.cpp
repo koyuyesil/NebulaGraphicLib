@@ -41,7 +41,7 @@ namespace Nebula
     bool GameplaySystem::HasGameplay(const Scene& scene)
     {
         for (const Entity& e : scene.Entities())
-            if (e.active && (e.playerController || e.pickup)) return true;
+            if (e.active && (e.playerController || e.pickup || (e.script && e.script->enabled))) return true;
         return false;
     }
 

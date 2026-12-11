@@ -9,7 +9,9 @@
 #endif
 #include <windows.h>
 #include <commdlg.h>
+#include <shellapi.h>
 #pragma comment(lib, "comdlg32.lib")
+#pragma comment(lib, "shell32.lib")
 #endif
 
 namespace NebulaApp
@@ -66,7 +68,28 @@ namespace NebulaApp
         ofn.Flags = OFN_OVERWRITEPROMPT | OFN_NOCHANGEDIR;
         return GetSaveFileNameW(&ofn) ? Narrow(file) : std::string();
     }
+    std::string OpenModelFileDialog(void* ownerWindow)
+    {
+        static constexpr wchar_t ModelFilter[] =
+            L"3D model (*.obj; *.gltf; *.glb)\0*.obj;*.gltf;*.glb\0Wavefront OBJ (*.obj)\0*.obj\0glTF 2.0 (*.gltf; *.glb)\0*.gltf;*.glb\0Tüm dosyalar (*.*)\0*.*\0";
+        wchar_t file[MAX_PATH] = L"";
+        OPENFILENAMEW ofn{};
+        ofn.lStructSize = sizeof(ofn);
+        ofn.hwndOwner = static_cast<HWND>(ownerWindow);
+        ofn.lpstrFilter = ModelFilter;
+        ofn.lpstrFile = file;
+        ofn.nMaxFile = MAX_PATH;
+        ofn.Flags = OFN_PATHMUSTEXIST | OFN_FILEMUSTEXIST | OFN_NOCHANGEDIR;
+        return GetOpenFileNameW(&ofn) ? Narrow(file) : std::string();
+    }
+
+    void OpenInShell(const std::string& path)
+    {
+        ShellExecuteW(nullptr, L"open", Widen(path).c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+    }
 #else
+    std::string OpenModelFileDialog(void*) { return {}; }
+    void OpenInShell(const std::string&) {}
     std::string OpenSceneFileDialog(void*) { return {}; }
     std::string SaveSceneFileDialog(void*, const std::string&) { return {}; }
 #endif

@@ -455,3 +455,30 @@ durulunca değişiklik varsa tek adım kaydedilir; bu yüzden yeni bileşenler e
 dosyaya yazıldığı için geri almada seçim korunur. Pencere başlığındaki `*` kaydedilmemiş değişikliği gösterir.
 
 **Nesne rengi**: `MeshRendererComponent::useColor/color`; kapalıyken Efekt ayarlarındaki ortak renk kullanılır.
+
+## Betikler (C++), 3B model içe aktarma ve komut sistemi
+
+**C++ betikleri** (`include/NebulaScript.h`, `src/Engine/Scripting/`): oyun kodu `Scripts/*.cpp` içinde yazılır, makinedeki
+Visual Studio derleyicisiyle (MSVC, `vswhere` ile bulunur) tek bir DLL'e derlenir.
+- Betik `Script` sınıfından türer, `NEBULA_SCRIPT(Ad)` ile kaydedilir; `OnCreate`, `OnUpdate(dt)`, `OnDestroy`.
+- DLL ile motor arasında yalnız C ABI vardır (`NebulaHost` işlev tablosu, sürüm numarası): derleyici ayarı veya STL sürümü
+  farkı motoru bozmaz. Betik sahneye yalnız bu tablodan erişir; kuvvet ve dürtü fiziğe verilir (F = m a, J = m Δv).
+- Kare sırası: `GameplaySystem::PrePhysics` (girdi, kuvvetler sıfırlanır) → **betikler** → fizik → `PostPhysics`.
+- Bir betik çökerse (erişim ihlali vb.) SEH ile yakalanır, yalnız o örnek durur, Konsol'a yazılır; düzenleyici çalışmaya devam eder.
+- **Sıcak yükleme**: her derleme benzersiz adlı DLL üretir (yüklü olan kilitlidir). Başarılı derlemede örnekler `OnDestroy` ile
+  kapatılır, eski DLL boşaltılır, yenisi yüklenir; oynarken örnekler bir sonraki karede yeni kodla yeniden oluşur.
+- Kod penceresi: dosya listesi, düzenleyici (Consolas), Kaydet (Ctrl+S, kaydedince derle), Derle (Ctrl+B); derleme hatasına
+  tıklamak dosyayı açıp satıra gider. Konsol: betik günlüğü ve derleme iletileri. Açılışta betikler arka planda derlenir.
+- Sahne dosyası: `script "Sınıf" etkin`. Hazır sahne "Betik örneği" `Scripts/Ornekler.cpp` sınıflarını kullanır.
+
+**3B model içe aktarma** (`src/Engine/Assets/ModelImporter`, `Game.Runtime/Editor/ModelLibrary`): Wavefront OBJ (çokgenler
+yelpaze üçgenlemesiyle, kenarlar çokgen çevresi; negatif dizinler) ve glTF 2.0 (`.gltf`, `.glb`; cgltf, MIT). glTF düğüm ağacı
+dünya matrisleriyle düzleştirilir, determinantı negatif dönüşümde sarma yönü çevrilir. Mesh adı `model:<yol>`; yol çalışma
+klasörüne göreli yazılır, sahne açılınca eksik modeller dosyadan yüklenir. Dosya → 3D model içe aktar (Ctrl+I) veya dosyayı
+pencereye sürükleyip bırakma. Sınır küresi 5 cm–50 m dışındaki modeller Transform ölçeğiyle 1 m'ye getirilir (geometri değişmez).
+
+**Komut sistemi** (`Game.Runtime/Editor/EditorCommands`): her eylem bir kez kaydedilir (kimlik, kategori, ikon, kısayol,
+etkinlik/işaret koşulu, eylem). Menüler, komut paleti (Ctrl+Shift+P; Türkçe harfler katlanarak bulanık arama, son kullanılanlar
+önce) ve Yardım → Kısayollar aynı kayıttan beslenir. İkonlar Windows'un vektör ikon fontundan (Segoe Fluent Icons / Segoe MDL2
+Assets); font yoksa yalnız metin gösterilir. Sahne penceresinde sürüklemeden sağ tık bağlam menüsü açar. Son açılan sahneler
+`recent_scenes.txt`.

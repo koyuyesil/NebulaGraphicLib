@@ -79,6 +79,40 @@ namespace NebulaApp
         : m_renderer(renderer), m_generators(std::move(generators)), m_entries(m_generators.size())
     {
         for (size_t i = 0; i < m_generators.size(); ++i) m_entries[i].name = m_generators[i]->Name();
+        m_builtInCount = m_generators.size();
+    }
+
+    namespace
+    {
+        // Hazır veriyi döndüren üretici (içe aktarılan modeller).
+        class DataGenerator final : public IPrimitiveGenerator
+        {
+        public:
+            DataGenerator(std::string name, PrimitiveData data) : m_name(std::move(name)), m_data(std::move(data)) {}
+            std::string Name() const override { return m_name; }
+            PrimitiveData Generate() const override { return m_data; }
+
+        private:
+            std::string m_name;
+            PrimitiveData m_data;
+        };
+    }
+
+    int PrimitiveCache::AddMesh(const std::string& name, PrimitiveData data)
+    {
+        auto generator = std::make_shared<DataGenerator>(name, std::move(data));
+        const int existing = Find(name);
+        if (existing >= 0)
+        {
+            m_generators[static_cast<size_t>(existing)] = generator;
+            m_entries[static_cast<size_t>(existing)] = PrimitiveEntry{};
+            m_entries[static_cast<size_t>(existing)].name = name;
+            return existing;
+        }
+        m_generators.push_back(generator);
+        m_entries.emplace_back();
+        m_entries.back().name = name;
+        return static_cast<int>(m_entries.size() - 1);
     }
 
     int PrimitiveCache::Find(const std::string& name) const

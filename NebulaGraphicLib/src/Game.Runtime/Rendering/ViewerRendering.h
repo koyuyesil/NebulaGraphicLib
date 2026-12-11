@@ -111,11 +111,16 @@ namespace NebulaApp
         int Find(const std::string& name) const;
         PrimitiveEntry& Get(size_t index, bool needFeatureLines, float creaseAngle);
         void Clear() { m_entries.clear(); }
+        // Dışarıdan gelen mesh (içe aktarılan model). Aynı adda varsa yerine konur (yeniden içe aktarma). Dizin döner.
+        int AddMesh(const std::string& name, PrimitiveData data);
+        // Yerleşik primitif sayısı: bu dizinden sonrakiler içe aktarılmış modellerdir.
+        size_t BuiltInCount() const { return m_builtInCount; }
 
     private:
         Nebula::Renderer& m_renderer;
         std::vector<std::shared_ptr<IPrimitiveGenerator>> m_generators;
         std::vector<PrimitiveEntry> m_entries;
+        size_t m_builtInCount = 0;
     };
 
     // Model matrisi: T · Rz · Ry · Rx · S (sütun vektörü kuralı).

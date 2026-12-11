@@ -9,9 +9,13 @@
 #include "OrbitCamera.h"
 
 #include <functional>
+#include <string>
+#include <vector>
 
 namespace NebulaApp
 {
+    class ModelLibrary;
+
     struct EditorSelection
     {
         Nebula::EntityId entity = Nebula::InvalidEntity;
@@ -24,7 +28,17 @@ namespace NebulaApp
         PrimitiveCache& meshes;
         const EffectSettings& effects;
         std::function<void(Nebula::EntityId)> focusEntity;   // kamerayı nesneye odaklar
+        // İsteğe bağlı (boşsa ilgili arayüz gizlenir):
+        const std::vector<std::string>* scriptClasses = nullptr;   // yüklü betik modülündeki sınıflar
+        const ModelLibrary* models = nullptr;                // içe aktarılan modeller (bilgi için)
+        std::function<void()> importModel;                          // model içe aktarma iletişim kutusu
+        std::function<void(const std::string&)> openScriptClass;    // sınıfın kaynağını Kod penceresinde açar
+        std::function<void()> newScript;                            // yeni betik iletişim kutusu
+        std::function<void()> buildScripts;                         // derle
     };
+
+    // Mesh adının arayüzde gösterilen hali (içe aktarılan model: dosya adı).
+    std::string MeshDisplayName(const std::string& mesh);
 
     // Yardım işareti: "(?)" üzerine gelince açıklama gösterir.
     void HelpMarker(const char* text);

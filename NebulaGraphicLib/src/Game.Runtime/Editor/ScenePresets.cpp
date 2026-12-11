@@ -17,6 +17,7 @@ namespace NebulaApp
         case ScenePreset::NewtonsCradle: return "Fizik: sıralı esnek çarpışma (e = 1)";
         case ScenePreset::GameBallRain: return "Oyun: top yağmuru";
         case ScenePreset::GameCollect: return "Oyun: halka toplama (WASD + Boşluk)";
+        case ScenePreset::ScriptDemo: return "Betik örneği (Scripts/Ornekler.cpp)";
         default: return "?";
         }
     }
@@ -349,6 +350,55 @@ namespace NebulaApp
             // Zıplama tepesinde top merkezi y ≈ 0,35 + 0,93 = 1,28 m; halka 1,3 m'de (erişim 0,35 + 0,25 m), kaya tepesinin 0,6 m üstünde.
             CreatePickupEntity(scene, { 3.5f, 1.3f, -1.0f });
             CreatePickupEntity(scene, { 0.0f, 1.3f, -4.5f });
+            break;
+        }
+
+        case ScenePreset::ScriptDemo:
+        {
+            // Scripts/Ornekler.cpp'deki sınıfları kullanan sahne: Fıskiye top fırlatır, Takipçi oyuncuya doğru itilir,
+            // Salınım ve RenkDöngüsü animasyondur, PuanKristali yakınlaşınca puan verir. Betikler derlenmemişse
+            // nesneler durur ve Konsol penceresi uyarır. Oyun modu (yaklaşık yöntem).
+            scene.environment.mode = Nebula::SimulationMode::Game;
+            scene.environment.mutualGravity = false;
+            scene.environment.fixedTimeStep = 1.0 / 120.0;
+            scene.environment.showGrid = false;
+            const Nebula::EntityId ground = CreateGroundEntity(scene, 0.0f);
+            if (Nebula::Entity* g = scene.Find(ground))
+            {
+                SetColor(*g, 0.18f, 0.22f, 0.32f);
+                g->collider->friction = 0.5;
+                g->collider->restitution = 0.3;
+            }
+            constexpr float Half = 8.0f;
+            CreateWallEntity(scene, { 0.0f, 0.0f, -Half }, 0.0f, 2.0f * Half);
+            CreateWallEntity(scene, { 0.0f, 0.0f, Half }, 180.0f, 2.0f * Half);
+            CreateWallEntity(scene, { -Half, 0.0f, 0.0f }, 90.0f, 2.0f * Half);
+            CreateWallEntity(scene, { Half, 0.0f, 0.0f }, -90.0f, 2.0f * Half);
+            CreatePlayerEntity(scene, { 0.0f, 0.35f, 5.0f });
+
+            auto scripted = [&](const char* name, const char* mesh, const char* cls, Nebula::Geometry::Vec3 p, float scale, float r, float g, float b) -> Nebula::Entity& {
+                const Nebula::EntityId id = CreateMeshEntity(scene, mesh, false);
+                Nebula::Entity& e = *scene.Find(id);
+                e.name = name;
+                e.transform.position = p;
+                e.transform.scale = { scale, scale, scale };
+                SetColor(e, r, g, b);
+                e.script = Nebula::ScriptComponent{ cls, true };
+                return e;
+            };
+            scripted("Fıskiye", "Cylinder", "Fiskiye", { -4.0f, 0.25f, -3.0f }, 0.3f, 0.3f, 0.8f, 1.0f);
+            scripted("Salınan küp", "Cube", "Salinim", { 4.0f, 1.5f, -3.0f }, 0.4f, 1.0f, 0.6f, 0.2f);
+            scripted("Renkli halka", "Torus", "RenkDongusu", { 0.0f, 1.5f, -5.0f }, 0.8f, 1.0f, 1.0f, 1.0f);
+            Nebula::Entity& chaser = scripted("Takipçi", "Ico Sphere", "Takipci", { 4.0f, 0.3f, 3.0f }, 0.3f, 0.9f, 0.2f, 0.3f);
+            chaser.rigidBody = Nebula::RigidBodyComponent{};
+            chaser.rigidBody->mass = 1.0;
+            chaser.rigidBody->drag = 0.5;
+            chaser.rigidBody->mutualGravity = false;
+            chaser.collider = Nebula::ColliderComponent{};
+            chaser.collider->restitution = 0.3;
+            const float crystals[][2] = { { -5.0f, 3.0f }, { 5.5f, -5.5f }, { -6.0f, -6.0f }, { 2.0f, -2.0f } };
+            for (const auto& c : crystals)
+                scripted("Kristal", "Octahedron", "PuanKristali", { c[0], 0.5f, c[1] }, 0.25f, 0.6f, 1.0f, 0.7f);
             break;
         }
 

@@ -18,6 +18,18 @@
     <ClCompile Include="src\Game.Runtime\Example.cpp">
       <Filter>Kaynak Dosyalar</Filter>
     </ClCompile>
+    <ClCompile Include="src\Game.Runtime\Editor\ScriptEditorPanel.cpp">
+      <Filter>Kaynak Dosyalar</Filter>
+    </ClCompile>
+    <ClCompile Include="src\Game.Runtime\Editor\EditorCommands.cpp">
+      <Filter>Kaynak Dosyalar</Filter>
+    </ClCompile>
+    <ClCompile Include="src\Engine\Scripting\ScriptCompiler.cpp">
+      <Filter>Kaynak Dosyalar</Filter>
+    </ClCompile>
+    <ClCompile Include="src\Engine\Scripting\ScriptSystem.cpp">
+      <Filter>Kaynak Dosyalar</Filter>
+    </ClCompile>
     <ClCompile Include="src/Engine/Graphics/Backends/DirectX11/DirectX11Backend.cpp">
       <Filter>Kaynak Dosyalar</Filter>
     </ClCompile>
@@ -66,6 +78,12 @@
     <ClCompile Include="src\Engine\Scene\SceneSerializer.cpp">
       <Filter>Kaynak Dosyalar</Filter>
     </ClCompile>
+    <ClCompile Include="src\Engine\Assets\ModelImporter.cpp">
+      <Filter>Kaynak Dosyalar</Filter>
+    </ClCompile>
+    <ClCompile Include="src\Game.Runtime\Editor\ModelLibrary.cpp">
+      <Filter>Kaynak Dosyalar</Filter>
+    </ClCompile>
     <ClCompile Include="src\Engine\Gameplay\GameplaySystem.cpp">
       <Filter>Kaynak Dosyalar</Filter>
     </ClCompile>
@@ -84,6 +102,18 @@
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="src/Engine/Graphics/Backends/DirectX11/DirectX11Backend.h">
+      <Filter>Üst Bilgi Dosyaları</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Game.Runtime\Editor\ScriptEditorPanel.h">
+      <Filter>Üst Bilgi Dosyaları</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Game.Runtime\Editor\EditorCommands.h">
+      <Filter>Üst Bilgi Dosyaları</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Engine\Scripting\ScriptCompiler.h">
+      <Filter>Üst Bilgi Dosyaları</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Engine\Scripting\ScriptSystem.h">
       <Filter>Üst Bilgi Dosyaları</Filter>
     </ClInclude>
     <ClInclude Include="src/Engine/Graphics/Backends/IRenderBackend.h">
@@ -147,6 +177,15 @@
       <Filter>Üst Bilgi Dosyaları</Filter>
     </ClInclude>
     <ClInclude Include="src\Engine\Scene\SceneSerializer.h">
+      <Filter>Üst Bilgi Dosyaları</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Engine\Assets\ModelImporter.h">
+      <Filter>Üst Bilgi Dosyaları</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Game.Runtime\Editor\ModelLibrary.h">
+      <Filter>Üst Bilgi Dosyaları</Filter>
+    </ClInclude>
+    <ClInclude Include="include\NebulaScript.h">
       <Filter>Üst Bilgi Dosyaları</Filter>
     </ClInclude>
     <ClInclude Include="src\Engine\Gameplay\GameplaySystem.h">

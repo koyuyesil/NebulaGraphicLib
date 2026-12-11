@@ -7,6 +7,9 @@
 #include <algorithm>
 #include <stdexcept>
 
+#include <shellapi.h>
+#pragma comment(lib, "shell32.lib")
+
 extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam);
 
 namespace NebulaApp
@@ -32,6 +35,23 @@ namespace NebulaApp
 				g_windowEvents.resizePending = true;
 			}
 			return 0;
+		case WM_DROPFILES:
+		{
+			const HDROP drop = reinterpret_cast<HDROP>(wParam);
+			const UINT count = DragQueryFileW(drop, 0xFFFFFFFF, nullptr, 0);
+			for (UINT i = 0; i < count; ++i)
+			{
+				const UINT length = DragQueryFileW(drop, i, nullptr, 0);
+				std::wstring path(length, L'\0');
+				DragQueryFileW(drop, i, path.data(), length + 1);
+				const int n = WideCharToMultiByte(CP_UTF8, 0, path.c_str(), -1, nullptr, 0, nullptr, nullptr);
+				std::string utf8(static_cast<size_t>(n > 0 ? n - 1 : 0), '\0');
+				if (n > 1) WideCharToMultiByte(CP_UTF8, 0, path.c_str(), -1, utf8.data(), n, nullptr, nullptr);
+				g_windowEvents.droppedFiles.push_back(utf8);
+			}
+			DragFinish(drop);
+			return 0;
+		}
 		case WM_SYSCOMMAND:
 			if ((wParam & 0xFFF0) == SC_KEYMENU) return 0; // Alt tuşu menüyü açıp döngüyü dondurmasın
 			break;
@@ -78,6 +98,7 @@ namespace NebulaApp
 			m_handle = CreateWindowExW(0, wc.lpszClassName, initialTitle.c_str(), WS_OVERLAPPEDWINDOW,
 				x, y, r.right - r.left, r.bottom - r.top, nullptr, nullptr, instance, nullptr);
 			if (!m_handle) throw std::runtime_error("CreateWindowExW failed");
+			DragAcceptFiles(m_handle, TRUE); // Gezgin'den model / sahne / betik bırakma
 			ShowWindow(m_handle, SW_SHOW);
 			UpdateWindow(m_handle);
 		}

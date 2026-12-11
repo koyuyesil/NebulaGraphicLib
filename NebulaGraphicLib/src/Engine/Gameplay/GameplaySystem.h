@@ -57,6 +57,8 @@ namespace Nebula
         static EntityId CameraTarget(const Scene& scene);
         // Sahnede oyun mantığı bileşeni var mı (girdi yönlendirmesi buna göre yapılır).
         static bool HasGameplay(const Scene& scene);
+        // Betiklerin puan eklemesi (NebulaHost::addScore).
+        void AddScore(int points) { m_state.score += points; }
 
         // Zemin sınaması: küre çarpıştırıcılı nesnenin, yerçekimine karşı yönde (yukarı) bakan bir yüzeye
         // tolerance kadar yakın olup olmadığı. Yüzey normali ile yukarı yön arasındaki açı ≤ 60° olmalı.

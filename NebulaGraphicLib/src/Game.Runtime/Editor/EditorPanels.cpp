@@ -1,5 +1,7 @@
 #include "EditorPanels.h"
 
+#include "EditorCommands.h"
+#include "ModelLibrary.h"
 #include "ScenePresets.h"
 
 #include "imgui.h"
@@ -24,8 +26,84 @@ namespace NebulaApp
         }
     }
 
+    std::string MeshDisplayName(const std::string& mesh)
+    {
+        return ModelLibrary::IsModelMesh(mesh) ? ModelLibrary::DisplayName(mesh) : mesh;
+    }
+
     namespace
     {
+        // Mesh seçim listesi: yerleşik şekiller, ardından içe aktarılan modeller; sonda "Model içe aktar...".
+        bool MeshCombo(EditorContext& c, std::string& mesh)
+        {
+            const int current = c.meshes.Find(mesh);
+            const std::string preview = current >= 0 ? MeshDisplayName(mesh)
+                : (ModelLibrary::IsModelMesh(mesh) ? MeshDisplayName(mesh) + " (yüklenemedi)" : "(bulunamadı)");
+            bool changed = false;
+            if (!ImGui::BeginCombo("Mesh", preview.c_str(), ImGuiComboFlags_HeightLarge)) return false;
+            const size_t builtIn = c.meshes.BuiltInCount();
+            for (size_t i = 0; i < c.meshes.Count(); ++i)
+            {
+                if (i == builtIn) ImGui::SeparatorText("İçe aktarılan modeller");
+                const bool selected = static_cast<int>(i) == current;
+                if (ImGui::Selectable((MeshDisplayName(c.meshes.Name(i)) + "##" + std::to_string(i)).c_str(), selected))
+                {
+                    mesh = c.meshes.Name(i);
+                    changed = true;
+                }
+                if (i >= builtIn && ImGui::IsItemHovered()) ImGui::SetTooltip("%s", ModelLibrary::PathOf(c.meshes.Name(i)).c_str());
+                if (selected) ImGui::SetItemDefaultFocus();
+            }
+            if (c.importModel)
+            {
+                ImGui::Separator();
+                if (ImGui::Selectable(WithIcon(Icon::Import, "Model içe aktar...").c_str())) c.importModel();
+            }
+            ImGui::EndCombo();
+            return changed;
+        }
+
+        void DrawScript(EditorContext& c, Nebula::Entity& e)
+        {
+            bool keep = true;
+            if (ImGui::CollapsingHeader(WithIcon(Icon::Code, "Betik (C++)").c_str(), &keep, ImGuiTreeNodeFlags_DefaultOpen))
+            {
+                Nebula::ScriptComponent& sc = *e.script;
+                ImGui::Checkbox("Etkin##script", &sc.enabled);
+                const bool known = c.scriptClasses &&
+                    std::find(c.scriptClasses->begin(), c.scriptClasses->end(), sc.className) != c.scriptClasses->end();
+                if (ImGui::BeginCombo("Sınıf", sc.className.empty() ? "(seçilmedi)" : sc.className.c_str()))
+                {
+                    if (c.scriptClasses)
+                        for (const std::string& name : *c.scriptClasses)
+                        {
+                            const bool selected = name == sc.className;
+                            if (ImGui::Selectable(name.c_str(), selected)) sc.className = name;
+                            if (selected) ImGui::SetItemDefaultFocus();
+                        }
+                    if (!c.scriptClasses || c.scriptClasses->empty()) ImGui::TextDisabled("Derlenmiş betik yok: Kod → Derle (Ctrl+B).");
+                    if (c.newScript)
+                    {
+                        ImGui::Separator();
+                        if (ImGui::Selectable(WithIcon(Icon::Add, "Yeni betik...").c_str())) c.newScript();
+                    }
+                    ImGui::EndCombo();
+                }
+                if (!sc.className.empty() && !known)
+                    ImGui::TextColored(ImVec4(1.0f, 0.7f, 0.3f, 1.0f), "Bu sınıf yüklü modülde yok (derlenmedi veya adı değişti).");
+                if (c.openScriptClass && !sc.className.empty())
+                {
+                    if (ImGui::Button(WithIcon(Icon::Code, "Kodu aç").c_str())) c.openScriptClass(sc.className);
+                    ImGui::SameLine();
+                }
+                if (c.buildScripts && ImGui::Button(WithIcon(Icon::Build, "Derle").c_str())) c.buildScripts();
+                HelpMarker("Betik, Scripts klasöründeki C++ sınıfıdır (Script'ten türer, NEBULA_SCRIPT ile kaydedilir).\n"
+                    "Oynat'a basınca OnCreate bir kez, sonra her karede fizikten önce OnUpdate(dt) çalışır.\n"
+                    "Kuvvet ve dürtü fiziğe verilir; Durdur sahneyi Oynat anına döndürür.");
+            }
+            if (!keep) e.script.reset();
+        }
+
         // std::string için ImGui metin kutusu (imgui_stdlib olmadan): sabit tamponla düzenler.
         bool InputString(const char* label, std::string& value)
         {
@@ -64,16 +142,23 @@ namespace NebulaApp
             if (ImGui::CollapsingHeader("Mesh Renderer", &keep, ImGuiTreeNodeFlags_DefaultOpen))
             {
                 Nebula::MeshRendererComponent& mr = *e.meshRenderer;
+                MeshCombo(c, mr.mesh);
                 const int current = c.meshes.Find(mr.mesh);
-                if (ImGui::BeginCombo("Mesh", current >= 0 ? mr.mesh.c_str() : "(bulunamadı)"))
+                if (c.models && ModelLibrary::IsModelMesh(mr.mesh))
                 {
-                    for (size_t i = 0; i < c.meshes.Count(); ++i)
+                    if (const ModelRecord* r = c.models->Find(mr.mesh))
                     {
-                        const bool selected = static_cast<int>(i) == current;
-                        if (ImGui::Selectable(c.meshes.Name(i).c_str(), selected)) mr.mesh = c.meshes.Name(i);
-                        if (selected) ImGui::SetItemDefaultFocus();
+                        if (!r->loaded) ImGui::TextColored(ImVec4(1.0f, 0.45f, 0.45f, 1.0f), "Yüklenemedi: %s", r->error.c_str());
+                        else
+                        {
+                            const Nebula::Geometry::Vec3 size{ r->info.boundsMax.x - r->info.boundsMin.x, r->info.boundsMax.y - r->info.boundsMin.y,
+                                r->info.boundsMax.z - r->info.boundsMin.z };
+                            ImGui::TextDisabled("%s, %zu parça, boyut %.3g × %.3g × %.3g (dosya birimi)", r->info.format.c_str(), r->info.meshes,
+                                size.x, size.y, size.z);
+                            if (r->info.skippedPrimitives > 0) ImGui::TextDisabled("%zu üçgen olmayan parça atlandı.", r->info.skippedPrimitives);
+                        }
+                        ImGui::TextDisabled("%s", r->path.c_str());
                     }
-                    ImGui::EndCombo();
                 }
                 ImGui::Checkbox("Görünür", &mr.visible);
                 ImGui::SameLine();
@@ -279,11 +364,28 @@ namespace NebulaApp
     {
         if (ImGui::MenuItem("Boş nesne"))
             c.selection.entity = c.scene.CreateEntity("Boş nesne").id;
-        if (ImGui::BeginMenu("Mesh"))
+        if (ImGui::BeginMenu(WithIcon(Icon::Add, "Şekil").c_str()))
         {
-            for (size_t i = 0; i < c.meshes.Count(); ++i)
+            for (size_t i = 0; i < c.meshes.BuiltInCount() && i < c.meshes.Count(); ++i)
                 if (ImGui::MenuItem(c.meshes.Name(i).c_str()))
                     c.selection.entity = CreateMeshEntity(c.scene, c.meshes.Name(i), false);
+            ImGui::EndMenu();
+        }
+        if (ImGui::BeginMenu(WithIcon(Icon::Model, "3D model").c_str()))
+        {
+            if (c.importModel && ImGui::MenuItem(WithIcon(Icon::Import, "Dosyadan içe aktar...").c_str(), "Ctrl+I")) c.importModel();
+            const size_t builtIn = c.meshes.BuiltInCount();
+            if (c.meshes.Count() > builtIn) ImGui::SeparatorText("İçe aktarılanlar");
+            for (size_t i = builtIn; i < c.meshes.Count(); ++i)
+            {
+                if (ImGui::MenuItem((MeshDisplayName(c.meshes.Name(i)) + "##" + std::to_string(i)).c_str()))
+                {
+                    c.selection.entity = CreateMeshEntity(c.scene, c.meshes.Name(i), false);
+                    if (Nebula::Entity* e = c.scene.Find(c.selection.entity)) e->name = MeshDisplayName(c.meshes.Name(i));
+                }
+                if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", ModelLibrary::PathOf(c.meshes.Name(i)).c_str());
+            }
+            if (c.meshes.Count() == builtIn) ImGui::TextDisabled("Henüz model yok (OBJ, glTF, GLB).");
             ImGui::EndMenu();
         }
         if (ImGui::MenuItem("Fiziksel küre (rijit cisim + çarpıştırıcı + iz)"))
@@ -305,6 +407,21 @@ namespace NebulaApp
         if (ImGui::MenuItem("Oyuncu topu")) c.selection.entity = CreatePlayerEntity(c.scene, { 0.0f, 0.5f, 0.0f });
         if (ImGui::MenuItem("Toplanabilir")) c.selection.entity = CreatePickupEntity(c.scene, { 0.0f, 0.5f, 0.0f });
         if (ImGui::MenuItem("Duvar (sonsuz düzlem)")) c.selection.entity = CreateWallEntity(c.scene, { 0.0f, 0.0f, -5.0f }, 0.0f, 10.0f);
+        if (c.scriptClasses && !c.scriptClasses->empty() && ImGui::BeginMenu(WithIcon(Icon::Code, "Betikli nesne").c_str()))
+        {
+            for (const std::string& name : *c.scriptClasses)
+                if (ImGui::MenuItem(name.c_str()))
+                {
+                    c.selection.entity = CreateMeshEntity(c.scene, "Cube", false);
+                    if (Nebula::Entity* e = c.scene.Find(c.selection.entity))
+                    {
+                        e->name = name;
+                        e->transform.scale = { 0.4f, 0.4f, 0.4f };
+                        e->script = Nebula::ScriptComponent{ name, true };
+                    }
+                }
+            ImGui::EndMenu();
+        }
     }
 
     void DrawHierarchyWindow(bool* open, EditorContext& c, const char* simulationName)
@@ -350,7 +467,9 @@ namespace NebulaApp
         {
             ImGui::PushID(static_cast<int>(e.id));
             std::string label = e.name;
+            if (ModelLibrary::IsModelMesh(e.meshRenderer ? e.meshRenderer->mesh : std::string()) && g_iconFontLoaded) label = std::string(Icon::Model) + " " + label;
             if (e.rigidBody) label += "  [fizik]";
+            if (e.script) label += "  [" + (e.script->className.empty() ? std::string("betik") : e.script->className) + "]";
             if (!e.active) ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
             if (ImGui::Selectable(label.c_str(), c.selection.entity == e.id, ImGuiSelectableFlags_AllowDoubleClick))
             {
@@ -420,6 +539,7 @@ namespace NebulaApp
         if (e->trail) DrawTrail(*e);
         if (e->playerController) DrawPlayerController(*e);
         if (e->pickup) DrawPickup(*e);
+        if (e->script) DrawScript(c, *e);
 
         ImGui::Separator();
         if (ImGui::Button("Bileşen ekle", ImVec2(-1.0f, 0.0f))) ImGui::OpenPopup("##addcomponent");
@@ -433,6 +553,11 @@ namespace NebulaApp
             ImGui::SeparatorText("Oyun mantığı");
             if (ImGui::MenuItem("Oyuncu kontrolü", nullptr, false, !e->playerController)) e->playerController = Nebula::PlayerControllerComponent{};
             if (ImGui::MenuItem("Toplanabilir", nullptr, false, !e->pickup)) e->pickup = Nebula::PickupComponent{};
+            if (ImGui::MenuItem(WithIcon(Icon::Code, "Betik (C++)").c_str(), nullptr, false, !e->script))
+            {
+                e->script = Nebula::ScriptComponent{};
+                if (c.scriptClasses && !c.scriptClasses->empty()) e->script->className = c.scriptClasses->front();
+            }
             ImGui::EndPopup();
         }
         if (ImGui::Button("Odaklan", ImVec2(-1.0f, 0.0f)) && c.focusEntity) c.focusEntity(e->id);

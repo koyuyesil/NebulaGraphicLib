@@ -93,7 +93,7 @@
       <PreprocessorDefinitions>WIN32;_DEBUG;_WINDOWS;NEBULA_ENABLE_D3D11;NEBULA_ENABLE_OPENGL;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
       <LanguageStandard>stdcpp17</LanguageStandard>
-      <AdditionalIncludeDirectories>$(ProjectDir)include;$(ProjectDir)vendor\imgui;$(ProjectDir)vendor\imguizmo;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(ProjectDir)include;$(ProjectDir)vendor\imgui;$(ProjectDir)vendor\imguizmo;$(ProjectDir)vendor\cgltf;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <AdditionalOptions>/utf-8 %(AdditionalOptions)</AdditionalOptions>
     </ClCompile>
     <Link>
@@ -111,7 +111,7 @@
       <PreprocessorDefinitions>WIN32;NDEBUG;_WINDOWS;NEBULA_ENABLE_D3D11;NEBULA_ENABLE_OPENGL;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
       <LanguageStandard>stdcpp17</LanguageStandard>
-      <AdditionalIncludeDirectories>$(ProjectDir)include;$(ProjectDir)vendor\imgui;$(ProjectDir)vendor\imguizmo;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(ProjectDir)include;$(ProjectDir)vendor\imgui;$(ProjectDir)vendor\imguizmo;$(ProjectDir)vendor\cgltf;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <AdditionalOptions>/utf-8 %(AdditionalOptions)</AdditionalOptions>
     </ClCompile>
     <Link>
@@ -127,7 +127,7 @@
       <PreprocessorDefinitions>_DEBUG;_WINDOWS;NEBULA_ENABLE_D3D11;NEBULA_ENABLE_OPENGL;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
       <LanguageStandard>stdcpp17</LanguageStandard>
-      <AdditionalIncludeDirectories>$(ProjectDir)include;$(ProjectDir)vendor\imgui;$(ProjectDir)vendor\imguizmo;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(ProjectDir)include;$(ProjectDir)vendor\imgui;$(ProjectDir)vendor\imguizmo;$(ProjectDir)vendor\cgltf;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <AdditionalOptions>/utf-8 %(AdditionalOptions)</AdditionalOptions>
     </ClCompile>
     <Link>
@@ -145,7 +145,7 @@
       <PreprocessorDefinitions>NDEBUG;_WINDOWS;NEBULA_ENABLE_D3D11;NEBULA_ENABLE_OPENGL;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
       <LanguageStandard>stdcpp17</LanguageStandard>
-      <AdditionalIncludeDirectories>$(ProjectDir)include;$(ProjectDir)vendor\imgui;$(ProjectDir)vendor\imguizmo;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(ProjectDir)include;$(ProjectDir)vendor\imgui;$(ProjectDir)vendor\imguizmo;$(ProjectDir)vendor\cgltf;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <AdditionalOptions>/utf-8 %(AdditionalOptions)</AdditionalOptions>
     </ClCompile>
     <Link>
@@ -175,6 +175,12 @@
     <ClCompile Include="src\Game.Runtime\Editor\EditorPanels.cpp" />
     <ClCompile Include="src\Game.Runtime\Editor\ScenePresets.cpp" />
     <ClCompile Include="src\Engine\Scene\SceneSerializer.cpp" />
+    <ClCompile Include="src\Engine\Assets\ModelImporter.cpp" />
+    <ClCompile Include="src\Game.Runtime\Editor\ScriptEditorPanel.cpp" />
+    <ClCompile Include="src\Game.Runtime\Editor\EditorCommands.cpp" />
+    <ClCompile Include="src\Engine\Scripting\ScriptCompiler.cpp" />
+    <ClCompile Include="src\Engine\Scripting\ScriptSystem.cpp" />
+    <ClCompile Include="src\Game.Runtime\Editor\ModelLibrary.cpp" />
     <ClCompile Include="src\Engine\Gameplay\GameplaySystem.cpp" />
     <ClCompile Include="src\Game.Runtime\Editor\EditorHistory.cpp" />
     <ClCompile Include="src\Game.Runtime\Editor\ScenePicking.cpp" />
@@ -203,6 +209,13 @@
     <ClInclude Include="src/Engine/Graphics/Renderer/Renderer.h" />
     <ClInclude Include="src/Engine/Graphics/Renderer/Resources.h" />
     <ClInclude Include="src\Engine\Scene\SceneSerializer.h" />
+    <ClInclude Include="src\Engine\Assets\ModelImporter.h" />
+    <ClInclude Include="src\Game.Runtime\Editor\ScriptEditorPanel.h" />
+    <ClInclude Include="src\Game.Runtime\Editor\EditorCommands.h" />
+    <ClInclude Include="src\Engine\Scripting\ScriptCompiler.h" />
+    <ClInclude Include="src\Engine\Scripting\ScriptSystem.h" />
+    <ClInclude Include="src\Game.Runtime\Editor\ModelLibrary.h" />
+    <ClInclude Include="include\NebulaScript.h" />
     <ClInclude Include="src\Engine\Gameplay\GameplaySystem.h" />
     <ClInclude Include="src\Game.Runtime\Editor\EditorHistory.h" />
     <ClInclude Include="src\Game.Runtime\Editor\ScenePicking.h" />

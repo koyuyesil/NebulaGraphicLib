@@ -118,6 +118,14 @@ namespace Nebula
         float radius = 1.0f;            // yerel tetik yarıçapı (dünya = radius × en büyük mutlak ölçek)
     };
 
+    // C++ betiği: Scripts klasöründeki betik sınıfının adı (bkz. include/NebulaScript.h). Davranışı ScriptSystem
+    // çalıştırır (yalnız Oynat sırasında): OnCreate, her karede OnUpdate (fizikten önce), OnDestroy.
+    struct ScriptComponent
+    {
+        std::string className;
+        bool enabled = true;
+    };
+
     struct Entity
     {
         EntityId id = InvalidEntity;
@@ -131,6 +139,7 @@ namespace Nebula
         std::optional<TrailComponent> trail;
         std::optional<PlayerControllerComponent> playerController;
         std::optional<PickupComponent> pickup;
+        std::optional<ScriptComponent> script;
     };
 
     // Simülasyon modu: sahnenin fiziğinin hangi yöntemle çözüleceği.

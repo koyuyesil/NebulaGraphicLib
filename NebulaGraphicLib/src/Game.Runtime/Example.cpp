@@ -13,10 +13,13 @@
 #include "../Engine/Graphics/Backends/OpenGL/OpenGLBackend.h"
 #include "../Engine/Graphics/Renderer/Renderer.h"
 #include "../Engine/Graphics/PostProcess/PostProcessChain.h"
+#include "../Engine/Assets/ModelImporter.h"
 #include "../Engine/Gameplay/GameplaySystem.h"
 #include "../Engine/Physics/PhysicsWorld.h"
 #include "../Engine/Scene/Scene.h"
 #include "../Engine/Scene/SceneSerializer.h"
+#include "../Engine/Scripting/ScriptCompiler.h"
+#include "../Engine/Scripting/ScriptSystem.h"
 #include "../Engine/Simulation/NBodySimulation.h"
 #include "../Engine/Simulation/BlackHoleRenderer.h"
 #include "../Engine/Simulation/GravitationalWaves.h"
@@ -24,11 +27,14 @@
 #include "App/AppSettings.h"
 #include "App/FileDialogs.h"
 #include "App/Win32Window.h"
+#include "Editor/EditorCommands.h"
 #include "Editor/EditorHistory.h"
 #include "Editor/EditorPanels.h"
+#include "Editor/ModelLibrary.h"
 #include "Editor/OrbitCamera.h"
 #include "Editor/ScenePicking.h"
 #include "Editor/ScenePresets.h"
+#include "Editor/ScriptEditorPanel.h"
 #include "ImGuiLayer.h"
 #include "PrimitiveSystem.h"
 #include "Rendering/ViewerRendering.h"
@@ -47,6 +53,8 @@
 #include <cstdint>
 #include <cstdio>
 #include <filesystem>
+#include <fstream>
+#include <functional>
 #include <iostream>
 #include <memory>
 #include <optional>
@@ -126,6 +134,39 @@ namespace
 		}
 	}
 
+	// Son açılan sahneler: en yeni önce, en fazla 10; çalışma klasöründe recent_scenes.txt (UTF-8, satır başına bir yol).
+	constexpr const char* RecentScenesFile = "recent_scenes.txt";
+	constexpr size_t MaxRecentScenes = 10;
+
+	std::vector<std::string> LoadRecentScenes()
+	{
+		std::vector<std::string> list;
+		std::ifstream in(RecentScenesFile, std::ios::binary);
+		std::string line;
+		while (std::getline(in, line) && list.size() < MaxRecentScenes)
+		{
+			if (!line.empty() && line.back() == '\r') line.pop_back();
+			if (!line.empty()) list.push_back(line);
+		}
+		return list;
+	}
+
+	void SaveRecentScenes(const std::vector<std::string>& list)
+	{
+		std::ofstream out(RecentScenesFile, std::ios::binary);
+		for (const std::string& path : list) out << path << "\n";
+	}
+
+	void PushRecentScene(std::vector<std::string>& list, const std::string& path)
+	{
+		std::error_code ec;
+		const std::string normalized = std::filesystem::absolute(std::filesystem::u8path(path), ec).u8string();
+		list.erase(std::remove(list.begin(), list.end(), normalized), list.end());
+		list.insert(list.begin(), normalized);
+		if (list.size() > MaxRecentScenes) list.resize(MaxRecentScenes);
+		SaveRecentScenes(list);
+	}
+
 	// Yüzer pencerelerin görünürlüğü (konum ve boyutları ImGui ini dosyasında saklanır).
 	struct EditorWindows
 	{
@@ -137,6 +178,8 @@ namespace
 		bool graphics = false;
 		bool stats = true;
 		bool shortcuts = false;
+		bool code = false;      // Kod (betik düzenleyici); ortada Sahne'nin yanında sekme olarak açılır
+		bool console = true;    // Konsol (betik günlüğü, derleme iletileri)
 	};
 
 	// Sahne penceresi (viewport) ve dönüştürme tutamacı (gizmo) durumu.
@@ -216,6 +259,12 @@ int main(int argc, char** argv)
 		history.Reset(editorScene, true);
 		std::string scenePath;                        // açık sahne dosyası (boş: kaydedilmemiş)
 		std::string sceneMessage;                     // son kaydet/aç sonucu (durum satırı)
+		Nebula::ScriptSystem scripts;                 // C++ betikleri (MSVC ile derlenen DLL); yalnız Oynat'ta çalışır
+		ScriptEditorPanel scriptPanel("Scripts");     // Kod penceresi + arka plan derleyicisi (scripts'ten sonra yok edilir)
+		ModelLibrary models;                          // içe aktarılan 3B modeller (OBJ, glTF)
+		std::vector<std::string> recentScenes = LoadRecentScenes();
+		bool keysPrevious[256] = {};                  // betik girdisi: önceki karede basılı tuşlar (sanal tuş kodları)
+		double scriptClock = 0.0;                     // betiklerin gördüğü oyun süresi (Oynat'ta sıfırlanır)
 		EditorViewportState viewportUi;
 		OrbitCamera camera;
 		Nebula::PostProcessSettings postSettings;
@@ -284,22 +333,41 @@ int main(int argc, char** argv)
 
 			NebulaApp::ImGuiLayer ui;
 #if defined(_WIN32)
-			ui.Initialize(window.GetHandle(), renderer, dpiScale);
-			{
+				ui.Initialize(window.GetHandle(), renderer, dpiScale);
+				ImFont* monoFont = nullptr;   // Kod penceresi (Consolas)
+				{
 				// Türkçe karakterler (ş, ğ, ı, İ) için sistem fontu; yoksa ImGui'nin gömülü fontu kalır.
 				ImGuiIO& io = ImGui::GetIO();
 				const char* fontPath = "C:\\Windows\\Fonts\\segoeui.ttf";
 				if (std::filesystem::exists(fontPath))
 				{
 					io.Fonts->AddFontFromFileTTF(fontPath, 17.0f);
+					// Vektör ikonlar: Segoe Fluent Icons (Windows 11), yoksa Segoe MDL2 Assets (Windows 10). Özel kullanım alanı
+					// (U+E700–U+F8FF) ana fonta birleştirilir; bulunamazsa ikonlar gösterilmez (WithIcon yalnız metin döner).
+					g_iconFontLoaded = false;
+					for (const char* iconPath : { "C:\\Windows\\Fonts\\SegoeIcons.ttf", "C:\\Windows\\Fonts\\segmdl2.ttf" })
+					{
+						if (!std::filesystem::exists(iconPath)) continue;
+						static const ImWchar iconRange[] = { 0xE700, 0xF8FF, 0 };
+						ImFontConfig icons;
+						icons.MergeMode = true;
+						icons.GlyphRanges = iconRange;
+						icons.GlyphOffset = ImVec2(0.0f, 2.0f);
+						icons.GlyphMinAdvanceX = 17.0f; // ikonlar eş genişlikte: menü metinleri hizalı kalır
+						if (io.Fonts->AddFontFromFileTTF(iconPath, 15.0f, &icons)) { g_iconFontLoaded = true; break; }
+					}
 					// Astronomi sembolleri (☉ vb.) Segoe UI'da yok: Segoe UI Symbol yedek font olarak birleştirilir.
 					const char* symbolPath = "C:\\Windows\\Fonts\\seguisym.ttf";
 					if (std::filesystem::exists(symbolPath))
 					{
 						ImFontConfig merge;
 						merge.MergeMode = true;
+						static const ImWchar privateUse[] = { 0xE000, 0xF8FF, 0 };
+						merge.GlyphExcludeRanges = privateUse; // ikon fontunun alanıyla çakışmasın
 						io.Fonts->AddFontFromFileTTF(symbolPath, 17.0f, &merge);
 					}
+					const char* monoPath = "C:\\Windows\\Fonts\\consola.ttf";
+					if (std::filesystem::exists(monoPath)) monoFont = io.Fonts->AddFontFromFileTTF(monoPath, 16.0f);
 				}
 			}
 #endif
@@ -466,7 +534,7 @@ int main(int argc, char** argv)
 					switch (action)
 					{
 					case PlayAction::Play:
-						if (!playSnapshot) { playSnapshot = editorScene; physics.Reset(); gameplay.Reset(); }
+						if (!playSnapshot) { playSnapshot = editorScene; physics.Reset(); gameplay.Reset(); scriptClock = 0.0; }
 						physicsPlaying = true;
 						break;
 					case PlayAction::Pause:
@@ -474,6 +542,7 @@ int main(int argc, char** argv)
 						Nebula::GameplaySystem::ClearForces(editorScene);
 						break;
 					case PlayAction::Stop:
+						scripts.StopAll(&editorScene); // OnDestroy sahne geri yüklenmeden önce çalışır
 						if (playSnapshot) { editorScene = *playSnapshot; playSnapshot.reset(); }
 						physicsPlaying = false;
 						physics.Reset();
@@ -511,6 +580,7 @@ int main(int argc, char** argv)
 					{
 						scenePath = path;
 						sceneMessage = "Kaydedildi: " + path;
+						PushRecentScene(recentScenes, path);
 						if (!playSnapshot) history.Capture(editorScene); // henüz kaydedilmemiş son düzenleme
 						history.MarkSaved();
 					}
@@ -525,9 +595,7 @@ int main(int argc, char** argv)
 					if (scenePath.empty()) saveSceneAs();
 					else saveSceneTo(scenePath);
 				};
-				auto openScene = [&]() {
-#if defined(_WIN32)
-					const std::string path = OpenSceneFileDialog(window.GetHandle());
+				auto openSceneAt = [&](const std::string& path) {
 					if (path.empty()) return;
 					Nebula::Scene loaded;
 					std::string error;
@@ -537,12 +605,18 @@ int main(int argc, char** argv)
 					selection.entity = Nebula::InvalidEntity;
 					scenePath = path;
 					sceneMessage = "Açıldı: " + path;
+					PushRecentScene(recentScenes, path);
 					history.Reset(editorScene, true);
 					if (demoScene != DemoScene::Editor) setScene(DemoScene::Editor);
 					frameEditorScene();
+				};
+				auto openScene = [&]() {
+#if defined(_WIN32)
+					openSceneAt(OpenSceneFileDialog(window.GetHandle()));
 #endif
 				};
 				auto loadPreset = [&](ScenePreset preset) {
+					scripts.StopAll(&editorScene);
 					playSnapshot.reset();
 					physicsPlaying = false;
 					scenePath.clear();
@@ -558,6 +632,85 @@ int main(int argc, char** argv)
 						camera.pitchDeg = 55.0f; // yörünge düzlemi (xz) yukarıdan görünsün
 						applyPlayAction(PlayAction::Play);
 					}
+				};
+				// 3B model içe aktarma (OBJ, glTF/GLB): mesh önbelleğe eklenir, yeni nesne kameranın baktığı noktaya konur.
+				// Sınır küresi 5 cm'den küçük veya 50 m'den büyük modeller 1 m yarıçapa ölçeklenir (yalnız Transform ölçeği;
+				// geometri değişmez, ölçek Özellikler'de görülür ve değiştirilebilir).
+				auto importModelFile = [&](const std::string& path) {
+					if (path.empty()) return;
+					std::string meshName, error;
+					if (!models.Load(path, primitives, &meshName, &error)) { sceneMessage = "Model açılamadı: " + error; return; }
+					if (demoScene != DemoScene::Editor) setScene(DemoScene::Editor);
+					applyPlayAction(PlayAction::Stop);
+					const Nebula::EntityId id = CreateMeshEntity(editorScene, meshName, false);
+					Nebula::Entity* e = editorScene.Find(id);
+					if (!e) return;
+					e->name = ModelLibrary::DisplayName(meshName);
+					const int index = primitives.Find(meshName);
+					const float radius = index >= 0 ? primitives.Get(static_cast<size_t>(index), false, fx.creaseAngle).bounds.radius : 1.0f;
+					const float scale = (radius > 50.0f || radius < 0.05f) ? 1.0f / std::max(radius, 1e-6f) : 1.0f;
+					e->transform.scale = { scale, scale, scale };
+					e->transform.position = camera.target;
+					selection.entity = id;
+					focusEntity(id);
+					const ModelRecord* record = models.Find(meshName);
+					char text[320];
+					std::snprintf(text, sizeof(text), "Model içe aktarıldı: %s (%zu üçgen%s)", e->name.c_str(), record ? record->info.triangles : size_t(0),
+						scale != 1.0f ? ", görünür boyuta ölçeklendi" : "");
+					sceneMessage = text;
+				};
+				auto importModel = [&]() {
+#if defined(_WIN32)
+					importModelFile(OpenModelFileDialog(window.GetHandle()));
+#endif
+				};
+				// Betik sınıfının tanımını Scripts/*.cpp içinde bulup Kod penceresinde o satırda açar.
+				auto openScriptClass = [&](const std::string& className) {
+					windows.code = true;
+					scriptPanel.requestFocus = true;
+					for (const std::string& file : Nebula::ScriptCompiler::ListSources(scriptPanel.ScriptsDir()))
+					{
+						std::ifstream in(std::filesystem::u8path(file));
+						std::string line;
+						int number = 0;
+						while (std::getline(in, line))
+						{
+							++number;
+							const size_t at = line.find("class " + className);
+							if (at == std::string::npos) continue;
+							const size_t end = at + 6 + className.size();
+							if (end < line.size() && (std::isalnum(static_cast<unsigned char>(line[end])) || line[end] == '_')) continue;
+							scriptPanel.OpenFile(file, number);
+							return;
+						}
+					}
+				};
+				// Gezgin'den bırakılan dosya: model → içe aktar, .nscene → aç, .cpp/.h → betik klasörüne kopyala ve aç.
+				auto handleDroppedFile = [&](const std::string& path) {
+					namespace fs = std::filesystem;
+					const std::string ext = ToLower(fs::u8path(path).extension().u8string());
+					if (Nebula::ModelImporter::IsSupported(path)) { importModelFile(path); return; }
+					if (ext == ".nscene") { openSceneAt(path); return; }
+					if (ext == ".cpp" || ext == ".h" || ext == ".hpp")
+					{
+						std::error_code ec;
+						fs::path target = fs::u8path(path);
+						const fs::path dir = fs::absolute(fs::u8path(scriptPanel.ScriptsDir()), ec);
+						fs::create_directories(dir, ec);
+						if (!fs::equivalent(target.parent_path(), dir, ec))
+						{
+							const fs::path copy = dir / target.filename();
+							if (fs::exists(copy, ec)) sceneMessage = "Betik klasöründe aynı adda dosya var, o açıldı: " + copy.filename().u8string();
+							else if (fs::copy_file(target, copy, ec)) sceneMessage = "Betik klasörüne kopyalandı: " + copy.filename().u8string();
+							else { sceneMessage = "Kopyalanamadı: " + ec.message(); return; }
+							target = copy;
+						}
+						scriptPanel.Refresh();
+						scriptPanel.OpenFile(target.u8string(), 1);
+						windows.code = true;
+						return;
+					}
+					sceneMessage = "Desteklenmeyen dosya: " + fs::u8path(path).filename().u8string() + " (model: OBJ/glTF/GLB, sahne: .nscene, betik: .cpp/.h)";
 				};
 				auto duplicateSelection = [&]() {
 					if (editorScene.Find(selection.entity)) selection.entity = editorScene.Duplicate(selection.entity);
@@ -603,6 +756,9 @@ int main(int argc, char** argv)
 				if (firstRun)
 				{
 					frameEditorScene();
+					// Betikler açılışta arka planda derlenir (Visual Studio yoksa Konsol'a açıklama yazılır).
+					scriptPanel.Refresh();
+					if (!Nebula::ScriptCompiler::ListSources(scriptPanel.ScriptsDir()).empty()) scriptPanel.Build();
 					if (argc > 2 && ToLower(argv[2]) == "galaxy") setScene(DemoScene::Galaxy);
 					if (argc > 2 && ToLower(argv[2]) == "physical") setScene(DemoScene::PhysicalGalaxy);
 					if (argc > 2 && ToLower(argv[2]) == "waves") setScene(DemoScene::GravitationalWaves);
@@ -620,6 +776,127 @@ int main(int argc, char** argv)
 				firstRun = false;
 				float blackHoleInfoTimer = 0.0f;
 				bool resetLayout = false;
+				bool showAbout = false;
+
+				// ---- Komutlar: menüler, komut paleti (Ctrl+Shift+P) ve Kısayollar penceresi bu kayıttan beslenir ----
+				CommandRegistry commands;
+				{
+					const auto editing = [&]() { return demoScene == DemoScene::Editor; };
+					const auto hasSelection = [&]() { return demoScene == DemoScene::Editor && editorScene.Find(selection.entity) != nullptr; };
+					const auto add = [&](const char* id, const char* category, const char* label, const char* icon, const char* shortcut,
+						std::function<void()> run, std::function<bool()> enabled = {}, std::function<bool()> checked = {}, const char* help = "") {
+						commands.Add({ id, category, label, icon, shortcut, std::move(run), std::move(enabled), std::move(checked), help });
+					};
+					const std::string sdkHeader = [] {
+						const std::string dir = Nebula::ScriptCompiler::FindSdkInclude();
+						return dir.empty() ? std::string() : (std::filesystem::u8path(dir) / "NebulaScript.h").u8string();
+					}();
+
+					add("file.new", "Dosya", "Yeni sahne", Icon::New, "Ctrl+N", [&] { newScene(); });
+					add("file.open", "Dosya", "Sahne aç...", Icon::Open, "Ctrl+O", [&] { openScene(); });
+					add("file.save", "Dosya", "Sahneyi kaydet", Icon::Save, "Ctrl+S", [&] { saveScene(); });
+					add("file.saveAs", "Dosya", "Farklı kaydet...", Icon::SaveAs, "Ctrl+Shift+S", [&] { saveSceneAs(); });
+					add("file.import", "Dosya", "3D model içe aktar...", Icon::Import, "Ctrl+I", [&] { importModel(); }, {}, {},
+						"Wavefront OBJ ve glTF 2.0 (.gltf, .glb). Dosyayı pencereye sürükleyip bırakmak da içe aktarır.");
+					add("file.reloadModels", "Dosya", "Modelleri dosyadan yeniden yükle", Icon::Refresh, "", [&] { models.ReloadAll(primitives); },
+						[&] { return !models.Records().empty(); }, {}, "Model dosyaları başka bir programda değiştirildiyse.");
+#if defined(_WIN32)
+					add("file.exit", "Dosya", "Çıkış", Icon::Exit, "Alt+F4", [&] { PostMessageW(window.GetHandle(), WM_CLOSE, 0, 0); });
+#endif
+					add("edit.undo", "Düzen", "Geri al", Icon::Undo, "Ctrl+Z", [&] { applyHistory(false); },
+						[&] { return editing() && !playSnapshot && history.CanUndo(); });
+					add("edit.redo", "Düzen", "Yinele", Icon::Redo, "Ctrl+Y", [&] { applyHistory(true); },
+						[&] { return editing() && !playSnapshot && history.CanRedo(); });
+					add("edit.duplicate", "Düzen", "Çoğalt", Icon::Copy, "Ctrl+D", [&] { duplicateSelection(); }, hasSelection);
+					add("edit.delete", "Düzen", "Sil", Icon::Delete, "Delete", [&] { destroySelection(); }, hasSelection);
+					add("edit.focus", "Düzen", "Seçili nesneye odaklan", Icon::Focus, "F", [&] {
+						if (editorScene.Find(selection.entity)) focusEntity(selection.entity);
+						else frameEditorScene();
+					}, editing);
+					add("edit.palette", "Düzen", "Komut paleti", Icon::Search, "Ctrl+Shift+P", [&] { uiVisible = true; commands.OpenPalette(); });
+
+					add("scene.editor", "Sahne", "Düzenleyici sahnesi", Icon::World, "", [&] { setScene(DemoScene::Editor); }, {},
+						[&] { return demoScene == DemoScene::Editor; });
+					add("scene.galaxy", "Sahne", "Galaksi çarpışması", Icon::World, "F2", [&] { setScene(DemoScene::Galaxy); },
+						[&] { return computeAvailable; }, [&] { return demoScene == DemoScene::Galaxy; });
+					add("scene.blackhole", "Sahne", "Kara delik (Kerr)", Icon::World, "F3", [&] { setScene(DemoScene::BlackHole); }, {},
+						[&] { return demoScene == DemoScene::BlackHole; });
+					add("scene.physical", "Sahne", "Galaksi — fiziksel birimler", Icon::World, "F5", [&] { setScene(DemoScene::PhysicalGalaxy); },
+						[&] { return computeAvailable; }, [&] { return demoScene == DemoScene::PhysicalGalaxy; });
+					add("scene.waves", "Sahne", "Kütleçekim dalgası", Icon::World, "F6", [&] { setScene(DemoScene::GravitationalWaves); },
+						[&] { return computeAvailable; }, [&] { return demoScene == DemoScene::GravitationalWaves; });
+					add("scene.localgroup", "Sahne", "Yerel Küme", Icon::World, "F7", [&] { setScene(DemoScene::LocalGroup); },
+						[&] { return computeAvailable; }, [&] { return demoScene == DemoScene::LocalGroup; });
+					for (int i = 0; i < static_cast<int>(ScenePreset::Count); ++i)
+					{
+						const ScenePreset preset = static_cast<ScenePreset>(i);
+						commands.Add({ "preset." + std::to_string(i), "Hazır sahne", ScenePresetName(preset), Icon::List, "", [&, preset] { loadPreset(preset); } });
+					}
+
+					add("object.empty", "Nesne", "Boş nesne oluştur", Icon::Add, "", [&] { selection.entity = editorScene.CreateEntity("Boş nesne").id; }, editing);
+					add("object.ground", "Nesne", "Zemin oluştur", Icon::Add, "", [&] { selection.entity = CreateGroundEntity(editorScene, -1.0f); }, editing);
+					add("object.player", "Nesne", "Oyuncu topu oluştur", Icon::Game, "", [&] { selection.entity = CreatePlayerEntity(editorScene, { 0.0f, 0.5f, 0.0f }); }, editing);
+					add("object.pickup", "Nesne", "Toplanabilir oluştur", Icon::Game, "", [&] { selection.entity = CreatePickupEntity(editorScene, { 0.0f, 0.5f, 0.0f }); }, editing);
+					add("object.script", "Nesne", "Seçili nesneye betik ekle", Icon::Code, "", [&] {
+						if (Nebula::Entity* e = editorScene.Find(selection.entity))
+						{
+							if (!e->script) e->script = Nebula::ScriptComponent{ scripts.Classes().empty() ? std::string() : scripts.Classes().front(), true };
+							windows.inspector = true;
+						}
+					}, hasSelection);
+
+					add("play.toggle", "Oyun", "Oynat / Duraklat", Icon::Play, "Boşluk", [&] { applyPlayAction(physicsPlaying ? PlayAction::Pause : PlayAction::Play); }, editing,
+						[&] { return physicsPlaying; }, "Oynat: sahne saklanır; fizik, oyun mantığı ve betikler çalışır.");
+					add("play.step", "Oyun", "Tek fizik adımı", Icon::Step, "", [&] { applyPlayAction(PlayAction::StepOnce); },
+						[&] { return editing() && !physicsPlaying; });
+					add("play.stop", "Oyun", "Durdur (düzenlemeye dön)", Icon::Stop, "Esc", [&] { applyPlayAction(PlayAction::Stop); },
+						[&] { return editing() && playSnapshot.has_value(); }, {}, "Sahne Oynat anındaki haline döner. Esc yalnız oyun kontrolleri etkinken.");
+					add("mode.physics", "Oyun", "Fizik modu (kesin yöntemler)", Icon::World, "", [&] { editorScene.environment.mode = Nebula::SimulationMode::Physics; },
+						editing, [&] { return editorScene.environment.mode == Nebula::SimulationMode::Physics; });
+					add("mode.game", "Oyun", "Oyun modu (yaklaşık yöntemler)", Icon::Game, "", [&] { editorScene.environment.mode = Nebula::SimulationMode::Game; },
+						editing, [&] { return editorScene.environment.mode == Nebula::SimulationMode::Game; });
+
+					add("code.build", "Kod", "Betikleri derle", Icon::Build, "Ctrl+B", [&] { scriptPanel.Build(); }, [&] { return !scriptPanel.Busy(); }, {},
+						"Scripts/*.cpp, MSVC ile DLL'e derlenir. Oynarken derlenirse betikler yeni kodla yeniden başlar.");
+					add("code.window", "Kod", "Kod penceresi", Icon::Code, "Ctrl+K", [&] { uiVisible = true; windows.code = true; scriptPanel.requestFocus = true; }, {},
+						[&] { return windows.code; });
+					add("code.console", "Kod", "Konsol", Icon::Console, "", [&] { windows.console = !windows.console; }, {}, [&] { return windows.console; });
+					add("code.new", "Kod", "Yeni betik...", Icon::Add, "", [&] { uiVisible = true; windows.code = true; scriptPanel.RequestNewScriptDialog(); });
+					add("code.saveAll", "Kod", "Tüm betikleri kaydet", Icon::Save, "", [&] { scriptPanel.SaveAll(); }, [&] { return scriptPanel.HasUnsaved(); });
+					add("code.folder", "Kod", "Betik klasörünü aç", Icon::Folder, "", [&] { scriptPanel.OpenFolder(); });
+					add("code.sdk", "Kod", "Betik API başvurusu (NebulaScript.h)", Icon::Help, "", [&, sdkHeader] {
+						windows.code = true;
+						scriptPanel.OpenFile(sdkHeader, 1);
+					}, [sdkHeader] { return !sdkHeader.empty(); });
+
+					add("view.grid", "Görünüm", "Izgara", Icon::Layout, "G", [&] { editorScene.environment.showGrid = !editorScene.environment.showGrid; }, {},
+						[&] { return editorScene.environment.showGrid; });
+					add("view.triangles", "Görünüm", "Tüm üçgen kenarları", Icon::Eye, "T", [&] { fx.featureEdges = !fx.featureEdges; }, {},
+						[&] { return !fx.featureEdges; });
+					add("view.mode", "Görünüm", "Görünüm modunu değiştir", Icon::Eye, "V", [&] {
+						fx.renderMode = static_cast<RenderMode>((static_cast<int>(fx.renderMode) + 1) % static_cast<int>(RenderMode::Count));
+					});
+					add("view.ortho", "Görünüm", "Ortografik kamera", Icon::Camera, "P", [&] { camera.orthographic = !camera.orthographic; }, {},
+						[&] { return camera.orthographic; });
+					add("view.bloom", "Görünüm", "Bloom", Icon::Color, "B", [&] { postSettings.bloomEnabled = !postSettings.bloomEnabled; }, {},
+						[&] { return postSettings.bloomEnabled; });
+					add("view.frame", "Görünüm", "Tüm sahneyi sığdır", Icon::Focus, "", [&] { frameEditorScene(); }, editing);
+					add("view.resetEffects", "Görünüm", "Efektleri sıfırla", Icon::Refresh, "Backspace", [&] { resetEffects(); });
+					add("view.ui", "Görünüm", "Arayüzü gizle / göster", Icon::Eye, "F1 / Tab", [&] { uiVisible = !uiVisible; });
+
+					add("window.hierarchy", "Pencere", "Hiyerarşi", Icon::List, "", [&] { windows.hierarchy = !windows.hierarchy; }, {}, [&] { return windows.hierarchy; });
+					add("window.inspector", "Pencere", "Özellikler", Icon::Settings, "", [&] { windows.inspector = !windows.inspector; }, {}, [&] { return windows.inspector; });
+					add("window.sceneSettings", "Pencere", "Sahne ayarları", Icon::World, "", [&] { windows.sceneSettings = !windows.sceneSettings; }, {},
+						[&] { return windows.sceneSettings; });
+					add("window.simulation", "Pencere", "Simülasyon", Icon::Play, "", [&] { windows.simulation = !windows.simulation; }, {}, [&] { return windows.simulation; });
+					add("window.effects", "Pencere", "Efekt ayarları", Icon::Color, "F8", [&] { windows.effects = !windows.effects; }, {}, [&] { return windows.effects; });
+					add("window.graphics", "Pencere", "Grafik ayarları", Icon::Settings, "F4", [&] { windows.graphics = !windows.graphics; }, {}, [&] { return windows.graphics; });
+					add("window.stats", "Pencere", "İstatistik", Icon::Stats, "", [&] { windows.stats = !windows.stats; }, {}, [&] { return windows.stats; });
+					add("window.resetLayout", "Pencere", "Yerleşimi sıfırla", Icon::Layout, "", [&] { resetLayout = true; });
+
+					add("help.shortcuts", "Yardım", "Kısayollar", Icon::Keyboard, "", [&] { windows.shortcuts = !windows.shortcuts; }, {}, [&] { return windows.shortcuts; });
+					add("help.about", "Yardım", "Hakkında", Icon::Info, "", [&] { showAbout = true; });
+				}
 
 				const std::string backendName = GetBackendDisplayName(requestedBackend);
 				std::cout << "[Renderer] Backend: " << backendName << "\n";
@@ -664,12 +941,47 @@ int main(int argc, char** argv)
 					ui.BeginFrame();
 					ImGuiIO& io = ImGui::GetIO();
 
+					// Her yerde geçerli kısayollar (kod yazarken de): komut paleti, derle, model içe aktar, Kod penceresi.
+					if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_P, ImGuiInputFlags_RouteGlobal)) commands.Run("edit.palette");
+					if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_B, ImGuiInputFlags_RouteGlobal)) commands.Run("code.build");
+					if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_I, ImGuiInputFlags_RouteGlobal)) commands.Run("file.import");
+					if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_K, ImGuiInputFlags_RouteGlobal)) commands.Run("code.window");
+					// Derleme bitti: başarılıysa DLL yüklendi (sıcak yükleme); hata varsa Kod penceresi açılır.
+					if (scriptPanel.Update(scripts, editorScene) && !scriptPanel.LastResult().success)
+					{
+						windows.code = true;
+						windows.console = true;
+					}
+					if (demoScene == DemoScene::Editor) models.Resolve(editorScene, primitives); // sahne dosyasındaki modeller
+#if defined(_WIN32)
+					if (!g_windowEvents.droppedFiles.empty())
+					{
+						const std::vector<std::string> dropped = std::move(g_windowEvents.droppedFiles);
+						g_windowEvents.droppedFiles.clear();
+						for (const std::string& path : dropped) handleDroppedFile(path);
+					}
+#endif
+
 					// ---------------- Girdi ----------------
 					Nebula::SceneEnvironment& environment = editorScene.environment;
 					// Oyun kontrolleri: oynatılan sahnede Oyuncu/Toplanabilir varsa WASD, oklar, Boşluk ve Esc oyuna gider;
 					// bu tuşların düzenleyici karşılıkları (gizmo, kaydırma, oynat/duraklat) o sürede devre dışıdır.
 					const bool gameControls = demoScene == DemoScene::Editor && physicsPlaying && Nebula::GameplaySystem::HasGameplay(editorScene);
 					Nebula::GameInput gameInput;
+					// Betik girdisi: Windows sanal tuş kodlarıyla (NebulaScript.h Key::), pencere öndeyken ve metin kutusu odakta değilken.
+					Nebula::ScriptInputState scriptInput;
+#if defined(_WIN32)
+					{
+						const bool keyboardToGame = !ui.WantsKeyboard() && GetForegroundWindow() == window.GetHandle();
+						for (int vk = 1; vk < 256; ++vk)
+						{
+							const bool down = keyboardToGame && (GetAsyncKeyState(vk) & 0x8000) != 0;
+							scriptInput.down[vk] = down;
+							scriptInput.pressed[vk] = down && !keysPrevious[vk];
+							keysPrevious[vk] = down;
+						}
+					}
+#endif
 					if (!ui.WantsKeyboard())
 					{
 						const float move = MoveSpeedUnitsPerSecond * dt;
@@ -708,7 +1020,7 @@ int main(int argc, char** argv)
 							}
 							if (io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_N, false)) newScene();
 							if (io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_O, false)) openScene();
-							if (io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_S, false)) { if (io.KeyShift) saveSceneAs(); else saveScene(); }
+							if (io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_S, false) && !scriptPanel.WindowFocused()) { if (io.KeyShift) saveSceneAs(); else saveScene(); }
 							if (io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_Z, false)) applyHistory(io.KeyShift);
 							if (io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_Y, false)) applyHistory(true);
 							Nebula::Entity* sel = (io.KeyCtrl || gameControls) ? nullptr : editorScene.Find(selection.entity);
@@ -850,6 +1162,9 @@ int main(int argc, char** argv)
 							// Animasyon da yalnız oynatırken ilerler: düzenleme hali (ve geri al geçmişi) değişmez.
 							Nebula::UpdateRotators(editorScene, dt);
 							gameplay.PrePhysics(editorScene, gameInput, dt);
+							// Betikler: girdi ve dış kuvvetler sıfırlandıktan sonra, fizikten önce (ekledikleri kuvvet bu adıma girer).
+							scriptClock += dt;
+							scripts.Update(editorScene, scriptInput, scriptClock, dt, &gameplay);
 							physics.Update(editorScene, dt);
 							gameplay.PostPhysics(editorScene, dt);
 							// Kamera takibi: hedefe üstel yaklaşma, zaman sabiti 1/8 s (kare hızından bağımsız).
@@ -891,6 +1206,12 @@ int main(int argc, char** argv)
 
 					// ---------------- Pencereler ----------------
 					EditorContext editor{ editorScene, selection, primitives, fx, focusEntity };
+					editor.scriptClasses = &scripts.Classes();
+					editor.models = &models;
+					editor.importModel = importModel;
+					editor.openScriptClass = openScriptClass;
+					editor.newScript = [&]() { commands.Run("code.new"); };
+					editor.buildScripts = [&]() { commands.Run("code.build"); };
 					const char* simulationName = demoScene == DemoScene::Editor ? nullptr : DemoSceneName(demoScene);
 
 					// Simülasyon penceresi: etkin sahnenin fizik parametreleri ve durumu.
@@ -1558,36 +1879,22 @@ int main(int argc, char** argv)
 					};
 
 					auto drawShortcutsWindow = [&]() {
-						if (!ImGui::Begin("Kısayollar", &windows.shortcuts, ImGuiWindowFlags_AlwaysAutoResize))
+						ImGui::SetNextWindowSize(ImVec2(560.0f * dpiScale, 520.0f * dpiScale), ImGuiCond_FirstUseEver);
+						if (!ImGui::Begin("Kısayollar", &windows.shortcuts))
 						{
 							ImGui::End();
 							return;
 						}
-						ImGui::TextUnformatted(
-							"Sahne penceresi\n"
-							"  Sol tık        : nesne seç (sürüklemeden)\n"
-							"  Sol sürükle    : kamerayı yörüngede döndür\n"
-							"  Sağ/orta sürükle: kaydır,  tekerlek: yakınlaş\n"
-							"  Çift tık / F   : seçili nesneye odaklan (seçim yoksa sahne)\n"
-							"\n"
-							"Düzenleyici (Hazel/Unity düzeni)\n"
-							"  Q / W / E / R  : seç / taşı / döndür / ölçekle tutamacı\n"
-							"  L              : tutamaç ekseni yerel / dünya;  Ctrl ile adımlı\n"
-							"  Oklar          : seçili nesneyi yatayda kaydır\n"
-							"  M / N          : seçili nesnenin mesh'ini değiştir\n"
-							"  Delete, Ctrl+D : sil, çoğalt\n"
-							"  Boşluk         : fiziği oynat / duraklat\n"
-							"  Ctrl+N/O/S     : yeni / aç / kaydet,  Ctrl+Shift+S farklı kaydet\n"
-							"  V / T          : görünüm modu / üçgenleri göster-gizle\n"
-							"  G / P          : ızgara / ortografik\n"
-							"\n"
-							"Simülasyonlar: Boşluk duraklat, Enter yeniden başlat, R kamera\n"
-							"  F2 galaksi çarpışması, F3 kara delik, F5 fiziksel galaksi,\n"
-							"  F6 kütleçekim dalgası, F7 Yerel Küme\n"
-							"\n"
-							"F4 grafik ayarları, F8 efekt ayarları, B bloom\n"
-							"Backspace tüm efektleri sıfırla\n"
-							"F1 / Tab arayüzü gizle / göster");
+							ImGui::TextUnformatted(
+								"Sahne penceresi (fare)\n"
+								"  Sol tık: seç (sürüklemeden),  sol sürükle: yörüngede döndür\n"
+								"  Sağ/orta sürükle: kaydır,  tekerlek: yakınlaş,  sağ tık: bağlam menüsü\n"
+								"  Çift tık: seçili nesneye odaklan\n"
+								"Düzenleyici: Q/W/E/R seç/taşı/döndür/ölçekle, L yerel/dünya ekseni,\n"
+								"  oklar seçili nesneyi kaydır, M/N mesh değiştir\n"
+								"Simülasyonlar: Boşluk duraklat, Enter yeniden başlat, R kamera\n"
+								"Dosya bırakma: OBJ/glTF içe aktarılır, .nscene açılır, .cpp betik olarak eklenir");
+							commands.DrawShortcutTable();
 						ImGui::End();
 					};
 
@@ -1597,75 +1904,143 @@ int main(int argc, char** argv)
 						{
 							if (ImGui::BeginMenu("Dosya"))
 							{
-								if (ImGui::MenuItem("Yeni sahne", "Ctrl+N")) newScene();
-								if (ImGui::MenuItem("Sahne aç...", "Ctrl+O")) openScene();
-								if (ImGui::MenuItem("Sahneyi kaydet", "Ctrl+S")) saveScene();
-								if (ImGui::MenuItem("Farklı kaydet...", "Ctrl+Shift+S")) saveSceneAs();
-								if (!scenePath.empty()) ImGui::TextDisabled("%s", scenePath.c_str());
+								commands.MenuItem("file.new");
+								commands.MenuItem("file.open");
+								std::string recentToOpen;
+								if (ImGui::BeginMenu(WithIcon(Icon::Recent, "Son açılanlar").c_str(), !recentScenes.empty()))
+								{
+									for (size_t i = 0; i < recentScenes.size(); ++i)
+									{
+										const std::string name = std::filesystem::u8path(recentScenes[i]).filename().u8string();
+										char shortcut[8];
+										std::snprintf(shortcut, sizeof(shortcut), "%zu", i + 1);
+										if (ImGui::MenuItem((name + "##recent" + std::to_string(i)).c_str(), shortcut)) recentToOpen = recentScenes[i];
+										ImGui::SetItemTooltip("%s", recentScenes[i].c_str());
+									}
+									ImGui::Separator();
+									if (ImGui::MenuItem("Listeyi temizle"))
+									{
+										recentScenes.clear();
+										SaveRecentScenes(recentScenes);
+									}
+									ImGui::EndMenu();
+								}
 								ImGui::Separator();
-#if defined(_WIN32)
-								if (ImGui::MenuItem("Çıkış", "Alt+F4")) PostMessageW(window.GetHandle(), WM_CLOSE, 0, 0);
-#endif
+								commands.MenuItem("file.save");
+								commands.MenuItem("file.saveAs");
+								if (!scenePath.empty()) ImGui::TextDisabled("  %s", scenePath.c_str());
+								ImGui::Separator();
+								commands.MenuItem("file.import");
+								commands.MenuItem("file.reloadModels");
+								ImGui::Separator();
+								commands.MenuItem("file.exit");
 								ImGui::EndMenu();
+								if (!recentToOpen.empty()) openSceneAt(recentToOpen); // liste dolaşılırken değiştirilmez
 							}
-							if (ImGui::BeginMenu("Düzen", demoScene == DemoScene::Editor))
+							if (ImGui::BeginMenu("Düzen"))
 							{
-								const bool editing = !playSnapshot;
-								if (ImGui::MenuItem("Geri al", "Ctrl+Z", false, editing && history.CanUndo())) applyHistory(false);
-								if (ImGui::MenuItem("Yinele", "Ctrl+Y", false, editing && history.CanRedo())) applyHistory(true);
-								ImGui::TextDisabled("Geçmiş: %zu geri, %zu ileri", history.UndoCount(), history.RedoCount());
-								if (!editing) ImGui::TextDisabled("Oynatırken kapalı: Durdur sahneyi Oynat anına döndürür.");
+								commands.MenuItem("edit.undo");
+								commands.MenuItem("edit.redo");
+								if (demoScene == DemoScene::Editor)
+									ImGui::TextDisabled("  Geçmiş: %zu geri, %zu ileri", history.UndoCount(), history.RedoCount());
+								if (playSnapshot) ImGui::TextDisabled("  Oynatırken kapalı: Durdur sahneyi Oynat anına döndürür.");
 								ImGui::Separator();
-								const bool hasSelection = editorScene.Find(selection.entity) != nullptr;
-								if (ImGui::MenuItem("Çoğalt", "Ctrl+D", false, hasSelection)) duplicateSelection();
-								if (ImGui::MenuItem("Sil", "Delete", false, hasSelection)) destroySelection();
+								commands.MenuItem("edit.duplicate");
+								commands.MenuItem("edit.delete");
+								commands.MenuItem("edit.focus");
+								ImGui::Separator();
+								commands.MenuItem("edit.palette");
 								ImGui::EndMenu();
 							}
 							if (ImGui::BeginMenu("Sahne"))
 							{
-								ImGui::SeparatorText("Düzenleyici");
-								if (ImGui::MenuItem("Düzenleyici sahnesi", nullptr, demoScene == DemoScene::Editor)) setScene(DemoScene::Editor);
-								if (ImGui::BeginMenu("Hazır sahne yükle"))
+								commands.MenuItem("scene.editor");
+								if (ImGui::BeginMenu(WithIcon(Icon::List, "Hazır sahne yükle").c_str()))
 								{
-									for (int i = 0; i < static_cast<int>(ScenePreset::Count); ++i)
-										if (ImGui::MenuItem(ScenePresetName(static_cast<ScenePreset>(i)))) loadPreset(static_cast<ScenePreset>(i));
+									for (int i = 0; i < static_cast<int>(ScenePreset::Count); ++i) commands.MenuItem("preset." + std::to_string(i));
 									ImGui::EndMenu();
 								}
 								ImGui::SeparatorText("GPU simülasyonları");
-								if (ImGui::MenuItem("Galaksi çarpışması", "F2", demoScene == DemoScene::Galaxy, computeAvailable)) setScene(DemoScene::Galaxy);
-								if (ImGui::MenuItem("Kara delik (Kerr)", "F3", demoScene == DemoScene::BlackHole)) setScene(DemoScene::BlackHole);
-								if (ImGui::MenuItem("Galaksi — fiziksel birimler", "F5", demoScene == DemoScene::PhysicalGalaxy, computeAvailable)) setScene(DemoScene::PhysicalGalaxy);
-								if (ImGui::MenuItem("Kütleçekim dalgası", "F6", demoScene == DemoScene::GravitationalWaves, computeAvailable)) setScene(DemoScene::GravitationalWaves);
-								if (ImGui::MenuItem("Yerel Küme", "F7", demoScene == DemoScene::LocalGroup, computeAvailable)) setScene(DemoScene::LocalGroup);
+								commands.MenuItem("scene.galaxy");
+								commands.MenuItem("scene.blackhole");
+								commands.MenuItem("scene.physical");
+								commands.MenuItem("scene.waves");
+								commands.MenuItem("scene.localgroup");
 								ImGui::EndMenu();
 							}
 							if (ImGui::BeginMenu("Nesne", demoScene == DemoScene::Editor))
 							{
 								DrawCreateEntityMenuItems(editor);
 								ImGui::Separator();
-								const bool hasSelection = editorScene.Find(selection.entity) != nullptr;
-								if (ImGui::MenuItem("Odaklan", "Çift tık", false, hasSelection)) focusEntity(selection.entity);
-								if (ImGui::MenuItem("Çoğalt", "Ctrl+D", false, hasSelection)) duplicateSelection();
-								if (ImGui::MenuItem("Sil", "Delete", false, hasSelection)) destroySelection();
+								commands.MenuItem("object.script");
+								commands.MenuItem("edit.focus");
+								commands.MenuItem("edit.duplicate");
+								commands.MenuItem("edit.delete");
+								ImGui::EndMenu();
+							}
+							if (ImGui::BeginMenu("Oyun", demoScene == DemoScene::Editor))
+							{
+								commands.MenuItem("play.toggle");
+								commands.MenuItem("play.step");
+								commands.MenuItem("play.stop");
+								ImGui::SeparatorText("Simülasyon modu");
+								commands.MenuItem("mode.physics");
+								ImGui::TextDisabled("    Hız-Verlet, kesin çarpışma anı, enerji/momentum hesabı");
+								commands.MenuItem("mode.game");
+								ImGui::TextDisabled("    Yarı örtük Euler, ardışık dürtüler, sürtünme (Catto 2006)");
+								ImGui::EndMenu();
+							}
+							if (ImGui::BeginMenu("Kod"))
+							{
+								commands.MenuItem("code.build");
+								commands.MenuItem("code.window");
+								commands.MenuItem("code.console");
+								ImGui::Separator();
+								commands.MenuItem("code.new");
+								commands.MenuItem("code.saveAll");
+								commands.MenuItem("code.folder");
+								ImGui::MenuItem("Kaydedince derle", nullptr, &scriptPanel.autoBuildOnSave);
+								ImGui::Separator();
+								commands.MenuItem("code.sdk");
+								ImGui::TextDisabled("  %s", scriptPanel.StatusText().c_str());
+								ImGui::TextDisabled("  %zu betik sınıfı yüklü, %zu çalışan örnek", scripts.Classes().size(), scripts.InstanceCount());
+								ImGui::EndMenu();
+							}
+							if (ImGui::BeginMenu("Görünüm"))
+							{
+								commands.MenuItem("view.grid");
+								commands.MenuItem("view.triangles");
+								commands.MenuItem("view.mode");
+								commands.MenuItem("view.ortho");
+								commands.MenuItem("view.bloom");
+								ImGui::Separator();
+								commands.MenuItem("view.frame");
+								commands.MenuItem("view.resetEffects");
+								commands.MenuItem("view.ui");
 								ImGui::EndMenu();
 							}
 							if (ImGui::BeginMenu("Pencere"))
 							{
-								ImGui::MenuItem("Hiyerarşi", nullptr, &windows.hierarchy);
-								ImGui::MenuItem("Özellikler", nullptr, &windows.inspector);
-								ImGui::MenuItem("Sahne ayarları", nullptr, &windows.sceneSettings);
-								ImGui::MenuItem("Simülasyon", nullptr, &windows.simulation);
-								ImGui::MenuItem("Efekt ayarları", "F8", &windows.effects);
-								ImGui::MenuItem("Grafik ayarları", "F4", &windows.graphics);
-								ImGui::MenuItem("İstatistik", nullptr, &windows.stats);
+								commands.MenuItem("window.hierarchy");
+								commands.MenuItem("window.inspector");
+								commands.MenuItem("window.sceneSettings");
+								commands.MenuItem("window.simulation");
+								commands.MenuItem("window.effects");
+								commands.MenuItem("window.graphics");
+								commands.MenuItem("window.stats");
+								commands.MenuItem("code.window");
+								commands.MenuItem("code.console");
 								ImGui::Separator();
-								if (ImGui::MenuItem("Yerleşimi sıfırla")) resetLayout = true;
-								if (ImGui::MenuItem("Arayüzü gizle", "F1 / Tab")) uiVisible = false;
+								commands.MenuItem("window.resetLayout");
 								ImGui::EndMenu();
 							}
 							if (ImGui::BeginMenu("Yardım"))
 							{
-								ImGui::MenuItem("Kısayollar", nullptr, &windows.shortcuts);
+								commands.MenuItem("edit.palette");
+								commands.MenuItem("help.shortcuts");
+								commands.MenuItem("code.sdk");
+								ImGui::Separator();
+								commands.MenuItem("help.about");
 								ImGui::EndMenu();
 							}
 							// Simülasyon modu: sahnenin fiziği kesin yöntemle mi (fizik modu) yoksa oyun motorlarının
@@ -1689,8 +2064,9 @@ int main(int argc, char** argv)
 									ImGui::EndMenu();
 								}
 							}
-							char status[160];
-							std::snprintf(status, sizeof(status), "%s  |  %s  |  %s  |  %.0f FPS", DemoSceneName(demoScene),
+								char status[220];
+								std::snprintf(status, sizeof(status), "%s%s  |  %s  |  %s  |  %.0f FPS", scriptPanel.Busy() ? "Betikler derleniyor...  |  " : "",
+									DemoSceneName(demoScene),
 								demoScene == DemoScene::Editor ? (playSnapshot ? (physicsPlaying ? "Oynatılıyor" : "Duraklatıldı") : "Düzenleme") : "GPU",
 								backendName.c_str(), stats.fps);
 							const float statusWidth = ImGui::CalcTextSize(status).x;
@@ -1726,6 +2102,8 @@ int main(int argc, char** argv)
 							ImGui::DockBuilderDockWindow("Grafik ayarları", rightBottom);
 							ImGui::DockBuilderDockWindow("İstatistik", bottom);
 							ImGui::DockBuilderDockWindow("Kısayollar", bottom);
+							ImGui::DockBuilderDockWindow("###Konsol", bottom);
+							ImGui::DockBuilderDockWindow("###Kod", center);
 							ImGui::DockBuilderFinish(dockspaceId);
 						}
 						ImGui::DockSpaceOverViewport(dockspaceId, ImGui::GetMainViewport());
@@ -1740,6 +2118,28 @@ int main(int argc, char** argv)
 						if (windows.graphics) drawGraphicsWindow();
 						if (windows.stats) drawStatsWindow();
 						if (windows.shortcuts) drawShortcutsWindow();
+						if (windows.code) scriptPanel.Draw(&windows.code, monoFont, dpiScale);
+						if (windows.console) scriptPanel.DrawConsole(&windows.console, scripts, dpiScale);
+						commands.DrawPalette(dpiScale);
+						if (showAbout)
+						{
+							ImGui::OpenPopup("Hakkında");
+							showAbout = false;
+						}
+						if (ImGui::BeginPopupModal("Hakkında", nullptr, ImGuiWindowFlags_AlwaysAutoResize))
+						{
+							ImGui::TextUnformatted("NebulaGraphicLib düzenleyicisi");
+							ImGui::TextDisabled("Grafik: %s  |  %s", backendName.c_str(), deviceDescription.c_str());
+							ImGui::Separator();
+							ImGui::TextUnformatted("Fizik modu: kesin yöntemler (Hız-Verlet, kesin çarpışma anı).\n"
+								"Oyun modu: oyun motorlarının yaklaşık yöntemleri (Catto 2006).\n"
+								"Betikler: C++17, MSVC ile DLL; sıcak yükleme.\n"
+								"Modeller: Wavefront OBJ, glTF 2.0 (cgltf, MIT lisansı).\n"
+								"Arayüz: Dear ImGui (docking), ImGuizmo.");
+							ImGui::Spacing();
+							if (ImGui::Button("Kapat", ImVec2(120.0f * dpiScale, 0.0f)) || ImGui::IsKeyPressed(ImGuiKey_Escape)) ImGui::CloseCurrentPopup();
+							ImGui::EndPopup();
+						}
 
 						// ---- Sahne penceresi (viewport) ----
 						// Sahne, pencerenin görüntü alanı boyutunda ekran dışı bir hedefe çizilir ve burada gösterilir (Hazel/Unity düzeni).
@@ -1865,9 +2265,42 @@ int main(int argc, char** argv)
 								{
 									const float ndcX = (io.MousePos.x - viewportUi.position.x) / viewportUi.size.x * 2.0f - 1.0f;
 									const float ndcY = 1.0f - (io.MousePos.y - viewportUi.position.y) / viewportUi.size.y * 2.0f;
-									selection.entity = PickEntity(editorScene, primitives, projection * view, ndcX, ndcY, fx.creaseAngle);
-								}
-							}
+										selection.entity = PickEntity(editorScene, primitives, projection * view, ndcX, ndcY, fx.creaseAngle);
+									}
+									// Bağlam menüsü: sürüklemeden bırakılan sağ tık (sağ sürükleme kamerayı kaydırır). Altındaki nesne seçilir.
+									if (viewportUi.hovered && ImGui::IsMouseReleased(ImGuiMouseButton_Right) &&
+										io.MouseDragMaxDistanceSqr[ImGuiMouseButton_Right] <= clickSlop * clickSlop)
+									{
+										const float ndcX = (io.MousePos.x - viewportUi.position.x) / viewportUi.size.x * 2.0f - 1.0f;
+										const float ndcY = 1.0f - (io.MousePos.y - viewportUi.position.y) / viewportUi.size.y * 2.0f;
+										const Nebula::EntityId hit = PickEntity(editorScene, primitives, projection * view, ndcX, ndcY, fx.creaseAngle);
+										if (hit != Nebula::InvalidEntity) selection.entity = hit;
+										ImGui::OpenPopup("##viewportContext");
+									}
+									if (ImGui::BeginPopup("##viewportContext"))
+									{
+										if (const Nebula::Entity* picked = editorScene.Find(selection.entity))
+										{
+											ImGui::TextDisabled("%s", picked->name.c_str());
+											commands.MenuItem("edit.focus");
+											commands.MenuItem("edit.duplicate");
+											commands.MenuItem("edit.delete");
+											commands.MenuItem("object.script");
+											ImGui::Separator();
+										}
+										if (ImGui::BeginMenu(WithIcon(Icon::Add, "Oluştur").c_str()))
+										{
+											DrawCreateEntityMenuItems(editor);
+											ImGui::EndMenu();
+										}
+										commands.MenuItem("file.import");
+										ImGui::Separator();
+										commands.MenuItem("play.toggle");
+										commands.MenuItem("view.frame");
+										commands.MenuItem("view.grid");
+										ImGui::EndPopup();
+									}
+}
 						}
 						ImGui::End();
 					}
@@ -2106,6 +2539,7 @@ int main(int argc, char** argv)
 				std::cout << "[Renderer] Backend degisiyor: " << requestedBackend << "\n";
 			}
 		} while (switchBackend);
+		scripts.StopAll(&editorScene); // OnDestroy, betik DLL'i boşaltılmadan önce
 
 		std::cout << "Viewer kapandi (" << requestedBackend << ").\n";
 		return 0;

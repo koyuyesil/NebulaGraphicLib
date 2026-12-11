@@ -145,6 +145,7 @@ namespace Nebula
                 o << "  player " << Number(pc.moveForce) << " " << Number(pc.jumpImpulse) << " " << Number(pc.respawnHeight) << " "
                   << pc.cameraFollows << " " << pc.enabled << "\n";
             }
+            if (e.script) o << "  script " << Quote(e.script->className) << " " << e.script->enabled << "\n";
             if (e.pickup) o << "  pickup " << e.pickup->value << " " << Number(e.pickup->radius) << "\n";
             o << "end\n";
         }
@@ -241,6 +242,12 @@ namespace Nebula
                     PlayerControllerComponent pc;
                     ok = static_cast<bool>(in >> pc.moveForce >> pc.jumpImpulse >> pc.respawnHeight >> pc.cameraFollows >> pc.enabled);
                     e.playerController = pc;
+                }
+                else if (key == "script")
+                {
+                    ScriptComponent sc;
+                    ok = ReadQuoted(in, sc.className) && static_cast<bool>(in >> sc.enabled);
+                    e.script = sc;
                 }
                 else if (key == "pickup")
                 {
