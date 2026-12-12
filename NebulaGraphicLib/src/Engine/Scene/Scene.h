@@ -5,6 +5,7 @@
 // Architectures", bileşen kompozisyonu). Her bileşen yalnızca veri taşır; davranışı sistemler (fizik, animasyon,
 // çizim) her karede sahne üzerinde çalıştırır. Bu katman grafik API'sine ve arayüze bağımlı değildir.
 
+#include "../Assets/SurfaceMaterial.h"
 #include "../Geometry/PrimitiveFactory.h"
 
 #include <cstdint>
@@ -31,9 +32,26 @@ namespace Nebula
     {
         std::string mesh = "Cube";
         bool visible = true;
-        // Nesneye özgü renk (sRGB). Kapalıysa Efekt ayarlarındaki ortak çizgi/dolgu rengi kullanılır.
+        // Nesneye özgü çizgi rengi (sRGB, tel kafes/katı modları). Kapalıysa Efekt ayarlarındaki ortak renk kullanılır.
         bool useColor = false;
         float color[3] = { 1.0f, 1.0f, 1.0f };
+        // "Gerçekçi (PBR)" görünüm modunun malzemesi ve gölge davranışı.
+        // İçe aktarılan modelin kendi malzemeleri varsa (alt mesh başına) ve useModelMaterials açıksa onlar kullanılır;
+        // kapalıysa bu tek malzeme tüm alt mesh'lere uygulanır.
+        SurfaceMaterial material;
+        bool useModelMaterials = true;
+        bool castShadows = true;
+        bool receiveShadows = true;
+    };
+
+    // Nokta ışık (Transform konumunda). Işınım E = renk × şiddet / d², menzilde yumuşakça sıfıra iner
+    // (Karis 2013). Çizici en çok 8 nokta ışık kullanır (kameraya en yakın olanlar).
+    struct LightComponent
+    {
+        float color[3] = { 1.0f, 0.85f, 0.6f };  // sRGB
+        float intensity = 15.0f;
+        float range = 8.0f;                      // m
+        bool enabled = true;
     };
 
     // Animasyon (fizik değildir): nesneyi sabit açısal hızla döndürür.
@@ -126,6 +144,16 @@ namespace Nebula
         bool enabled = true;
     };
 
+    // Fiziksel malzeme (bkz. Assets/PhysicalMaterial.h): nesnenin yapıldığı madde. Atanmışsa
+    //  - rijit cismin kütlesi m = ρ V (massFromVolume açıksa; V: fizik modelinin hacmi),
+    //  - çarpıştırıcının sürtünme μ ve sekme e katsayıları
+    // malzemeden türetilir (UpdatePhysicalMaterials her karede eşitler; elle girilen değerin yerine geçer).
+    struct PhysicsMaterialComponent
+    {
+        std::string material = "abs";   // malzeme kimliği
+        bool massFromVolume = true;
+    };
+
     struct Entity
     {
         EntityId id = InvalidEntity;
@@ -140,6 +168,8 @@ namespace Nebula
         std::optional<PlayerControllerComponent> playerController;
         std::optional<PickupComponent> pickup;
         std::optional<ScriptComponent> script;
+        std::optional<LightComponent> light;
+        std::optional<PhysicsMaterialComponent> physicsMaterial;
     };
 
     // Simülasyon modu: sahnenin fiziğinin hangi yöntemle çözüleceği.
@@ -159,6 +189,21 @@ namespace Nebula
         float gridHeight = -1.0f;                          // m
         bool gridFollowsCamera = true;                     // ızgara kamera hedefinin altında kalır (çizgiler dünyaya sabit)
         bool showSelectionAxes = true;
+
+        // Aydınlatma ("Gerçekçi (PBR)" görünüm modu)
+        float sunAzimuthDeg = 35.0f;                       // +Z'den +X'e doğru
+        float sunElevationDeg = 50.0f;                     // ufkun üstünde
+        float sunColor[3] = { 1.0f, 0.96f, 0.90f };        // sRGB
+        float sunIntensity = 3.0f;
+        bool shadows = true;
+        int shadowMapSize = 2048;
+        float shadowDistance = 30.0f;                      // m
+        // YAKLAŞIK YÖNTEM: yarıküre ortam ışığı (gök / zemin); IBL yerine.
+        float skyColor[3] = { 0.55f, 0.65f, 0.85f };       // sRGB
+        float groundColor[3] = { 0.30f, 0.26f, 0.22f };
+        float ambientIntensity = 0.5f;
+        float fogDensity = 0.0f;                           // 1/m; 0: kapalı
+        float fogColor[3] = { 0.6f, 0.68f, 0.8f };
 
         // Fizik
         SimulationMode mode = SimulationMode::Physics;

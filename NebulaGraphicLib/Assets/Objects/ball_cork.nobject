@@ -1,0 +1,14 @@
+NebulaObject 1
+asset "Mantar top" "Fizik"
+description "Yarıçap 0,1 m küre: rijit cisim + küre çarpıştırıcı. Kütle = ρ · 4/3 π r³; μ ve e malzemeden."
+entity "Mantar top" 0
+  active 1
+  transform 0 1 0 0 0 0 0.10000000149011612 0.10000000149011612 0.10000000149011612
+  mesh "Ico Sphere" 1
+  color 0.69999998807907104 0.55000001192092896 0.37999999523162842
+  material 0.69999998807907104 0.55000001192092896 0.37999999523162842 1 0 0.89999997615814209 0 0 0 0 1 1 1 0 0
+  modelMaterials 0
+  rigidbody 1.0053096940895778 0 0 0 0 1 0 1 0 0
+  collider Sphere 1 0.59999999999999998 0.5
+  physmat "cork" 1
+end

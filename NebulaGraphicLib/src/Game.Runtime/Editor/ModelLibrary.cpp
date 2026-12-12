@@ -60,7 +60,7 @@ namespace NebulaApp
             if (error) *error = message;
             return false;
         }
-        cache.AddMesh(name, std::move(data));
+        cache.AddMesh(name, std::move(data), record.info.materials);
         if (meshName) *meshName = name;
         return true;
     }

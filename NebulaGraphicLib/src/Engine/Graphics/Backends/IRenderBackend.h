@@ -35,6 +35,8 @@ namespace Nebula
         virtual BackendType GetType() const = 0;
         virtual void Initialize(const BackendInitInfo& initInfo) = 0;
         virtual void BeginFrame(float clearR, float clearG, float clearB, float clearA) = 0;
+        // Sonraki Execute çağrılarının kare sabitleri ve gölge haritası (bkz. FrameConstants).
+        virtual void SetFrameConstants(const FrameConstants& frame) = 0;
         virtual void Execute(const CommandBuffer& commandBuffer) = 0;
         virtual void EndFrame() = 0;
         virtual void Shutdown() = 0;

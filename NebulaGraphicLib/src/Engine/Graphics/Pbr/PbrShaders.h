@@ -1,0 +1,484 @@
+#pragma once
+
+// Fiziksel tabanlı (PBR) yüzey shader'ı ve gölge haritası derinlik shader'ı. HLSL ve GLSL sürümleri aynı hesabı yapar.
+//
+// Yöntemler ve kaynaklar:
+//  - Malzeme modeli: glTF 2.0 metal-pürüzlülük (Khronos, glTF 2.0 Spec., Ek B "BRDF Implementation").
+//  - Aynasal BRDF: Cook-Torrance mikro yüzey modeli (Cook & Torrance 1982):
+//      D: GGX / Trowbridge-Reitz dağılımı (Walter ve ark. 2007), α = pürüzlülük² (Burley 2012)
+//      V: yükseklik bağıntılı Smith görünürlük terimi (Heitz 2014, "Understanding the Masking-Shadowing Function")
+//      F: Schlick Fresnel yaklaşımı (Schlick 1994) — glTF belirtiminin kendi tanımıdır.
+//  - Yayınık: Lambert, enerji (1 − F)(1 − metallik) ile bölüşülür (glTF Ek B).
+//  - Nokta ışık zayıflaması: ters kare yasası + menzil penceresi (Karis 2013, "Real Shading in Unreal Engine 4").
+//  - Gölge: gölge haritası (Williams 1978), karşılaştırmalı donanım süzgeci + 3×3 yüzde-yakın süzgeç (PCF,
+//    Reeves ve ark. 1987; Real-Time Rendering 4. bs. §7.5). Kendi kendini gölgeleme için normal ofseti
+//    (Holbert 2011) ve eğime bağlı derinlik ofseti.
+//  - Normal haritası: türevlerden piksel başına kotanjant çerçevesi (Schüler 2006, ShaderX5 "Normal Mapping without
+//    Precomputed Tangents"); köşe teğeti gerekmez.
+//  - UV'siz mesh'ler: üç düzlemli izdüşüm (Geiss, GPU Gems 3 böl. 1), normal haritası için "whiteout" karışımı
+//    (Golus 2017). Nesne uzayında yapılır: nesne hareket edince doku kaymaz.
+//  - Sis: üstel sis f = e^(−ρ d) (Real-Time Rendering 4. bs. §14.4).
+//
+// YAKLAŞIK YÖNTEM (kullanıcı onaylı): dolaylı (ortam) ışık, gökyüzü ve zemin renkleri arasında yarıküre ortam ışığıyla
+// verilir (Real-Time Rendering 4. bs. §10.3 "Hemisphere lighting"); ortam aynasal terimi için önceden integrali
+// alınmış BRDF'nin analitik yaklaşımı (Karis 2014, "Physically Based Shading on Mobile") kullanılır.
+// Gerçek çevre haritası (IBL) ve küresel aydınlatma yoktur.
+//
+// Çizim sabitleri (b0, d[16]):
+//   0..3  model matrisi (sütun ana)        4..7  normal matrisi (modelin ters devriği)
+//   8     taban renk (doğrusal rgba)       9     yayılım rengi (doğrusal rgb × şiddet), w = UV / üç düzlem ölçeği
+//   10    metallik, pürüzlülük, örtme şiddeti, normal ölçeği
+//   11    doku var mı: taban, metal-pürüzlülük, normal, örtme
+//   12    x = yayılım dokusu var mı, y = üç düzlemli izdüşüm, z = alfa kesme eşiği (0: kapalı), w = gölge alır
+// Kare sabitleri (b1, f[64]): bkz. PbrRenderer.h.
+// Dokular: t0 taban (sRGB), t1 metal-pürüzlülük (G = pürüzlülük, B = metallik), t2 normal, t3 örtme (R),
+//          t4 yayılım (sRGB); t8 gölge haritası.
+
+#include "../Renderer/Resources.h"
+
+#include <string>
+
+namespace Nebula::Pbr
+{
+    inline ShaderDescription CreatePbrShaderHLSL()
+    {
+        static const std::string common = R"hlsl(
+cbuffer DrawData : register(b0) { float4 d[16]; };
+cbuffer FrameData : register(b1) { float4 f[64]; };
+struct VSInput { float3 Position : POSITION; float3 Normal : NORMAL; float2 UV : TEXCOORD0; };
+struct VSOutput
+{
+    float4 Position    : SV_POSITION;
+    float3 World       : TEXCOORD0;
+    float3 Local       : TEXCOORD1;
+    float3 LocalNormal : TEXCOORD2;
+    float2 UV          : TEXCOORD3;
+};
+)hlsl";
+
+        static const std::string vertex = common + R"hlsl(
+VSOutput VSMain(VSInput input)
+{
+    // Sütun ana matrisler: float4x4(c0..c3) devrik yerleşir, mul(v, M) == M · v.
+    float4x4 model = float4x4(d[0], d[1], d[2], d[3]);
+    float4x4 viewProj = float4x4(f[0], f[1], f[2], f[3]);
+    float4 world = mul(float4(input.Position, 1.0f), model);
+    VSOutput o;
+    o.Position = mul(world, viewProj);
+    o.Position.z = o.Position.z * 0.5f + o.Position.w * 0.5f; // GL [-1,1] -> D3D [0,1]
+    o.World = world.xyz;
+    o.Local = input.Position;
+    o.LocalNormal = input.Normal;
+    o.UV = input.UV * d[9].w;
+    return o;
+}
+)hlsl";
+
+        static const std::string pixel = common + R"hlsl(
+Texture2D TexBase      : register(t0);
+Texture2D TexMetalRough: register(t1);
+Texture2D TexNormal    : register(t2);
+Texture2D TexOcclusion : register(t3);
+Texture2D TexEmissive  : register(t4);
+Texture2D<float> ShadowMap : register(t8);
+SamplerState MaterialSampler : register(s1);
+SamplerComparisonState ShadowSampler : register(s2);
+
+static const float PI = 3.14159265358979f;
+
+float3 TriWeights(float3 n) { float3 b = pow(abs(n), 4.0f); return b / max(b.x + b.y + b.z, 1e-5f); }
+
+float4 SampleMaterial(Texture2D tex, float2 uv, float3 lp, float3 w, bool tri)
+{
+    if (!tri) return tex.Sample(MaterialSampler, uv);
+    float s = d[9].w;
+    return tex.Sample(MaterialSampler, lp.zy * s) * w.x + tex.Sample(MaterialSampler, lp.xz * s) * w.y +
+           tex.Sample(MaterialSampler, lp.xy * s) * w.z;
+}
+
+float3 CotangentFrameNormal(float3 N, float3 p, float2 uv, float3 tn)
+{
+    float3 dp1 = ddx(p), dp2 = ddy(p);
+    float2 duv1 = ddx(uv), duv2 = ddy(uv);
+    float3 dp2perp = cross(dp2, N), dp1perp = cross(N, dp1);
+    float3 T = dp2perp * duv1.x + dp1perp * duv2.x;
+    float3 B = dp2perp * duv1.y + dp1perp * duv2.y;
+    float invmax = rsqrt(max(max(dot(T, T), dot(B, B)), 1e-20f));
+    return normalize(T * invmax * tn.x + B * invmax * tn.y + N * tn.z);
+}
+
+float D_GGX(float NoH, float a) { float a2 = a * a; float k = NoH * NoH * (a2 - 1.0f) + 1.0f; return a2 / (PI * k * k); }
+float V_SmithGGXCorrelated(float NoV, float NoL, float a)
+{
+    float a2 = a * a;
+    float gv = NoL * sqrt(NoV * NoV * (1.0f - a2) + a2);
+    float gl = NoV * sqrt(NoL * NoL * (1.0f - a2) + a2);
+    return 0.5f / max(gv + gl, 1e-6f);
+}
+float3 F_Schlick(float VoH, float3 F0) { return F0 + (1.0f - F0) * pow(1.0f - VoH, 5.0f); }
+
+float3 Brdf(float3 N, float3 V, float3 L, float3 base, float metallic, float a, float3 F0)
+{
+    float3 H = normalize(V + L);
+    float NoL = saturate(dot(N, L)), NoV = max(dot(N, V), 1e-4f), NoH = saturate(dot(N, H)), VoH = saturate(dot(V, H));
+    float3 F = F_Schlick(VoH, F0);
+    float3 spec = D_GGX(NoH, a) * V_SmithGGXCorrelated(NoV, NoL, a) * F;
+    float3 diff = (1.0f - F) * (1.0f - metallic) * base / PI;
+    return (diff + spec) * NoL;
+}
+
+// YAKLAŞIK YÖNTEM: Karis 2014, önceden integrali alınmış çevre BRDF'sinin analitik uydurması.
+float3 EnvBrdfApprox(float3 F0, float roughness, float NoV)
+{
+    const float4 c0 = float4(-1.0f, -0.0275f, -0.572f, 0.022f);
+    const float4 c1 = float4(1.0f, 0.0425f, 1.04f, -0.04f);
+    float4 r = roughness * c0 + c1;
+    float a004 = min(r.x * r.x, exp2(-9.28f * NoV)) * r.x + r.y;
+    float2 AB = float2(-1.04f, 1.04f) * a004 + r.zw;
+    return F0 * AB.x + AB.y;
+}
+
+float ShadowFactor(float3 worldPos, float3 geomN, float3 L)
+{
+    if (f[9].w < 0.5f || d[12].w < 0.5f) return 1.0f;
+    // Normal ofseti ışığa dik yüzeylerde büyür (gölge sivilcesi önlenir).
+    float slope = 1.0f - saturate(dot(geomN, L));
+    float3 p = worldPos + geomN * f[13].y * (0.25f + slope);
+    float4x4 lightVP = float4x4(f[4], f[5], f[6], f[7]);
+    float4 lp = mul(float4(p, 1.0f), lightVP);
+    float3 ndc = lp.xyz / lp.w;
+    float2 uv = float2(ndc.x * 0.5f + 0.5f, 0.5f - ndc.y * 0.5f);
+    float depth = ndc.z * 0.5f + 0.5f - f[13].z;
+    if (depth >= 1.0f) return 1.0f;
+    float texel = f[13].x, sum = 0.0f;
+    [unroll] for (int y = -1; y <= 1; ++y)
+        [unroll] for (int x = -1; x <= 1; ++x)
+            sum += ShadowMap.SampleCmpLevelZero(ShadowSampler, uv + float2(x, y) * texel, depth);
+    return sum / 9.0f;
+}
+
+float4 PSMain(VSOutput input) : SV_TARGET
+{
+    bool tri = d[12].y > 0.5f;
+    float4x4 normalMatrix = float4x4(d[4], d[5], d[6], d[7]);
+    float3 ln = normalize(input.LocalNormal);
+    float3 w = TriWeights(ln);
+
+    float4 base = d[8];
+    if (d[11].x > 0.5f) base *= SampleMaterial(TexBase, input.UV, input.Local, w, tri);
+    if (d[12].z > 0.0f) clip(base.a - d[12].z);
+    float metallic = d[10].x, roughness = d[10].y;
+    if (d[11].y > 0.5f) { float4 mr = SampleMaterial(TexMetalRough, input.UV, input.Local, w, tri); roughness *= mr.g; metallic *= mr.b; }
+    roughness = clamp(roughness, 0.045f, 1.0f); // 0'da GGX tekilleşir (Karis 2013)
+    float occlusion = 1.0f;
+    if (d[11].w > 0.5f) occlusion = lerp(1.0f, SampleMaterial(TexOcclusion, input.UV, input.Local, w, tri).r, d[10].z);
+    float3 emissive = d[9].rgb;
+    if (d[12].x > 0.5f) emissive *= SampleMaterial(TexEmissive, input.UV, input.Local, w, tri).rgb;
+
+    float3 Ng = normalize(mul(float4(ln, 0.0f), normalMatrix).xyz);
+    float3 V = normalize(f[8].xyz - input.World);
+    if (dot(Ng, V) < 0.0f) Ng = -Ng; // çift yüzlü çizimde arka yüz
+    float3 N = Ng;
+    if (d[11].z > 0.5f)
+    {
+        float s = d[10].w;
+        if (!tri)
+        {
+            float3 tn = TexNormal.Sample(MaterialSampler, input.UV).xyz * 2.0f - 1.0f;
+            tn.xy *= s;
+            N = CotangentFrameNormal(Ng, input.World, input.UV, normalize(tn));
+        }
+        else
+        {
+            float sc = d[9].w;
+            float3 tx = TexNormal.Sample(MaterialSampler, input.Local.zy * sc).xyz * 2.0f - 1.0f;
+            float3 ty = TexNormal.Sample(MaterialSampler, input.Local.xz * sc).xyz * 2.0f - 1.0f;
+            float3 tz = TexNormal.Sample(MaterialSampler, input.Local.xy * sc).xyz * 2.0f - 1.0f;
+            tx.xy *= s; ty.xy *= s; tz.xy *= s;
+            tx = float3(tx.xy + ln.zy, abs(tx.z) * ln.x);
+            ty = float3(ty.xy + ln.xz, abs(ty.z) * ln.y);
+            tz = float3(tz.xy + ln.xy, abs(tz.z) * ln.z);
+            float3 localN = normalize(tx.zyx * w.x + ty.xzy * w.y + tz.xyz * w.z);
+            N = normalize(mul(float4(localN, 0.0f), normalMatrix).xyz);
+            if (dot(N, Ng) < 0.0f) N = -N;
+        }
+    }
+
+    float a = roughness * roughness;
+    float3 F0 = lerp(float3(0.04f, 0.04f, 0.04f), base.rgb, metallic);
+    float3 color = 0.0f;
+
+    // Yönlü ışık (güneş) + gölge
+    float3 L = normalize(f[9].xyz);
+    color += Brdf(N, V, L, base.rgb, metallic, a, F0) * f[10].rgb * ShadowFactor(input.World, Ng, L);
+
+    // Nokta ışıklar
+    int count = (int)(f[10].w + 0.5f);
+    for (int i = 0; i < 8; ++i)
+    {
+        if (i >= count) break;
+        float4 pl = f[16 + i * 2];
+        float3 toLight = pl.xyz - input.World;
+        float dist2 = max(dot(toLight, toLight), 1e-4f);
+        float ratio = dist2 / max(pl.w * pl.w, 1e-6f);
+        float window = saturate(1.0f - ratio * ratio);
+        float atten = window * window / dist2;
+        color += Brdf(N, V, toLight * rsqrt(dist2), base.rgb, metallic, a, F0) * f[17 + i * 2].rgb * atten;
+    }
+
+    // YAKLAŞIK YÖNTEM: yarıküre ortam ışığı (gök / zemin)
+    float NoV = max(dot(N, V), 1e-4f);
+    float3 R = reflect(-V, N);
+    float3 hemiN = lerp(f[12].rgb, f[11].rgb, N.y * 0.5f + 0.5f);
+    float3 hemiR = lerp(f[12].rgb, f[11].rgb, R.y * 0.5f + 0.5f);
+    float3 ambient = hemiN * base.rgb * (1.0f - metallic) + hemiR * EnvBrdfApprox(F0, roughness, NoV);
+    color += ambient * occlusion + emissive;
+
+    // Üstel sis
+    if (f[14].w > 0.0f)
+    {
+        float vis = exp(-f[14].w * length(f[8].xyz - input.World));
+        color = lerp(f[14].rgb, color, vis);
+    }
+    return float4(color, base.a);
+}
+)hlsl";
+
+        return { ShaderLanguage::HLSL, vertex, pixel, "PBR Surface Shader (HLSL)" };
+    }
+
+    inline ShaderDescription CreatePbrShaderGLSL()
+    {
+        static const char* vertex = R"glsl(#version 330 core
+layout(location = 0) in vec3 a_Position;
+layout(location = 1) in vec3 a_Normal;
+layout(location = 2) in vec2 a_UV;
+uniform vec4 u_Data[16];
+uniform vec4 u_Frame[64];
+out vec3 v_World;
+out vec3 v_Local;
+out vec3 v_LocalNormal;
+out vec2 v_UV;
+void main()
+{
+    mat4 model = mat4(u_Data[0], u_Data[1], u_Data[2], u_Data[3]);
+    mat4 viewProj = mat4(u_Frame[0], u_Frame[1], u_Frame[2], u_Frame[3]);
+    vec4 world = model * vec4(a_Position, 1.0);
+    v_World = world.xyz;
+    v_Local = a_Position;
+    v_LocalNormal = a_Normal;
+    v_UV = a_UV * u_Data[9].w;
+    gl_Position = viewProj * world;
+}
+)glsl";
+
+        static const char* fragment = R"glsl(#version 330 core
+in vec3 v_World;
+in vec3 v_Local;
+in vec3 v_LocalNormal;
+in vec2 v_UV;
+uniform vec4 u_Data[16];
+uniform vec4 u_Frame[64];
+uniform sampler2D u_Tex0; // taban renk
+uniform sampler2D u_Tex1; // metal-pürüzlülük
+uniform sampler2D u_Tex2; // normal
+uniform sampler2D u_Tex3; // örtme
+uniform sampler2D u_Tex4; // yayılım
+uniform sampler2DShadow u_ShadowMap;
+out vec4 FragColor;
+
+const float PI = 3.14159265358979;
+
+vec3 TriWeights(vec3 n) { vec3 b = pow(abs(n), vec3(4.0)); return b / max(b.x + b.y + b.z, 1e-5); }
+
+vec4 SampleMaterial(sampler2D tex, vec2 uv, vec3 lp, vec3 w, bool tri)
+{
+    if (!tri) return texture(tex, uv);
+    float s = u_Data[9].w;
+    return texture(tex, lp.zy * s) * w.x + texture(tex, lp.xz * s) * w.y + texture(tex, lp.xy * s) * w.z;
+}
+
+vec3 CotangentFrameNormal(vec3 N, vec3 p, vec2 uv, vec3 tn)
+{
+    vec3 dp1 = dFdx(p), dp2 = dFdy(p);
+    vec2 duv1 = dFdx(uv), duv2 = dFdy(uv);
+    vec3 dp2perp = cross(dp2, N), dp1perp = cross(N, dp1);
+    vec3 T = dp2perp * duv1.x + dp1perp * duv2.x;
+    vec3 B = dp2perp * duv1.y + dp1perp * duv2.y;
+    float invmax = inversesqrt(max(max(dot(T, T), dot(B, B)), 1e-20));
+    return normalize(T * invmax * tn.x + B * invmax * tn.y + N * tn.z);
+}
+
+float D_GGX(float NoH, float a) { float a2 = a * a; float k = NoH * NoH * (a2 - 1.0) + 1.0; return a2 / (PI * k * k); }
+float V_SmithGGXCorrelated(float NoV, float NoL, float a)
+{
+    float a2 = a * a;
+    float gv = NoL * sqrt(NoV * NoV * (1.0 - a2) + a2);
+    float gl = NoV * sqrt(NoL * NoL * (1.0 - a2) + a2);
+    return 0.5 / max(gv + gl, 1e-6);
+}
+vec3 F_Schlick(float VoH, vec3 F0) { return F0 + (1.0 - F0) * pow(1.0 - VoH, 5.0); }
+
+vec3 Brdf(vec3 N, vec3 V, vec3 L, vec3 base, float metallic, float a, vec3 F0)
+{
+    vec3 H = normalize(V + L);
+    float NoL = clamp(dot(N, L), 0.0, 1.0), NoV = max(dot(N, V), 1e-4), NoH = clamp(dot(N, H), 0.0, 1.0), VoH = clamp(dot(V, H), 0.0, 1.0);
+    vec3 F = F_Schlick(VoH, F0);
+    vec3 spec = D_GGX(NoH, a) * V_SmithGGXCorrelated(NoV, NoL, a) * F;
+    vec3 diff = (1.0 - F) * (1.0 - metallic) * base / PI;
+    return (diff + spec) * NoL;
+}
+
+// YAKLAŞIK YÖNTEM: Karis 2014, önceden integrali alınmış çevre BRDF'sinin analitik uydurması.
+vec3 EnvBrdfApprox(vec3 F0, float roughness, float NoV)
+{
+    const vec4 c0 = vec4(-1.0, -0.0275, -0.572, 0.022);
+    const vec4 c1 = vec4(1.0, 0.0425, 1.04, -0.04);
+    vec4 r = roughness * c0 + c1;
+    float a004 = min(r.x * r.x, exp2(-9.28 * NoV)) * r.x + r.y;
+    vec2 AB = vec2(-1.04, 1.04) * a004 + r.zw;
+    return F0 * AB.x + AB.y;
+}
+
+float ShadowFactor(vec3 worldPos, vec3 geomN, vec3 L)
+{
+    if (u_Frame[9].w < 0.5 || u_Data[12].w < 0.5) return 1.0;
+    float slope = 1.0 - clamp(dot(geomN, L), 0.0, 1.0);
+    vec3 p = worldPos + geomN * u_Frame[13].y * (0.25 + slope);
+    mat4 lightVP = mat4(u_Frame[4], u_Frame[5], u_Frame[6], u_Frame[7]);
+    vec4 lp = lightVP * vec4(p, 1.0);
+    vec3 ndc = lp.xyz / lp.w;
+    vec2 uv = ndc.xy * 0.5 + 0.5;
+    float depth = ndc.z * 0.5 + 0.5 - u_Frame[13].z;
+    if (depth >= 1.0) return 1.0;
+    float texel = u_Frame[13].x, sum = 0.0;
+    for (int y = -1; y <= 1; ++y)
+        for (int x = -1; x <= 1; ++x)
+            sum += textureLod(u_ShadowMap, vec3(uv + vec2(x, y) * texel, depth), 0.0);
+    return sum / 9.0;
+}
+
+void main()
+{
+    bool tri = u_Data[12].y > 0.5;
+    mat4 normalMatrix = mat4(u_Data[4], u_Data[5], u_Data[6], u_Data[7]);
+    vec3 ln = normalize(v_LocalNormal);
+    vec3 w = TriWeights(ln);
+
+    vec4 base = u_Data[8];
+    if (u_Data[11].x > 0.5) base *= SampleMaterial(u_Tex0, v_UV, v_Local, w, tri);
+    if (u_Data[12].z > 0.0 && base.a < u_Data[12].z) discard;
+    float metallic = u_Data[10].x, roughness = u_Data[10].y;
+    if (u_Data[11].y > 0.5) { vec4 mr = SampleMaterial(u_Tex1, v_UV, v_Local, w, tri); roughness *= mr.g; metallic *= mr.b; }
+    roughness = clamp(roughness, 0.045, 1.0);
+    float occlusion = 1.0;
+    if (u_Data[11].w > 0.5) occlusion = mix(1.0, SampleMaterial(u_Tex3, v_UV, v_Local, w, tri).r, u_Data[10].z);
+    vec3 emissive = u_Data[9].rgb;
+    if (u_Data[12].x > 0.5) emissive *= SampleMaterial(u_Tex4, v_UV, v_Local, w, tri).rgb;
+
+    vec3 Ng = normalize((normalMatrix * vec4(ln, 0.0)).xyz);
+    vec3 V = normalize(u_Frame[8].xyz - v_World);
+    if (dot(Ng, V) < 0.0) Ng = -Ng;
+    vec3 N = Ng;
+    if (u_Data[11].z > 0.5)
+    {
+        float s = u_Data[10].w;
+        if (!tri)
+        {
+            vec3 tn = texture(u_Tex2, v_UV).xyz * 2.0 - 1.0;
+            tn.xy *= s;
+            N = CotangentFrameNormal(Ng, v_World, v_UV, normalize(tn));
+        }
+        else
+        {
+            float sc = u_Data[9].w;
+            vec3 tx = texture(u_Tex2, v_Local.zy * sc).xyz * 2.0 - 1.0;
+            vec3 ty = texture(u_Tex2, v_Local.xz * sc).xyz * 2.0 - 1.0;
+            vec3 tz = texture(u_Tex2, v_Local.xy * sc).xyz * 2.0 - 1.0;
+            tx.xy *= s; ty.xy *= s; tz.xy *= s;
+            tx = vec3(tx.xy + ln.zy, abs(tx.z) * ln.x);
+            ty = vec3(ty.xy + ln.xz, abs(ty.z) * ln.y);
+            tz = vec3(tz.xy + ln.xy, abs(tz.z) * ln.z);
+            vec3 localN = normalize(tx.zyx * w.x + ty.xzy * w.y + tz.xyz * w.z);
+            N = normalize((normalMatrix * vec4(localN, 0.0)).xyz);
+            if (dot(N, Ng) < 0.0) N = -N;
+        }
+    }
+
+    float a = roughness * roughness;
+    vec3 F0 = mix(vec3(0.04), base.rgb, metallic);
+    vec3 color = vec3(0.0);
+
+    vec3 L = normalize(u_Frame[9].xyz);
+    color += Brdf(N, V, L, base.rgb, metallic, a, F0) * u_Frame[10].rgb * ShadowFactor(v_World, Ng, L);
+
+    int count = int(u_Frame[10].w + 0.5);
+    for (int i = 0; i < 8; ++i)
+    {
+        if (i >= count) break;
+        vec4 pl = u_Frame[16 + i * 2];
+        vec3 toLight = pl.xyz - v_World;
+        float dist2 = max(dot(toLight, toLight), 1e-4);
+        float ratio = dist2 / max(pl.w * pl.w, 1e-6);
+        float window = clamp(1.0 - ratio * ratio, 0.0, 1.0);
+        float atten = window * window / dist2;
+        color += Brdf(N, V, toLight * inversesqrt(dist2), base.rgb, metallic, a, F0) * u_Frame[17 + i * 2].rgb * atten;
+    }
+
+    // YAKLAŞIK YÖNTEM: yarıküre ortam ışığı (gök / zemin)
+    float NoV = max(dot(N, V), 1e-4);
+    vec3 R = reflect(-V, N);
+    vec3 hemiN = mix(u_Frame[12].rgb, u_Frame[11].rgb, N.y * 0.5 + 0.5);
+    vec3 hemiR = mix(u_Frame[12].rgb, u_Frame[11].rgb, R.y * 0.5 + 0.5);
+    vec3 ambient = hemiN * base.rgb * (1.0 - metallic) + hemiR * EnvBrdfApprox(F0, roughness, NoV);
+    color += ambient * occlusion + emissive;
+
+    if (u_Frame[14].w > 0.0)
+    {
+        float vis = exp(-u_Frame[14].w * length(u_Frame[8].xyz - v_World));
+        color = mix(u_Frame[14].rgb, color, vis);
+    }
+    FragColor = vec4(color, base.a);
+}
+)glsl";
+
+        return { ShaderLanguage::GLSL, vertex, fragment, "PBR Surface Shader (GLSL)" };
+    }
+
+    // Gölge haritası derinlik geçişi: d[0..3] = ışık görüş-izdüşüm × model. Renk çıkışı yoktur.
+    inline ShaderDescription CreateShadowShaderHLSL()
+    {
+        static const std::string vertex = R"hlsl(
+cbuffer DrawData : register(b0) { float4 d[16]; };
+struct VSInput { float3 Position : POSITION; };
+float4 VSMain(VSInput input) : SV_POSITION
+{
+    float4x4 mvp = float4x4(d[0], d[1], d[2], d[3]);
+    float4 p = mul(float4(input.Position, 1.0f), mvp);
+    p.z = p.z * 0.5f + p.w * 0.5f;
+    return p;
+}
+)hlsl";
+        static const std::string pixel = R"hlsl(
+void PSMain() {}
+)hlsl";
+        return { ShaderLanguage::HLSL, vertex, pixel, "Shadow Depth Shader (HLSL)" };
+    }
+
+    inline ShaderDescription CreateShadowShaderGLSL()
+    {
+        static const char* vertex = R"glsl(#version 330 core
+layout(location = 0) in vec3 a_Position;
+uniform vec4 u_Data[16];
+void main()
+{
+    mat4 mvp = mat4(u_Data[0], u_Data[1], u_Data[2], u_Data[3]);
+    gl_Position = mvp * vec4(a_Position, 1.0);
+}
+)glsl";
+        static const char* fragment = R"glsl(#version 330 core
+void main() {}
+)glsl";
+        return { ShaderLanguage::GLSL, vertex, fragment, "Shadow Depth Shader (GLSL)" };
+    }
+}

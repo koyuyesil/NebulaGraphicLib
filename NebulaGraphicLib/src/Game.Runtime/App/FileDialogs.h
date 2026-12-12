@@ -10,6 +10,8 @@ namespace NebulaApp
     std::string SaveSceneFileDialog(void* ownerWindow, const std::string& suggestedName);
     // 3D model (OBJ, glTF) seçimi.
     std::string OpenModelFileDialog(void* ownerWindow);
+    // Doku görüntüsü (PNG, JPEG, TGA, BMP) seçimi.
+    std::string OpenImageFileDialog(void* ownerWindow);
     // Klasörü veya dosyayı işletim sisteminin dosya gezgininde / varsayılan uygulamasında açar.
     void OpenInShell(const std::string& path);
 }

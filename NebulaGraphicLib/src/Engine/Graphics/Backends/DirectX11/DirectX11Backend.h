@@ -10,6 +10,7 @@ namespace Nebula
         BackendType GetType() const override;
         void Initialize(const BackendInitInfo& initInfo) override;
         void BeginFrame(float clearR, float clearG, float clearB, float clearA) override;
+        void SetFrameConstants(const FrameConstants& frame) override;
         void Execute(const CommandBuffer& commandBuffer) override;
         void EndFrame() override;
         void Shutdown() override;

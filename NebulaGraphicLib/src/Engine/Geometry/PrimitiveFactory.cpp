@@ -252,10 +252,10 @@ namespace Nebula::Geometry {
 			for (int i = 1; i < n - 1; ++i) {
 				d.triangles.push_back(0); d.triangles.push_back(i); d.triangles.push_back(i + 1);
 			}
-			// side triangles (apex with each base edge)
+			// side triangles (apex with each base edge); taban kenarını ters yönde geçer: yönelim tutarlı, dışa dönük
 			for (int i = 0; i < n; ++i) {
 				int next = (i + 1) % n;
-				d.triangles.push_back(i); d.triangles.push_back(next); d.triangles.push_back((uint32_t)n);
+				d.triangles.push_back(i); d.triangles.push_back((uint32_t)n); d.triangles.push_back(next);
 			}
 			AddTriLines(d.triangles, d.lines);
 			return d;

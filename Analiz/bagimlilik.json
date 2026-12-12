@@ -1,0 +1,283 @@
+{
+ "kaynak": "C:\\Users\\Asus\\source\\repos\\koyuyesil\\NebulaGraphicLib\\NebulaGraphicLib\\src",
+ "dosya_sayisi": 88,
+ "satir_toplam": 21975,
+ "moduller": {
+  "Engine/Assets": {
+   "dosya": 9,
+   "satir": 1401,
+   "katman": 5,
+   "bagimli_oldugu": [
+    "Engine/Geometry"
+   ],
+   "dis": [
+    "Win32 API",
+    "cgltf",
+    "stb_image"
+   ]
+  },
+  "Engine/Gameplay": {
+   "dosya": 2,
+   "satir": 264,
+   "katman": 8,
+   "bagimli_oldugu": [
+    "Engine/Physics",
+    "Engine/Scene"
+   ],
+   "dis": []
+  },
+  "Engine/Geometry": {
+   "dosya": 4,
+   "satir": 1089,
+   "katman": 4,
+   "bagimli_oldugu": [
+    "Engine/Graphics/Renderer"
+   ],
+   "dis": []
+  },
+  "Engine/Graphics/Backends": {
+   "dosya": 5,
+   "satir": 2340,
+   "katman": 2,
+   "bagimli_oldugu": [
+    "Engine/Graphics/RenderCore",
+    "Engine/Graphics/Renderer"
+   ],
+   "dis": [
+    "Direct3D 11 / DXGI / HLSL derleyici",
+    "OpenGL (glad, WGL)",
+    "Win32 API"
+   ]
+  },
+  "Engine/Graphics/Pbr": {
+   "dosya": 3,
+   "satir": 952,
+   "katman": 6,
+   "bagimli_oldugu": [
+    "Engine/Assets",
+    "Engine/Geometry",
+    "Engine/Graphics/Renderer"
+   ],
+   "dis": []
+  },
+  "Engine/Graphics/PostProcess": {
+   "dosya": 2,
+   "satir": 502,
+   "katman": 4,
+   "bagimli_oldugu": [
+    "Engine/Graphics/Renderer"
+   ],
+   "dis": []
+  },
+  "Engine/Graphics/RenderCore": {
+   "dosya": 3,
+   "satir": 166,
+   "katman": 1,
+   "bagimli_oldugu": [
+    "Engine/Graphics/Renderer"
+   ],
+   "dis": []
+  },
+  "Engine/Graphics/Renderer": {
+   "dosya": 4,
+   "satir": 701,
+   "katman": 3,
+   "bagimli_oldugu": [
+    "Engine/Graphics/Backends",
+    "Engine/Graphics/RenderCore"
+   ],
+   "dis": []
+  },
+  "Engine/Physics": {
+   "dosya": 2,
+   "satir": 987,
+   "katman": 7,
+   "bagimli_oldugu": [
+    "Engine/Scene"
+   ],
+   "dis": []
+  },
+  "Engine/Scene": {
+   "dosya": 8,
+   "satir": 1309,
+   "katman": 6,
+   "bagimli_oldugu": [
+    "Engine/Assets",
+    "Engine/Geometry"
+   ],
+   "dis": [
+    "Win32 API"
+   ]
+  },
+  "Engine/Scripting": {
+   "dosya": 4,
+   "satir": 959,
+   "katman": 9,
+   "bagimli_oldugu": [
+    "Engine/Gameplay",
+    "Engine/Scene"
+   ],
+   "dis": [
+    "Betik SDK (include/NebulaScript.h)",
+    "Win32 API"
+   ]
+  },
+  "Engine/Simulation": {
+   "dosya": 6,
+   "satir": 3639,
+   "katman": 4,
+   "bagimli_oldugu": [
+    "Engine/Graphics/Renderer"
+   ],
+   "dis": []
+  },
+  "Game.Runtime (kök)": {
+   "dosya": 7,
+   "satir": 3192,
+   "katman": 11,
+   "bagimli_oldugu": [
+    "Engine/Assets",
+    "Engine/Gameplay",
+    "Engine/Geometry",
+    "Engine/Graphics/Backends",
+    "Engine/Graphics/PostProcess",
+    "Engine/Graphics/Renderer",
+    "Engine/Physics",
+    "Engine/Scene",
+    "Engine/Scripting",
+    "Engine/Simulation",
+    "Game.Runtime/App",
+    "Game.Runtime/Editor",
+    "Game.Runtime/Rendering"
+   ],
+   "dis": [
+    "Dear ImGui",
+    "Direct3D 11 / DXGI / HLSL derleyici",
+    "ImGuizmo"
+   ]
+  },
+  "Game.Runtime/App": {
+   "dosya": 6,
+   "satir": 530,
+   "katman": 0,
+   "bagimli_oldugu": [],
+   "dis": [
+    "Dear ImGui",
+    "Win32 API"
+   ]
+  },
+  "Game.Runtime/Editor": {
+   "dosya": 19,
+   "satir": 3253,
+   "katman": 10,
+   "bagimli_oldugu": [
+    "Engine/Assets",
+    "Engine/Physics",
+    "Engine/Scene",
+    "Engine/Scripting",
+    "Game.Runtime (kök)",
+    "Game.Runtime/App",
+    "Game.Runtime/Rendering"
+   ],
+   "dis": [
+    "Dear ImGui"
+   ]
+  },
+  "Game.Runtime/Rendering": {
+   "dosya": 4,
+   "satir": 691,
+   "katman": 7,
+   "bagimli_oldugu": [
+    "Engine/Geometry",
+    "Engine/Graphics/Pbr",
+    "Engine/Graphics/Renderer",
+    "Engine/Scene",
+    "Game.Runtime (kök)"
+   ],
+   "dis": []
+  }
+ },
+ "donguler": [
+  [
+   "Engine/Graphics/Backends",
+   "Engine/Graphics/RenderCore",
+   "Engine/Graphics/Renderer"
+  ],
+  [
+   "Game.Runtime (kök)",
+   "Game.Runtime/Editor",
+   "Game.Runtime/Rendering"
+  ]
+ ],
+ "katman_ihlalleri": [],
+ "dis_bagimliliklar": {
+  "stb_image": [
+   "Engine/Assets"
+  ],
+  "Win32 API": [
+   "Engine/Assets",
+   "Engine/Graphics/Backends",
+   "Engine/Scene",
+   "Engine/Scripting",
+   "Game.Runtime/App"
+  ],
+  "cgltf": [
+   "Engine/Assets"
+  ],
+  "Direct3D 11 / DXGI / HLSL derleyici": [
+   "Engine/Graphics/Backends",
+   "Game.Runtime (kök)"
+  ],
+  "OpenGL (glad, WGL)": [
+   "Engine/Graphics/Backends"
+  ],
+  "Betik SDK (include/NebulaScript.h)": [
+   "Engine/Scripting"
+  ],
+  "Dear ImGui": [
+   "Game.Runtime (kök)",
+   "Game.Runtime/App",
+   "Game.Runtime/Editor"
+  ],
+  "ImGuizmo": [
+   "Game.Runtime (kök)"
+  ]
+ },
+ "cozulemeyen_include": [],
+ "std_basliklari": {
+  "string": 36,
+  "vector": 30,
+  "algorithm": 30,
+  "cmath": 22,
+  "memory": 14,
+  "cstdint": 12,
+  "filesystem": 9,
+  "fstream": 8,
+  "stdexcept": 8,
+  "sstream": 7,
+  "unordered_map": 7,
+  "utility": 7,
+  "cstdio": 6,
+  "cstring": 6,
+  "cctype": 5,
+  "array": 4,
+  "functional": 4,
+  "map": 3,
+  "optional": 3,
+  "limits": 2,
+  "tuple": 2,
+  "random": 2,
+  "cstddef": 2,
+  "chrono": 2,
+  "thread": 2,
+  "iostream": 2,
+  "iterator": 1,
+  "cstdlib": 1,
+  "unordered_set": 1,
+  "deque": 1,
+  "iosfwd": 1,
+  "regex": 1,
+  "atomic": 1,
+  "mutex": 1
+ }
+}

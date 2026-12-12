@@ -37,6 +37,9 @@
 #include "Editor/ScriptEditorPanel.h"
 #include "ImGuiLayer.h"
 #include "PrimitiveSystem.h"
+#include "Rendering/PbrSceneRenderer.h"
+#include "Editor/BuiltInObjects.h"
+#include "Editor/ObjectBrowserPanel.h"
 #include "Rendering/ViewerRendering.h"
 #include "ViewerMath.h"
 #include "ViewerShaders.h"
@@ -171,6 +174,7 @@ namespace
 	struct EditorWindows
 	{
 		bool hierarchy = true;
+		bool objectBrowser = true;
 		bool inspector = true;
 		bool sceneSettings = true;
 		bool simulation = true;
@@ -378,6 +382,19 @@ int main(int argc, char** argv)
 				auto material = renderer.CreateMaterial(shader);
 
 				PrimitiveCache primitives(renderer, NebulaApp::CreatePrimitivePipeline());
+				// Nesne varlıkları: yerleşik katalog + Assets/Objects klasörü (dosyadaki hal geçerlidir; eksikler yazılır).
+				Nebula::ObjectAssetLibrary objectAssets;
+				{
+					std::vector<std::string> shapes;
+					for (size_t i = 0; i < primitives.BuiltInCount() && i < primitives.Count(); ++i) shapes.push_back(primitives.Name(i));
+					AddBuiltInObjectAssets(objectAssets, shapes);
+					std::vector<std::string> errors;
+					objectAssets.LoadDirectory(ObjectAssetDirectory, &errors);
+					objectAssets.WriteMissing(ObjectAssetDirectory, &errors);
+					for (const std::string& error : errors) std::fprintf(stderr, "Nesne varlığı: %s\n", error.c_str());
+				}
+				const Nebula::MeshVolumeQuery meshVolume = MakeMeshVolumeQuery(primitives);
+				ObjectBrowserPanel objectBrowser;
 				auto gridMesh = renderer.CreateMesh(BuildGridMesh(10.0f, 0.5f));
 				auto axisX = renderer.CreateMesh(BuildLineMesh({ { 0, 0, 0 }, { 1.5f, 0, 0 } }));
 				auto axisY = renderer.CreateMesh(BuildLineMesh({ { 0, 0, 0 }, { 0, 1.5f, 0 } }));
@@ -386,6 +403,9 @@ int main(int argc, char** argv)
 				// HDR sahne hedefi + bloom + ton eşleme. MSAA, sahne hedefinin örnek sayısıdır.
 				Nebula::PostProcessChain post;
 				post.Initialize(renderer);
+				// Gerçekçi (PBR) görünüm: gölge haritası + Cook-Torrance yüzey shader'ı (bkz. Engine/Graphics/Pbr).
+				PbrSceneRenderer pbrScene;
+				pbrScene.Initialize(renderer);
 				auto sceneSampleCount = [&]() { return settings.antialiasing ? renderer.GetMaxSampleCount() : 1u; };
 				post.Resize(sceneWidth, sceneHeight, sceneSampleCount());
 				// Sahne penceresinin görüntüsü: post-process zincirinin çıktısı (tek örnekli RGBA8, sRGB kodlu).
@@ -885,6 +905,8 @@ int main(int argc, char** argv)
 					add("view.ui", "Görünüm", "Arayüzü gizle / göster", Icon::Eye, "F1 / Tab", [&] { uiVisible = !uiVisible; });
 
 					add("window.hierarchy", "Pencere", "Hiyerarşi", Icon::List, "", [&] { windows.hierarchy = !windows.hierarchy; }, {}, [&] { return windows.hierarchy; });
+					add("window.objects", "Pencere", "Nesne tarayıcı", Icon::Model, "", [&] { windows.objectBrowser = !windows.objectBrowser; }, {},
+						[&] { return windows.objectBrowser; });
 					add("window.inspector", "Pencere", "Özellikler", Icon::Settings, "", [&] { windows.inspector = !windows.inspector; }, {}, [&] { return windows.inspector; });
 					add("window.sceneSettings", "Pencere", "Sahne ayarları", Icon::World, "", [&] { windows.sceneSettings = !windows.sceneSettings; }, {},
 						[&] { return windows.sceneSettings; });
@@ -1156,6 +1178,8 @@ int main(int argc, char** argv)
 					// ---------------- Sahne güncellemesi ----------------
 					if (demoScene == DemoScene::Editor)
 					{
+						// Fiziksel malzemeden türetilen özellikler (m = ρV, μ, e): ölçek veya malzeme değişince güncellenir.
+						Nebula::UpdatePhysicalMaterials(editorScene, Nebula::PhysicalMaterialDatabase::BuiltIn(), meshVolume);
 						if (physicsPlaying)
 						{
 							// Sıra (Gregory, GEA §16.6): girdi → kuvvet, fizik adımları, tetikler ve kurallar.
@@ -1212,6 +1236,12 @@ int main(int argc, char** argv)
 					editor.openScriptClass = openScriptClass;
 					editor.newScript = [&]() { commands.Run("code.new"); };
 					editor.buildScripts = [&]() { commands.Run("code.build"); };
+					editor.pickTextureFile = [&]() { return OpenImageFileDialog(window.GetHandle()); };
+					editor.textureError = [&]() { return pbrScene.LastTextureError(); };
+					editor.objects = &objectAssets;
+					editor.physicalMaterials = &Nebula::PhysicalMaterialDatabase::BuiltIn();
+					editor.meshVolume = meshVolume;
+					editor.spawnOffset = { camera.target.x, 0.0f, camera.target.z };
 					const char* simulationName = demoScene == DemoScene::Editor ? nullptr : DemoSceneName(demoScene);
 
 					// Simülasyon penceresi: etkin sahnenin fizik parametreleri ve durumu.
@@ -2023,6 +2053,7 @@ int main(int argc, char** argv)
 							{
 								commands.MenuItem("window.hierarchy");
 								commands.MenuItem("window.inspector");
+								commands.MenuItem("window.objects");
 								commands.MenuItem("window.sceneSettings");
 								commands.MenuItem("window.simulation");
 								commands.MenuItem("window.effects");
@@ -2100,6 +2131,7 @@ int main(int argc, char** argv)
 							ImGui::DockBuilderDockWindow("Efekt ayarları", right);
 							ImGui::DockBuilderDockWindow("Sahne ayarları", rightBottom);
 							ImGui::DockBuilderDockWindow("Grafik ayarları", rightBottom);
+							ImGui::DockBuilderDockWindow("Nesne tarayıcı", bottom);
 							ImGui::DockBuilderDockWindow("İstatistik", bottom);
 							ImGui::DockBuilderDockWindow("Kısayollar", bottom);
 							ImGui::DockBuilderDockWindow("###Konsol", bottom);
@@ -2110,6 +2142,7 @@ int main(int argc, char** argv)
 
 						if (windows.hierarchy) DrawHierarchyWindow(&windows.hierarchy, editor, simulationName);
 						if (windows.inspector) DrawInspectorWindow(&windows.inspector, editor, simulationName);
+						if (windows.objectBrowser && demoScene == DemoScene::Editor) objectBrowser.Draw(&windows.objectBrowser, editor, ObjectAssetDirectory);
 						if (windows.simulation) drawSimulationWindow();
 						if (windows.sceneSettings)
 							DrawSceneSettingsWindow(&windows.sceneSettings, editorScene, camera, demoScene == DemoScene::Editor,
@@ -2221,6 +2254,27 @@ int main(int argc, char** argv)
 								ImGui::Dummy(viewportUi.size);
 							}
 							viewportUi.hovered = ImGui::IsItemHovered();
+							if (demoScene == DemoScene::Editor && ImGui::BeginDragDropTarget())
+							{
+								if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload("NEBULA_OBJECT_ASSET"))
+								{
+									const std::string id(static_cast<const char*>(payload->Data));
+									const Nebula::ObjectAsset* asset = objectAssets.Find(id);
+									const float aspect = viewportUi.size.x / viewportUi.size.y;
+									const float ndcX = (io.MousePos.x - viewportUi.position.x) / viewportUi.size.x * 2.0f - 1.0f;
+									const float ndcY = 1.0f - (io.MousePos.y - viewportUi.position.y) / viewportUi.size.y * 2.0f;
+									Vec3 ground;
+									if (asset && ScreenToHorizontalPlane(camera.Projection(aspect, editorSceneRadius()) * camera.View(), ndcX, ndcY, 0.0f, ground))
+									{
+										EditorContext dropContext{ editorScene, selection, primitives, fx, focusEntity };
+										dropContext.physicalMaterials = &Nebula::PhysicalMaterialDatabase::BuiltIn();
+										dropContext.meshVolume = meshVolume;
+										dropContext.spawnOffset = { ground.x, 0.0f, ground.z };
+										InstantiateObject(dropContext, *asset);
+									}
+								}
+								ImGui::EndDragDropTarget();
+							}
 
 							if (demoScene == DemoScene::Editor)
 							{
@@ -2387,6 +2441,16 @@ int main(int argc, char** argv)
 						blackHole.Trace(bh, blackHoleSettings, sceneWidth, sceneHeight, rayTraceScale);
 					}
 
+					// PBR gölge geçişi kendi derinlik hedefine çizer; sahne (HDR) hedefi bağlanmadan önce yapılır.
+					const bool meshScene = demoScene != DemoScene::BlackHole && demoScene != DemoScene::GravitationalWaves && !IsGalaxyScene(demoScene);
+					const bool realistic = meshScene && fx.renderMode == RenderMode::Realistic && pbrScene.IsReady();
+					if (realistic)
+					{
+						pbrScene.SetAssetRoot(std::filesystem::current_path()); // doku yolları, model yolları gibi proje klasörüne göreli
+						pbrScene.Prepare(editorScene, primitives, frame, camera.target);
+						pbrScene.RenderShadows(renderer);
+					}
+
 					post.BeginScene(clearLinear);
 
 					if (demoScene == DemoScene::BlackHole)
@@ -2407,6 +2471,9 @@ int main(int argc, char** argv)
 					}
 					else
 					{
+						// PBR yüzeyleri opaktır: ızgaradan (saydam) önce çizilir.
+						if (realistic) pbrScene.Draw(renderer);
+
 						// Zemin ızgarası: kamera hedefini izlerken çizgi aralığının (0,5 m) katlarıyla taşınır.
 						if (environment.showGrid)
 						{
@@ -2433,6 +2500,7 @@ int main(int argc, char** argv)
 							if (!e.active || !e.meshRenderer || !e.meshRenderer->visible) continue;
 							const int index = primitives.Find(e.meshRenderer->mesh);
 							if (index < 0) continue;
+							if (realistic && primitives.GetLit(static_cast<size_t>(index)).lit) continue; // PBR ile çizildi
 							const PrimitiveEntry& entry = primitives.Get(static_cast<size_t>(index), fx.featureEdges, fx.creaseAngle);
 							const float radius = std::max(entry.bounds.radius * MaxAbsScale(e.transform), 0.01f);
 							const float centerDistance = Length(e.transform.position - eye);
@@ -2525,6 +2593,7 @@ int main(int argc, char** argv)
 						for (Nebula::NBodySimulation& sim : galaxies) sim.Shutdown();
 						blackHole.Shutdown();
 						gravitationalWaves.Shutdown();
+						pbrScene.Shutdown();
 						post.Shutdown();
 					}
 

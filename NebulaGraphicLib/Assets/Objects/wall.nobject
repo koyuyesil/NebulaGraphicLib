@@ -1,0 +1,11 @@
+NebulaObject 1
+asset "Duvar" "Yapı"
+description "Dikey ızgara düzlemi + sonsuz düzlem çarpıştırıcısı (10 m genişlik)."
+entity "Duvar" 0
+  active 1
+  transform 0 0.75 -5 90 0 0 10 1 1.5
+  mesh "Grid Plane" 1
+  color 0.34999999403953552 0.55000001192092896 0.75
+  material 0.80000001192092896 0.80000001192092896 0.80000001192092896 1 0 0.5 0 0 0 0 1 1 1 0 0
+  collider Plane 1 0.5 0.20000000000000001
+end

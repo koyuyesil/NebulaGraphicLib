@@ -20,6 +20,7 @@ namespace Nebula
         BackendType GetType() const override;
         void Initialize(const BackendInitInfo& initInfo) override;
         void BeginFrame(float clearR, float clearG, float clearB, float clearA) override;
+        void SetFrameConstants(const FrameConstants& frame) override;
         void Execute(const CommandBuffer& commandBuffer) override;
         void EndFrame() override;
         void Shutdown() override;
@@ -68,5 +69,8 @@ namespace Nebula
         bool m_antialiasingEnabled = true;
         bool m_supportsCompute = false;
         std::string m_deviceDescription;
+        float m_maxAnisotropy = 1.0f;          // 1: yönsüz süzgeç desteklenmiyor
+        FrameConstants m_frame;                // u_Frame[64] + gölge haritası
+        uint32_t m_frameVersion = 1;           // program başına "bu sürüm yüklendi mi" takibi
     };
 }

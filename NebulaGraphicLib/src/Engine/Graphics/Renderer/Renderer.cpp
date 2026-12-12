@@ -45,10 +45,26 @@ namespace Nebula
         m_commandBuffer.Add(DrawCommand{ std::move(mesh), std::move(material), constants, state });
     }
 
+    void Renderer::Submit(DrawCommand command)
+    {
+        if (!command.mesh || !command.material)
+        {
+            throw std::invalid_argument("Renderer::Submit requires a mesh and material.");
+        }
+        ++m_frameStats.meshDraws;
+        m_commandBuffer.Add(std::move(command));
+    }
+
     void Renderer::Flush()
     {
         m_backend->Execute(m_commandBuffer);
         m_commandBuffer.Clear();
+    }
+
+    void Renderer::SetFrameConstants(const FrameConstants& frame)
+    {
+        if (!m_commandBuffer.GetCommands().empty()) Flush(); // önceki çizimler eski sabitlerle gitsin
+        m_backend->SetFrameConstants(frame);
     }
 
     void Renderer::EndFrame()

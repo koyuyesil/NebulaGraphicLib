@@ -67,6 +67,8 @@ namespace Nebula
 #endif
             uint32_t program = 0;
             int dataLocation = -1;
+            int frameLocation = -1;          // u_Frame (yoksa -1)
+            uint32_t uploadedFrameVersion = 0;
         };
 
         struct OpenGLBufferResource final : BackendResource
@@ -103,10 +105,12 @@ namespace Nebula
                 if (colorTexture != 0) glDeleteTextures(1, &colorTexture);
                 if (colorRenderbuffer != 0) glDeleteRenderbuffers(1, &colorRenderbuffer);
                 if (depthRenderbuffer != 0) glDeleteRenderbuffers(1, &depthRenderbuffer);
+                if (depthTexture != 0) glDeleteTextures(1, &depthTexture);
             }
 #endif
             uint32_t framebuffer = 0;
             uint32_t colorTexture = 0;
+            uint32_t depthTexture = 0;       // yalnız Depth32F hedefte (gölge haritası; karşılaştırmalı örnekleme)
             uint32_t colorRenderbuffer = 0;
             uint32_t depthRenderbuffer = 0;
             uint32_t width = 0;
@@ -140,7 +144,25 @@ namespace Nebula
 
         GLenum ToInternalFormat(TextureFormat format)
         {
-            return format == TextureFormat::RGBA16F ? GL_RGBA16F : GL_RGBA8;
+            switch (format)
+            {
+            case TextureFormat::RGBA16F: return GL_RGBA16F;
+            case TextureFormat::RGBA8_SRGB: return GL_SRGB8_ALPHA8;
+            case TextureFormat::Depth32F: return GL_DEPTH_COMPONENT32F;
+            default: return GL_RGBA8;
+            }
+        }
+
+        // GL_ARB_texture_filter_anisotropic (OpenGL 4.6 çekirdeğinde) sabitleri.
+        constexpr GLenum TextureMaxAnisotropy = 0x84FE;
+        constexpr GLenum MaxTextureMaxAnisotropy = 0x84FF;
+
+        void ApplyCull(CullMode cull)
+        {
+            if (cull == CullMode::None) { glDisable(GL_CULL_FACE); return; }
+            glEnable(GL_CULL_FACE);
+            glFrontFace(GL_CCW);
+            glCullFace(cull == CullMode::Back ? GL_BACK : GL_FRONT);
         }
 
         using PFN_wglSwapIntervalEXT = BOOL(WINAPI*)(int);
@@ -268,6 +290,19 @@ namespace Nebula
         m_glrc = glrc;
         m_hwnd = hwnd;
 
+        {
+            bool anisotropic = GLVersion.major > 4 || (GLVersion.major == 4 && GLVersion.minor >= 6);
+            GLint extensionCount = 0;
+            glGetIntegerv(GL_NUM_EXTENSIONS, &extensionCount);
+            for (GLint i = 0; i < extensionCount && !anisotropic; ++i)
+            {
+                const char* name = reinterpret_cast<const char*>(glGetStringi(GL_EXTENSIONS, static_cast<GLuint>(i)));
+                if (name && (std::string(name) == "GL_EXT_texture_filter_anisotropic" || std::string(name) == "GL_ARB_texture_filter_anisotropic")) anisotropic = true;
+            }
+            if (anisotropic) glGetFloatv(MaxTextureMaxAnisotropy, &m_maxAnisotropy);
+            m_maxAnisotropy = std::clamp(m_maxAnisotropy, 1.0f, 16.0f);
+        }
+
         GLint maxSamples = 1;
         glGetIntegerv(GL_MAX_SAMPLES, &maxSamples);
         m_maxSampleCount = static_cast<uint32_t>(std::clamp(maxSamples, 1, 8));
@@ -326,7 +361,28 @@ namespace Nebula
         glGenFramebuffers(1, &resource->framebuffer);
         glBindFramebuffer(GL_FRAMEBUFFER, resource->framebuffer);
 
-        if (resource->samples > 1)
+        if (IsDepthFormat(description.format))
+        {
+            // Yalnız derinlik: shader sampler2DShadow ile karşılaştırarak okur (donanım 2×2 PCF, doğrusal süzgeç).
+            resource->samples = 1;
+            resource->hasDepth = true;
+            glGenTextures(1, &resource->depthTexture);
+            glBindTexture(GL_TEXTURE_2D, resource->depthTexture);
+            glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT32F, w, h, 0, GL_DEPTH_COMPONENT, GL_FLOAT, nullptr);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_BORDER);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_BORDER);
+            const float border[4] = { 1.0f, 1.0f, 1.0f, 1.0f }; // harita dışı: ışıkta
+            glTexParameterfv(GL_TEXTURE_2D, GL_TEXTURE_BORDER_COLOR, border);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_COMPARE_MODE, GL_COMPARE_REF_TO_TEXTURE);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_COMPARE_FUNC, GL_LEQUAL);
+            glBindTexture(GL_TEXTURE_2D, 0);
+            glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, resource->depthTexture, 0);
+            glDrawBuffer(GL_NONE);
+            glReadBuffer(GL_NONE);
+        }
+        else if (resource->samples > 1)
         {
             glGenRenderbuffers(1, &resource->colorRenderbuffer);
             glBindRenderbuffer(GL_RENDERBUFFER, resource->colorRenderbuffer);
@@ -347,7 +403,7 @@ namespace Nebula
             glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, resource->colorTexture, 0);
         }
 
-        if (description.withDepth)
+        if (description.withDepth && !IsDepthFormat(description.format))
         {
             glGenRenderbuffers(1, &resource->depthRenderbuffer);
             glBindRenderbuffer(GL_RENDERBUFFER, resource->depthRenderbuffer);
@@ -667,6 +723,18 @@ namespace Nebula
         glEnable(GL_PROGRAM_POINT_SIZE);
         glDepthFunc(GL_LEQUAL);
         if (m_antialiasingEnabled) glEnable(GL_MULTISAMPLE); else glDisable(GL_MULTISAMPLE);
+        // Gölge haritası (birim 8), o anda yazılan hedef değilse bağlanır.
+        {
+            GLuint shadowTexture = 0;
+            if (m_frame.shadowMap)
+            {
+                const auto rt = std::static_pointer_cast<OpenGLRenderTargetResource>(m_frame.shadowMap->GetNativeResource());
+                if (rt->framebuffer != m_currentFramebuffer) shadowTexture = rt->depthTexture;
+            }
+            glActiveTexture(GL_TEXTURE0 + ShadowMapSlot);
+            glBindTexture(GL_TEXTURE_2D, shadowTexture);
+            glActiveTexture(GL_TEXTURE0);
+        }
 #endif
         for (const DrawCommand& command : commandBuffer.GetCommands())
         {
@@ -685,6 +753,7 @@ namespace Nebula
             case DepthMode::Disabled:  glDisable(GL_DEPTH_TEST); glDepthMask(GL_FALSE); break;
             }
             ApplyBlend(command.state.blend);
+            ApplyCull(command.state.cull);
             if (command.state.depthBias)
             {
                 glEnable(GL_POLYGON_OFFSET_FILL);
@@ -700,11 +769,32 @@ namespace Nebula
             {
                 glUniform4fv(shaderResource->dataLocation, static_cast<GLsizei>(DrawConstants::VectorCount), command.constants.data.data());
             }
+            if (shaderResource->frameLocation >= 0 && shaderResource->uploadedFrameVersion != m_frameVersion)
+            {
+                glUniform4fv(shaderResource->frameLocation, static_cast<GLsizei>(FrameConstants::VectorCount), m_frame.data.data());
+                shaderResource->uploadedFrameVersion = m_frameVersion;
+            }
+            for (size_t t = 0; t < MaxMaterialTextures; ++t)
+            {
+                glActiveTexture(GL_TEXTURE0 + static_cast<GLenum>(t));
+                glBindTexture(GL_TEXTURE_2D, command.textures[t]
+                    ? std::static_pointer_cast<OpenGLTextureResource>(command.textures[t]->GetNativeResource())->texture : 0);
+            }
+            glActiveTexture(GL_TEXTURE0);
             glBindVertexArray(meshResource->vertexArray);
             GLenum mode = GL_TRIANGLES;
             if (command.mesh->GetDescription().topology == PrimitiveTopology::Lines) mode = GL_LINES;
             else if (command.mesh->GetDescription().topology == PrimitiveTopology::Points) mode = GL_POINTS;
-            glDrawElements(mode, static_cast<int>(meshResource->indexCount), GL_UNSIGNED_INT, nullptr);
+            if (command.indexCount > 0)
+            {
+                const uint32_t first = std::min(command.firstIndex, meshResource->indexCount);
+                const uint32_t count = std::min(command.indexCount, meshResource->indexCount - first);
+                glDrawElements(mode, static_cast<int>(count), GL_UNSIGNED_INT, reinterpret_cast<const void*>(static_cast<uintptr_t>(first) * sizeof(uint32_t)));
+            }
+            else
+            {
+                glDrawElements(mode, static_cast<int>(meshResource->indexCount), GL_UNSIGNED_INT, nullptr);
+            }
             glBindVertexArray(0);
 #else
             (void)shaderResource;
@@ -712,9 +802,16 @@ namespace Nebula
         }
 #if defined(NEBULA_ENABLE_OPENGL)
         glDisable(GL_POLYGON_OFFSET_FILL);
+        glDisable(GL_CULL_FACE);
         glDepthMask(GL_TRUE);
         glEnable(GL_DEPTH_TEST);
 #endif
+    }
+
+    void OpenGLBackend::SetFrameConstants(const FrameConstants& frame)
+    {
+        m_frame = frame;
+        if (++m_frameVersion == 0) m_frameVersion = 1;
     }
 
     void OpenGLBackend::EndFrame()
@@ -832,14 +929,22 @@ namespace Nebula
         auto resource = std::make_shared<OpenGLTextureResource>();
 
 #if defined(NEBULA_ENABLE_OPENGL)
+        if (IsDepthFormat(description.format)) throw std::invalid_argument("CreateTexture: derinlik dokusu icin CreateRenderTarget kullanin.");
+        const bool mips = description.generateMips && !description.pixels.empty() && (description.width > 1 || description.height > 1);
         glGenTextures(1, &resource->texture);
         glBindTexture(GL_TEXTURE_2D, resource->texture);
+        glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
         glTexImage2D(GL_TEXTURE_2D, 0, static_cast<GLint>(ToInternalFormat(description.format)),
             static_cast<int>(description.width), static_cast<int>(description.height), 0,
             GL_RGBA, description.format == TextureFormat::RGBA16F ? GL_HALF_FLOAT : GL_UNSIGNED_BYTE,
             description.pixels.empty() ? nullptr : description.pixels.data());
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+        if (mips) glGenerateMipmap(GL_TEXTURE_2D);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, mips ? GL_LINEAR_MIPMAP_LINEAR : GL_LINEAR);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
+        if (m_maxAnisotropy > 1.0f) glTexParameterf(GL_TEXTURE_2D, TextureMaxAnisotropy, m_maxAnisotropy);
+        glBindTexture(GL_TEXTURE_2D, 0);
 #endif
 
         return std::make_shared<Texture>(description, resource);
@@ -865,14 +970,17 @@ namespace Nebula
         glDeleteShader(fragmentShader);
         resource->dataLocation = LinkProgramOrThrow(resource->program, description.debugName);
 
-        // Doku örnekleyicilerini sabit birimlere bağla: u_Tex0 -> 0, u_Tex1 -> 1 (HLSL t0/t1 ile aynı düzen).
+        // Doku örnekleyicilerini sabit birimlere bağla: u_TexN -> N (HLSL tN ile aynı düzen), u_ShadowMap -> 8.
         glUseProgram(resource->program);
-        for (int i = 0; i < static_cast<int>(FullscreenPass::MaxInputs); ++i)
+        for (int i = 0; i < static_cast<int>(MaxMaterialTextures); ++i)
         {
             const std::string name = "u_Tex" + std::to_string(i);
             const GLint location = glGetUniformLocation(resource->program, name.c_str());
             if (location >= 0) glUniform1i(location, i);
         }
+        const GLint shadowLocation = glGetUniformLocation(resource->program, "u_ShadowMap");
+        if (shadowLocation >= 0) glUniform1i(shadowLocation, static_cast<GLint>(ShadowMapSlot));
+        resource->frameLocation = glGetUniformLocation(resource->program, "u_Frame");
         glUseProgram(0);
 #endif
 

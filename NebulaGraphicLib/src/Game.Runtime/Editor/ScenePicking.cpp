@@ -80,6 +80,21 @@ namespace NebulaApp
         }
     }
 
+    bool ScreenToHorizontalPlane(const Mat4& viewProjection, float ndcX, float ndcY, float planeY, Vec3& out)
+    {
+        Mat4 inverseVP;
+        Vec3 nearPoint, farPoint;
+        if (!InvertMatrix(viewProjection, inverseVP) || !Unproject(inverseVP, ndcX, ndcY, -1.0f, nearPoint) ||
+            !Unproject(inverseVP, ndcX, ndcY, 1.0f, farPoint))
+            return false;
+        const float dy = farPoint.y - nearPoint.y;
+        if (std::fabs(dy) < 1e-12f) return false;
+        const float t = (planeY - nearPoint.y) / dy;   // yakın düzlemden uzak düzleme [0, 1]
+        if (t < 0.0f) return false;
+        out = { nearPoint.x + (farPoint.x - nearPoint.x) * t, planeY, nearPoint.z + (farPoint.z - nearPoint.z) * t };
+        return true;
+    }
+
     Nebula::EntityId PickEntity(const Nebula::Scene& scene, PrimitiveCache& meshes, const Mat4& viewProjection,
         float ndcX, float ndcY, float creaseAngle)
     {

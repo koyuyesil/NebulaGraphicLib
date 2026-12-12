@@ -76,6 +76,83 @@ namespace Nebula
 #endif
     }
 
+    std::string SceneSerializer::QuoteText(const std::string& text) { return Quote(text); }
+    bool SceneSerializer::ReadQuotedText(std::istringstream& in, std::string& out) { return ReadQuoted(in, out); }
+    std::string SceneSerializer::NumberText(double value) { return Number(value); }
+
+    void SceneSerializer::WriteEntity(std::ostream& o, const Entity& e)
+    {
+        o << "entity " << Quote(e.name) << " " << e.id << "\n";
+        o << "  active " << e.active << "\n";
+        const TransformComponent& t = e.transform;
+        o << "  transform " << Number(t.position.x) << " " << Number(t.position.y) << " " << Number(t.position.z) << " "
+          << Number(t.rotationDeg.x) << " " << Number(t.rotationDeg.y) << " " << Number(t.rotationDeg.z) << " "
+          << Number(t.scale.x) << " " << Number(t.scale.y) << " " << Number(t.scale.z) << "\n";
+        if (e.meshRenderer)
+        {
+            const MeshRendererComponent& mr = *e.meshRenderer;
+            o << "  mesh " << Quote(mr.mesh) << " " << mr.visible << "\n";
+            if (mr.useColor) o << "  color " << Number(mr.color[0]) << " " << Number(mr.color[1]) << " " << Number(mr.color[2]) << "\n";
+            const SurfaceMaterial& m = mr.material;
+            o << "  material " << Number(m.baseColor[0]) << " " << Number(m.baseColor[1]) << " " << Number(m.baseColor[2]) << " "
+              << Number(m.baseColor[3]) << " " << Number(m.metallic) << " " << Number(m.roughness) << " " << Number(m.emissive[0]) << " "
+              << Number(m.emissive[1]) << " " << Number(m.emissive[2]) << " " << Number(m.emissiveStrength) << " " << Number(m.normalScale) << " "
+              << Number(m.occlusionStrength) << " " << Number(m.uvScale) << " " << Number(m.alphaCutoff) << " " << m.doubleSided << "\n";
+            if (!m.baseColorMap.empty() || !m.metallicRoughnessMap.empty() || !m.normalMap.empty() || !m.occlusionMap.empty() || !m.emissiveMap.empty())
+                o << "  maps " << Quote(m.baseColorMap) << " " << Quote(m.metallicRoughnessMap) << " " << Quote(m.normalMap) << " "
+                  << Quote(m.occlusionMap) << " " << Quote(m.emissiveMap) << "\n";
+            if (!mr.castShadows || !mr.receiveShadows) o << "  shadows " << mr.castShadows << " " << mr.receiveShadows << "\n";
+            if (!mr.useModelMaterials) o << "  modelMaterials 0\n";
+        }
+        if (e.light)
+        {
+            const LightComponent& l = *e.light;
+            o << "  light " << Number(l.color[0]) << " " << Number(l.color[1]) << " " << Number(l.color[2]) << " " << Number(l.intensity) << " "
+              << Number(l.range) << " " << l.enabled << "\n";
+        }
+        if (e.rigidBody)
+        {
+            const RigidBodyComponent& rb = *e.rigidBody;
+            // Fizik konumu Transform ile eşleşiyorsa double değer yazılır; dışarıdan değiştirilmişse Transform geçerlidir.
+            const bool synced = rb.simSynced && rb.writtenPosition.x == t.position.x && rb.writtenPosition.y == t.position.y &&
+                rb.writtenPosition.z == t.position.z;
+            const double x = synced ? rb.simPosition[0] : t.position.x;
+            const double y = synced ? rb.simPosition[1] : t.position.y;
+            const double z = synced ? rb.simPosition[2] : t.position.z;
+            o << "  rigidbody " << Number(rb.mass) << " " << Number(rb.velocity[0]) << " " << Number(rb.velocity[1]) << " "
+              << Number(rb.velocity[2]) << " " << Number(x) << " " << Number(y) << " " << Number(z) << " "
+              << rb.useGravity << " " << rb.mutualGravity << " " << rb.kinematic << "\n";
+            if (rb.drag != 0.0) o << "  drag " << Number(rb.drag) << "\n";
+        }
+        if (e.collider)
+        {
+            const ColliderComponent& c = *e.collider;
+            o << "  collider " << ShapeKey(c.shape) << " " << Number(c.radius) << " " << Number(c.restitution) << " " << Number(c.friction) << "\n";
+        }
+        if (e.rotator)
+        {
+            const RotatorComponent& r = *e.rotator;
+            o << "  rotator " << Number(r.degreesPerSecond.x) << " " << Number(r.degreesPerSecond.y) << " " << Number(r.degreesPerSecond.z)
+              << " " << r.enabled << "\n";
+        }
+        if (e.trail)
+        {
+            const TrailComponent& tr = *e.trail;
+            o << "  trail " << tr.maxPoints << " " << Number(tr.minSpacing) << " " << Number(tr.color[0]) << " " << Number(tr.color[1]) << " "
+              << Number(tr.color[2]) << " " << Number(tr.color[3]) << "\n";
+        }
+        if (e.playerController)
+        {
+            const PlayerControllerComponent& pc = *e.playerController;
+            o << "  player " << Number(pc.moveForce) << " " << Number(pc.jumpImpulse) << " " << Number(pc.respawnHeight) << " "
+              << pc.cameraFollows << " " << pc.enabled << "\n";
+        }
+        if (e.script) o << "  script " << Quote(e.script->className) << " " << e.script->enabled << "\n";
+        if (e.physicsMaterial) o << "  physmat " << Quote(e.physicsMaterial->material) << " " << e.physicsMaterial->massFromVolume << "\n";
+        if (e.pickup) o << "  pickup " << e.pickup->value << " " << Number(e.pickup->radius) << "\n";
+        o << "end\n";
+    }
+
     std::string SceneSerializer::ToText(const Scene& scene)
     {
         std::ostringstream o;
@@ -90,66 +167,122 @@ namespace Nebula
         o << "  mutualGravity " << env.mutualGravity << "\n";
         o << "  time " << Number(env.fixedTimeStep) << " " << Number(env.timeScale) << " " << env.maxSubSteps << "\n";
         o << "  restitution " << Number(env.restitution) << "\n";
+        o << "  sun " << Number(env.sunAzimuthDeg) << " " << Number(env.sunElevationDeg) << " " << Number(env.sunColor[0]) << " "
+          << Number(env.sunColor[1]) << " " << Number(env.sunColor[2]) << " " << Number(env.sunIntensity) << "\n";
+        o << "  shadows " << env.shadows << " " << env.shadowMapSize << " " << Number(env.shadowDistance) << "\n";
+        o << "  ambient " << Number(env.skyColor[0]) << " " << Number(env.skyColor[1]) << " " << Number(env.skyColor[2]) << " "
+          << Number(env.groundColor[0]) << " " << Number(env.groundColor[1]) << " " << Number(env.groundColor[2]) << " "
+          << Number(env.ambientIntensity) << "\n";
+        o << "  fog " << Number(env.fogDensity) << " " << Number(env.fogColor[0]) << " " << Number(env.fogColor[1]) << " " << Number(env.fogColor[2]) << "\n";
         o << "  gameSolver " << env.solverIterations << " " << Number(env.baumgarte) << " " << Number(env.penetrationSlop) << " "
           << Number(env.restitutionThreshold) << "\n";
         o << "end\n";
 
-        for (const Entity& e : scene.Entities())
-        {
-            o << "entity " << Quote(e.name) << " " << e.id << "\n";
-            o << "  active " << e.active << "\n";
-            const TransformComponent& t = e.transform;
-            o << "  transform " << Number(t.position.x) << " " << Number(t.position.y) << " " << Number(t.position.z) << " "
-              << Number(t.rotationDeg.x) << " " << Number(t.rotationDeg.y) << " " << Number(t.rotationDeg.z) << " "
-              << Number(t.scale.x) << " " << Number(t.scale.y) << " " << Number(t.scale.z) << "\n";
-            if (e.meshRenderer)
-            {
-                const MeshRendererComponent& mr = *e.meshRenderer;
-                o << "  mesh " << Quote(mr.mesh) << " " << mr.visible << "\n";
-                if (mr.useColor) o << "  color " << Number(mr.color[0]) << " " << Number(mr.color[1]) << " " << Number(mr.color[2]) << "\n";
-            }
-            if (e.rigidBody)
-            {
-                const RigidBodyComponent& rb = *e.rigidBody;
-                // Fizik konumu Transform ile eşleşiyorsa double değer yazılır; dışarıdan değiştirilmişse Transform geçerlidir.
-                const bool synced = rb.simSynced && rb.writtenPosition.x == t.position.x && rb.writtenPosition.y == t.position.y &&
-                    rb.writtenPosition.z == t.position.z;
-                const double x = synced ? rb.simPosition[0] : t.position.x;
-                const double y = synced ? rb.simPosition[1] : t.position.y;
-                const double z = synced ? rb.simPosition[2] : t.position.z;
-                o << "  rigidbody " << Number(rb.mass) << " " << Number(rb.velocity[0]) << " " << Number(rb.velocity[1]) << " "
-                  << Number(rb.velocity[2]) << " " << Number(x) << " " << Number(y) << " " << Number(z) << " "
-                  << rb.useGravity << " " << rb.mutualGravity << " " << rb.kinematic << "\n";
-                if (rb.drag != 0.0) o << "  drag " << Number(rb.drag) << "\n";
-            }
-            if (e.collider)
-            {
-                const ColliderComponent& c = *e.collider;
-                o << "  collider " << ShapeKey(c.shape) << " " << Number(c.radius) << " " << Number(c.restitution) << " " << Number(c.friction) << "\n";
-            }
-            if (e.rotator)
-            {
-                const RotatorComponent& r = *e.rotator;
-                o << "  rotator " << Number(r.degreesPerSecond.x) << " " << Number(r.degreesPerSecond.y) << " " << Number(r.degreesPerSecond.z)
-                  << " " << r.enabled << "\n";
-            }
-            if (e.trail)
-            {
-                const TrailComponent& tr = *e.trail;
-                o << "  trail " << tr.maxPoints << " " << Number(tr.minSpacing) << " " << Number(tr.color[0]) << " " << Number(tr.color[1]) << " "
-                  << Number(tr.color[2]) << " " << Number(tr.color[3]) << "\n";
-            }
-            if (e.playerController)
-            {
-                const PlayerControllerComponent& pc = *e.playerController;
-                o << "  player " << Number(pc.moveForce) << " " << Number(pc.jumpImpulse) << " " << Number(pc.respawnHeight) << " "
-                  << pc.cameraFollows << " " << pc.enabled << "\n";
-            }
-            if (e.script) o << "  script " << Quote(e.script->className) << " " << e.script->enabled << "\n";
-            if (e.pickup) o << "  pickup " << e.pickup->value << " " << Number(e.pickup->radius) << "\n";
-            o << "end\n";
-        }
+        for (const Entity& e : scene.Entities()) WriteEntity(o, e);
         return o.str();
+    }
+
+    bool SceneSerializer::ReadEntityLine(Entity& e, const std::string& key, std::istringstream& in)
+    {
+        bool ok = true;
+        if (key == "active") ok = static_cast<bool>(in >> e.active);
+        else if (key == "transform")
+        {
+            TransformComponent& t = e.transform;
+            ok = static_cast<bool>(in >> t.position.x >> t.position.y >> t.position.z >> t.rotationDeg.x >> t.rotationDeg.y >> t.rotationDeg.z
+                >> t.scale.x >> t.scale.y >> t.scale.z);
+        }
+        else if (key == "mesh")
+        {
+            MeshRendererComponent mr;
+            ok = ReadQuoted(in, mr.mesh) && static_cast<bool>(in >> mr.visible);
+            e.meshRenderer = mr;
+        }
+        else if (key == "color" && e.meshRenderer)
+        {
+            MeshRendererComponent& mr = *e.meshRenderer;
+            ok = static_cast<bool>(in >> mr.color[0] >> mr.color[1] >> mr.color[2]);
+            mr.useColor = true;
+            // Malzemesiz eski dosyalar: nesne rengi PBR taban rengine taşınır ("material" satırı gelirse üzerine yazar).
+            for (int k = 0; k < 3; ++k) mr.material.baseColor[k] = mr.color[k];
+        }
+        else if (key == "material" && e.meshRenderer)
+        {
+            SurfaceMaterial& m = e.meshRenderer->material;
+            ok = static_cast<bool>(in >> m.baseColor[0] >> m.baseColor[1] >> m.baseColor[2] >> m.baseColor[3] >> m.metallic >> m.roughness
+                >> m.emissive[0] >> m.emissive[1] >> m.emissive[2] >> m.emissiveStrength >> m.normalScale >> m.occlusionStrength >> m.uvScale
+                >> m.alphaCutoff >> m.doubleSided);
+        }
+        else if (key == "maps" && e.meshRenderer)
+        {
+            SurfaceMaterial& m = e.meshRenderer->material;
+            ok = ReadQuoted(in, m.baseColorMap) && ReadQuoted(in, m.metallicRoughnessMap) && ReadQuoted(in, m.normalMap) &&
+                ReadQuoted(in, m.occlusionMap) && ReadQuoted(in, m.emissiveMap);
+        }
+        else if (key == "modelMaterials" && e.meshRenderer) ok = static_cast<bool>(in >> e.meshRenderer->useModelMaterials);
+        else if (key == "shadows" && e.meshRenderer) ok = static_cast<bool>(in >> e.meshRenderer->castShadows >> e.meshRenderer->receiveShadows);
+        else if (key == "light")
+        {
+            LightComponent l;
+            ok = static_cast<bool>(in >> l.color[0] >> l.color[1] >> l.color[2] >> l.intensity >> l.range >> l.enabled);
+            e.light = l;
+        }
+        else if (key == "drag" && e.rigidBody) ok = static_cast<bool>(in >> e.rigidBody->drag);
+        else if (key == "player")
+        {
+            PlayerControllerComponent pc;
+            ok = static_cast<bool>(in >> pc.moveForce >> pc.jumpImpulse >> pc.respawnHeight >> pc.cameraFollows >> pc.enabled);
+            e.playerController = pc;
+        }
+        else if (key == "script")
+        {
+            ScriptComponent sc;
+            ok = ReadQuoted(in, sc.className) && static_cast<bool>(in >> sc.enabled);
+            e.script = sc;
+        }
+        else if (key == "physmat")
+        {
+            PhysicsMaterialComponent pm;
+            ok = ReadQuoted(in, pm.material) && static_cast<bool>(in >> pm.massFromVolume);
+            e.physicsMaterial = pm;
+        }
+        else if (key == "pickup")
+        {
+            PickupComponent pk;
+            ok = static_cast<bool>(in >> pk.value >> pk.radius);
+            e.pickup = pk;
+        }
+        else if (key == "rigidbody")
+        {
+            RigidBodyComponent rb;
+            ok = static_cast<bool>(in >> rb.mass >> rb.velocity[0] >> rb.velocity[1] >> rb.velocity[2] >> rb.simPosition[0] >> rb.simPosition[1]
+                >> rb.simPosition[2] >> rb.useGravity >> rb.mutualGravity >> rb.kinematic);
+            // Fizik, Transform değişmediği sürece double konumdan devam eder.
+            rb.writtenPosition = e.transform.position;
+            rb.simSynced = true;
+            e.rigidBody = rb;
+        }
+        else if (key == "collider")
+        {
+            ColliderComponent c;
+            std::string shape;
+            ok = static_cast<bool>(in >> shape >> c.radius >> c.restitution >> c.friction);
+            c.shape = shape == "Plane" ? ColliderShape::Plane : ColliderShape::Sphere;
+            e.collider = c;
+        }
+        else if (key == "rotator")
+        {
+            RotatorComponent r;
+            ok = static_cast<bool>(in >> r.degreesPerSecond.x >> r.degreesPerSecond.y >> r.degreesPerSecond.z >> r.enabled);
+            e.rotator = r;
+        }
+        else if (key == "trail")
+        {
+            TrailComponent tr;
+            ok = static_cast<bool>(in >> tr.maxPoints >> tr.minSpacing >> tr.color[0] >> tr.color[1] >> tr.color[2] >> tr.color[3]);
+            e.trail = tr;
+        }
+        return ok;
     }
 
     bool SceneSerializer::FromText(Scene& scene, const std::string& text, std::string* error)
@@ -212,80 +345,14 @@ namespace Nebula
                 else if (key == "mutualGravity") ok = static_cast<bool>(in >> env.mutualGravity);
                 else if (key == "time") ok = static_cast<bool>(in >> env.fixedTimeStep >> env.timeScale >> env.maxSubSteps);
                 else if (key == "restitution") ok = static_cast<bool>(in >> env.restitution);
+                else if (key == "sun") ok = static_cast<bool>(in >> env.sunAzimuthDeg >> env.sunElevationDeg >> env.sunColor[0] >> env.sunColor[1] >> env.sunColor[2] >> env.sunIntensity);
+                else if (key == "shadows") ok = static_cast<bool>(in >> env.shadows >> env.shadowMapSize >> env.shadowDistance);
+                else if (key == "ambient") ok = static_cast<bool>(in >> env.skyColor[0] >> env.skyColor[1] >> env.skyColor[2] >> env.groundColor[0] >> env.groundColor[1]
+                    >> env.groundColor[2] >> env.ambientIntensity);
+                else if (key == "fog") ok = static_cast<bool>(in >> env.fogDensity >> env.fogColor[0] >> env.fogColor[1] >> env.fogColor[2]);
                 else if (key == "gameSolver") ok = static_cast<bool>(in >> env.solverIterations >> env.baumgarte >> env.penetrationSlop >> env.restitutionThreshold);
             }
-            else if (current)
-            {
-                Entity& e = *current;
-                if (key == "active") ok = static_cast<bool>(in >> e.active);
-                else if (key == "transform")
-                {
-                    TransformComponent& t = e.transform;
-                    ok = static_cast<bool>(in >> t.position.x >> t.position.y >> t.position.z >> t.rotationDeg.x >> t.rotationDeg.y >> t.rotationDeg.z
-                        >> t.scale.x >> t.scale.y >> t.scale.z);
-                }
-                else if (key == "mesh")
-                {
-                    MeshRendererComponent mr;
-                    ok = ReadQuoted(in, mr.mesh) && static_cast<bool>(in >> mr.visible);
-                    e.meshRenderer = mr;
-                }
-                else if (key == "color" && e.meshRenderer)
-                {
-                    MeshRendererComponent& mr = *e.meshRenderer;
-                    ok = static_cast<bool>(in >> mr.color[0] >> mr.color[1] >> mr.color[2]);
-                    mr.useColor = true;
-                }
-                else if (key == "drag" && e.rigidBody) ok = static_cast<bool>(in >> e.rigidBody->drag);
-                else if (key == "player")
-                {
-                    PlayerControllerComponent pc;
-                    ok = static_cast<bool>(in >> pc.moveForce >> pc.jumpImpulse >> pc.respawnHeight >> pc.cameraFollows >> pc.enabled);
-                    e.playerController = pc;
-                }
-                else if (key == "script")
-                {
-                    ScriptComponent sc;
-                    ok = ReadQuoted(in, sc.className) && static_cast<bool>(in >> sc.enabled);
-                    e.script = sc;
-                }
-                else if (key == "pickup")
-                {
-                    PickupComponent pk;
-                    ok = static_cast<bool>(in >> pk.value >> pk.radius);
-                    e.pickup = pk;
-                }
-                else if (key == "rigidbody")
-                {
-                    RigidBodyComponent rb;
-                    ok = static_cast<bool>(in >> rb.mass >> rb.velocity[0] >> rb.velocity[1] >> rb.velocity[2] >> rb.simPosition[0] >> rb.simPosition[1]
-                        >> rb.simPosition[2] >> rb.useGravity >> rb.mutualGravity >> rb.kinematic);
-                    // Fizik, Transform değişmediği sürece double konumdan devam eder.
-                    rb.writtenPosition = e.transform.position;
-                    rb.simSynced = true;
-                    e.rigidBody = rb;
-                }
-                else if (key == "collider")
-                {
-                    ColliderComponent c;
-                    std::string shape;
-                    ok = static_cast<bool>(in >> shape >> c.radius >> c.restitution >> c.friction);
-                    c.shape = shape == "Plane" ? ColliderShape::Plane : ColliderShape::Sphere;
-                    e.collider = c;
-                }
-                else if (key == "rotator")
-                {
-                    RotatorComponent r;
-                    ok = static_cast<bool>(in >> r.degreesPerSecond.x >> r.degreesPerSecond.y >> r.degreesPerSecond.z >> r.enabled);
-                    e.rotator = r;
-                }
-                else if (key == "trail")
-                {
-                    TrailComponent tr;
-                    ok = static_cast<bool>(in >> tr.maxPoints >> tr.minSpacing >> tr.color[0] >> tr.color[1] >> tr.color[2] >> tr.color[3]);
-                    e.trail = tr;
-                }
-            }
+            else if (current) ok = ReadEntityLine(*current, key, in);
             if (!ok) return fail("'" + key + "' satırı okunamadı", lineNumber);
         }
         scene = std::move(loaded);

@@ -4,6 +4,7 @@
 // Pencereler yüzerdir; konum ve boyutları ImGui ini dosyasında saklanır.
 
 #include "../../Engine/Physics/PhysicsWorld.h"
+#include "../../Engine/Scene/ObjectAsset.h"
 #include "../../Engine/Scene/Scene.h"
 #include "../Rendering/ViewerRendering.h"
 #include "OrbitCamera.h"
@@ -35,7 +36,19 @@ namespace NebulaApp
         std::function<void(const std::string&)> openScriptClass;    // sınıfın kaynağını Kod penceresinde açar
         std::function<void()> newScript;                            // yeni betik iletişim kutusu
         std::function<void()> buildScripts;                         // derle
+        std::function<std::string()> pickTextureFile;               // doku görüntüsü seç (iptal: boş)
+        std::function<std::string()> textureError;                  // son doku yükleme hatası
+        // Nesne varlıkları ve fiziksel malzemeler (boşsa "Oluştur" menüsü yalnız şekilleri gösterir).
+        Nebula::ObjectAssetLibrary* objects = nullptr;
+        const Nebula::PhysicalMaterialDatabase* physicalMaterials = nullptr;
+        Nebula::MeshVolumeQuery meshVolume;                         // mesh adı → kapalı hacim (m³)
+        Nebula::Geometry::Vec3 spawnOffset{ 0, 0, 0 };              // yeni nesnenin yatay konumu (kamera hedefi)
     };
+
+    // Varlığı sahneye ekler (özellikler uygulanır) ve seçer.
+    Nebula::EntityId InstantiateObject(EditorContext& context, const Nebula::ObjectAsset& asset);
+    // Kapalı mesh hacmi sorgusu (aydınlatılmış mesh'in kütle özelliklerinden; açık mesh: boş).
+    Nebula::MeshVolumeQuery MakeMeshVolumeQuery(PrimitiveCache& meshes);
 
     // Mesh adının arayüzde gösterilen hali (içe aktarılan model: dosya adı).
     std::string MeshDisplayName(const std::string& mesh);

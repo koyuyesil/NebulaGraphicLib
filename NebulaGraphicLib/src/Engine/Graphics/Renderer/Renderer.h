@@ -34,7 +34,11 @@ namespace Nebula
         void BeginFrame(float clearR, float clearG, float clearB, float clearA);
         void Submit(std::shared_ptr<Mesh> mesh, std::shared_ptr<Material> material,
             const DrawConstants& constants = {}, const RenderState& state = {});
+        // Dokulu çizim (malzeme dokuları DrawCommand::textures içinde).
+        void Submit(DrawCommand command);
         void Flush();
+        // Bekleyen çizimleri gönderir, ardından kare sabitlerini değiştirir (sonraki Submit'ler bunları görür).
+        void SetFrameConstants(const FrameConstants& frame);
         void EndFrame();
         void Shutdown();
         void Resize(uint32_t width, uint32_t height);

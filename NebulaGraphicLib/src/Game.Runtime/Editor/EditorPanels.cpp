@@ -3,6 +3,7 @@
 #include "EditorCommands.h"
 #include "ModelLibrary.h"
 #include "ScenePresets.h"
+#include "../../Engine/Assets/ProceduralTextures.h"
 
 #include "imgui.h"
 
@@ -107,7 +108,7 @@ namespace NebulaApp
         // std::string için ImGui metin kutusu (imgui_stdlib olmadan): sabit tamponla düzenler.
         bool InputString(const char* label, std::string& value)
         {
-            char buffer[128];
+            char buffer[512];
             std::snprintf(buffer, sizeof(buffer), "%s", value.c_str());
             if (ImGui::InputText(label, buffer, sizeof(buffer)))
             {
@@ -136,6 +137,8 @@ namespace NebulaApp
             if (ImGui::Button("Transform'u sıfırla")) t = Nebula::TransformComponent{};
         }
 
+        void DrawMaterial(EditorContext& c, Nebula::MeshRendererComponent& mr, const std::vector<Nebula::SurfaceMaterial>* modelMaterials);
+
         void DrawMeshRenderer(EditorContext& c, Nebula::Entity& e)
         {
             bool keep = true;
@@ -156,6 +159,10 @@ namespace NebulaApp
                             ImGui::TextDisabled("%s, %zu parça, boyut %.3g × %.3g × %.3g (dosya birimi)", r->info.format.c_str(), r->info.meshes,
                                 size.x, size.y, size.z);
                             if (r->info.skippedPrimitives > 0) ImGui::TextDisabled("%zu üçgen olmayan parça atlandı.", r->info.skippedPrimitives);
+                            ImGui::TextDisabled("UV: %s   Normal: %s   Malzeme: %zu%s", r->info.hasUVs ? "var" : "yok (üç düzlemli doku)",
+                                r->info.hasNormals ? "dosyadan" : "hesaplanır", r->info.materials.size(),
+                                r->info.extractedImages > 0 ? ("   Çıkarılan doku: " + std::to_string(r->info.extractedImages)).c_str() : "");
+                            for (const std::string& w : r->info.warnings) ImGui::TextColored(ImVec4(1.0f, 0.8f, 0.35f, 1.0f), "! %s", w.c_str());
                         }
                         ImGui::TextDisabled("%s", r->path.c_str());
                     }
@@ -176,9 +183,137 @@ namespace NebulaApp
                         c.effects.featureEdges && !info.data.pointCloud ? info.featureLineCount : info.data.lines.size() / 2);
                     ImGui::TextDisabled("Sınır küresi yarıçapı: %.3f m", MeshRadius(c, e));
                 }
-                ImGui::TextDisabled("Malzeme ve görünüm modu: Efekt ayarları penceresi.");
+                if (current >= 0)
+                {
+                    const PrimitiveEntry& lit = c.meshes.GetLit(static_cast<size_t>(current));
+                    if (lit.mass.valid)
+                    {
+                        const double volume = Nebula::Geometry::ScaledVolume(lit.mass.volume, e.transform.scale);
+                        ImGui::TextDisabled("Hacim: %.5g m³ (kapalı ağ, diverjans teoremi)", volume);
+                    }
+                    else if (lit.lit)
+                    {
+                        ImGui::TextDisabled("Açık ağ: hacim tanımsız (%d açık kenar), iki yüzlü çizilir.", lit.mass.openEdges);
+                    }
+                }
+                DrawMaterial(c, mr, current >= 0 ? &c.meshes.Materials(static_cast<size_t>(current)) : nullptr);
             }
             if (!keep) e.meshRenderer.reset();
+        }
+
+        // Doku yuvası: yerleşik yordamsal doku listesi, dosya seçimi ve elle yol.
+        void TextureSlot(EditorContext& c, const char* label, std::string& path, const char* help)
+        {
+            ImGui::PushID(label);
+            const std::string preview = path.empty() ? std::string("(yok)") : path;
+            ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x * 0.55f);
+            if (ImGui::BeginCombo("##slot", preview.c_str()))
+            {
+                if (ImGui::Selectable("(yok)", path.empty())) path.clear();
+                ImGui::SeparatorText("Yerleşik");
+                for (const std::string& name : Nebula::Assets::ProceduralTextureNames())
+                {
+                    const std::string full = "builtin:" + name;
+                    if (ImGui::Selectable(full.c_str(), path == full)) path = full;
+                }
+                ImGui::EndCombo();
+            }
+            ImGui::SameLine();
+            if (c.pickTextureFile && ImGui::Button("..."))
+            {
+                const std::string picked = c.pickTextureFile();
+                if (!picked.empty()) path = picked;
+            }
+            if (c.pickTextureFile && ImGui::IsItemHovered()) ImGui::SetTooltip("Görüntü dosyası seç (PNG, JPEG, TGA, BMP)");
+            ImGui::SameLine();
+            ImGui::TextUnformatted(label);
+            if (help) { ImGui::SameLine(); HelpMarker(help); }
+            ImGui::PopID();
+        }
+
+        void DrawMaterial(EditorContext& c, Nebula::MeshRendererComponent& mr, const std::vector<Nebula::SurfaceMaterial>* modelMaterials)
+        {
+            if (!ImGui::TreeNodeEx("Malzeme (PBR, glTF metal-pürüzlülük)", ImGuiTreeNodeFlags_DefaultOpen)) return;
+            if (modelMaterials && !modelMaterials->empty())
+            {
+                ImGui::Checkbox(("Modelin malzemeleri (" + std::to_string(modelMaterials->size()) + ")").c_str(), &mr.useModelMaterials);
+                HelpMarker("Açık: içe aktarılan dosyanın malzemeleri (alt mesh başına) kullanılır; dosya yeniden yüklenince güncellenir.\n"
+                    "Kapalı: aşağıdaki tek malzeme tüm modele uygulanır.");
+                if (mr.useModelMaterials)
+                {
+                    for (const Nebula::SurfaceMaterial& mm : *modelMaterials)
+                    {
+                        ImGui::ColorButton(("##mm" + mm.name).c_str(), ImVec4(mm.baseColor[0], mm.baseColor[1], mm.baseColor[2], 1.0f),
+                            ImGuiColorEditFlags_NoTooltip, ImVec2(ImGui::GetFontSize(), ImGui::GetFontSize()));
+                        ImGui::SameLine();
+                        ImGui::TextDisabled("%s  (metallik %.2f, pürüzlülük %.2f%s)", mm.name.c_str(), mm.metallic, mm.roughness,
+                            mm.baseColorMap.empty() ? "" : ", dokulu");
+                    }
+                    if (ImGui::SmallButton("Düzenlemek için ilk malzemeyi kopyala"))
+                    {
+                        mr.material = modelMaterials->front();
+                        mr.useModelMaterials = false;
+                    }
+                    ImGui::TreePop();
+                    return;
+                }
+            }
+            Nebula::SurfaceMaterial& m = mr.material;
+            ImGui::ColorEdit4("Taban rengi", m.baseColor, ImGuiColorEditFlags_AlphaBar);
+            ImGui::SliderFloat("Metallik", &m.metallic, 0.0f, 1.0f, "%.2f");
+            ImGui::SliderFloat("Pürüzlülük", &m.roughness, 0.0f, 1.0f, "%.2f");
+            HelpMarker("Metallik 0: yalıtkan (plastik, taş, ahşap; F0 = 0,04), 1: metal (taban rengi aynasal renk olur).\n"
+                "Pürüzlülük, GGX mikro yüzey dağılımının genişliğidir (α = pürüzlülük²).");
+            ImGui::ColorEdit3("Yayılım rengi", m.emissive, ImGuiColorEditFlags_NoInputs);
+            ImGui::SameLine();
+            ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x * 0.5f);
+            ImGui::DragFloat("Şiddet##emissive", &m.emissiveStrength, 0.05f, 0.0f, 100.0f, "%.2f");
+            HelpMarker("Kendi ışığını yayan yüzey (ekran, lamba). 1'in üstü HDR'dir; bloom açıksa parlama verir.\n"
+                "Yayılım çevreyi aydınlatmaz: ışık kaynağı için Nokta ışık bileşeni ekleyin.");
+
+            ImGui::SeparatorText("Dokular");
+            TextureSlot(c, "Taban", m.baseColorMap, "sRGB renk dokusu; taban rengiyle çarpılır.");
+            TextureSlot(c, "Metal-pürüzlülük", m.metallicRoughnessMap, "Doğrusal: G = pürüzlülük, B = metallik (glTF). Kaydırıcılarla çarpılır.");
+            TextureSlot(c, "Normal", m.normalMap, "Teğet uzayı normal haritası (+Y yeşil yukarı, glTF/OpenGL kuralı).");
+            TextureSlot(c, "Örtme (AO)", m.occlusionMap, "Ortam ışığı örtmesi (R kanalı).");
+            TextureSlot(c, "Yayılım", m.emissiveMap, "sRGB; yayılım rengiyle çarpılır.");
+            if (c.textureError)
+            {
+                const std::string err = c.textureError();
+                if (!err.empty()) ImGui::TextColored(ImVec4(1.0f, 0.45f, 0.45f, 1.0f), "%s", err.c_str());
+            }
+            if (!m.normalMap.empty()) ImGui::SliderFloat("Normal ölçeği", &m.normalScale, 0.0f, 2.0f, "%.2f");
+            if (!m.occlusionMap.empty()) ImGui::SliderFloat("Örtme şiddeti", &m.occlusionStrength, 0.0f, 1.0f, "%.2f");
+            ImGui::DragFloat("UV ölçeği", &m.uvScale, 0.01f, 0.01f, 100.0f, "%.2f");
+            HelpMarker("UV'li modellerde doku koordinatı çarpanı. UV'siz şekillerde (yerleşik primitifler) doku üç düzlemli\n"
+                "izdüşümle nesne uzayına yerleştirilir (GPU Gems 3, böl. 1): değer, birim uzunluk başına tekrardır.");
+            ImGui::SliderFloat("Alfa kesme", &m.alphaCutoff, 0.0f, 1.0f, "%.2f");
+            HelpMarker("0: opak. >0: taban alfası bu eşiğin altındaki pikseller atılır (glTF alphaMode MASK; yaprak, çit).");
+            ImGui::Checkbox("İki yüzlü", &m.doubleSided);
+            ImGui::SameLine();
+            ImGui::Checkbox("Gölge düşürür", &mr.castShadows);
+            ImGui::SameLine();
+            ImGui::Checkbox("Gölge alır", &mr.receiveShadows);
+            if (c.effects.renderMode != RenderMode::Realistic)
+                ImGui::TextDisabled("Malzeme \"Gerçekçi (PBR)\" görünüm modunda görünür (Efekt ayarları).");
+            ImGui::TreePop();
+        }
+
+        void DrawLight(Nebula::Entity& e)
+        {
+            bool keep = true;
+            if (ImGui::CollapsingHeader("Nokta ışık", &keep, ImGuiTreeNodeFlags_DefaultOpen))
+            {
+                Nebula::LightComponent& l = *e.light;
+                ImGui::Checkbox("Açık", &l.enabled);
+                ImGui::ColorEdit3("Renk", l.color);
+                ImGui::DragFloat("Şiddet", &l.intensity, 0.1f, 0.0f, 10000.0f, "%.2f", ImGuiSliderFlags_Logarithmic);
+                ImGui::DragFloat("Menzil", &l.range, 0.05f, 0.1f, 500.0f, "%.2f m");
+                HelpMarker("Işınım E = renk × şiddet / d² (ters kare yasası); menzile yaklaşınca yumuşakça sıfıra iner\n"
+                    "(Karis 2013). Konum: nesnenin Transform'u. Aynı anda kameraya en yakın 8 ışık kullanılır.\n"
+                    "Nokta ışıklar gölge düşürmez (yalnız güneş gölgelidir).");
+            }
+            if (!keep) e.light.reset();
         }
 
         void DrawRotator(Nebula::Entity& e)
@@ -195,14 +330,20 @@ namespace NebulaApp
             if (!keep) e.rotator.reset();
         }
 
-        void DrawRigidBody(const Nebula::Scene& scene, Nebula::Entity& e)
+        void DrawRigidBody(EditorContext& c, const Nebula::Scene& scene, Nebula::Entity& e)
         {
             bool keep = true;
             if (ImGui::CollapsingHeader("Rijit cisim (fizik)", &keep, ImGuiTreeNodeFlags_DefaultOpen))
             {
                 Nebula::RigidBodyComponent& rb = *e.rigidBody;
+                const bool derived = e.physicsMaterial && e.physicsMaterial->massFromVolume &&
+                    Nebula::ComputePhysicalVolume(e, c.meshVolume).model != Nebula::VolumeModel::None;
                 double mass = rb.mass;
+                ImGui::BeginDisabled(derived);
                 if (ImGui::InputDouble("Kütle (kg)", &mass, 0.0, 0.0, "%.6g")) rb.mass = std::max(mass, 1e-30);
+                ImGui::EndDisabled();
+                if (derived) HelpMarker("Kütle fiziksel malzemeden türetilir: m = ρ V. Elle girmek için Fiziksel malzeme bölümünde\n"
+                    "\"Kütle hacimden\" seçeneğini kapatın.");
                 ImGui::DragScalarN("Hız (m/s)", ImGuiDataType_Double, rb.velocity, 3, 0.01f, nullptr, nullptr, "%.4f");
                 ImGui::Checkbox("Sahne yerçekimi", &rb.useGravity);
                 HelpMarker("Sahne ayarlarındaki düzgün yerçekimi alanı: F = m g.");
@@ -277,7 +418,7 @@ namespace NebulaApp
 
                 const bool gameMode = scene.environment.mode == Nebula::SimulationMode::Game;
                 ImGui::SeparatorText(gameMode ? "Malzeme (oyun modu)" : "Malzeme");
-                ImGui::BeginDisabled(!gameMode);
+                ImGui::BeginDisabled(!gameMode || e.physicsMaterial.has_value());
                 const double zero = 0.0, one = 1.0, two = 2.0;
                 ImGui::SliderScalar("Sekme e", ImGuiDataType_Double, &col.restitution, &zero, &one, "%.2f");
                 ImGui::SliderScalar("Sürtünme μ", ImGuiDataType_Double, &col.friction, &zero, &two, "%.2f");
@@ -288,9 +429,53 @@ namespace NebulaApp
                 else
                     HelpMarker("Oyun modu (yaklaşık yöntem): çift değeri Box2D kuralıyla karışır:\n"
                         "e = max(e₁, e₂), μ = √(μ₁ μ₂). Sürtünme dönmeyen cisme uygulanır.");
+                if (e.physicsMaterial) ImGui::TextDisabled("e ve μ fiziksel malzemeden gelir.");
                 if (!e.rigidBody) ImGui::TextDisabled("Rijit cisim yok: durağan engel.");
             }
             if (!keep) e.collider.reset();
+        }
+
+        void DrawPhysicsMaterial(EditorContext& c, Nebula::Entity& e)
+        {
+            bool keep = true;
+            if (ImGui::CollapsingHeader("Fiziksel malzeme", &keep, ImGuiTreeNodeFlags_DefaultOpen))
+            {
+                Nebula::PhysicsMaterialComponent& pm = *e.physicsMaterial;
+                const Nebula::PhysicalMaterialDatabase& db = c.physicalMaterials ? *c.physicalMaterials : Nebula::PhysicalMaterialDatabase::BuiltIn();
+                const Nebula::PhysicalMaterial* m = db.Find(pm.material);
+                if (ImGui::BeginCombo("Malzeme", m ? m->name.c_str() : pm.material.c_str()))
+                {
+                    for (const Nebula::PhysicalMaterial& candidate : db.All())
+                    {
+                        if (ImGui::Selectable(candidate.name.c_str(), &candidate == m)) pm.material = candidate.id;
+                        if (ImGui::IsItemHovered())
+                            ImGui::SetTooltip("ρ = %.0f kg/m³, μ = %.2f, e = %.2f\n%s", candidate.density, candidate.friction, candidate.restitution,
+                                candidate.source.c_str());
+                    }
+                    ImGui::EndCombo();
+                }
+                m = db.Find(pm.material);
+                if (!m)
+                {
+                    ImGui::TextColored(ImVec4(1.0f, 0.5f, 0.4f, 1.0f), "Bilinmeyen malzeme: %s", pm.material.c_str());
+                }
+                else
+                {
+                    ImGui::TextDisabled("Yoğunluk ρ = %.0f kg/m³   μ = %.2f   e = %.2f", m->density, m->friction, m->restitution);
+                    HelpMarker(m->source.c_str());
+                    ImGui::Checkbox("Kütle hacimden (m = ρ V)", &pm.massFromVolume);
+                    const Nebula::PhysicalVolume v = Nebula::ComputePhysicalVolume(e, c.meshVolume);
+                    if (v.model == Nebula::VolumeModel::None)
+                        ImGui::TextDisabled("Hacim tanımsız (açık mesh, çarpıştırıcı küre yok): kütle elle girilir.");
+                    else
+                        ImGui::TextDisabled("V = %.6g m³ (%s)   ρV = %.6g kg", v.volume, Nebula::VolumeModelName(v.model), m->density * v.volume);
+                    if (!e.rigidBody) ImGui::TextDisabled("Rijit cisim yok: kütle kullanılmaz (durağan).");
+                    if (e.meshRenderer && ImGui::Button("Malzemenin görünümünü uygula")) Nebula::ApplyMaterialLook(e, *m);
+                    HelpMarker("Mesh Renderer'ın PBR malzemesini bu maddenin önerilen görünümüyle değiştirir\n"
+                        "(metallerde Real-Time Rendering Tablo 9.2'deki F0 değerleri).");
+                }
+            }
+            if (!keep) e.physicsMaterial.reset();
         }
 
         void DrawTrail(Nebula::Entity& e)
@@ -360,6 +545,24 @@ namespace NebulaApp
         }
     }
 
+    Nebula::EntityId InstantiateObject(EditorContext& c, const Nebula::ObjectAsset& asset)
+    {
+        const Nebula::PhysicalMaterialDatabase& db = c.physicalMaterials ? *c.physicalMaterials : Nebula::PhysicalMaterialDatabase::BuiltIn();
+        c.selection.entity = Nebula::ObjectAssetLibrary::Instantiate(c.scene, asset, c.spawnOffset, db, c.meshVolume);
+        return c.selection.entity;
+    }
+
+    Nebula::MeshVolumeQuery MakeMeshVolumeQuery(PrimitiveCache& meshes)
+    {
+        return [&meshes](const std::string& mesh) -> std::optional<double> {
+            const int index = meshes.Find(mesh);
+            if (index < 0) return std::nullopt;
+            const Nebula::Geometry::MassProperties& m = meshes.GetLit(static_cast<size_t>(index)).mass;
+            if (!m.valid) return std::nullopt;
+            return std::fabs(m.volume);
+        };
+    }
+
     void DrawCreateEntityMenuItems(EditorContext& c)
     {
         if (ImGui::MenuItem("Boş nesne"))
@@ -368,7 +571,11 @@ namespace NebulaApp
         {
             for (size_t i = 0; i < c.meshes.BuiltInCount() && i < c.meshes.Count(); ++i)
                 if (ImGui::MenuItem(c.meshes.Name(i).c_str()))
-                    c.selection.entity = CreateMeshEntity(c.scene, c.meshes.Name(i), false);
+                {
+                    const Nebula::ObjectAsset* asset = c.objects ? c.objects->Find("shape_" + Nebula::ObjectAssetLibrary::MakeId(c.meshes.Name(i))) : nullptr;
+                    if (asset) InstantiateObject(c, *asset);
+                    else c.selection.entity = CreateMeshEntity(c.scene, c.meshes.Name(i), false);
+                }
             ImGui::EndMenu();
         }
         if (ImGui::BeginMenu(WithIcon(Icon::Model, "3D model").c_str()))
@@ -388,25 +595,23 @@ namespace NebulaApp
             if (c.meshes.Count() == builtIn) ImGui::TextDisabled("Henüz model yok (OBJ, glTF, GLB).");
             ImGui::EndMenu();
         }
-        if (ImGui::MenuItem("Fiziksel küre (rijit cisim + çarpıştırıcı + iz)"))
+        if (c.objects)
         {
-            const Nebula::EntityId id = CreateMeshEntity(c.scene, "Ico Sphere", true);
-            if (Nebula::Entity* e = c.scene.Find(id))
+            // Nesne varlıkları (Nesne tarayıcısıyla aynı kütüphane); "Şekiller" yukarıda ayrı listelenir.
+            ImGui::SeparatorText("Nesne varlıkları");
+            for (const std::string& category : c.objects->Categories())
             {
-                e->name = "Fiziksel küre";
-                e->transform.scale = { 0.25f, 0.25f, 0.25f };
-                e->collider = Nebula::ColliderComponent{};
+                if (category == "Şekiller") continue;
+                if (!ImGui::BeginMenu(category.c_str())) continue;
+                for (const Nebula::ObjectAsset& asset : c.objects->All())
+                {
+                    if (asset.category != category) continue;
+                    if (ImGui::MenuItem((asset.name + "##" + asset.id).c_str())) InstantiateObject(c, asset);
+                    if (!asset.description.empty() && ImGui::IsItemHovered()) ImGui::SetTooltip("%s", asset.description.c_str());
+                }
+                ImGui::EndMenu();
             }
-            c.selection.entity = id;
         }
-        if (ImGui::MenuItem("Zemin (sonsuz düzlem)"))
-        {
-            c.selection.entity = CreateGroundEntity(c.scene, -1.0f);
-        }
-        ImGui::SeparatorText("Oyun");
-        if (ImGui::MenuItem("Oyuncu topu")) c.selection.entity = CreatePlayerEntity(c.scene, { 0.0f, 0.5f, 0.0f });
-        if (ImGui::MenuItem("Toplanabilir")) c.selection.entity = CreatePickupEntity(c.scene, { 0.0f, 0.5f, 0.0f });
-        if (ImGui::MenuItem("Duvar (sonsuz düzlem)")) c.selection.entity = CreateWallEntity(c.scene, { 0.0f, 0.0f, -5.0f }, 0.0f, 10.0f);
         if (c.scriptClasses && !c.scriptClasses->empty() && ImGui::BeginMenu(WithIcon(Icon::Code, "Betikli nesne").c_str()))
         {
             for (const std::string& name : *c.scriptClasses)
@@ -533,13 +738,15 @@ namespace NebulaApp
 
         DrawTransform(e->transform);
         if (e->meshRenderer) DrawMeshRenderer(c, *e);
-        if (e->rigidBody) DrawRigidBody(c.scene, *e);
+        if (e->physicsMaterial) DrawPhysicsMaterial(c, *e);
+        if (e->rigidBody) DrawRigidBody(c, c.scene, *e);
         if (e->collider) DrawCollider(c, c.scene, *e);
         if (e->rotator) DrawRotator(*e);
         if (e->trail) DrawTrail(*e);
         if (e->playerController) DrawPlayerController(*e);
         if (e->pickup) DrawPickup(*e);
         if (e->script) DrawScript(c, *e);
+        if (e->light) DrawLight(*e);
 
         ImGui::Separator();
         if (ImGui::Button("Bileşen ekle", ImVec2(-1.0f, 0.0f))) ImGui::OpenPopup("##addcomponent");
@@ -548,8 +755,10 @@ namespace NebulaApp
             if (ImGui::MenuItem("Mesh Renderer", nullptr, false, !e->meshRenderer)) e->meshRenderer = Nebula::MeshRendererComponent{};
             if (ImGui::MenuItem("Rijit cisim (fizik)", nullptr, false, !e->rigidBody)) e->rigidBody = Nebula::RigidBodyComponent{};
             if (ImGui::MenuItem("Çarpıştırıcı", nullptr, false, !e->collider)) e->collider = Nebula::ColliderComponent{};
+            if (ImGui::MenuItem("Fiziksel malzeme", nullptr, false, !e->physicsMaterial)) e->physicsMaterial = Nebula::PhysicsMaterialComponent{};
             if (ImGui::MenuItem("Döndürücü (animasyon)", nullptr, false, !e->rotator)) e->rotator = Nebula::RotatorComponent{};
             if (ImGui::MenuItem("İz (yörünge çizgisi)", nullptr, false, !e->trail)) e->trail = Nebula::TrailComponent{};
+            if (ImGui::MenuItem("Nokta ışık", nullptr, false, !e->light)) e->light = Nebula::LightComponent{};
             ImGui::SeparatorText("Oyun mantığı");
             if (ImGui::MenuItem("Oyuncu kontrolü", nullptr, false, !e->playerController)) e->playerController = Nebula::PlayerControllerComponent{};
             if (ImGui::MenuItem("Toplanabilir", nullptr, false, !e->pickup)) e->pickup = Nebula::PickupComponent{};
@@ -586,6 +795,40 @@ namespace NebulaApp
             ImGui::Checkbox("Izgara kamera hedefini izlesin", &env.gridFollowsCamera);
             HelpMarker("Izgara kamera hedefinin altına, çizgi aralığının katlarıyla taşınır: çizgiler dünyaya sabit kalır,\n"
                 "ızgara sonsuz bir zemin gibi görünür.");
+
+            ImGui::SeparatorText("Aydınlatma (Gerçekçi görünüm)");
+            ImGui::SliderFloat("Güneş azimutu", &env.sunAzimuthDeg, -180.0f, 180.0f, "%.0f°");
+            ImGui::SliderFloat("Güneş yüksekliği", &env.sunElevationDeg, -10.0f, 90.0f, "%.0f°");
+            ImGui::ColorEdit3("Güneş rengi", env.sunColor, ImGuiColorEditFlags_NoInputs);
+            ImGui::SameLine();
+            ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x * 0.5f);
+            ImGui::DragFloat("Şiddet##sun", &env.sunIntensity, 0.05f, 0.0f, 50.0f, "%.2f");
+            ImGui::Checkbox("Gölgeler", &env.shadows);
+            if (env.shadows)
+            {
+                static const int sizes[] = { 512, 1024, 2048, 4096 };
+                ImGui::SameLine();
+                ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x * 0.45f);
+                if (ImGui::BeginCombo("Harita", (std::to_string(env.shadowMapSize) + " px").c_str()))
+                {
+                    for (int s : sizes)
+                        if (ImGui::Selectable((std::to_string(s) + " px").c_str(), env.shadowMapSize == s)) env.shadowMapSize = s;
+                    ImGui::EndCombo();
+                }
+                ImGui::SliderFloat("Gölge mesafesi", &env.shadowDistance, 2.0f, 500.0f, "%.0f m", ImGuiSliderFlags_Logarithmic);
+                HelpMarker("Gölge haritası (Williams 1978) + 3×3 yüzde-yakın süzgeç (PCF). Sahne bu yarıçaptan büyükse gölge\n"
+                    "kutusu kamera hedefi çevresinde bu yarıçapla sınırlanır: küçük değer daha keskin gölge verir.");
+            }
+            ImGui::ColorEdit3("Gök rengi", env.skyColor, ImGuiColorEditFlags_NoInputs);
+            ImGui::SameLine();
+            ImGui::ColorEdit3("Zemin rengi", env.groundColor, ImGuiColorEditFlags_NoInputs);
+            ImGui::SliderFloat("Ortam ışığı", &env.ambientIntensity, 0.0f, 3.0f, "%.2f");
+            HelpMarker("YAKLAŞIK YÖNTEM: dolaylı ışık, gök ve zemin renkleri arasında yarıküre ortam ışığıyla verilir\n"
+                "(Real-Time Rendering 4. bs. §10.3); ortam yansıması için Karis 2014 analitik çevre BRDF'si.\n"
+                "Gerçek çevre haritası (IBL) ve küresel aydınlatma yoktur.");
+            ImGui::SliderFloat("Sis yoğunluğu", &env.fogDensity, 0.0f, 0.5f, "%.3f /m", ImGuiSliderFlags_Logarithmic);
+            if (env.fogDensity > 0.0f) { ImGui::SameLine(); ImGui::ColorEdit3("##fog", env.fogColor, ImGuiColorEditFlags_NoInputs); }
+            HelpMarker("Üstel sis: görünürlük = e^(−ρ d) (Real-Time Rendering 4. bs. §14.4).");
 
             ImGui::SeparatorText("Simülasyon modu");
             for (int i = 0; i < static_cast<int>(Nebula::SimulationMode::Count); ++i)

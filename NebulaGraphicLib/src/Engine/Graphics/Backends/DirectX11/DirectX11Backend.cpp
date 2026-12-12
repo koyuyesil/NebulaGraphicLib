@@ -10,6 +10,7 @@
 #include <string>
 #include <unordered_map>
 #include <utility>
+#include <vector>
 
 #if defined(_WIN32) && defined(NEBULA_ENABLE_D3D11)
 #include <d3d11.h>
@@ -76,6 +77,7 @@ namespace Nebula
             Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> srv; // yalnızca tek örnekli hedeflerde
             Microsoft::WRL::ComPtr<ID3D11Texture2D> depth;
             Microsoft::WRL::ComPtr<ID3D11DepthStencilView> dsv;
+            Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> depthSrv; // yalnız Depth32F hedefte (gölge haritası)
             DXGI_FORMAT format = DXGI_FORMAT_UNKNOWN;
 #endif
             uint32_t width = 0;
@@ -102,6 +104,8 @@ namespace Nebula
             switch (format)
             {
             case TextureFormat::RGBA16F: return DXGI_FORMAT_R16G16B16A16_FLOAT;
+            case TextureFormat::RGBA8_SRGB: return DXGI_FORMAT_R8G8B8A8_UNORM_SRGB;
+            case TextureFormat::Depth32F: return DXGI_FORMAT_R32_TYPELESS;
             case TextureFormat::RGBA8:
             default: return DXGI_FORMAT_R8G8B8A8_UNORM;
             }
@@ -118,10 +122,14 @@ namespace Nebula
         Microsoft::WRL::ComPtr<ID3D11Texture2D> g_depthTexture;
         Microsoft::WRL::ComPtr<ID3D11DepthStencilView> g_depthView;
         Microsoft::WRL::ComPtr<ID3D11Buffer> g_constantBuffer;
-        Microsoft::WRL::ComPtr<ID3D11SamplerState> g_linearClampSampler;
+        Microsoft::WRL::ComPtr<ID3D11Buffer> g_frameConstantBuffer;   // b1: kare sabitleri (kamera, ışıklar)
+        Microsoft::WRL::ComPtr<ID3D11SamplerState> g_linearClampSampler; // s0: post-process
+        Microsoft::WRL::ComPtr<ID3D11SamplerState> g_materialSampler;    // s1: malzeme dokuları (sarmalı, yönsüz 16×)
+        Microsoft::WRL::ComPtr<ID3D11SamplerState> g_shadowSampler;      // s2: gölge karşılaştırması (donanım 2×2 PCF)
+        std::shared_ptr<RenderTarget> g_frameShadowMap;                   // t8
 
-        // [aa][depthBias]
-        Microsoft::WRL::ComPtr<ID3D11RasterizerState> g_rasterizerStates[2][2];
+        // [aa][depthBias][cull]
+        Microsoft::WRL::ComPtr<ID3D11RasterizerState> g_rasterizerStates[2][2][3];
         // DepthMode sırasıyla: TestWrite, TestOnly, Disabled
         Microsoft::WRL::ComPtr<ID3D11DepthStencilState> g_depthStates[3];
         // BlendMode sırasıyla: Opaque, Alpha, Additive
@@ -137,10 +145,13 @@ namespace Nebula
             for (int aa = 0; aa < 2; ++aa)
             {
                 for (int bias = 0; bias < 2; ++bias)
+                for (int cull = 0; cull < 3; ++cull)
                 {
                     D3D11_RASTERIZER_DESC rs{};
                     rs.FillMode = D3D11_FILL_SOLID;
-                    rs.CullMode = D3D11_CULL_NONE;
+                    rs.CullMode = cull == 0 ? D3D11_CULL_NONE : (cull == 1 ? D3D11_CULL_BACK : D3D11_CULL_FRONT);
+                    // Kırpma uzayı OpenGL kuralıyla aynı (yalnız z yeniden eşlenir): ekranda CCW ön yüzdür.
+                    rs.FrontCounterClockwise = TRUE;
                     rs.DepthClipEnable = TRUE;
                     // MSAA hedefte MultisampleEnable=TRUE: çizgiler dörtgen olarak örneklenir ve yumuşar.
                     rs.MultisampleEnable = aa ? TRUE : FALSE;
@@ -151,7 +162,7 @@ namespace Nebula
                         rs.SlopeScaledDepthBias = 1.5f;
                         rs.DepthBiasClamp = 0.0f;
                     }
-                    ThrowIfFailed(g_device->CreateRasterizerState(&rs, &g_rasterizerStates[aa][bias]),
+                    ThrowIfFailed(g_device->CreateRasterizerState(&rs, &g_rasterizerStates[aa][bias][cull]),
                         "ID3D11Device::CreateRasterizerState failed.");
                 }
             }
@@ -203,6 +214,29 @@ namespace Nebula
             sd.ComparisonFunc = D3D11_COMPARISON_NEVER;
             sd.MaxLOD = D3D11_FLOAT32_MAX;
             ThrowIfFailed(g_device->CreateSamplerState(&sd, &g_linearClampSampler), "CreateSamplerState failed.");
+
+            D3D11_SAMPLER_DESC md{};
+            md.Filter = D3D11_FILTER_ANISOTROPIC;
+            md.MaxAnisotropy = 16;
+            md.AddressU = md.AddressV = md.AddressW = D3D11_TEXTURE_ADDRESS_WRAP;
+            md.ComparisonFunc = D3D11_COMPARISON_NEVER;
+            md.MaxLOD = D3D11_FLOAT32_MAX;
+            ThrowIfFailed(g_device->CreateSamplerState(&md, &g_materialSampler), "CreateSamplerState failed (material).");
+
+            D3D11_SAMPLER_DESC sh{};
+            sh.Filter = D3D11_FILTER_COMPARISON_MIN_MAG_LINEAR_MIP_POINT;
+            sh.AddressU = sh.AddressV = sh.AddressW = D3D11_TEXTURE_ADDRESS_BORDER;
+            sh.BorderColor[0] = sh.BorderColor[1] = sh.BorderColor[2] = sh.BorderColor[3] = 1.0f; // harita dışı: ışıkta
+            sh.ComparisonFunc = D3D11_COMPARISON_LESS_EQUAL;
+            sh.MaxLOD = 0.0f;
+            ThrowIfFailed(g_device->CreateSamplerState(&sh, &g_shadowSampler), "CreateSamplerState failed (shadow).");
+
+            D3D11_BUFFER_DESC fb{};
+            fb.ByteWidth = static_cast<UINT>(sizeof(FrameConstants::data));
+            fb.Usage = D3D11_USAGE_DYNAMIC;
+            fb.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
+            fb.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
+            ThrowIfFailed(g_device->CreateBuffer(&fb, nullptr, &g_frameConstantBuffer), "CreateBuffer failed for frame constants.");
         }
 
         void UploadConstants(const DrawConstants& constants)
@@ -215,15 +249,16 @@ namespace Nebula
             }
         }
 
+        // Piksel shader'ın tüm doku yuvaları (malzeme t0..t5, gölge t8) çözülür: bir doku aynı anda okunup yazılamaz.
         void UnbindShaderResources()
         {
-            ID3D11ShaderResourceView* nullViews[FullscreenPass::MaxInputs] = {};
-            g_context->PSSetShaderResources(0, FullscreenPass::MaxInputs, nullViews);
+            ID3D11ShaderResourceView* nullViews[ShadowMapSlot + 1] = {};
+            g_context->PSSetShaderResources(0, ShadowMapSlot + 1, nullViews);
         }
 
         void BindCurrentTarget()
         {
-            g_context->OMSetRenderTargets(1, &g_currentRtv, g_currentDsv);
+            g_context->OMSetRenderTargets(g_currentRtv ? 1 : 0, g_currentRtv ? &g_currentRtv : nullptr, g_currentDsv);
             g_context->RSSetViewports(1, &g_currentViewport);
         }
 
@@ -411,6 +446,34 @@ namespace Nebula
         const UINT samples = std::max(1u, std::min(description.sampleCount, m_maxSampleCount));
         resource->format = ToDxgiFormat(description.format);
 
+        if (IsDepthFormat(description.format))
+        {
+            // Yalnız derinlik: R32 tipsiz doku, yazarken D32_FLOAT (DSV), okurken R32_FLOAT (SRV).
+            D3D11_TEXTURE2D_DESC dd{};
+            dd.Width = std::max(1u, description.width);
+            dd.Height = std::max(1u, description.height);
+            dd.MipLevels = 1;
+            dd.ArraySize = 1;
+            dd.Format = DXGI_FORMAT_R32_TYPELESS;
+            dd.SampleDesc.Count = 1;
+            dd.Usage = D3D11_USAGE_DEFAULT;
+            dd.BindFlags = D3D11_BIND_DEPTH_STENCIL | D3D11_BIND_SHADER_RESOURCE;
+            ThrowIfFailed(g_device->CreateTexture2D(&dd, nullptr, &resource->depth), "CreateTexture2D failed for depth target.");
+            D3D11_DEPTH_STENCIL_VIEW_DESC dsvd{};
+            dsvd.Format = DXGI_FORMAT_D32_FLOAT;
+            dsvd.ViewDimension = D3D11_DSV_DIMENSION_TEXTURE2D;
+            ThrowIfFailed(g_device->CreateDepthStencilView(resource->depth.Get(), &dsvd, &resource->dsv), "CreateDepthStencilView failed (depth target).");
+            D3D11_SHADER_RESOURCE_VIEW_DESC srvd{};
+            srvd.Format = DXGI_FORMAT_R32_FLOAT;
+            srvd.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2D;
+            srvd.Texture2D.MipLevels = 1;
+            ThrowIfFailed(g_device->CreateShaderResourceView(resource->depth.Get(), &srvd, &resource->depthSrv), "CreateShaderResourceView failed (depth target).");
+            RenderTargetDescription actual = description;
+            actual.sampleCount = 1;
+            actual.withDepth = true;
+            return std::make_shared<RenderTarget>(actual, resource);
+        }
+
         D3D11_TEXTURE2D_DESC td{};
         td.Width = std::max(1u, description.width);
         td.Height = std::max(1u, description.height);
@@ -463,7 +526,7 @@ namespace Nebula
             g_currentViewport = MakeViewport(m_backBufferWidth, m_backBufferHeight);
         }
         BindCurrentTarget();
-        if (clearColor)
+        if (clearColor && g_currentRtv)
         {
             g_context->ClearRenderTargetView(g_currentRtv, clearColor);
         }
@@ -515,7 +578,7 @@ namespace Nebula
         const float blendFactor[4] = { 0, 0, 0, 0 };
         g_context->OMSetBlendState(g_blendStates[static_cast<int>(pass.blend)].Get(), blendFactor, 0xFFFFFFFF);
         g_context->OMSetDepthStencilState(g_depthStates[static_cast<int>(DepthMode::Disabled)].Get(), 0);
-        g_context->RSSetState(g_rasterizerStates[0][0].Get());
+        g_context->RSSetState(g_rasterizerStates[0][0][0].Get());
 
         ID3D11ShaderResourceView* views[FullscreenPass::MaxInputs] = {};
         for (size_t i = 0; i < FullscreenPass::MaxInputs; ++i)
@@ -742,7 +805,7 @@ namespace Nebula
         const float blendFactor[4] = { 0, 0, 0, 0 };
         g_context->OMSetBlendState(g_blendStates[static_cast<int>(draw.state.blend)].Get(), blendFactor, 0xFFFFFFFF);
         g_context->OMSetDepthStencilState(g_depthStates[static_cast<int>(draw.state.depth)].Get(), 0);
-        g_context->RSSetState(g_rasterizerStates[m_antialiasingEnabled ? 1 : 0][draw.state.depthBias ? 1 : 0].Get());
+        g_context->RSSetState(g_rasterizerStates[m_antialiasingEnabled ? 1 : 0][draw.state.depthBias ? 1 : 0][static_cast<int>(draw.state.cull)].Get());
 
         ID3D11ShaderResourceView* srvs[MaxBufferBindings] = {};
         for (size_t i = 0; i < MaxBufferBindings; ++i)
@@ -780,8 +843,19 @@ namespace Nebula
     {
 #if defined(_WIN32) && defined(NEBULA_ENABLE_D3D11)
         BindCurrentTarget();
-        g_context->VSSetConstantBuffers(0, 1, g_constantBuffer.GetAddressOf());
-        g_context->PSSetConstantBuffers(0, 1, g_constantBuffer.GetAddressOf());
+        ID3D11Buffer* constantBuffers[2] = { g_constantBuffer.Get(), g_frameConstantBuffer.Get() };
+        g_context->VSSetConstantBuffers(0, 2, constantBuffers);
+        g_context->PSSetConstantBuffers(0, 2, constantBuffers);
+        ID3D11SamplerState* samplers[3] = { g_linearClampSampler.Get(), g_materialSampler.Get(), g_shadowSampler.Get() };
+        g_context->PSSetSamplers(0, 3, samplers);
+        // Gölge haritası, o anda yazılan hedef değilse bağlanır (gölge geçişinde kendi derinliğine çizilir).
+        ID3D11ShaderResourceView* shadowView = nullptr;
+        if (g_frameShadowMap)
+        {
+            const auto rt = std::static_pointer_cast<DirectX11RenderTargetResource>(g_frameShadowMap->GetNativeResource());
+            if (rt->dsv.Get() != g_currentDsv) shadowView = rt->depthSrv.Get();
+        }
+        g_context->PSSetShaderResources(ShadowMapSlot, 1, &shadowView);
 #endif
         for (const DrawCommand& command : commandBuffer.GetCommands())
         {
@@ -798,7 +872,13 @@ namespace Nebula
             const float blendFactor[4] = { 0, 0, 0, 0 };
             g_context->OMSetBlendState(g_blendStates[static_cast<int>(command.state.blend)].Get(), blendFactor, 0xFFFFFFFF);
             g_context->OMSetDepthStencilState(g_depthStates[static_cast<int>(command.state.depth)].Get(), 0);
-            g_context->RSSetState(g_rasterizerStates[m_antialiasingEnabled ? 1 : 0][command.state.depthBias ? 1 : 0].Get());
+            g_context->RSSetState(g_rasterizerStates[m_antialiasingEnabled ? 1 : 0][command.state.depthBias ? 1 : 0][static_cast<int>(command.state.cull)].Get());
+
+            ID3D11ShaderResourceView* textureViews[MaxMaterialTextures] = {};
+            for (size_t t = 0; t < MaxMaterialTextures; ++t)
+                if (command.textures[t])
+                    textureViews[t] = std::static_pointer_cast<DirectX11TextureResource>(command.textures[t]->GetNativeResource())->shaderResourceView.Get();
+            g_context->PSSetShaderResources(0, static_cast<UINT>(MaxMaterialTextures), textureViews);
 
             const UINT stride = meshResource->vertexStrideBytes;
             const UINT offset = 0;
@@ -813,11 +893,33 @@ namespace Nebula
             g_context->IASetIndexBuffer(meshResource->indexBuffer.Get(), DXGI_FORMAT_R32_UINT, 0);
             g_context->VSSetShader(shaderResource->vertexShader.Get(), nullptr, 0);
             g_context->PSSetShader(shaderResource->pixelShader.Get(), nullptr, 0);
-            g_context->DrawIndexed(meshResource->indexCount, 0, 0);
+            if (command.indexCount > 0)
+                g_context->DrawIndexed(std::min(command.indexCount, meshResource->indexCount - std::min(command.firstIndex, meshResource->indexCount)),
+                    command.firstIndex, 0);
+            else
+                g_context->DrawIndexed(meshResource->indexCount, 0, 0);
 #else
             (void)shaderResource;
 #endif
         }
+#if defined(_WIN32) && defined(NEBULA_ENABLE_D3D11)
+        UnbindShaderResources();
+#endif
+    }
+
+    void DirectX11Backend::SetFrameConstants(const FrameConstants& frame)
+    {
+#if defined(_WIN32) && defined(NEBULA_ENABLE_D3D11)
+        D3D11_MAPPED_SUBRESOURCE mapped{};
+        if (SUCCEEDED(g_context->Map(g_frameConstantBuffer.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &mapped)))
+        {
+            std::memcpy(mapped.pData, frame.data.data(), sizeof(frame.data));
+            g_context->Unmap(g_frameConstantBuffer.Get(), 0);
+        }
+        g_frameShadowMap = frame.shadowMap;
+#else
+        (void)frame;
+#endif
     }
 
     void DirectX11Backend::EndFrame()
@@ -833,7 +935,11 @@ namespace Nebula
         ReleaseSizeDependentResources();
         g_readbacks.clear();
         if (g_context) g_context->ClearState();
-        for (auto& row : g_rasterizerStates) for (auto& s : row) s.Reset();
+        for (auto& a : g_rasterizerStates) for (auto& b : a) for (auto& s : b) s.Reset();
+        g_frameShadowMap.reset();
+        g_frameConstantBuffer.Reset();
+        g_materialSampler.Reset();
+        g_shadowSampler.Reset();
         for (auto& s : g_depthStates) s.Reset();
         for (auto& s : g_blendStates) s.Reset();
         g_linearClampSampler.Reset();
@@ -908,23 +1014,32 @@ namespace Nebula
         auto resource = std::make_shared<DirectX11TextureResource>();
 
 #if defined(_WIN32) && defined(NEBULA_ENABLE_D3D11)
+        if (IsDepthFormat(description.format)) throw std::invalid_argument("CreateTexture: derinlik dokusu icin CreateRenderTarget kullanin.");
+        const bool mips = description.generateMips && !description.pixels.empty() && (description.width > 1 || description.height > 1);
+        const UINT pitch = description.width * (description.format == TextureFormat::RGBA16F ? 8 : 4);
         D3D11_TEXTURE2D_DESC textureDescription{};
-        textureDescription.Width = description.width;
-        textureDescription.Height = description.height;
-        textureDescription.MipLevels = 1;
+        textureDescription.Width = std::max(1u, description.width);
+        textureDescription.Height = std::max(1u, description.height);
+        textureDescription.MipLevels = mips ? 0 : 1; // 0: tam zincir
         textureDescription.ArraySize = 1;
         textureDescription.Format = ToDxgiFormat(description.format);
         textureDescription.SampleDesc.Count = 1;
-        textureDescription.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+        textureDescription.BindFlags = D3D11_BIND_SHADER_RESOURCE | (mips ? D3D11_BIND_RENDER_TARGET : 0);
+        textureDescription.MiscFlags = mips ? D3D11_RESOURCE_MISC_GENERATE_MIPS : 0;
 
         D3D11_SUBRESOURCE_DATA pixelData{};
         pixelData.pSysMem = description.pixels.empty() ? nullptr : description.pixels.data();
-        pixelData.SysMemPitch = description.width * (description.format == TextureFormat::RGBA16F ? 8 : 4);
+        pixelData.SysMemPitch = pitch;
 
-        ThrowIfFailed(g_device->CreateTexture2D(&textureDescription, description.pixels.empty() ? nullptr : &pixelData, &resource->texture),
+        ThrowIfFailed(g_device->CreateTexture2D(&textureDescription, (description.pixels.empty() || mips) ? nullptr : &pixelData, &resource->texture),
             "ID3D11Device::CreateTexture2D failed.");
         ThrowIfFailed(g_device->CreateShaderResourceView(resource->texture.Get(), nullptr, &resource->shaderResourceView),
             "ID3D11Device::CreateShaderResourceView failed.");
+        if (mips)
+        {
+            g_context->UpdateSubresource(resource->texture.Get(), 0, nullptr, description.pixels.data(), pitch, 0);
+            g_context->GenerateMips(resource->shaderResourceView.Get());
+        }
 #endif
 
         return std::make_shared<Texture>(description, resource);
@@ -962,11 +1077,28 @@ namespace Nebula
 
         if (description.usesVertexInput)
         {
-            const D3D11_INPUT_ELEMENT_DESC inputElements[] = {
-                { "POSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 0, D3D11_INPUT_PER_VERTEX_DATA, 0 }
-            };
-            ThrowIfFailed(g_device->CreateInputLayout(inputElements, 1, vertexBlob->GetBufferPointer(), vertexBlob->GetBufferSize(), &resource->inputLayout),
-                "ID3D11Device::CreateInputLayout failed.");
+            std::vector<VertexAttribute> layout = description.inputLayout;
+            if (layout.empty()) layout.push_back({ VertexAttributeSemantic::Position, 0, 0, 3 });
+            std::vector<D3D11_INPUT_ELEMENT_DESC> inputElements;
+            for (const VertexAttribute& a : layout)
+            {
+                D3D11_INPUT_ELEMENT_DESC e{};
+                switch (a.semantic)
+                {
+                case VertexAttributeSemantic::Position: e.SemanticName = "POSITION"; break;
+                case VertexAttributeSemantic::Normal: e.SemanticName = "NORMAL"; break;
+                case VertexAttributeSemantic::TexCoord0: e.SemanticName = "TEXCOORD"; break;
+                case VertexAttributeSemantic::Color0: e.SemanticName = "COLOR"; break;
+                case VertexAttributeSemantic::Tangent: e.SemanticName = "TANGENT"; break;
+                }
+                static const DXGI_FORMAT formats[] = { DXGI_FORMAT_R32_FLOAT, DXGI_FORMAT_R32G32_FLOAT, DXGI_FORMAT_R32G32B32_FLOAT, DXGI_FORMAT_R32G32B32A32_FLOAT };
+                e.Format = formats[std::clamp(a.componentCount, 1u, 4u) - 1];
+                e.AlignedByteOffset = a.offset;
+                e.InputSlotClass = D3D11_INPUT_PER_VERTEX_DATA;
+                inputElements.push_back(e);
+            }
+            ThrowIfFailed(g_device->CreateInputLayout(inputElements.data(), static_cast<UINT>(inputElements.size()), vertexBlob->GetBufferPointer(),
+                vertexBlob->GetBufferSize(), &resource->inputLayout), "ID3D11Device::CreateInputLayout failed.");
         }
 #endif
 

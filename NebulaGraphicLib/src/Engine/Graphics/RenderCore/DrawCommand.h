@@ -21,12 +21,21 @@ namespace Nebula
         Additive
     };
 
+    // Arka yüz ayıklama. Ön yüz: ekranda saat yönünün tersine (CCW) dizilen üçgen (her iki API'de aynı kural).
+    enum class CullMode
+    {
+        None,
+        Back,
+        Front
+    };
+
     struct RenderState
     {
         DepthMode depth = DepthMode::TestWrite;
         BlendMode blend = BlendMode::Opaque;
         // Dolgu yüzeylerini biraz geriye iter; üstüne çizilen çizgiler z-fighting yapmaz.
         bool depthBias = false;
+        CullMode cull = CullMode::None;
     };
 
     // Shader'a giden ham sabit bloğu: 16 adet vec4/float4 (256 bayt).
@@ -38,13 +47,33 @@ namespace Nebula
         std::array<float, VectorCount * 4> data{};
     };
 
+    // Malzeme dokuları için yuva sayısı. HLSL: Texture2D t0..t5 + örnekleyici s1 (sarmalı, üç doğrusal + yönsüz);
+    // GLSL: sampler2D u_Tex0..u_Tex5 (birim 0..5). Boş yuva bağlanmaz; shader bayrakla kullanılıp kullanılmadığını bilir.
+    constexpr size_t MaxMaterialTextures = 6;
+
     struct DrawCommand
     {
         std::shared_ptr<Mesh> mesh;
         std::shared_ptr<Material> material;
         DrawConstants constants{};
         RenderState state{};
+        std::array<std::shared_ptr<Texture>, MaxMaterialTextures> textures{};
+        // Dizin aralığı (alt mesh). indexCount == 0: mesh'in tamamı.
+        uint32_t firstIndex = 0;
+        uint32_t indexCount = 0;
     };
+
+    // Kare (geçiş) sabitleri: kamera, ışıklar, gölge matrisi — çizim başına değil geçiş başına bir kez gönderilir.
+    // HLSL: cbuffer FrameData : register(b1) { float4 f[64]; }   GLSL: uniform vec4 u_Frame[64];
+    // Gölge haritası: HLSL Texture2D t8 + karşılaştırmalı örnekleyici s2 (SampleCmp);
+    //                 GLSL sampler2DShadow u_ShadowMap (birim 8). Düzen, onu kullanan shader'da belgelenir.
+    struct FrameConstants
+    {
+        static constexpr size_t VectorCount = 64;
+        std::array<float, VectorCount * 4> data{};
+        std::shared_ptr<RenderTarget> shadowMap; // Depth32F hedef; yoksa bağlanmaz
+    };
+    constexpr uint32_t ShadowMapSlot = 8;
 
     // Buffer bağlama düzeni (her iki API'de aynı):
     //   HLSL: okunan buffer'lar StructuredBuffer t0..t3, yazılanlar RWStructuredBuffer u0..u3, sabitler cbuffer b0.

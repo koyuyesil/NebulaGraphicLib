@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <ItemGroup Label="ProjectConfigurations">
     <ProjectConfiguration Include="Debug|Win32">
@@ -93,7 +93,7 @@
       <PreprocessorDefinitions>WIN32;_DEBUG;_WINDOWS;NEBULA_ENABLE_D3D11;NEBULA_ENABLE_OPENGL;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
       <LanguageStandard>stdcpp17</LanguageStandard>
-      <AdditionalIncludeDirectories>$(ProjectDir)include;$(ProjectDir)vendor\imgui;$(ProjectDir)vendor\imguizmo;$(ProjectDir)vendor\cgltf;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(ProjectDir)include;$(ProjectDir)vendor\imgui;$(ProjectDir)vendor\imguizmo;$(ProjectDir)vendor\cgltf;$(ProjectDir)vendor\stb;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <AdditionalOptions>/utf-8 %(AdditionalOptions)</AdditionalOptions>
     </ClCompile>
     <Link>
@@ -111,7 +111,7 @@
       <PreprocessorDefinitions>WIN32;NDEBUG;_WINDOWS;NEBULA_ENABLE_D3D11;NEBULA_ENABLE_OPENGL;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
       <LanguageStandard>stdcpp17</LanguageStandard>
-      <AdditionalIncludeDirectories>$(ProjectDir)include;$(ProjectDir)vendor\imgui;$(ProjectDir)vendor\imguizmo;$(ProjectDir)vendor\cgltf;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(ProjectDir)include;$(ProjectDir)vendor\imgui;$(ProjectDir)vendor\imguizmo;$(ProjectDir)vendor\cgltf;$(ProjectDir)vendor\stb;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <AdditionalOptions>/utf-8 %(AdditionalOptions)</AdditionalOptions>
     </ClCompile>
     <Link>
@@ -127,7 +127,7 @@
       <PreprocessorDefinitions>_DEBUG;_WINDOWS;NEBULA_ENABLE_D3D11;NEBULA_ENABLE_OPENGL;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
       <LanguageStandard>stdcpp17</LanguageStandard>
-      <AdditionalIncludeDirectories>$(ProjectDir)include;$(ProjectDir)vendor\imgui;$(ProjectDir)vendor\imguizmo;$(ProjectDir)vendor\cgltf;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(ProjectDir)include;$(ProjectDir)vendor\imgui;$(ProjectDir)vendor\imguizmo;$(ProjectDir)vendor\cgltf;$(ProjectDir)vendor\stb;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <AdditionalOptions>/utf-8 %(AdditionalOptions)</AdditionalOptions>
     </ClCompile>
     <Link>
@@ -145,7 +145,7 @@
       <PreprocessorDefinitions>NDEBUG;_WINDOWS;NEBULA_ENABLE_D3D11;NEBULA_ENABLE_OPENGL;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
       <LanguageStandard>stdcpp17</LanguageStandard>
-      <AdditionalIncludeDirectories>$(ProjectDir)include;$(ProjectDir)vendor\imgui;$(ProjectDir)vendor\imguizmo;$(ProjectDir)vendor\cgltf;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(ProjectDir)include;$(ProjectDir)vendor\imgui;$(ProjectDir)vendor\imguizmo;$(ProjectDir)vendor\cgltf;$(ProjectDir)vendor\stb;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <AdditionalOptions>/utf-8 %(AdditionalOptions)</AdditionalOptions>
     </ClCompile>
     <Link>
@@ -155,9 +155,19 @@
     </Link>
   </ItemDefinitionGroup>
   <ItemGroup>
+    <ClCompile Include="src\Game.Runtime\Editor\ObjectBrowserPanel.cpp" />
+    <ClCompile Include="src\Game.Runtime\Editor\BuiltInObjects.cpp" />
+    <ClCompile Include="src\Engine\Scene\ObjectAsset.cpp" />
+    <ClCompile Include="src\Engine\Scene\PhysicsMaterialSystem.cpp" />
+    <ClCompile Include="src\Engine\Assets\PhysicalMaterial.cpp" />
+    <ClCompile Include="src\Game.Runtime\Rendering\PbrSceneRenderer.cpp" />
+    <ClCompile Include="src\Engine\Graphics\Pbr\PbrRenderer.cpp" />
+    <ClCompile Include="src\Engine\Assets\ProceduralTextures.cpp" />
+    <ClCompile Include="src\Engine\Assets\ImageLoader.cpp" />
     <ClCompile Include="src\Game.Runtime\Example.cpp" />
     <ClCompile Include="src\Game.Runtime\PrimitiveSystem.cpp" />
     <ClCompile Include="src\Engine\Geometry\PrimitiveFactory.cpp" />
+    <ClCompile Include="src\Engine\Geometry\MeshProcessing.cpp" />
     <ClCompile Include="src/Engine/Graphics/Backends/DirectX11/DirectX11Backend.cpp" />
     <ClCompile Include="src/Engine/Graphics/Backends/OpenGL/OpenGLBackend.cpp" />
     <ClCompile Include="src/Engine/Graphics/RenderCore/CommandBuffer.cpp" />
@@ -197,10 +207,21 @@
     <ClCompile Include="vendor\imgui\imgui_impl_opengl3.cpp" />
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="src\Game.Runtime\Editor\ObjectBrowserPanel.h" />
+    <ClInclude Include="src\Game.Runtime\Editor\BuiltInObjects.h" />
+    <ClInclude Include="src\Engine\Scene\ObjectAsset.h" />
+    <ClInclude Include="src\Engine\Scene\PhysicsMaterialSystem.h" />
+    <ClInclude Include="src\Engine\Assets\PhysicalMaterial.h" />
+    <ClInclude Include="src\Game.Runtime\Rendering\PbrSceneRenderer.h" />
+    <ClInclude Include="src\Engine\Graphics\Pbr\PbrShaders.h" />
+    <ClInclude Include="src\Engine\Graphics\Pbr\PbrRenderer.h" />
+    <ClInclude Include="src\Engine\Assets\ProceduralTextures.h" />
+    <ClInclude Include="src\Engine\Assets\ImageLoader.h" />
     <ClInclude Include="include\glad\glad.h" />
     <ClInclude Include="include\KHR\khrplatform.h" />
     <ClInclude Include="src\Game.Runtime\PrimitiveSystem.h" />
     <ClInclude Include="src\Engine\Geometry\PrimitiveFactory.h" />
+    <ClInclude Include="src\Engine\Geometry\MeshProcessing.h" />
     <ClInclude Include="src/Engine/Graphics/Backends/DirectX11/DirectX11Backend.h" />
     <ClInclude Include="src/Engine/Graphics/Backends/IRenderBackend.h" />
     <ClInclude Include="src/Engine/Graphics/Backends/OpenGL/OpenGLBackend.h" />

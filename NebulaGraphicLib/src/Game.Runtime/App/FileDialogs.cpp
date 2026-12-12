@@ -83,12 +83,28 @@ namespace NebulaApp
         return GetOpenFileNameW(&ofn) ? Narrow(file) : std::string();
     }
 
+    std::string OpenImageFileDialog(void* ownerWindow)
+    {
+        static constexpr wchar_t ImageFilter[] =
+            L"Görüntü (*.png; *.jpg; *.jpeg; *.tga; *.bmp)\0*.png;*.jpg;*.jpeg;*.tga;*.bmp\0Tüm dosyalar (*.*)\0*.*\0";
+        wchar_t file[MAX_PATH] = L"";
+        OPENFILENAMEW ofn{};
+        ofn.lStructSize = sizeof(ofn);
+        ofn.hwndOwner = static_cast<HWND>(ownerWindow);
+        ofn.lpstrFilter = ImageFilter;
+        ofn.lpstrFile = file;
+        ofn.nMaxFile = MAX_PATH;
+        ofn.Flags = OFN_PATHMUSTEXIST | OFN_FILEMUSTEXIST | OFN_NOCHANGEDIR;
+        return GetOpenFileNameW(&ofn) ? Narrow(file) : std::string();
+    }
+
     void OpenInShell(const std::string& path)
     {
         ShellExecuteW(nullptr, L"open", Widen(path).c_str(), nullptr, nullptr, SW_SHOWNORMAL);
     }
 #else
     std::string OpenModelFileDialog(void*) { return {}; }
+    std::string OpenImageFileDialog(void*) { return {}; }
     void OpenInShell(const std::string&) {}
     std::string OpenSceneFileDialog(void*) { return {}; }
     std::string SaveSceneFileDialog(void*, const std::string&) { return {}; }

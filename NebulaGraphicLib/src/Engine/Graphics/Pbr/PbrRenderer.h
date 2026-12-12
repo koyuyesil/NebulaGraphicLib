@@ -1,0 +1,155 @@
+#pragma once
+
+// PBR sahne çizicisi: gölge haritası geçişi + aydınlatılmış yüzey geçişi.
+// Sahne modeline bağlı değildir: uygulama katmanı her karede DrawItem listesi verir (mesh + matris + malzeme).
+//
+// Kullanım (her kare):
+//   pbr.Begin(frameInput);  pbr.Add(item) ...;
+//   pbr.RenderShadows(renderer);          // kendi derinlik hedefine çizer
+//   post.BeginScene(...);                  // sahne (HDR) hedefi bağlanır
+//   pbr.DrawScene(renderer);               // kare sabitleri + yüzeyler
+//
+// Kare sabitleri (b1 / u_Frame[64]):
+//   0..3  görüş × izdüşüm                 4..7  ışık görüş × izdüşüm (gölge)
+//   8     kamera konumu, w = zaman        9     güneş yönü (yüzeyden ışığa), w = gölge açık
+//   10    güneş ışınımı (doğrusal rgb), w = nokta ışık sayısı
+//   11    gök ortam rengi (doğrusal × şiddet)  12  zemin ortam rengi
+//   13    gölge: x = 1 / harita boyutu, y = normal ofseti (m), z = derinlik ofseti
+//   14    sis rengi (doğrusal), w = sis yoğunluğu ρ (1/m)
+//   16+2i nokta ışık i: xyz konum, w = menzil;  17+2i: doğrusal rgb × şiddet   (en çok 8)
+
+#include "../Renderer/Renderer.h"
+
+#include <array>
+#include <memory>
+#include <string>
+#include <vector>
+
+namespace Nebula::Pbr
+{
+    enum MaterialTextureSlot : size_t { BaseColorSlot = 0, MetalRoughSlot, NormalSlot, OcclusionSlot, EmissiveSlot, MaterialSlotCount };
+
+    // GPU'ya hazır malzeme (renkler doğrusal uzayda).
+    struct MaterialParams
+    {
+        float baseColor[4] = { 0.8f, 0.8f, 0.8f, 1.0f };
+        float emissive[3] = { 0.0f, 0.0f, 0.0f };   // doğrusal × şiddet
+        float metallic = 0.0f;
+        float roughness = 0.5f;
+        float occlusionStrength = 1.0f;
+        float normalScale = 1.0f;
+        float uvScale = 1.0f;                        // UV çarpanı; üç düzlemde metre başına tekrar
+        float alphaCutoff = 0.0f;                    // 0: kapalı (glTF alphaMode MASK)
+        bool triplanar = false;                      // mesh'te UV yok
+        std::array<std::shared_ptr<Texture>, MaterialSlotCount> textures{};
+    };
+
+    struct DrawItem
+    {
+        std::shared_ptr<Mesh> mesh;                  // LitVertexLayout biçiminde
+        float model[16] = { 1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1 }; // sütun ana
+        MaterialParams material;
+        float boundsCenter[3] = { 0, 0, 0 };         // dünya uzayı sınır küresi (gölge kutusunu sığdırmak için)
+        float boundsRadius = 1.0f;
+        bool castShadows = true;
+        bool receiveShadows = true;
+        bool doubleSided = false;
+        uint32_t firstIndex = 0;                     // alt mesh dizin aralığı; indexCount == 0: tamamı
+        uint32_t indexCount = 0;                    // false: arka yüzler ayıklanır (yalnız kapalı, dışa dönük, tutarlı ağlar)
+    };
+
+    struct PointLight
+    {
+        float position[3] = { 0, 2, 0 };
+        float color[3] = { 1, 1, 1 };                // doğrusal
+        float intensity = 10.0f;                     // ışık şiddeti (ışınım = renk × şiddet / d²)
+        float range = 10.0f;                         // m: bu uzaklıkta katkı yumuşakça sıfıra iner
+    };
+
+    struct LightingSettings
+    {
+        float sunAzimuthDeg = 35.0f;                 // +Z'den +X'e doğru
+        float sunElevationDeg = 50.0f;               // ufkun üstünde
+        float sunColor[3] = { 1.0f, 0.96f, 0.90f };  // sRGB
+        float sunIntensity = 3.0f;
+        // YAKLAŞIK YÖNTEM: yarıküre ortam ışığı (gök / zemin).
+        float skyColor[3] = { 0.55f, 0.65f, 0.85f }; // sRGB
+        float groundColor[3] = { 0.30f, 0.26f, 0.22f };
+        float ambientIntensity = 0.5f;
+        bool shadows = true;
+        int shadowMapSize = 2048;
+        float shadowDistance = 30.0f;                // m: sahne bundan büyükse gölge kutusu odak çevresinde bu yarıçapla sınırlanır
+        float depthBias = 0.0005f;
+        float fogDensity = 0.0f;                     // 1/m, 0: kapalı
+        float fogColor[3] = { 0.6f, 0.68f, 0.8f };   // sRGB
+    };
+
+    struct FrameInput
+    {
+        float viewProjection[16] = {};
+        float cameraPosition[3] = { 0, 0, 0 };
+        float focus[3] = { 0, 0, 0 };                // kamera hedefi (gölge kutusu sınırlanınca merkez)
+        float time = 0.0f;
+        LightingSettings lighting;
+        std::vector<PointLight> pointLights;
+    };
+
+    struct FrameStats
+    {
+        size_t items = 0;
+        size_t shadowCasters = 0;
+        float shadowRadius = 0.0f;
+    };
+
+    // sRGB → doğrusal (IEC 61966-2-1).
+    float SrgbToLinear(float c);
+    // Güneş yönü (yüzeyden ışığa doğru birim vektör).
+    void SunDirection(const LightingSettings& lighting, float out[3]);
+
+    class PbrRenderer
+    {
+    public:
+        void Initialize(Renderer& renderer);
+        void Shutdown();
+        bool IsReady() const { return m_surfaceMaterial != nullptr; }
+
+        void Begin(const FrameInput& frame);
+        void Add(const DrawItem& item) { m_items.push_back(item); }
+        void RenderShadows(Renderer& renderer);
+        void DrawScene(Renderer& renderer);
+        const FrameStats& Stats() const { return m_stats; }
+        const std::shared_ptr<RenderTarget>& ShadowMap() const { return m_shadowMap; }
+
+    private:
+        void EnsureShadowMap(Renderer& renderer, int size);
+
+        std::shared_ptr<Material> m_surfaceMaterial;
+        std::shared_ptr<Material> m_shadowMaterial;
+        std::shared_ptr<RenderTarget> m_shadowMap;
+        int m_shadowMapSize = 0;
+        FrameInput m_frame;
+        std::vector<DrawItem> m_items;
+        float m_lightViewProjection[16] = {};
+        bool m_shadowsRendered = false;
+        FrameStats m_stats;
+    };
+
+    // Dosyadan ve yordamsal dokular: yol + renk uzayı başına bir kez yüklenir.
+    // Yerleşik yordamsal dokular "builtin:" önekiyle: checker, grid, bricks, noise, flat-normal.
+    class TextureLibrary
+    {
+    public:
+        explicit TextureLibrary(Renderer& renderer) : m_renderer(renderer) {}
+        // srgb: renk verisi (taban renk, yayılım); false: doğrusal veri (normal, metal-pürüzlülük, örtme).
+        std::shared_ptr<Texture> Get(const std::string& path, bool srgb);
+        const std::string& LastError() const { return m_lastError; }
+        void Clear() { m_cache.clear(); }
+        static std::vector<std::string> BuiltInNames();
+
+    private:
+        struct Entry { std::string key; std::shared_ptr<Texture> texture; };
+        Renderer& m_renderer;
+        std::vector<Entry> m_cache;
+        std::string m_lastError;
+    };
+}

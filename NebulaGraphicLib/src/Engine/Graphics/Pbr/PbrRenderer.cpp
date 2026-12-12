@@ -1,0 +1,310 @@
+#include "PbrRenderer.h"
+
+#include "PbrShaders.h"
+#include "../../Assets/ImageLoader.h"
+#include "../../Assets/ProceduralTextures.h"
+#include "../../Geometry/MeshProcessing.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstring>
+
+namespace Nebula::Pbr
+{
+    namespace
+    {
+        constexpr float Pi = 3.14159265358979f;
+
+        // Sütun ana 4×4: C = A · B.
+        void Multiply(const float a[16], const float b[16], float out[16])
+        {
+            float r[16];
+            for (int c = 0; c < 4; ++c)
+                for (int row = 0; row < 4; ++row)
+                {
+                    float s = 0.0f;
+                    for (int k = 0; k < 4; ++k) s += a[k * 4 + row] * b[c * 4 + k];
+                    r[c * 4 + row] = s;
+                }
+            std::memcpy(out, r, sizeof(r));
+        }
+
+        void Cross(const float a[3], const float b[3], float out[3])
+        {
+            const float x = a[1] * b[2] - a[2] * b[1], y = a[2] * b[0] - a[0] * b[2], z = a[0] * b[1] - a[1] * b[0];
+            out[0] = x; out[1] = y; out[2] = z;
+        }
+
+        void Normalize(float v[3])
+        {
+            const float l = std::sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
+            if (l > 0.0f) { v[0] /= l; v[1] /= l; v[2] /= l; }
+        }
+
+        // Normal matrisi: modelin 3×3 kısmının ters devriği (Real-Time Rendering 4. bs. §4.1.7).
+        // M = [a b c] (sütunlar) için (M⁻¹)ᵀ = [b×c, c×a, a×b] / det(M).
+        void NormalMatrix(const float m[16], float out[16])
+        {
+            const float a[3] = { m[0], m[1], m[2] }, b[3] = { m[4], m[5], m[6] }, c[3] = { m[8], m[9], m[10] };
+            float bc[3], ca[3], ab[3];
+            Cross(b, c, bc); Cross(c, a, ca); Cross(a, b, ab);
+            float det = a[0] * bc[0] + a[1] * bc[1] + a[2] * bc[2];
+            if (std::abs(det) < 1e-20f) det = 1e-20f;
+            const float inv = 1.0f / det;
+            const float r[16] = { bc[0] * inv, bc[1] * inv, bc[2] * inv, 0, ca[0] * inv, ca[1] * inv, ca[2] * inv, 0,
+                ab[0] * inv, ab[1] * inv, ab[2] * inv, 0, 0, 0, 0, 1 };
+            std::memcpy(out, r, sizeof(r));
+        }
+
+        template <size_t N>
+        void SetVec4(std::array<float, N>& data, size_t index, float x, float y, float z, float w)
+        {
+            data[index * 4] = x; data[index * 4 + 1] = y; data[index * 4 + 2] = z; data[index * 4 + 3] = w;
+        }
+
+        template <size_t N>
+        void SetMatrix(std::array<float, N>& data, size_t index, const float m[16])
+        {
+            std::memcpy(&data[index * 4], m, 16 * sizeof(float));
+        }
+    }
+
+    float SrgbToLinear(float c)
+    {
+        return c <= 0.04045f ? c / 12.92f : std::pow((c + 0.055f) / 1.055f, 2.4f);
+    }
+
+    void SunDirection(const LightingSettings& lighting, float out[3])
+    {
+        const float az = lighting.sunAzimuthDeg * Pi / 180.0f;
+        const float el = std::clamp(lighting.sunElevationDeg, -89.9f, 89.9f) * Pi / 180.0f;
+        out[0] = std::cos(el) * std::sin(az);
+        out[1] = std::sin(el);
+        out[2] = std::cos(el) * std::cos(az);
+    }
+
+    void PbrRenderer::Initialize(Renderer& renderer)
+    {
+        const bool d3d = renderer.GetBackendType() == BackendType::DirectX11;
+        ShaderDescription surface = d3d ? CreatePbrShaderHLSL() : CreatePbrShaderGLSL();
+        surface.inputLayout = Geometry::LitVertexLayout();
+        ShaderDescription shadow = d3d ? CreateShadowShaderHLSL() : CreateShadowShaderGLSL();
+        shadow.inputLayout = { { VertexAttributeSemantic::Position, 0, 0, 3 } };
+        m_surfaceMaterial = renderer.CreateMaterial(renderer.CreateShader(surface));
+        m_shadowMaterial = renderer.CreateMaterial(renderer.CreateShader(shadow));
+        m_shadowMap.reset();
+        m_shadowMapSize = 0;
+    }
+
+    void PbrRenderer::Shutdown()
+    {
+        m_items.clear();
+        m_shadowMap.reset();
+        m_surfaceMaterial.reset();
+        m_shadowMaterial.reset();
+        m_shadowMapSize = 0;
+    }
+
+    void PbrRenderer::Begin(const FrameInput& frame)
+    {
+        m_frame = frame;
+        m_items.clear();
+        m_shadowsRendered = false;
+        m_stats = FrameStats{};
+    }
+
+    void PbrRenderer::EnsureShadowMap(Renderer& renderer, int size)
+    {
+        size = std::clamp(size, 256, 8192);
+        if (m_shadowMap && m_shadowMapSize == size) return;
+        RenderTargetDescription d;
+        d.width = d.height = static_cast<uint32_t>(size);
+        d.format = TextureFormat::Depth32F;
+        d.withDepth = true;
+        d.debugName = "PBR Shadow Map";
+        m_shadowMap = renderer.CreateRenderTarget(d);
+        m_shadowMapSize = size;
+    }
+
+    void PbrRenderer::RenderShadows(Renderer& renderer)
+    {
+        m_stats.items = m_items.size();
+        const LightingSettings& lighting = m_frame.lighting;
+        if (!IsReady() || !lighting.shadows || m_items.empty()) return;
+
+        // Gölge kutusu: gölge düşüren ve alan nesnelerin sınır kürelerini kapsayan küre.
+        float lo[3] = { 1e30f, 1e30f, 1e30f }, hi[3] = { -1e30f, -1e30f, -1e30f };
+        for (const DrawItem& item : m_items)
+        {
+            if (!item.castShadows && !item.receiveShadows) continue;
+            for (int k = 0; k < 3; ++k)
+            {
+                lo[k] = std::min(lo[k], item.boundsCenter[k] - item.boundsRadius);
+                hi[k] = std::max(hi[k], item.boundsCenter[k] + item.boundsRadius);
+            }
+            if (item.castShadows) ++m_stats.shadowCasters;
+        }
+        if (m_stats.shadowCasters == 0) return;
+        float center[3] = { (lo[0] + hi[0]) * 0.5f, (lo[1] + hi[1]) * 0.5f, (lo[2] + hi[2]) * 0.5f };
+        float radius = 0.5f * std::sqrt((hi[0] - lo[0]) * (hi[0] - lo[0]) + (hi[1] - lo[1]) * (hi[1] - lo[1]) + (hi[2] - lo[2]) * (hi[2] - lo[2]));
+        if (lighting.shadowDistance > 0.0f && radius > lighting.shadowDistance)
+        {
+            std::memcpy(center, m_frame.focus, sizeof(center));
+            radius = lighting.shadowDistance;
+        }
+        radius = std::max(0.25f, std::ceil(radius * 4.0f) / 4.0f); // küçük değişimlerde kutu titremesin
+        m_stats.shadowRadius = radius;
+
+        // Işık görüşü: yalnız dönme (göz orijinde); merkez ışık uzayında texel katlarına yuvarlanır, böylece kamera
+        // hareket ederken gölge kenarları kaymaz (Real-Time Rendering 4. bs. §7.4.2, "texel snapping").
+        float dir[3];
+        SunDirection(lighting, dir);
+        const float forward[3] = { -dir[0], -dir[1], -dir[2] };
+        float up[3] = { 0, 1, 0 };
+        if (std::abs(forward[1]) > 0.99f) { up[0] = 0; up[1] = 0; up[2] = 1; }
+        float s[3], u[3];
+        Cross(forward, up, s); Normalize(s);
+        Cross(s, forward, u);
+        const float view[16] = { s[0], u[0], -forward[0], 0, s[1], u[1], -forward[1], 0, s[2], u[2], -forward[2], 0, 0, 0, 0, 1 };
+
+        EnsureShadowMap(renderer, lighting.shadowMapSize);
+        const float texelWorld = 2.0f * radius / static_cast<float>(m_shadowMapSize);
+        float cx = s[0] * center[0] + s[1] * center[1] + s[2] * center[2];
+        float cy = u[0] * center[0] + u[1] * center[1] + u[2] * center[2];
+        const float cz = -(forward[0] * center[0] + forward[1] * center[1] + forward[2] * center[2]);
+        cx = std::floor(cx / texelWorld) * texelWorld;
+        cy = std::floor(cy / texelWorld) * texelWorld;
+        const float l = cx - radius, r = cx + radius, b = cy - radius, t = cy + radius;
+        // Görüş uzayında nesneler −z yönünde: uzaklık = −z. Merkezin uzaklığı −cz.
+        const float n = -cz - radius * 2.0f, f = -cz + radius * 2.0f;
+        const float ortho[16] = { 2.0f / (r - l), 0, 0, 0, 0, 2.0f / (t - b), 0, 0, 0, 0, -2.0f / (f - n), 0,
+            -(r + l) / (r - l), -(t + b) / (t - b), -(f + n) / (f - n), 1 };
+        Multiply(ortho, view, m_lightViewProjection);
+
+        renderer.BeginRenderPass(m_shadowMap, nullptr, true);
+        for (const DrawItem& item : m_items)
+        {
+            if (!item.castShadows || !item.mesh) continue;
+            DrawCommand command;
+            command.mesh = item.mesh;
+            command.material = m_shadowMaterial;
+            command.firstIndex = item.firstIndex;
+            command.indexCount = item.indexCount;
+            float mvp[16];
+            Multiply(m_lightViewProjection, item.model, mvp);
+            SetMatrix(command.constants.data, 0, mvp);
+            command.state = { DepthMode::TestWrite, BlendMode::Opaque, true, CullMode::None };
+            renderer.Submit(std::move(command));
+        }
+        renderer.Flush();
+        m_shadowsRendered = true;
+    }
+
+    void PbrRenderer::DrawScene(Renderer& renderer)
+    {
+        if (!IsReady()) return;
+        const LightingSettings& L = m_frame.lighting;
+        FrameConstants frame;
+        SetMatrix(frame.data, 0, m_frame.viewProjection);
+        SetMatrix(frame.data, 4, m_lightViewProjection);
+        SetVec4(frame.data, 8, m_frame.cameraPosition[0], m_frame.cameraPosition[1], m_frame.cameraPosition[2], m_frame.time);
+        float dir[3];
+        SunDirection(L, dir);
+        SetVec4(frame.data, 9, dir[0], dir[1], dir[2], m_shadowsRendered ? 1.0f : 0.0f);
+        const size_t lights = std::min<size_t>(m_frame.pointLights.size(), 8);
+        SetVec4(frame.data, 10, SrgbToLinear(L.sunColor[0]) * L.sunIntensity, SrgbToLinear(L.sunColor[1]) * L.sunIntensity,
+            SrgbToLinear(L.sunColor[2]) * L.sunIntensity, static_cast<float>(lights));
+        SetVec4(frame.data, 11, SrgbToLinear(L.skyColor[0]) * L.ambientIntensity, SrgbToLinear(L.skyColor[1]) * L.ambientIntensity,
+            SrgbToLinear(L.skyColor[2]) * L.ambientIntensity, 0.0f);
+        SetVec4(frame.data, 12, SrgbToLinear(L.groundColor[0]) * L.ambientIntensity, SrgbToLinear(L.groundColor[1]) * L.ambientIntensity,
+            SrgbToLinear(L.groundColor[2]) * L.ambientIntensity, 0.0f);
+        const float texel = m_shadowMapSize > 0 ? 1.0f / static_cast<float>(m_shadowMapSize) : 0.0f;
+        // Normal ofseti: bir gölge texel'inin dünya boyu kadar (Holbert 2011).
+        const float normalOffset = m_stats.shadowRadius * 2.0f * texel * 1.5f;
+        SetVec4(frame.data, 13, texel, normalOffset, L.depthBias, 0.0f);
+        SetVec4(frame.data, 14, SrgbToLinear(L.fogColor[0]), SrgbToLinear(L.fogColor[1]), SrgbToLinear(L.fogColor[2]), std::max(0.0f, L.fogDensity));
+        for (size_t i = 0; i < lights; ++i)
+        {
+            const PointLight& p = m_frame.pointLights[i];
+            SetVec4(frame.data, 16 + i * 2, p.position[0], p.position[1], p.position[2], std::max(0.01f, p.range));
+            SetVec4(frame.data, 17 + i * 2, p.color[0] * p.intensity, p.color[1] * p.intensity, p.color[2] * p.intensity, 0.0f);
+        }
+        frame.shadowMap = m_shadowsRendered ? m_shadowMap : nullptr;
+        renderer.SetFrameConstants(frame);
+
+        for (const DrawItem& item : m_items)
+        {
+            if (!item.mesh) continue;
+            const MaterialParams& m = item.material;
+            DrawCommand command;
+            command.mesh = item.mesh;
+            command.material = m_surfaceMaterial;
+            command.firstIndex = item.firstIndex;
+            command.indexCount = item.indexCount;
+            auto& d = command.constants.data;
+            SetMatrix(d, 0, item.model);
+            float normal[16];
+            NormalMatrix(item.model, normal);
+            SetMatrix(d, 4, normal);
+            SetVec4(d, 8, m.baseColor[0], m.baseColor[1], m.baseColor[2], m.baseColor[3]);
+            SetVec4(d, 9, m.emissive[0], m.emissive[1], m.emissive[2], m.uvScale);
+            SetVec4(d, 10, std::clamp(m.metallic, 0.0f, 1.0f), std::clamp(m.roughness, 0.0f, 1.0f), m.occlusionStrength, m.normalScale);
+            auto has = [&](size_t slot) { return m.textures[slot] ? 1.0f : 0.0f; };
+            SetVec4(d, 11, has(BaseColorSlot), has(MetalRoughSlot), has(NormalSlot), has(OcclusionSlot));
+            SetVec4(d, 12, has(EmissiveSlot), m.triplanar ? 1.0f : 0.0f, m.alphaCutoff, item.receiveShadows ? 1.0f : 0.0f);
+            for (size_t t = 0; t < MaterialSlotCount; ++t) command.textures[t] = m.textures[t];
+            command.state = { DepthMode::TestWrite, BlendMode::Opaque, false, item.doubleSided ? CullMode::None : CullMode::Back };
+            renderer.Submit(std::move(command));
+        }
+        renderer.Flush();
+        // Sonraki çizimler (ızgara, izler, arayüz) gölge haritasını bağlamasın.
+        renderer.SetFrameConstants(FrameConstants{});
+    }
+
+    std::vector<std::string> TextureLibrary::BuiltInNames()
+    {
+        std::vector<std::string> names;
+        for (const std::string& n : Assets::ProceduralTextureNames()) names.push_back("builtin:" + n);
+        return names;
+    }
+
+    std::shared_ptr<Texture> TextureLibrary::Get(const std::string& path, bool srgb)
+    {
+        if (path.empty()) return nullptr;
+        const std::string key = (srgb ? "s|" : "l|") + path;
+        for (const Entry& e : m_cache)
+            if (e.key == key) return e.texture;
+
+        Assets::Image image;
+        std::string error;
+        bool ok;
+        if (path.rfind("builtin:", 0) == 0)
+        {
+            ok = Assets::GenerateProceduralTexture(path.substr(8), image);
+            if (!ok) error = "Bilinmeyen yerleşik doku: " + path;
+        }
+        else
+        {
+            ok = Assets::LoadImageFile(path, image, &error);
+        }
+        std::shared_ptr<Texture> texture;
+        if (ok)
+        {
+            TextureDescription d;
+            d.width = image.width;
+            d.height = image.height;
+            d.format = srgb ? TextureFormat::RGBA8_SRGB : TextureFormat::RGBA8;
+            d.pixels.resize(image.rgba.size());
+            std::memcpy(d.pixels.data(), image.rgba.data(), image.rgba.size());
+            d.generateMips = true;
+            d.debugName = path;
+            texture = m_renderer.CreateTexture(d);
+        }
+        else
+        {
+            m_lastError = error;
+        }
+        m_cache.push_back({ key, texture }); // başarısız yükleme de önbelleğe girer: her karede yeniden denenmez
+        return texture;
+    }
+}

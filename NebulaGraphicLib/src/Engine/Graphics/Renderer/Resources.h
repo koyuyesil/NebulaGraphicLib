@@ -33,14 +33,19 @@ namespace Nebula
         Position,
         Normal,
         TexCoord0,
-        Color0
+        Color0,
+        Tangent
     };
 
     enum class TextureFormat
     {
         RGBA8,
-        RGBA16F // HDR render hedefleri için (doğrusal renk, 1.0 üstü değerler)
+        RGBA16F,    // HDR render hedefleri için (doğrusal renk, 1.0 üstü değerler)
+        RGBA8_SRGB, // renk dokuları (taban renk, yayılım): örneklenirken donanım sRGB → doğrusal çevirir (IEC 61966-2-1)
+        Depth32F    // yalnız derinlik, shader'da okunabilir (gölge haritası)
     };
+
+    inline bool IsDepthFormat(TextureFormat format) { return format == TextureFormat::Depth32F; }
 
     struct VertexAttribute
     {
@@ -65,6 +70,10 @@ namespace Nebula
         uint32_t height = 1;
         TextureFormat format = TextureFormat::RGBA8;
         std::vector<std::byte> pixels;
+        // Tam mip zinciri (kutu süzgeçli 2×2 indirgeme, donanımda üretilir). Uzaktan bakılan dokularda örtüşmeyi
+        // (aliasing) önler; üç doğrusal + yönsüz (anisotropic) süzgeçle örneklenir (Real-Time Rendering 4. bs., §6.2.2).
+        bool generateMips = true;
+        std::string debugName;
     };
 
     struct ShaderDescription
@@ -75,10 +84,14 @@ namespace Nebula
         std::string debugName;
         // false: vertex shader köşe verisi okumaz (ör. SV_VertexID / gl_VertexID ile tam ekran üçgen).
         bool usesVertexInput = true;
+        // Vertex shader'ın okuduğu öznitelikler (D3D11 giriş düzeni; OpenGL mesh'in VAO'sunu kullanır).
+        // Boşsa yalnız konum (float3, ofset 0). Mesh'in köşe adımı (stride) daha geniş olabilir: fazla öznitelikler yok sayılır.
+        std::vector<VertexAttribute> inputLayout;
     };
 
     // Ekran dışı çizim hedefi: renk dokusu + isteğe bağlı derinlik.
     // sampleCount > 1 ise MSAA'dır; shader'da okunmadan önce tek örnekli bir hedefe resolve edilmelidir.
+    // format == Depth32F: renksiz, yalnız derinlik hedefi (gölge haritası); derinlik shader'da okunabilir.
     struct RenderTargetDescription
     {
         uint32_t width = 1;

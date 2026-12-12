@@ -15,6 +15,7 @@ namespace NebulaApp
         case RenderMode::SolidWireframe: return "Katı + tel kafes";
         case RenderMode::XRay: return "X-Ray (eklemeli)";
         case RenderMode::Points: return "Noktalar";
+        case RenderMode::Realistic: return "Gerçekçi (PBR, gölgeli)";
         default: return "?";
         }
     }
@@ -76,7 +77,7 @@ namespace NebulaApp
     }
 
     PrimitiveCache::PrimitiveCache(Nebula::Renderer& renderer, std::vector<std::shared_ptr<IPrimitiveGenerator>> generators)
-        : m_renderer(renderer), m_generators(std::move(generators)), m_entries(m_generators.size())
+        : m_renderer(renderer), m_generators(std::move(generators)), m_entries(m_generators.size()), m_materials(m_generators.size())
     {
         for (size_t i = 0; i < m_generators.size(); ++i) m_entries[i].name = m_generators[i]->Name();
         m_builtInCount = m_generators.size();
@@ -98,7 +99,7 @@ namespace NebulaApp
         };
     }
 
-    int PrimitiveCache::AddMesh(const std::string& name, PrimitiveData data)
+    int PrimitiveCache::AddMesh(const std::string& name, PrimitiveData data, std::vector<Nebula::SurfaceMaterial> materials)
     {
         auto generator = std::make_shared<DataGenerator>(name, std::move(data));
         const int existing = Find(name);
@@ -107,11 +108,13 @@ namespace NebulaApp
             m_generators[static_cast<size_t>(existing)] = generator;
             m_entries[static_cast<size_t>(existing)] = PrimitiveEntry{};
             m_entries[static_cast<size_t>(existing)].name = name;
+            m_materials[static_cast<size_t>(existing)] = std::move(materials);
             return existing;
         }
         m_generators.push_back(generator);
         m_entries.emplace_back();
         m_entries.back().name = name;
+        m_materials.push_back(std::move(materials));
         return static_cast<int>(m_entries.size() - 1);
     }
 
@@ -151,6 +154,24 @@ namespace NebulaApp
             lineOptions.wireframe = true;
             e.featureLines = m_renderer.CreateMesh(Nebula::Geometry::BuildMeshDescription(edgeData, lineOptions));
             e.featureAngle = creaseAngle;
+        }
+        return e;
+    }
+
+    PrimitiveEntry& PrimitiveCache::GetLit(size_t index)
+    {
+        PrimitiveEntry& e = Get(index, false, 0.0f);
+        if (!e.litBuilt)
+        {
+            e.litBuilt = true;
+            if (!e.data.pointCloud && !e.data.triangles.empty())
+            {
+                Nebula::Geometry::PreparedLitMesh prepared = Nebula::Geometry::PrepareLitMesh(e.data, 40.0f);
+                e.lit = m_renderer.CreateMesh(prepared.mesh);
+                e.litHasUVs = prepared.info.hasUVs;
+                e.cullBackFaces = prepared.cullBackFaces;
+                e.mass = prepared.mass;
+            }
         }
         return e;
     }
@@ -262,6 +283,7 @@ namespace NebulaApp
             submitLines(Nebula::DepthMode::TestWrite, Nebula::BlendMode::Alpha);
             break;
         }
+        case RenderMode::Realistic: // PBR çizicisinin çizemediği mesh'ler (ör. üçgensiz) için katı görünüm
         case RenderMode::Solid:
             submitFill(lineColor, true, true);
             break;

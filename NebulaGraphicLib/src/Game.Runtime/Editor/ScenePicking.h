@@ -18,6 +18,10 @@ namespace NebulaApp
     // 4x4 matrisin tersi (kofaktör açılımı). Tekil matriste false döner.
     bool InvertMatrix(const Mat4& m, Mat4& out);
 
+    // Ekran noktasından çıkan ışının y = planeY yatay düzlemiyle kesişimi (ışın–düzlem, RTR §22.7).
+    // Işın düzleme paralelse veya kesişim kameranın arkasındaysa false.
+    bool ScreenToHorizontalPlane(const Mat4& viewProjection, float ndcX, float ndcY, float planeY, Vec3& out);
+
     // ndcX, ndcY: [-1, 1] normalize cihaz koordinatı (y yukarı). Hiçbir nesne yoksa InvalidEntity.
     Nebula::EntityId PickEntity(const Nebula::Scene& scene, PrimitiveCache& meshes, const Mat4& viewProjection,
         float ndcX, float ndcY, float creaseAngle);

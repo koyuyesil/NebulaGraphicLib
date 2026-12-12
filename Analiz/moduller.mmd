@@ -1,0 +1,61 @@
+graph TD
+  Engine_Assets["Engine/Assets<br/>1401 satır"]
+  Engine_Gameplay["Engine/Gameplay<br/>264 satır"]
+  Engine_Geometry["Engine/Geometry<br/>1089 satır"]
+  Engine_Graphics_Backends["Engine/Graphics/Backends<br/>2340 satır"]
+  Engine_Graphics_Pbr["Engine/Graphics/Pbr<br/>952 satır"]
+  Engine_Graphics_PostProcess["Engine/Graphics/PostProcess<br/>502 satır"]
+  Engine_Graphics_RenderCore["Engine/Graphics/RenderCore<br/>166 satır"]
+  Engine_Graphics_Renderer["Engine/Graphics/Renderer<br/>701 satır"]
+  Engine_Physics["Engine/Physics<br/>987 satır"]
+  Engine_Scene["Engine/Scene<br/>1309 satır"]
+  Engine_Scripting["Engine/Scripting<br/>959 satır"]
+  Engine_Simulation["Engine/Simulation<br/>3639 satır"]
+  Game_Runtime__k_k_["Game.Runtime (kök)<br/>3192 satır"]
+  Game_Runtime_App["Game.Runtime/App<br/>530 satır"]
+  Game_Runtime_Editor["Game.Runtime/Editor<br/>3253 satır"]
+  Game_Runtime_Rendering["Game.Runtime/Rendering<br/>691 satır"]
+  Engine_Assets --> Engine_Geometry
+  Engine_Gameplay --> Engine_Physics
+  Engine_Gameplay --> Engine_Scene
+  Engine_Geometry --> Engine_Graphics_Renderer
+  Engine_Graphics_Backends --> Engine_Graphics_RenderCore
+  Engine_Graphics_Backends --> Engine_Graphics_Renderer
+  Engine_Graphics_Pbr --> Engine_Assets
+  Engine_Graphics_Pbr --> Engine_Geometry
+  Engine_Graphics_Pbr --> Engine_Graphics_Renderer
+  Engine_Graphics_PostProcess --> Engine_Graphics_Renderer
+  Engine_Graphics_RenderCore --> Engine_Graphics_Renderer
+  Engine_Graphics_Renderer --> Engine_Graphics_Backends
+  Engine_Graphics_Renderer --> Engine_Graphics_RenderCore
+  Engine_Physics --> Engine_Scene
+  Engine_Scene --> Engine_Assets
+  Engine_Scene --> Engine_Geometry
+  Engine_Scripting --> Engine_Gameplay
+  Engine_Scripting --> Engine_Scene
+  Engine_Simulation --> Engine_Graphics_Renderer
+  Game_Runtime__k_k_ --> Engine_Assets
+  Game_Runtime__k_k_ --> Engine_Gameplay
+  Game_Runtime__k_k_ --> Engine_Geometry
+  Game_Runtime__k_k_ --> Engine_Graphics_Backends
+  Game_Runtime__k_k_ --> Engine_Graphics_PostProcess
+  Game_Runtime__k_k_ --> Engine_Graphics_Renderer
+  Game_Runtime__k_k_ --> Engine_Physics
+  Game_Runtime__k_k_ --> Engine_Scene
+  Game_Runtime__k_k_ --> Engine_Scripting
+  Game_Runtime__k_k_ --> Engine_Simulation
+  Game_Runtime__k_k_ --> Game_Runtime_App
+  Game_Runtime__k_k_ --> Game_Runtime_Editor
+  Game_Runtime__k_k_ --> Game_Runtime_Rendering
+  Game_Runtime_Editor --> Engine_Assets
+  Game_Runtime_Editor --> Engine_Physics
+  Game_Runtime_Editor --> Engine_Scene
+  Game_Runtime_Editor --> Engine_Scripting
+  Game_Runtime_Editor --> Game_Runtime__k_k_
+  Game_Runtime_Editor --> Game_Runtime_App
+  Game_Runtime_Editor --> Game_Runtime_Rendering
+  Game_Runtime_Rendering --> Engine_Geometry
+  Game_Runtime_Rendering --> Engine_Graphics_Pbr
+  Game_Runtime_Rendering --> Engine_Graphics_Renderer
+  Game_Runtime_Rendering --> Engine_Scene
+  Game_Runtime_Rendering --> Game_Runtime__k_k_

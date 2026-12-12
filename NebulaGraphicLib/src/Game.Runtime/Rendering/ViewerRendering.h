@@ -3,6 +3,7 @@
 // Tel kafes görüntüleyicinin çizim katmanı: malzeme/efekt ayarları, shader sabitleri, GPU mesh önbelleği.
 // Sabit düzeni ViewerShaders.h'deki shader ile aynıdır.
 
+#include "../../Engine/Geometry/MeshProcessing.h"
 #include "../../Engine/Graphics/Renderer/Renderer.h"
 #include "../../Engine/Scene/Scene.h"
 #include "../PrimitiveSystem.h"
@@ -14,7 +15,7 @@
 
 namespace NebulaApp
 {
-    enum class RenderMode { Wireframe, HiddenLine, Solid, SolidWireframe, XRay, Points, Count };
+    enum class RenderMode { Wireframe, HiddenLine, Solid, SolidWireframe, XRay, Points, Realistic, Count };
     enum class ColorMode { Flat, HeightGradient, DepthGradient, Rainbow, Position, Count };
 
     const char* RenderModeName(RenderMode mode);
@@ -98,6 +99,13 @@ namespace NebulaApp
         std::shared_ptr<Nebula::Mesh> featureLines;
         float featureAngle = -1.0f;
         size_t featureLineCount = 0;
+
+        // Aydınlatılmış (PBR) çizim: konum + normal + UV mesh'i ve kütle özellikleri (ilk istekte üretilir).
+        bool litBuilt = false;
+        std::shared_ptr<Nebula::Mesh> lit;
+        bool litHasUVs = false;
+        bool cullBackFaces = false;
+        Nebula::Geometry::MassProperties mass;
     };
 
     class PrimitiveCache
@@ -110,9 +118,13 @@ namespace NebulaApp
         // Ada göre dizin; bulunamazsa -1.
         int Find(const std::string& name) const;
         PrimitiveEntry& Get(size_t index, bool needFeatureLines, float creaseAngle);
+        // Get + aydınlatılmış mesh ve kütle özellikleri (normaller 40° kırılma açısıyla).
+        PrimitiveEntry& GetLit(size_t index);
         void Clear() { m_entries.clear(); }
         // Dışarıdan gelen mesh (içe aktarılan model). Aynı adda varsa yerine konur (yeniden içe aktarma). Dizin döner.
-        int AddMesh(const std::string& name, PrimitiveData data);
+        int AddMesh(const std::string& name, PrimitiveData data, std::vector<Nebula::SurfaceMaterial> materials = {});
+        // Modelin kendi malzemeleri (alt mesh'in material alanı bu dizinin indisidir); yerleşik şekillerde boş.
+        const std::vector<Nebula::SurfaceMaterial>& Materials(size_t index) const { return m_materials[index]; }
         // Yerleşik primitif sayısı: bu dizinden sonrakiler içe aktarılmış modellerdir.
         size_t BuiltInCount() const { return m_builtInCount; }
 
@@ -120,6 +132,7 @@ namespace NebulaApp
         Nebula::Renderer& m_renderer;
         std::vector<std::shared_ptr<IPrimitiveGenerator>> m_generators;
         std::vector<PrimitiveEntry> m_entries;
+        std::vector<std::vector<Nebula::SurfaceMaterial>> m_materials;
         size_t m_builtInCount = 0;
     };
 

@@ -9,12 +9,22 @@
 namespace Nebula::Geometry {
 
 struct Vec3 { float x{}, y{}, z{}; };
+struct Vec2 { float x{}, y{}; };
 
 struct PrimitiveData {
     std::vector<Vec3> vertices;
     std::vector<uint32_t> triangles;
     std::vector<uint32_t> lines;
     bool pointCloud = false;
+    // İsteğe bağlı köşe öznitelikleri (içe aktarılan modeller). Varsa boyutları vertices ile aynıdır.
+    // uvs: doku koordinatı (glTF kuralı: v aşağı doğru artar, (0,0) görüntünün sol üstü).
+    // normals: dosyadaki köşe normalleri; yoksa kırılma açısına göre hesaplanır (bkz. MeshProcessing).
+    std::vector<Vec2> uvs;
+    std::vector<Vec3> normals;
+    // Alt mesh'ler: triangles dizisinde ardışık aralıklar, her biri bir malzeme dizinine bağlı (çok malzemeli modeller).
+    // Boşsa tüm mesh tek alt mesh'tir (malzeme 0). firstIndex ve indexCount triangles dizisindeki dizin sayısıdır.
+    struct SubMesh { uint32_t firstIndex = 0; uint32_t indexCount = 0; uint32_t material = 0; };
+    std::vector<SubMesh> submeshes;
 };
 
 class IPrimitiveGenerator {

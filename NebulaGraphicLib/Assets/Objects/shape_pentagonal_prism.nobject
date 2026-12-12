@@ -1,0 +1,10 @@
+NebulaObject 1
+asset "Pentagonal Prism" "Şekiller"
+description "Yerleşik şekil. Rijit cisim eklenirse kütle = ρ V (kapalı mesh hacmi)."
+entity "Pentagonal Prism" 0
+  active 1
+  transform 0 0 0 0 0 0 1 1 1
+  mesh "Pentagonal Prism" 1
+  material 0.80000001192092896 0.80000001192092896 0.80000001192092896 1 0 0.5 0 0 0 0 1 1 1 0 0
+  physmat "abs" 1
+end

@@ -1,0 +1,14 @@
+NebulaObject 1
+asset "Cam bilye" "Fizik"
+description "Yarıçap 0,1 m küre: rijit cisim + küre çarpıştırıcı. Kütle = ρ · 4/3 π r³; μ ve e malzemeden."
+entity "Cam bilye" 0
+  active 1
+  transform 0 1 0 0 0 0 0.10000000149011612 0.10000000149011612 0.10000000149011612
+  mesh "Ico Sphere" 1
+  color 0.87999999523162842 0.93000000715255737 0.93000000715255737
+  material 0.87999999523162842 0.93000000715255737 0.93000000715255737 1 0 0.05000000074505806 0 0 0 0 1 1 1 0 0
+  modelMaterials 0
+  rigidbody 10.471975980099769 0 0 0 0 1 0 1 0 0
+  collider Sphere 1 0.69999999999999996 0.40000000000000002
+  physmat "glass" 1
+end
