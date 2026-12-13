@@ -42,9 +42,9 @@ namespace Nebula::Pbr
         float uvScale = 1.0f;                        // UV çarpanı; üç düzlemde metre başına tekrar
         float alphaCutoff = 0.0f;                    // 0: kapalı (glTF alphaMode MASK)
         bool triplanar = false;                      // mesh'te UV yok
-        // Normal dokusu nesne uzayında, normalleştirilmemiş ortalama normaller (RGBA16F), ikinci UV ile örneklenir.
-        // Mesh LitVertexUV1Layout biçiminde olmalıdır (PbrShaders.h, "nesne uzayı normal haritası varyantı").
-        bool objectSpaceNormals = false;
+        // LOD öbeği (PbrShaders.h, "LOD öbeği varyantı"): normal dokusu nesne uzayında normalleştirilmemiş ortalama
+        // normaller (RGBA16F, ikinci UV ile), köşeler geomorph farkı taşır. Mesh LitVertexChunkLayout biçiminde olmalıdır.
+        bool lodChunk = false;
         std::array<std::shared_ptr<Texture>, MaterialSlotCount> textures{};
     };
 
@@ -62,6 +62,11 @@ namespace Nebula::Pbr
         float distance = 0.0f;                       // sınır küresi merkezinin görüş derinliği (−z_görüş; kesit seçimi)
         uint32_t firstIndex = 0;                     // alt mesh dizin aralığı; indexCount == 0: tamamı
         uint32_t indexCount = 0;                    // false: arka yüzler ayıklanır (yalnız kapalı, dışa dönük, tutarlı ağlar)
+        // Geomorph (yalnız material.lodChunk): m ∈ [0, 1] (1: ebeveyn şekli), ebeveynin normal haritası ve öbeğin
+        // ebeveyn içindeki çeyreği (s, t yönünde 0/1).
+        float morph = 0.0f;
+        std::shared_ptr<Texture> parentNormalMap;
+        float parentQuadrant[2] = { 0.0f, 0.0f };
     };
 
     // Çoklu izdüşüm hacmi kesiti (Cozzi & Ring, "3D Engine Design for Virtual Globes" §6.4): aynı görüş, farklı
@@ -150,7 +155,8 @@ namespace Nebula::Pbr
 
         std::shared_ptr<Material> m_surfaceMaterial;
         std::shared_ptr<Material> m_shadowMaterial;
-        std::shared_ptr<Material> m_objectNormalMaterial;  // nesne uzayı normal haritası varyantı
+        std::shared_ptr<Material> m_chunkMaterial;        // LOD öbeği varyantı (nesne uzayı normal + geomorph)
+        std::shared_ptr<Material> m_chunkShadowMaterial;  // gölge geçişi, geomorph
         std::shared_ptr<RenderTarget> m_shadowMap;
         int m_shadowMapSize = 0;
         FrameInput m_frame;

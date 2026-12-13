@@ -130,33 +130,58 @@ namespace NebulaApp
             // Normal haritası: teksel (a, b) merkezi s = s0 + size a / (T − 1) (kenar teksel merkezleri öbek kenarındadır,
             // komşu öbeklerle aynı noktalar). Teksel, kapladığı [±Δ/2]² parçasındaki S × S düzgün alt örneğin birim
             // normallerinin ortalamasıdır (kutu süzgeci; ortalama normalleştirilmez, boyu dağılımın genişliğini taşır).
+            // Hız: teksel karoları (Tile × Tile) için krater listesi yeniden süzülür; etki açısı dışındaki kraterin katkısı
+            // tam sıfırdır (profil x ≥ Reach'te 0), sonuç değişmez.
             {
+                constexpr int Tile = 16;
                 const double texel = size / (T - 1);
                 data->normals.resize(size_t(T) * T * 3);
                 data->normalPixels.resize(size_t(T) * T * 4 * sizeof(uint16_t));
                 uint16_t* px = reinterpret_cast<uint16_t*>(data->normalPixels.data());
                 const uint16_t one = Nebula::FloatToHalf(1.0f);
-                for (int b = 0; b < T; ++b)
-                    for (int a = 0; a < T; ++a)
+                Nebula::CraterTerrain::Shape tileShape = planet;
+                std::vector<Nebula::CraterFeature> tileCraters;
+                for (int tb = 0; tb < T; tb += Tile)
+                    for (int ta = 0; ta < T; ta += Tile)
                     {
-                        D3 sum;
-                        for (int q = 0; q < S; ++q)
-                            for (int p = 0; p < S; ++p)
+                        // Karonun kapsadığı alt örnek bölgesi: [ta − ½, ta + Tile − ½] teksel.
+                        const double sa = s0 + texel * (ta - 0.5), sb = s0 + texel * (ta + Tile - 0.5);
+                        const double ua = t0 + texel * (tb - 0.5), ub = t0 + texel * (tb + Tile - 0.5);
+                        const D3 tmid = Direction(face, 0.5 * (sa + sb), 0.5 * (ua + ub));
+                        double tileAngle = 0.0;
+                        for (const D3& corner : { Direction(face, sa, ua), Direction(face, sb, ua), Direction(face, sa, ub), Direction(face, sb, ub) })
+                            tileAngle = std::max(tileAngle, std::acos(std::clamp(Dot(tmid, corner), -1.0, 1.0)));
+                        tileCraters.clear();
+                        for (const Nebula::CraterFeature& c : local)
+                        {
+                            const double reach = Nebula::CraterTerrain::Reach * c.radius / R;
+                            const D3 cd{ c.direction[0], c.direction[1], c.direction[2] };
+                            if (std::acos(std::clamp(Dot(cd, tmid), -1.0, 1.0)) < tileAngle + reach + 1e-9) tileCraters.push_back(c);
+                        }
+                        tileShape.craters = planet.craters ? &tileCraters : nullptr;
+                        for (int b = tb; b < std::min(tb + Tile, T); ++b)
+                            for (int a = ta; a < std::min(ta + Tile, T); ++a)
                             {
-                                const double s = s0 + texel * (a + (p + 0.5) / S - 0.5);
-                                const double t = t0 + texel * (b + (q + 0.5) / S - 0.5);
-                                double n[3];
-                                surface(Direction(face, s, t), n);
-                                sum = sum + D3{ n[0], n[1], n[2] };
+                                D3 sum;
+                                for (int q = 0; q < S; ++q)
+                                    for (int p = 0; p < S; ++p)
+                                    {
+                                        const D3 u = Direction(face, s0 + texel * (a + (p + 0.5) / S - 0.5), t0 + texel * (b + (q + 0.5) / S - 0.5));
+                                        const double uu[3] = { u.x, u.y, u.z };
+                                        double grad[3], n[3];
+                                        const double h = Nebula::CraterTerrain::Height(tileShape, uu, grad);
+                                        Nebula::CraterTerrain::SurfaceNormal(tileShape, uu, h, grad, n);
+                                        sum = sum + D3{ n[0], n[1], n[2] };
+                                    }
+                                sum = sum * (1.0 / (S * S));
+                                const size_t k = size_t(b) * T + a;
+                                float* o = &data->normals[k * 3];
+                                o[0] = float(sum.x); o[1] = float(sum.y); o[2] = float(sum.z);
+                                px[k * 4 + 0] = Nebula::FloatToHalf(o[0]);
+                                px[k * 4 + 1] = Nebula::FloatToHalf(o[1]);
+                                px[k * 4 + 2] = Nebula::FloatToHalf(o[2]);
+                                px[k * 4 + 3] = one;
                             }
-                        sum = sum * (1.0 / (S * S));
-                        const size_t k = size_t(b) * T + a;
-                        float* o = &data->normals[k * 3];
-                        o[0] = float(sum.x); o[1] = float(sum.y); o[2] = float(sum.z);
-                        px[k * 4 + 0] = Nebula::FloatToHalf(o[0]);
-                        px[k * 4 + 1] = Nebula::FloatToHalf(o[1]);
-                        px[k * 4 + 2] = Nebula::FloatToHalf(o[2]);
-                        px[k * 4 + 3] = one;
                     }
             }
 
@@ -168,14 +193,30 @@ namespace NebulaApp
             // sınırlanır (kaba komşunun hatası ≲ eğim × hücresi). Etekler yüzeyin altındadır, yalnız çatlaktan görünür.
             const double skirt = std::max(8.0 * error, 2.0 * cell);
 
+            // Geomorph farkı: ebeveyn öbek bu öbeğin çift dizinli köşelerinden oluşur (aynı yüz parametresi → aynı nokta) ve
+            // dörtgenleri a–d köşegeniyle böler (aşağıdaki üçgenleme). Tek dizinli köşenin ebeveyn yüzeyindeki karşılığı o
+            // kenarın ya da köşegenin ortasıdır.
+            std::vector<D3> morph(pos.size());
+            for (int j = 0; j < V; ++j)
+                for (int i = 0; i < V; ++i)
+                {
+                    const size_t k = size_t(j) * V + i;
+                    const bool oi = i & 1, oj = j & 1;
+                    D3 target = pos[k];
+                    if (oi && oj) target = (pos[k - V - 1] + pos[k + V + 1]) * 0.5;
+                    else if (oi) target = (pos[k - 1] + pos[k + 1]) * 0.5;
+                    else if (oj) target = (pos[k - V] + pos[k + V]) * 0.5;
+                    morph[k] = target - pos[k];
+                }
+
             // UV: boylam dikişi (±180°) öbek içinde açılmasın diye orta boylama göre sarılır (örnekleyici tekrar eder).
             const double lonMid = lon[size_t(N / 2) * V + N / 2];
             Nebula::MeshDescription& m = data->mesh;
-            m.layout = Nebula::Geometry::LitVertexUV1Layout();
-            m.vertexStrideBytes = Nebula::Geometry::LitVertexUV1Floats * sizeof(float);
+            m.layout = Nebula::Geometry::LitVertexChunkLayout();
+            m.vertexStrideBytes = Nebula::Geometry::LitVertexChunkFloats * sizeof(float);
             m.topology = Nebula::PrimitiveTopology::Triangles;
             const size_t skirtCount = size_t(4) * V;
-            m.vertices.reserve((size_t(V) * V + skirtCount) * Nebula::Geometry::LitVertexUV1Floats);
+            m.vertices.reserve((size_t(V) * V + skirtCount) * Nebula::Geometry::LitVertexChunkFloats);
             double radius = 0.0;
             auto emit = [&](const D3& p, size_t k) {
                 double l = lon[k];
@@ -183,10 +224,11 @@ namespace NebulaApp
                 while (l - lonMid < -Pi) l += 2.0 * Pi;
                 const D3 r = p - center;
                 radius = std::max(radius, Len(r));
-                const float v[10] = { float(r.x), float(r.y), float(r.z), float(nrm[k].x), float(nrm[k].y), float(nrm[k].z),
+                const float v[13] = { float(r.x), float(r.y), float(r.z), float(nrm[k].x), float(nrm[k].y), float(nrm[k].z),
                     float((l + Pi) / (2.0 * Pi)), float((0.5 * Pi - lat[k]) / Pi),
-                    float(PlanetRenderer::NormalUV(double(k % V) / N)), float(PlanetRenderer::NormalUV(double(k / V) / N)) };
-                m.vertices.insert(m.vertices.end(), v, v + 10);
+                    float(PlanetRenderer::NormalUV(double(k % V) / N)), float(PlanetRenderer::NormalUV(double(k / V) / N)),
+                    float(morph[k].x), float(morph[k].y), float(morph[k].z) };   // etek köşesi kenar köşesinin farkıyla iner
+                m.vertices.insert(m.vertices.end(), v, v + 13);
             };
             for (size_t k = 0; k < pos.size(); ++k) emit(pos[k], k);
             // Etek köşeleri: kenar köşelerinin radyal olarak içe indirilmiş kopyası (aynı normal ve UV).
@@ -261,6 +303,7 @@ namespace NebulaApp
         std::future<std::unique_ptr<ChunkData>> pending;
         std::unique_ptr<Node> children[4];
         uint64_t lastUsed = 0;
+        uint64_t requestedFrame = ~0ull;   // bu karede kuyruğa alındı
 
         bool Busy() const
         {
@@ -316,30 +359,45 @@ namespace NebulaApp
 
     void PlanetRenderer::Shutdown()
     {
+        m_requests.clear();
         m_planets.clear();
         m_inFlight = 0;
     }
 
     PlanetRenderer::Stats PlanetRenderer::GetStats() const { return m_last; }
 
-    void PlanetRenderer::Request(Planet& planet, Node& node)
+    void PlanetRenderer::Request(Planet& planet, Node& node, double priority)
     {
-        if (node.mesh || node.pending.valid()) return;
-        const size_t maxInFlight = std::clamp<size_t>(std::thread::hardware_concurrency() > 2 ? std::thread::hardware_concurrency() - 2 : 1, 1, 8);
-        if (m_inFlight >= maxInFlight) return;
-        const Nebula::CraterTerrain::Shape* shape = &planet.shape;
-        const double* frame = planet.collider.reliefFrame;
-        const int face = node.face;
-        const double s0 = node.s0, t0 = node.t0, size = node.size;
-        node.pending = std::async(std::launch::async, [shape, frame, face, s0, t0, size] { return BuildChunk(*shape, frame, face, s0, t0, size); });
-        planet.pending.push_back(&node);
-        ++m_inFlight;
+        if (node.mesh || node.pending.valid() || node.requestedFrame == m_frame) return;
+        node.requestedFrame = m_frame;
+        m_requests.push_back({ &planet, &node, priority });
     }
 
-    void PlanetRenderer::Visit(Planet& planet, Node& node, const FrameContext& frame, const DVec3& center, std::vector<Chunk>& out)
+    void PlanetRenderer::StartRequests()
+    {
+        // Arka plan kurucuları: çekirdek sayısı − 1 (ana iş parçacığı çizer), 1–8 arası.
+        const unsigned hw = std::thread::hardware_concurrency();
+        const size_t maxInFlight = std::clamp<size_t>(hw > 1 ? hw - 1 : 1, 1, 8);
+        std::sort(m_requests.begin(), m_requests.end(), [](const PendingRequest& a, const PendingRequest& b) { return a.priority > b.priority; });
+        for (const PendingRequest& r : m_requests)
+        {
+            if (m_inFlight >= maxInFlight) break;
+            Node& node = *r.node;
+            const Nebula::CraterTerrain::Shape* shape = &r.planet->shape;
+            const double* frame = r.planet->collider.reliefFrame;
+            const int face = node.face;
+            const double s0 = node.s0, t0 = node.t0, size = node.size;
+            node.pending = std::async(std::launch::async, [shape, frame, face, s0, t0, size] { return BuildChunk(*shape, frame, face, s0, t0, size); });
+            r.planet->pending.push_back(&node);
+            ++m_inFlight;
+        }
+        m_requests.clear();
+    }
+
+    void PlanetRenderer::Visit(Planet& planet, Node& node, const FrameContext& frame, const DVec3& center, const ParentInfo& parent, std::vector<Chunk>& out)
     {
         node.lastUsed = m_frame;
-        if (!node.mesh) { Request(planet, node); return; }
+        if (!node.mesh) { Request(planet, node, parent.node ? parent.split / parent.distance : 1e30); return; }
         const ChunkData& d = *node.data;
 
         // Görüş hacmi yan düzlemleri (Gribb & Hartmann): çizim uzayında sınır küresi.
@@ -362,11 +420,13 @@ namespace NebulaApp
         for (int k = 0; k < 5 && hidden; ++k) hidden = Occluded(eye, ro, d.corners[k] * d.maxRadius);
         if (hidden) return;
 
-        // Ekran hatası: ρ = ε K / D; normal haritası tekselinin ekran boyu texel K / D.
+        // Ekran hatası ρ = ε K / D ve normal haritası tekselinin ekran boyu texel K / D eşiği aştığında bölünür; eşdeğer olarak
+        // sınır küresine uzaklık bölünme uzaklığının (D) altına inince.
         const double distance = std::max(Length(rel) - d.radius, 1e-3);
         const double K = frame.viewportHeight / (2.0 * std::tan(std::max(frame.fovYRadians, 1e-3f) * 0.5));
         const double texel = d.cell * N / (T - 1);
-        const bool split = node.level < MaxLevel && (d.error * K / distance > Tau || texel * K / distance > TexelPixels);
+        const double splitDistance = node.level < MaxLevel ? std::max(d.error * K / Tau, texel * K / TexelPixels) : 0.0;
+        const bool split = distance < splitDistance;
         if (split)
         {
             bool ready = true;
@@ -384,11 +444,15 @@ namespace NebulaApp
                 }
                 Node& c = *node.children[q];
                 c.lastUsed = m_frame;
-                if (!c.mesh) { Request(planet, c); ready = false; }
+                if (!c.mesh) { Request(planet, c, splitDistance / distance); ready = false; }
             }
             if (ready)
             {
-                for (auto& c : node.children) Visit(planet, *c, frame, center, out);
+                for (int q = 0; q < 4; ++q)
+                {
+                    const ParentInfo info{ &node, distance, splitDistance, q };
+                    Visit(planet, *node.children[q], frame, center, info, out);
+                }
                 return;
             }
         }
@@ -399,7 +463,18 @@ namespace NebulaApp
             for (const auto& c : node.children) if (c && (c->Busy() || c->LastUsedInSubtree() + 600 > m_frame)) stale = false;
             if (stale) for (auto& c : node.children) c.reset();
         }
-        out.push_back({ node.mesh, node.normalMap, world, d.radius });
+        Chunk chunk;
+        chunk.mesh = node.mesh;
+        chunk.normalMap = node.normalMap;
+        chunk.center = world;
+        chunk.radius = d.radius;
+        if (parent.node)
+        {
+            chunk.parentNormalMap = parent.node->normalMap;
+            chunk.morph = MorphFactor(parent.distance, parent.split, splitDistance);
+            chunk.quadrant = parent.quadrant;
+        }
+        out.push_back(std::move(chunk));
     }
 
     void PlanetRenderer::Select(const std::string& meshName, const Nebula::Entity& body, const FrameContext& frame, std::vector<Chunk>& out)
@@ -471,7 +546,8 @@ namespace NebulaApp
 
         const DVec3 center = body.transform.position;
         const size_t before = out.size();
-        for (auto& root : planet.roots) Visit(planet, *root, frame, center, out);
+        for (auto& root : planet.roots) Visit(planet, *root, frame, center, ParentInfo{}, out);
+        StartRequests();   // istekler yalnız bu gezegenin düğümlerine işaret eder
         m_stats.drawn += out.size() - before;
         m_stats.pending += planet.pending.size();
         for (auto& root : planet.roots) m_stats.nodes += root->Count();

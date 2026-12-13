@@ -53,7 +53,7 @@ Her aşamanın sonunda şunlar yapılır:
 - Testler: teksel değeri bağımsız hesapla 3e-8 içinde uyuşuyor, komşu öbek kenar tekselleri aynı. `FloatToHalf` 70 milyon değerde F16C ile bit bit aynı.
 - Yan iyileştirme: `Texture` artık piksellerin CPU kopyasını tutmuyor (8k renk haritasında ~128 MB RAM kazancı).
 
-## Aşama 2: LOD geçişleri — geomorphing (kullanıcı seçimi: "katmanlı geçiş" = c)
+## Aşama 2: LOD geçişleri — geomorphing (kullanıcı seçimi: "katmanlı geçiş" = c) — bitti (2026-12-13)
 **Yöntem:** Ulrich 2002 §5 ve Cozzi & Ring böl. 14.
 - Öbeğin her köşesi, ebeveyn öbekteki karşılık konumuna doğru bir "morph" farkı taşır.
 - Köşe gölgelendiricisi, ekran hatasına bağlı t ∈ [0, 1] katsayısıyla iki konum arasında ara değerler.
@@ -61,6 +61,25 @@ Her aşamanın sonunda şunlar yapılır:
 
 **Kabul ölçütleri:**
 - Yaklaşırken ya da uzaklaşırken art arda iki kare arasında ekran uzayında sıçrama ≤ 1 piksel. Yeniden oynatılan kamera yolunda kare farkıyla ölçülür.
+
+**Sonuç:**
+- Köşe başına morph farkı: çift (i, j) köşede 0; tek köşede kendi kenarının ya da a–d köşegeninin ortası (ebeveynin üçgen yüzeyi).
+  Etek köşeleri kenar köşesinin farkını taşır. Köşe 13 float: konum, normal, renk UV'si, normal haritası UV'si, morph.
+- Öbek katsayısı m = clamp((d_ebeveyn − D_öbek) / (D_ebeveyn − D_öbek)). Bölünmenin olduğu uzaklıkta m = 1 (ebeveyn şekli),
+  öbeğin kendi bölünme uzaklığında m = 0. Gölge geçişi de aynı morph'u uygular.
+- Normal haritası, ebeveynin haritasıyla (çeyreğine düşen UV'den) aynı m ile karıştırılır; vMF pürüzlülüğü karışım sonrasında hesaplanır.
+- Testler: m = 1'de öbek şekli ebeveyn yüzeyine 0,2 mm içinde oturuyor; çift köşe farkı 0; ebeveyn UV dönüşümü hatasız; MorphFactor sınırları.
+- Kabul ölçütü ölçüm yöntemi değişti: kare farkı yerine geometrik testler (m = 1 sürekliliği) kullanıldı, çünkü inişte kare farkının çoğu
+  kameranın gerçek hareketinden gelir. −78 m/s inişte 30 karede 8×8 blok farkı düzenli (en çok 52/255), sıçrama tepesi yok.
+- Kurma sırası önceliklendirildi: öncelik = ebeveynin bölünme uzaklığı / uzaklığı, en çok (çekirdek − 1) eşzamanlı iş. Açılışta kameranın
+  önündeki ayrıntı ~2 s'de tamam (önce ~4,5 s). Öbek normal haritası 16×16 teksel karolarla, karo başına krater süzgeciyle kuruluyor
+  (kurma ~20 ms; sonuç değişmedi).
+- Yan düzeltme: uzak izdüşüm kesitlerinin örtüşmesi %0,1'den %2'ye çıkarıldı. Kesit sınırında gök görünen tek piksellik delikler
+  30 karede 316'dan 4'e indi (geomorph'tan bağımsız; morph kapalıyken de vardı).
+- Geliştirici modunda FPS altında LOD sayaçları (öbek, çizilen, bekleyen, kurulan).
+
+**İzleyen iş (sonraya):** Öbek normal haritasının GPU compute ile üretilmesi (kurma süresinin asıl çözümü). Aynı CPU yoluyla
+karşılaştırma testi yapılır.
 
 ## Aşama 3: Fizik hesaplama arka ucu (CPU / GPU seçimli)
 Sahne ayarına `gravityBackend = Cpu | Gpu` eklenir. Yalnızca önerilen hesaplar çift yollu yazılır:

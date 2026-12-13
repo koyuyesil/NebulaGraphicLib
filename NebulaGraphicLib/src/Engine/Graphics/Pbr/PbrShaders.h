@@ -31,12 +31,16 @@
 //   11    doku var mı: taban, metal-pürüzlülük, normal, örtme
 //   12    x = yayılım dokusu var mı, y = üç düzlemli izdüşüm, z = alfa kesme eşiği (0: kapalı), w = gölge alır
 // Kare sabitleri (b1, f[64]): bkz. PbrRenderer.h.
-// Nesne uzayı normal haritası varyantı (objectNormals = true, OBJECT_NORMALS 1): köşede ikinci doku koordinatı (TEXCOORD1 /
-// konum 3) vardır; normal dokusu (t2) bu koordinatla, kenara sıkıştıran örnekleyiciyle (s3) okunur ve doğrusal [−1, 1]
+// LOD öbeği varyantı (lodChunk = true; OBJECT_NORMALS 1, GEOMORPH 1; köşe düzeni LitVertexChunkLayout):
+//  - Geomorph (Ulrich 2002 §5): köşe = konum + morph farkı (TEXCOORD2 / konum 4) × m, m = d[13].x. Farkın ucu ebeveyn
+//    öbeğin aynı noktadaki yüzeyidir: m = 1 öbeği ebeveyn şeklinde, m = 0 kendi şeklinde gösterir. Gölge geçişi de aynısını yapar.
+//    d[13].yz = öbeğin ebeveyn içindeki çeyreği (0/1), d[13].w = ebeveyn normal haritası var (t5).
+//  - Nesne uzayı normal haritası: köşede ikinci doku koordinatı (TEXCOORD1 / konum 3) vardır; normal dokusu (t2) bu koordinatla, kenara sıkıştıran örnekleyiciyle (s3) okunur ve doğrusal [−1, 1]
 // nesne uzayı normallerinin normalleştirilmemiş kutu süzgeçli ortalaması olarak yorumlanır (RGBA16F). Ortalamanın boyu
 // |n̄| < 1 normal dağılımının genişliğidir: von Mises–Fisher yaklaşımıyla pürüzlülüğe eklenir (Han ve ark. 2007, "Frequency
 // Domain Normal Map Filtering"; Neubelt & Pettineo 2013, "Crafting a Next-Gen Material Pipeline for The Order: 1886";
 // Real-Time Rendering 4. bs. §9.13.1): κ = (3r − r³) / (1 − r²), α'² = α² + 2/κ (Toksvig 2005 düzeltmesinin GGX karşılığı).
+// Geomorph sırasında öbeğin ve ebeveynin ortalama normalleri m ile doğrusal karışır (ikisi de ortalama: karışım da ortalamadır).
 // Dokular: t0 taban (sRGB), t1 metal-pürüzlülük (G = pürüzlülük, B = metallik), t2 normal, t3 örtme (R),
 //          t4 yayılım (sRGB); t8 gölge haritası.
 
@@ -46,7 +50,7 @@
 
 namespace Nebula::Pbr
 {
-    inline ShaderDescription CreatePbrShaderHLSL(bool objectNormals = false)
+    inline ShaderDescription CreatePbrShaderHLSL(bool lodChunk = false)
     {
         static const std::string common = R"hlsl(
 cbuffer DrawData : register(b0) { float4 d[16]; };
@@ -56,6 +60,9 @@ struct VSInput
     float3 Position : POSITION; float3 Normal : NORMAL; float2 UV : TEXCOORD0;
 #if OBJECT_NORMALS
     float2 UV1 : TEXCOORD1;
+#endif
+#if GEOMORPH
+    float3 Morph : TEXCOORD2;
 #endif
 };
 struct VSOutput
@@ -75,12 +82,16 @@ VSOutput VSMain(VSInput input)
     // Sütun ana matrisler: float4x4(c0..c3) devrik yerleşir, mul(v, M) == M · v.
     float4x4 model = float4x4(d[0], d[1], d[2], d[3]);
     float4x4 viewProj = float4x4(f[0], f[1], f[2], f[3]);
-    float4 world = mul(float4(input.Position, 1.0f), model);
+    float3 position = input.Position;
+#if GEOMORPH
+    position += input.Morph * d[13].x;
+#endif
+    float4 world = mul(float4(position, 1.0f), model);
     VSOutput o;
     o.Position = mul(world, viewProj);
     o.Position.z = o.Position.z * 0.5f + o.Position.w * 0.5f; // GL [-1,1] -> D3D [0,1]
     o.World = world.xyz;
-    o.Local = input.Position;
+    o.Local = position;
     o.LocalNormal = input.Normal;
     o.UV = input.UV * d[9].w;
 #if OBJECT_NORMALS
@@ -102,6 +113,7 @@ Texture2D<float> ShadowMap : register(t8);
 SamplerState MaterialSampler : register(s1);
 SamplerComparisonState ShadowSampler : register(s2);
 SamplerState MaterialClampSampler : register(s3);
+Texture2D TexParentNormal : register(t5);
 
 static const float PI = 3.14159265358979f;
 
@@ -202,6 +214,17 @@ float4 PSMain(VSOutput input) : SV_TARGET
     if (d[11].z > 0.5f)
     {
         float3 avg = TexNormal.Sample(MaterialClampSampler, input.UV1).xyz;
+#if GEOMORPH
+        if (d[13].w > 0.5f)
+        {
+            // Ebeveyn haritasında aynı nokta: teksel merkezli UV → öbek kesri → ebeveyn kesri → ebeveyn UV'si.
+            float w, h;
+            TexNormal.GetDimensions(w, h);
+            float2 fr = (input.UV1 * w - 0.5f) / (w - 1.0f);
+            float2 up = (0.5f + (d[13].yz + fr) * 0.5f * (w - 1.0f)) / w;
+            avg = lerp(avg, TexParentNormal.Sample(MaterialClampSampler, up).xyz, d[13].x);
+        }
+#endif
         float r = length(avg);
         if (r > 1e-4f)
         {
@@ -279,12 +302,12 @@ float4 PSMain(VSOutput input) : SV_TARGET
 }
 )hlsl";
 
-        const std::string define = objectNormals ? "#define OBJECT_NORMALS 1\n" : "#define OBJECT_NORMALS 0\n";
+        const std::string define = lodChunk ? "#define OBJECT_NORMALS 1\n#define GEOMORPH 1\n" : "#define OBJECT_NORMALS 0\n#define GEOMORPH 0\n";
         return { ShaderLanguage::HLSL, define + vertex, define + pixel,
-            objectNormals ? "PBR Surface Shader, object normals (HLSL)" : "PBR Surface Shader (HLSL)" };
+            lodChunk ? "PBR Surface Shader, LOD chunk (HLSL)" : "PBR Surface Shader (HLSL)" };
     }
 
-    inline ShaderDescription CreatePbrShaderGLSL(bool objectNormals = false)
+    inline ShaderDescription CreatePbrShaderGLSL(bool lodChunk = false)
     {
         static const char* vertex = R"glsl(#version 330 core
 layout(location = 0) in vec3 a_Position;
@@ -292,6 +315,9 @@ layout(location = 1) in vec3 a_Normal;
 layout(location = 2) in vec2 a_UV;
 #if OBJECT_NORMALS
 layout(location = 3) in vec2 a_UV1;
+#endif
+#if GEOMORPH
+layout(location = 4) in vec3 a_Morph;
 #endif
 uniform vec4 u_Data[16];
 uniform vec4 u_Frame[64];
@@ -304,9 +330,13 @@ void main()
 {
     mat4 model = mat4(u_Data[0], u_Data[1], u_Data[2], u_Data[3]);
     mat4 viewProj = mat4(u_Frame[0], u_Frame[1], u_Frame[2], u_Frame[3]);
-    vec4 world = model * vec4(a_Position, 1.0);
+    vec3 position = a_Position;
+#if GEOMORPH
+    position += a_Morph * u_Data[13].x;
+#endif
+    vec4 world = model * vec4(position, 1.0);
     v_World = world.xyz;
-    v_Local = a_Position;
+    v_Local = position;
     v_LocalNormal = a_Normal;
     v_UV = a_UV * u_Data[9].w;
 #if OBJECT_NORMALS
@@ -331,6 +361,7 @@ uniform sampler2D u_Tex1; // metal-pürüzlülük
 uniform sampler2D u_Tex2; // normal
 uniform sampler2D u_Tex3; // örtme
 uniform sampler2D u_Tex4; // yayılım
+uniform sampler2D u_Tex5; // ebeveyn öbeğin normal haritası (geomorph)
 uniform sampler2DShadow u_ShadowMap;
 out vec4 FragColor;
 
@@ -431,6 +462,15 @@ void main()
     if (u_Data[11].z > 0.5)
     {
         vec3 avg = texture(u_Tex2, v_UV1).xyz;
+#if GEOMORPH
+        if (u_Data[13].w > 0.5)
+        {
+            float w = float(textureSize(u_Tex2, 0).x);
+            vec2 fr = (v_UV1 * w - 0.5) / (w - 1.0);
+            vec2 up = (0.5 + (u_Data[13].yz + fr) * 0.5 * (w - 1.0)) / w;
+            avg = mix(avg, texture(u_Tex5, up).xyz, u_Data[13].x);
+        }
+#endif
         float r = length(avg);
         if (r > 1e-4)
         {
@@ -509,22 +549,33 @@ void main()
         auto withDefine = [&](const char* source) {
             std::string s = source;
             const size_t eol = s.find('\n') + 1;
-            return s.insert(eol, objectNormals ? "#define OBJECT_NORMALS 1\n" : "#define OBJECT_NORMALS 0\n");
+            return s.insert(eol, lodChunk ? "#define OBJECT_NORMALS 1\n#define GEOMORPH 1\n" : "#define OBJECT_NORMALS 0\n#define GEOMORPH 0\n");
         };
         return { ShaderLanguage::GLSL, withDefine(vertex), withDefine(fragment),
-            objectNormals ? "PBR Surface Shader, object normals (GLSL)" : "PBR Surface Shader (GLSL)" };
+            lodChunk ? "PBR Surface Shader, LOD chunk (GLSL)" : "PBR Surface Shader (GLSL)" };
     }
 
     // Gölge haritası derinlik geçişi: d[0..3] = ışık görüş-izdüşüm × model. Renk çıkışı yoktur.
-    inline ShaderDescription CreateShadowShaderHLSL()
+    // geomorph = true: LOD öbeği (LitVertexChunkLayout), köşe = konum + morph farkı × d[13].x (yüzeyle aynı şekil).
+    inline ShaderDescription CreateShadowShaderHLSL(bool geomorph = false)
     {
         static const std::string vertex = R"hlsl(
 cbuffer DrawData : register(b0) { float4 d[16]; };
-struct VSInput { float3 Position : POSITION; };
+struct VSInput
+{
+    float3 Position : POSITION;
+#if GEOMORPH
+    float3 Morph : TEXCOORD2;
+#endif
+};
 float4 VSMain(VSInput input) : SV_POSITION
 {
     float4x4 mvp = float4x4(d[0], d[1], d[2], d[3]);
-    float4 p = mul(float4(input.Position, 1.0f), mvp);
+    float3 position = input.Position;
+#if GEOMORPH
+    position += input.Morph * d[13].x;
+#endif
+    float4 p = mul(float4(position, 1.0f), mvp);
     p.z = p.z * 0.5f + p.w * 0.5f;
     return p;
 }
@@ -532,23 +583,33 @@ float4 VSMain(VSInput input) : SV_POSITION
         static const std::string pixel = R"hlsl(
 void PSMain() {}
 )hlsl";
-        return { ShaderLanguage::HLSL, vertex, pixel, "Shadow Depth Shader (HLSL)" };
+        const std::string define = geomorph ? "#define GEOMORPH 1\n" : "#define GEOMORPH 0\n";
+        return { ShaderLanguage::HLSL, define + vertex, define + pixel,
+            geomorph ? "Shadow Depth Shader, LOD chunk (HLSL)" : "Shadow Depth Shader (HLSL)" };
     }
 
-    inline ShaderDescription CreateShadowShaderGLSL()
+    inline ShaderDescription CreateShadowShaderGLSL(bool geomorph = false)
     {
-        static const char* vertex = R"glsl(#version 330 core
+        static const char* vertexBody = R"glsl(
 layout(location = 0) in vec3 a_Position;
+#if GEOMORPH
+layout(location = 4) in vec3 a_Morph;
+#endif
 uniform vec4 u_Data[16];
 void main()
 {
     mat4 mvp = mat4(u_Data[0], u_Data[1], u_Data[2], u_Data[3]);
-    gl_Position = mvp * vec4(a_Position, 1.0);
+    vec3 position = a_Position;
+#if GEOMORPH
+    position += a_Morph * u_Data[13].x;
+#endif
+    gl_Position = mvp * vec4(position, 1.0);
 }
 )glsl";
+        const std::string vertex = std::string("#version 330 core\n") + (geomorph ? "#define GEOMORPH 1" : "#define GEOMORPH 0") + vertexBody;
         static const char* fragment = R"glsl(#version 330 core
 void main() {}
 )glsl";
-        return { ShaderLanguage::GLSL, vertex, fragment, "Shadow Depth Shader (GLSL)" };
+        return { ShaderLanguage::GLSL, vertex, fragment, geomorph ? "Shadow Depth Shader, LOD chunk (GLSL)" : "Shadow Depth Shader (GLSL)" };
     }
 }

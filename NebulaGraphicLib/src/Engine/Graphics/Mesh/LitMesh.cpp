@@ -43,10 +43,11 @@ namespace Nebula::Geometry
         };
     }
 
-    std::vector<VertexAttribute> LitVertexUV1Layout()
+    std::vector<VertexAttribute> LitVertexChunkLayout()
     {
         std::vector<VertexAttribute> layout = LitVertexLayout();
         layout.push_back({ VertexAttributeSemantic::TexCoord1, 3, 8 * sizeof(float), 2 });
+        layout.push_back({ VertexAttributeSemantic::TexCoord2, 4, 10 * sizeof(float), 3 });
         return layout;
     }
 

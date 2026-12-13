@@ -507,6 +507,16 @@ int main(int argc, char** argv)
                         const ImVec2 size = ImGui::CalcTextSize(text);
                         ImGui::GetForegroundDrawList()->AddText(ImVec2(io.DisplaySize.x - size.x - 12.0f * dpiScale, 8.0f * dpiScale),
                             IM_COL32(255, 255, 255, 200), text);
+                        // Geliştirici: gezegen LOD öbek sayıları (ağaçtaki, çizilen, kurulmayı bekleyen, toplam kurulan).
+                        const PlanetRenderer::Stats ps = view.Pbr().PlanetStats();
+                        if ((settings.developerMode || cl.developer) && ps.nodes > 0)
+                        {
+                            char lod[96];
+                            std::snprintf(lod, sizeof(lod), "LOD: %zu öbek, %zu çizilen, %zu bekleyen, %zu kurulan", ps.nodes, ps.drawn, ps.pending, ps.built);
+                            const ImVec2 ls = ImGui::CalcTextSize(lod);
+                            ImGui::GetForegroundDrawList()->AddText(ImVec2(io.DisplaySize.x - ls.x - 12.0f * dpiScale, 8.0f * dpiScale + size.y + 2.0f * dpiScale),
+                                IM_COL32(255, 255, 255, 160), lod);
+                        }
                     }
                     ui.Render();
                     renderer.EndFrame();

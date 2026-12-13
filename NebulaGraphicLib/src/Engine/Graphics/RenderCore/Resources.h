@@ -35,7 +35,8 @@ namespace Nebula
         TexCoord0,
         Color0,
         Tangent,
-        TexCoord1   // ikinci doku koordinatı (HLSL TEXCOORD1)
+        TexCoord1,  // ikinci doku koordinatı (HLSL TEXCOORD1)
+        TexCoord2   // üçüncü (HLSL TEXCOORD2), ör. geomorph farkı
     };
 
     enum class TextureFormat

@@ -21,6 +21,16 @@
 //    ayrıntıyı ortalar, örtüşme (aliasing) olmaz. Ortalamanın kısalan boyu gölgelendiricide pürüzlülüğe çevrilir
 //    (PbrShaders.h, vMF / Toksvig). Kaynak: Cozzi & Ring böl. 12–13 (öbek başına normal haritası), Real-Time Rendering
 //    4. bs. §6.2.2 (mip) ve §9.13.1 (normal dağılımı süzme).
+//  - Geomorph (Ulrich 2002 §5; Cozzi & Ring böl. 14): her köşe, ebeveyn öbeğin aynı noktadaki yüzeyine giden farkı taşır
+//    (ızgaranın çift dizinli köşelerinde 0; tek dizinlilerde ebeveynin kenar ya da köşegen ortası). Çizimde köşe =
+//    konum + fark × m. Bölünme uzaklığı D = max(ε K / τ, teksel K / TexelPixels) (sınır küresine uzaklık D'nin altına
+//    inince öbek bölünür). Öbek başına m = (d_ebeveyn − D_öbek) / (D_ebeveyn − D_öbek), [0, 1]'e sıkıştırılmış:
+//    öbek göründüğü anda d_ebeveyn = D_ebeveyn → m = 1 (ebeveyn şekli; sıçrama yok); öbek bölünürken d_öbek = D_öbek ve
+//    d_ebeveyn ≤ d_öbek → m = 0 (kendi şekli; çocukları m = 1 ile tam bu şekli gösterir). Birleşme de tersinden sıçramasızdır.
+//    Komşu öbeklerin m'si farklı olabilir; aradaki dar çatlakları etekler örter (Ulrich §4–5). Normal haritası da ebeveynin
+//    haritasıyla aynı m ile karışır (PbrShaders.h).
+//  - Kurulum sırası: karede istenen öbekler önceliğe göre başlatılır (öncelik = ebeveynin bölünme uzaklığı / ebeveynin
+//    uzaklığı: eşiği en çok aşılmış, yani en gecikmiş ayrıntı önce; kökler en önde).
 //  - Öbekler arka iş parçacıklarında kurulur (CPU veri hazırlar), GPU'ya ana iş parçacığında yüklenir. Bir öbeğin
 //    dört çocuğu hazır olana kadar kendisi çizilir. Uzun süre kullanılmayan alt ağaçlar silinir.
 // Konum: cisim nesnesinin konumu (dönüşü yok sayılır; kraterler ve topoğrafya yerel eksendedir, fizik de böyle).
@@ -56,6 +66,9 @@ namespace NebulaApp
         {
             std::shared_ptr<Nebula::Mesh> mesh;
             std::shared_ptr<Nebula::Texture> normalMap;   // nesne uzayı, normalleştirilmemiş ortalama (RGBA16F)
+            std::shared_ptr<Nebula::Texture> parentNormalMap; // geomorph: ebeveynin haritası (kökte yok)
+            double morph = 0.0;                           // geomorph katsayısı m (1: ebeveyn şekli)
+            int quadrant = 0;                             // ebeveyn içindeki çeyrek: bit 0 s yönü, bit 1 t yönü
             DVec3 center;        // dünya
             double radius = 0.0; // sınır küresi
         };
@@ -83,12 +96,23 @@ namespace NebulaApp
             double s0, double t0, double size, double center[3], double* error = nullptr, std::vector<float>* normals = nullptr);
         // Normal haritası dokusunun koordinatı: öbek içi kesir f ∈ [0, 1] → teksel merkezleri öbek kenarlarına oturur.
         static double NormalUV(double f) { return (0.5 + f * (NormalTexels - 1)) / NormalTexels; }
+        // Geomorph katsayısı: ebeveynin sınır küresine uzaklık, ebeveynin ve öbeğin bölünme uzaklıkları (yukarıda).
+        static double MorphFactor(double parentDistance, double parentSplit, double ownSplit)
+        {
+            if (!(parentSplit > ownSplit)) return 0.0;   // tekdüze olmayan hata (nadir): morph aralığı yok
+            const double m = (parentDistance - ownSplit) / (parentSplit - ownSplit);
+            return m < 0.0 ? 0.0 : (m > 1.0 ? 1.0 : m);
+        }
 
     private:
         struct Planet;
         struct Node;
-        void Visit(Planet& planet, Node& node, const FrameContext& frame, const DVec3& center, std::vector<Chunk>& out);
-        void Request(Planet& planet, Node& node);
+        struct ParentInfo { const Node* node = nullptr; double distance = 0.0, split = 0.0; int quadrant = 0; };
+        void Visit(Planet& planet, Node& node, const FrameContext& frame, const DVec3& center, const ParentInfo& parent, std::vector<Chunk>& out);
+        void Request(Planet& planet, Node& node, double priority);
+        void StartRequests();
+        struct PendingRequest { Planet* planet; Node* node; double priority; };
+        std::vector<PendingRequest> m_requests;   // bu karede istenenler (StartRequests'te başlatılır)
 
         Nebula::Renderer* m_renderer = nullptr;
         std::map<std::string, std::unique_ptr<Planet>> m_planets;

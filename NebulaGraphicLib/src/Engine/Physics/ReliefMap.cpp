@@ -80,19 +80,45 @@ namespace Nebula
         CatmullRom(y - fy, wy, dwy);
         const int64_t i0 = static_cast<int64_t>(fx) - 1, j0 = static_cast<int64_t>(fy) - 1;
         double v = 0.0, vx = 0.0, vy = 0.0;
-        for (int b = 0; b < 4; ++b)
+        const int64_t W = m_width, H = m_height;
+        if (j0 >= 0 && j0 + 3 < H)
         {
-            double row = 0.0, rowDx = 0.0;
+            // Kutuplardan uzak (sık yol): dört sütunun sarılmış dizini bir kez hesaplanır. Toplama sırası aşağıdakiyle aynı.
+            int64_t cols[4];
             for (int a = 0; a < 4; ++a)
             {
-                const double s = Value(i0 + a, j0 + b);
-                row += wx[a] * s;
-                rowDx += dwx[a] * s;
+                int64_t i = (i0 + a) % W;
+                cols[a] = i < 0 ? i + W : i;
             }
-            v += wy[b] * row;
-            vx += wy[b] * rowDx;
-            vy += dwy[b] * row;
+            for (int b = 0; b < 4; ++b)
+            {
+                const uint16_t* line = &m_data[static_cast<size_t>((j0 + b) * W)];
+                double row = 0.0, rowDx = 0.0;
+                for (int a = 0; a < 4; ++a)
+                {
+                    const double s = static_cast<double>(line[cols[a]]);
+                    row += wx[a] * s;
+                    rowDx += dwx[a] * s;
+                }
+                v += wy[b] * row;
+                vx += wy[b] * rowDx;
+                vy += dwy[b] * row;
+            }
         }
+        else
+            for (int b = 0; b < 4; ++b)
+            {
+                double row = 0.0, rowDx = 0.0;
+                for (int a = 0; a < 4; ++a)
+                {
+                    const double s = Value(i0 + a, j0 + b);
+                    row += wx[a] * s;
+                    rowDx += dwx[a] * s;
+                }
+                v += wy[b] * row;
+                vx += wy[b] * rowDx;
+                vy += dwy[b] * row;
+            }
         // x = (λ + π) W / 2π  →  dx/dλ = W / 2π;  y = (π/2 − φ) H / π  →  dy/dφ = −H / π.
         if (dLon) *dLon = m_scale * vx * (m_width / (2.0 * Pi));
         if (dLat) *dLat = -m_scale * vy * (m_height / Pi);

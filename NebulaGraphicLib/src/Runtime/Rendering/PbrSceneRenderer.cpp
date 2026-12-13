@@ -95,11 +95,13 @@ namespace NebulaApp
     void PbrSceneRenderer::AddFarSlices(const FrameContext& frame, double farthest)
     {
         // Ana kesitin ötesi, uzak/yakın oranı SliceRatio olan kesitlerle kaplanır (Cozzi & Ring §6.4). Komşu kesitler
-        // %0,1 örtüşür: sınırdaki üçgenlerde kırpma çatlağı kalmaz (yakın kesit sonra çizildiği için örtüşmede o kazanır).
+        // SliceOverlap kadar örtüşür (yakın kesit sonra çizildiği için örtüşmede o kazanır). Ölçüm (2026-12-13, 3,7 km'den
+        // iniş, 30 kare): %0,1 örtüşmede kesit sınırı boyunca gök görünen tek piksellik delikler kaldı (316), %2'de 4.
         if (frame.orthographic || frame.farPlane <= 0.0f || farthest <= frame.farPlane) return;
         constexpr double SliceRatio = 1000.0;
+        constexpr double SliceOverlap = 0.98;
         std::vector<Nebula::Pbr::FrustumSlice> slices;
-        double nearPlane = frame.farPlane * 0.999;
+        double nearPlane = frame.farPlane * SliceOverlap;
         while (nearPlane < farthest && slices.size() < 16)
         {
             const double farPlane = nearPlane * SliceRatio;
@@ -109,7 +111,7 @@ namespace NebulaApp
             s.nearPlane = float(nearPlane);
             s.farPlane = float(farPlane);
             slices.push_back(s);
-            nearPlane = farPlane * 0.999;
+            nearPlane = farPlane * SliceOverlap;
         }
         m_pbr.SetFarSlices(std::move(slices));
     }
@@ -190,12 +192,16 @@ namespace NebulaApp
                 item.receiveShadows = mr.receiveShadows;
                 item.doubleSided = false;
                 // Gölgelenme öbeğin kendi nesne uzayı normal haritasıyla (PlanetRenderer.h); malzemenin normal dokusu yerine.
-                item.material.objectSpaceNormals = true;
+                item.material.lodChunk = true;
                 for (const PlanetRenderer::Chunk& c : m_chunks)
                 {
                     const Vec3 t = ToFloat(c.center - frame.origin);
                     item.mesh = c.mesh;
                     item.material.textures[Nebula::Pbr::NormalSlot] = c.normalMap;
+                    item.morph = float(c.morph);
+                    item.parentNormalMap = c.parentNormalMap;
+                    item.parentQuadrant[0] = float(c.quadrant & 1);
+                    item.parentQuadrant[1] = float(c.quadrant >> 1);
                     const Mat4 model = Mat4::Translation(t);
                     std::memcpy(item.model, model.m, sizeof(item.model));
                     item.boundsCenter[0] = t.x; item.boundsCenter[1] = t.y; item.boundsCenter[2] = t.z;

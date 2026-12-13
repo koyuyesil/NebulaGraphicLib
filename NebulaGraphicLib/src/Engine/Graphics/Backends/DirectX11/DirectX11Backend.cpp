@@ -1102,6 +1102,7 @@ namespace Nebula
                 case VertexAttributeSemantic::Color0: e.SemanticName = "COLOR"; break;
                 case VertexAttributeSemantic::Tangent: e.SemanticName = "TANGENT"; break;
                 case VertexAttributeSemantic::TexCoord1: e.SemanticName = "TEXCOORD"; e.SemanticIndex = 1; break;
+                case VertexAttributeSemantic::TexCoord2: e.SemanticName = "TEXCOORD"; e.SemanticIndex = 2; break;
                 }
                 static const DXGI_FORMAT formats[] = { DXGI_FORMAT_R32_FLOAT, DXGI_FORMAT_R32G32_FLOAT, DXGI_FORMAT_R32G32B32_FLOAT, DXGI_FORMAT_R32G32B32A32_FLOAT };
                 e.Format = formats[std::clamp(a.componentCount, 1u, 4u) - 1];

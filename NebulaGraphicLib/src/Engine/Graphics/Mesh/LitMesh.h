@@ -15,10 +15,10 @@ namespace Nebula::Geometry
     // Konumlar 0, 1, 2 (GLSL location; HLSL POSITION, NORMAL, TEXCOORD0).
     constexpr uint32_t LitVertexFloats = 8;
     std::vector<VertexAttribute> LitVertexLayout();
-    // Aynı düzen + ikinci doku koordinatı (konum 3; HLSL TEXCOORD1) = 10 float, 40 bayt. Nesne uzayı normal haritası
-    // kendi koordinatıyla örneklenen mesh'ler için (ör. gezegen öbekleri: renk eşdikdörtgen UV, normal öbek UV'si).
-    constexpr uint32_t LitVertexUV1Floats = 10;
-    std::vector<VertexAttribute> LitVertexUV1Layout();
+    // LOD öbeği düzeni: aynı düzen + ikinci doku koordinatı (konum 3, HLSL TEXCOORD1; öbeğin normal haritası) + geomorph
+    // farkı (konum 4, HLSL TEXCOORD2; köşeden ebeveyn öbeğin aynı noktadaki yüzeyine) = 13 float, 52 bayt.
+    constexpr uint32_t LitVertexChunkFloats = 13;
+    std::vector<VertexAttribute> LitVertexChunkLayout();
 
     struct LitMeshInfo
     {

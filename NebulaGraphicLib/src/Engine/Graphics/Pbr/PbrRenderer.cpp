@@ -92,9 +92,12 @@ namespace Nebula::Pbr
         shadow.inputLayout = { { VertexAttributeSemantic::Position, 0, 0, 3 } };
         m_surfaceMaterial = renderer.CreateMaterial(renderer.CreateShader(surface));
         m_shadowMaterial = renderer.CreateMaterial(renderer.CreateShader(shadow));
-        ShaderDescription objectNormals = d3d ? CreatePbrShaderHLSL(true) : CreatePbrShaderGLSL(true);
-        objectNormals.inputLayout = Geometry::LitVertexUV1Layout();
-        m_objectNormalMaterial = renderer.CreateMaterial(renderer.CreateShader(objectNormals));
+        ShaderDescription chunk = d3d ? CreatePbrShaderHLSL(true) : CreatePbrShaderGLSL(true);
+        chunk.inputLayout = Geometry::LitVertexChunkLayout();
+        m_chunkMaterial = renderer.CreateMaterial(renderer.CreateShader(chunk));
+        ShaderDescription chunkShadow = d3d ? CreateShadowShaderHLSL(true) : CreateShadowShaderGLSL(true);
+        chunkShadow.inputLayout = { { VertexAttributeSemantic::Position, 0, 0, 3 }, { VertexAttributeSemantic::TexCoord2, 4, 10 * sizeof(float), 3 } };
+        m_chunkShadowMaterial = renderer.CreateMaterial(renderer.CreateShader(chunkShadow));
         m_shadowMap.reset();
         m_shadowMapSize = 0;
         m_stars.Initialize(renderer);
@@ -107,7 +110,8 @@ namespace Nebula::Pbr
         m_shadowMap.reset();
         m_surfaceMaterial.reset();
         m_shadowMaterial.reset();
-        m_objectNormalMaterial.reset();
+        m_chunkMaterial.reset();
+        m_chunkShadowMaterial.reset();
         m_shadowMapSize = 0;
     }
 
@@ -200,12 +204,13 @@ namespace Nebula::Pbr
             if (item.distant || !item.castShadows || !item.mesh) continue;
             DrawCommand command;
             command.mesh = item.mesh;
-            command.material = m_shadowMaterial;
+            command.material = item.material.lodChunk ? m_chunkShadowMaterial : m_shadowMaterial;
             command.firstIndex = item.firstIndex;
             command.indexCount = item.indexCount;
             float mvp[16];
             Multiply(m_lightViewProjection, item.model, mvp);
             SetMatrix(command.constants.data, 0, mvp);
+            if (item.material.lodChunk) SetVec4(command.constants.data, 13, std::clamp(item.morph, 0.0f, 1.0f), 0.0f, 0.0f, 0.0f);
             command.state = { DepthMode::TestWrite, BlendMode::Opaque, true, CullMode::None };
             renderer.Submit(std::move(command));
         }
@@ -218,7 +223,7 @@ namespace Nebula::Pbr
         const MaterialParams& m = item.material;
         DrawCommand command;
         command.mesh = item.mesh;
-        command.material = m.objectSpaceNormals ? m_objectNormalMaterial : m_surfaceMaterial;
+        command.material = m.lodChunk ? m_chunkMaterial : m_surfaceMaterial;
         command.firstIndex = item.firstIndex;
         command.indexCount = item.indexCount;
         auto& d = command.constants.data;
@@ -233,6 +238,12 @@ namespace Nebula::Pbr
         SetVec4(d, 11, has(BaseColorSlot), has(MetalRoughSlot), has(NormalSlot), has(OcclusionSlot));
         SetVec4(d, 12, has(EmissiveSlot), m.triplanar ? 1.0f : 0.0f, m.alphaCutoff, item.receiveShadows && !item.distant ? 1.0f : 0.0f);
         for (size_t t = 0; t < MaterialSlotCount; ++t) command.textures[t] = m.textures[t];
+        static_assert(MaterialSlotCount < MaxMaterialTextures, "t5: ebeveyn normal haritası");
+        if (m.lodChunk)
+        {
+            SetVec4(d, 13, std::clamp(item.morph, 0.0f, 1.0f), item.parentQuadrant[0], item.parentQuadrant[1], item.parentNormalMap ? 1.0f : 0.0f);
+            command.textures[MaterialSlotCount] = item.parentNormalMap;   // t5
+        }
         command.state = { depth, BlendMode::Opaque, false, item.doubleSided ? CullMode::None : CullMode::Back };
         renderer.Submit(std::move(command));
     }
