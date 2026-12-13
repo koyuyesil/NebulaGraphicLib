@@ -189,10 +189,13 @@ namespace NebulaApp
                 item.castShadows = mr.castShadows;
                 item.receiveShadows = mr.receiveShadows;
                 item.doubleSided = false;
+                // Gölgelenme öbeğin kendi nesne uzayı normal haritasıyla (PlanetRenderer.h); malzemenin normal dokusu yerine.
+                item.material.objectSpaceNormals = true;
                 for (const PlanetRenderer::Chunk& c : m_chunks)
                 {
                     const Vec3 t = ToFloat(c.center - frame.origin);
                     item.mesh = c.mesh;
+                    item.material.textures[Nebula::Pbr::NormalSlot] = c.normalMap;
                     const Mat4 model = Mat4::Translation(t);
                     std::memcpy(item.model, model.m, sizeof(item.model));
                     item.boundsCenter[0] = t.x; item.boundsCenter[1] = t.y; item.boundsCenter[2] = t.z;

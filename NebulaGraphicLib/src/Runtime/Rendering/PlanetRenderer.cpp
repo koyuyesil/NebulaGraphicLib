@@ -1,6 +1,7 @@
 #include "PlanetRenderer.h"
 
 #include "../../Engine/Graphics/Mesh/LitMesh.h"
+#include "../../Engine/Math/Half.h"
 #include "../../Engine/Physics/CraterTerrain.h"
 #include "../../Engine/Physics/PhysicsWorld.h"
 
@@ -17,6 +18,8 @@ namespace NebulaApp
         constexpr double Pi = 3.14159265358979323846;
         constexpr int N = PlanetRenderer::GridCells;
         constexpr int V = N + 1;
+        constexpr int T = PlanetRenderer::NormalTexels;
+        constexpr int S = PlanetRenderer::NormalSamples;
 
         // Küp yüzleri: n normal, a ve b yüz içi eksenler (a × b = n).
         constexpr double Faces[6][3][3] = {
@@ -44,6 +47,8 @@ namespace NebulaApp
         struct ChunkData
         {
             Nebula::MeshDescription mesh;
+            std::vector<float> normals;     // T² × 3, ortalama nesne uzayı normalleri (normalleştirilmemiş)
+            std::vector<std::byte> normalPixels; // aynısı RGBA16F
             D3 center;              // cisim merkezine göre
             double radius = 0.0;    // sınır küresi
             double error = 0.0;     // geometrik hata ε (m)
@@ -122,6 +127,39 @@ namespace NebulaApp
             data->cell = cell;
             data->maxRadius = maxR;
 
+            // Normal haritası: teksel (a, b) merkezi s = s0 + size a / (T − 1) (kenar teksel merkezleri öbek kenarındadır,
+            // komşu öbeklerle aynı noktalar). Teksel, kapladığı [±Δ/2]² parçasındaki S × S düzgün alt örneğin birim
+            // normallerinin ortalamasıdır (kutu süzgeci; ortalama normalleştirilmez, boyu dağılımın genişliğini taşır).
+            {
+                const double texel = size / (T - 1);
+                data->normals.resize(size_t(T) * T * 3);
+                data->normalPixels.resize(size_t(T) * T * 4 * sizeof(uint16_t));
+                uint16_t* px = reinterpret_cast<uint16_t*>(data->normalPixels.data());
+                const uint16_t one = Nebula::FloatToHalf(1.0f);
+                for (int b = 0; b < T; ++b)
+                    for (int a = 0; a < T; ++a)
+                    {
+                        D3 sum;
+                        for (int q = 0; q < S; ++q)
+                            for (int p = 0; p < S; ++p)
+                            {
+                                const double s = s0 + texel * (a + (p + 0.5) / S - 0.5);
+                                const double t = t0 + texel * (b + (q + 0.5) / S - 0.5);
+                                double n[3];
+                                surface(Direction(face, s, t), n);
+                                sum = sum + D3{ n[0], n[1], n[2] };
+                            }
+                        sum = sum * (1.0 / (S * S));
+                        const size_t k = size_t(b) * T + a;
+                        float* o = &data->normals[k * 3];
+                        o[0] = float(sum.x); o[1] = float(sum.y); o[2] = float(sum.z);
+                        px[k * 4 + 0] = Nebula::FloatToHalf(o[0]);
+                        px[k * 4 + 1] = Nebula::FloatToHalf(o[1]);
+                        px[k * 4 + 2] = Nebula::FloatToHalf(o[2]);
+                        px[k * 4 + 3] = one;
+                    }
+            }
+
             // Merkez: orta köşe; sınır küresi tüm köşeleri (etekler dahil) kapsar.
             const D3 center = pos[size_t(N / 2) * V + N / 2];
             data->center = center;
@@ -133,11 +171,11 @@ namespace NebulaApp
             // UV: boylam dikişi (±180°) öbek içinde açılmasın diye orta boylama göre sarılır (örnekleyici tekrar eder).
             const double lonMid = lon[size_t(N / 2) * V + N / 2];
             Nebula::MeshDescription& m = data->mesh;
-            m.layout = Nebula::Geometry::LitVertexLayout();
-            m.vertexStrideBytes = Nebula::Geometry::LitVertexFloats * sizeof(float);
+            m.layout = Nebula::Geometry::LitVertexUV1Layout();
+            m.vertexStrideBytes = Nebula::Geometry::LitVertexUV1Floats * sizeof(float);
             m.topology = Nebula::PrimitiveTopology::Triangles;
             const size_t skirtCount = size_t(4) * V;
-            m.vertices.reserve((size_t(V) * V + skirtCount) * Nebula::Geometry::LitVertexFloats);
+            m.vertices.reserve((size_t(V) * V + skirtCount) * Nebula::Geometry::LitVertexUV1Floats);
             double radius = 0.0;
             auto emit = [&](const D3& p, size_t k) {
                 double l = lon[k];
@@ -145,9 +183,10 @@ namespace NebulaApp
                 while (l - lonMid < -Pi) l += 2.0 * Pi;
                 const D3 r = p - center;
                 radius = std::max(radius, Len(r));
-                const float v[8] = { float(r.x), float(r.y), float(r.z), float(nrm[k].x), float(nrm[k].y), float(nrm[k].z),
-                    float((l + Pi) / (2.0 * Pi)), float((0.5 * Pi - lat[k]) / Pi) };
-                m.vertices.insert(m.vertices.end(), v, v + 8);
+                const float v[10] = { float(r.x), float(r.y), float(r.z), float(nrm[k].x), float(nrm[k].y), float(nrm[k].z),
+                    float((l + Pi) / (2.0 * Pi)), float((0.5 * Pi - lat[k]) / Pi),
+                    float(PlanetRenderer::NormalUV(double(k % V) / N)), float(PlanetRenderer::NormalUV(double(k / V) / N)) };
+                m.vertices.insert(m.vertices.end(), v, v + 10);
             };
             for (size_t k = 0; k < pos.size(); ++k) emit(pos[k], k);
             // Etek köşeleri: kenar köşelerinin radyal olarak içe indirilmiş kopyası (aynı normal ve UV).
@@ -218,6 +257,7 @@ namespace NebulaApp
         double s0 = -1.0, t0 = -1.0, size = 2.0;
         std::unique_ptr<ChunkData> data;      // kurulunca (mesh dışındaki bilgiler)
         std::shared_ptr<Nebula::Mesh> mesh;
+        std::shared_ptr<Nebula::Texture> normalMap;
         std::future<std::unique_ptr<ChunkData>> pending;
         std::unique_ptr<Node> children[4];
         uint64_t lastUsed = 0;
@@ -260,13 +300,14 @@ namespace NebulaApp
     };
 
     Nebula::MeshDescription PlanetRenderer::BuildChunkMesh(const Nebula::ColliderComponent& collider, double radius, int face,
-        double s0, double t0, double size, double center[3], double* error)
+        double s0, double t0, double size, double center[3], double* error, std::vector<float>* normals)
     {
         const Nebula::CraterTerrain::Shape shape = Nebula::CraterTerrain::MakeShape(collider, radius);
         if (!shape.Valid()) return {};
         std::unique_ptr<ChunkData> d = BuildChunk(shape, collider.reliefFrame, face, s0, t0, size);
         center[0] = d->center.x; center[1] = d->center.y; center[2] = d->center.z;
         if (error) *error = d->error;
+        if (normals) *normals = std::move(d->normals);
         return std::move(d->mesh);
     }
 
@@ -321,10 +362,11 @@ namespace NebulaApp
         for (int k = 0; k < 5 && hidden; ++k) hidden = Occluded(eye, ro, d.corners[k] * d.maxRadius);
         if (hidden) return;
 
-        // Ekran hatası: ρ = ε K / D; hücrenin ekran boyu cell K / D.
+        // Ekran hatası: ρ = ε K / D; normal haritası tekselinin ekran boyu texel K / D.
         const double distance = std::max(Length(rel) - d.radius, 1e-3);
         const double K = frame.viewportHeight / (2.0 * std::tan(std::max(frame.fovYRadians, 1e-3f) * 0.5));
-        const bool split = node.level < MaxLevel && (d.error * K / distance > Tau || d.cell * K / distance > CellPixels);
+        const double texel = d.cell * N / (T - 1);
+        const bool split = node.level < MaxLevel && (d.error * K / distance > Tau || texel * K / distance > TexelPixels);
         if (split)
         {
             bool ready = true;
@@ -357,7 +399,7 @@ namespace NebulaApp
             for (const auto& c : node.children) if (c && (c->Busy() || c->LastUsedInSubtree() + 600 > m_frame)) stale = false;
             if (stale) for (auto& c : node.children) c.reset();
         }
-        out.push_back({ node.mesh, world, d.radius });
+        out.push_back({ node.mesh, node.normalMap, world, d.radius });
     }
 
     void PlanetRenderer::Select(const std::string& meshName, const Nebula::Entity& body, const FrameContext& frame, std::vector<Chunk>& out)
@@ -407,7 +449,16 @@ namespace NebulaApp
             {
                 n->data = n->pending.get();
                 n->mesh = m_renderer->CreateMesh(n->data->mesh);
-                n->data->mesh = {};   // CPU kopyası gerekmez
+                Nebula::TextureDescription td;
+                td.width = td.height = uint32_t(T);
+                td.format = Nebula::TextureFormat::RGBA16F;
+                td.pixels = std::move(n->data->normalPixels);
+                td.generateMips = true;
+                td.clampToEdge = true;
+                td.debugName = "Planet chunk normals";
+                n->normalMap = m_renderer->CreateTexture(td);
+                n->data->mesh = {};   // CPU kopyaları gerekmez
+                n->data->normals = {};
                 ++m_uploads;
                 ++m_stats.built;
                 --m_inFlight;

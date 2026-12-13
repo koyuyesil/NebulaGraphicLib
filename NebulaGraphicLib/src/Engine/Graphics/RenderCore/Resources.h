@@ -34,7 +34,8 @@ namespace Nebula
         Normal,
         TexCoord0,
         Color0,
-        Tangent
+        Tangent,
+        TexCoord1   // ikinci doku koordinatı (HLSL TEXCOORD1)
     };
 
     enum class TextureFormat
@@ -73,6 +74,9 @@ namespace Nebula
         // Tam mip zinciri (kutu süzgeçli 2×2 indirgeme, donanımda üretilir). Uzaktan bakılan dokularda örtüşmeyi
         // (aliasing) önler; üç doğrusal + yönsüz (anisotropic) süzgeçle örneklenir (Real-Time Rendering 4. bs., §6.2.2).
         bool generateMips = true;
+        // Doku koordinatı [0, 1] dışında: tekrar (varsayılan) ya da kenara sıkıştırma. OpenGL'de dokunun kendi ayarıdır;
+        // D3D11'de örnekleyici gölgelendiricide seçilir (s1 tekrar, s3 sıkıştırma), bu alan orada yalnız bilgi amaçlıdır.
+        bool clampToEdge = false;
         std::string debugName;
     };
 

@@ -43,6 +43,13 @@ namespace Nebula::Geometry
         };
     }
 
+    std::vector<VertexAttribute> LitVertexUV1Layout()
+    {
+        std::vector<VertexAttribute> layout = LitVertexLayout();
+        layout.push_back({ VertexAttributeSemantic::TexCoord1, 3, 8 * sizeof(float), 2 });
+        return layout;
+    }
+
     MeshDescription BuildLitMeshDescription(const PrimitiveData& data, float creaseAngleDegrees, LitMeshInfo* info)
     {
         MeshDescription m;

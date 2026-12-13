@@ -42,6 +42,9 @@ namespace Nebula::Pbr
         float uvScale = 1.0f;                        // UV çarpanı; üç düzlemde metre başına tekrar
         float alphaCutoff = 0.0f;                    // 0: kapalı (glTF alphaMode MASK)
         bool triplanar = false;                      // mesh'te UV yok
+        // Normal dokusu nesne uzayında, normalleştirilmemiş ortalama normaller (RGBA16F), ikinci UV ile örneklenir.
+        // Mesh LitVertexUV1Layout biçiminde olmalıdır (PbrShaders.h, "nesne uzayı normal haritası varyantı").
+        bool objectSpaceNormals = false;
         std::array<std::shared_ptr<Texture>, MaterialSlotCount> textures{};
     };
 
@@ -147,6 +150,7 @@ namespace Nebula::Pbr
 
         std::shared_ptr<Material> m_surfaceMaterial;
         std::shared_ptr<Material> m_shadowMaterial;
+        std::shared_ptr<Material> m_objectNormalMaterial;  // nesne uzayı normal haritası varyantı
         std::shared_ptr<RenderTarget> m_shadowMap;
         int m_shadowMapSize = 0;
         FrameInput m_frame;

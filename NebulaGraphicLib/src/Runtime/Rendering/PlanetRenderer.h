@@ -15,6 +15,12 @@
 //  - Göreli merkez (RTC, Cozzi & Ring §5.3): köşeler öbek merkezine göre float; merkez double, çizimde kameraya göre.
 //  - Ayıklama: görüş hacminin yan düzlemleri (Gribb & Hartmann 2001) ve ufuk (Ring 2013, "Horizon culling": küre
 //    yarıçapı en küçük yüzey yarıçapı; öbek köşeleri en yüksek yarıçapta sınanır, içe doğru ışın da örtülü kalır).
+//  - Gölgelenme: öbek başına nesne uzayı normal haritası (NormalTexels², RGBA16F, tam mip zinciri). Her teksel, kapladığı
+//    yüzey parçasındaki analitik normallerin kutu süzgeçli ortalamasıdır (NormalSamples² alt örnek; normalleştirilmez).
+//    Köşe normali ara değerlemesinin aksine ızgaradan ince ayrıntı (krater sırtı) taşır; uzaktan bakılınca mip zinciri
+//    ayrıntıyı ortalar, örtüşme (aliasing) olmaz. Ortalamanın kısalan boyu gölgelendiricide pürüzlülüğe çevrilir
+//    (PbrShaders.h, vMF / Toksvig). Kaynak: Cozzi & Ring böl. 12–13 (öbek başına normal haritası), Real-Time Rendering
+//    4. bs. §6.2.2 (mip) ve §9.13.1 (normal dağılımı süzme).
 //  - Öbekler arka iş parçacıklarında kurulur (CPU veri hazırlar), GPU'ya ana iş parçacığında yüklenir. Bir öbeğin
 //    dört çocuğu hazır olana kadar kendisi çizilir. Uzun süre kullanılmayan alt ağaçlar silinir.
 // Konum: cisim nesnesinin konumu (dönüşü yok sayılır; kraterler ve topoğrafya yerel eksendedir, fizik de böyle).
@@ -42,12 +48,14 @@ namespace NebulaApp
         static constexpr int GridCells = 32;       // öbek kenarı başına hücre (33 × 33 köşe)
         static constexpr int MaxLevel = 20;        // Ay'da en ince hücre ~8 cm
         static constexpr double Tau = 1.0;         // izin verilen ekran hatası (piksel)
-        static constexpr double CellPixels = 6.0;  // bir hücrenin ekranda en büyük boyu (piksel; gölgelenme köşe normaliyle
-                                                   // ara değerlenir: büyük hücre krater kenarında testere dişi yapar)
+        static constexpr int NormalTexels = 128;   // öbek normal haritası kenarı (teksel; hücre başına ~4)
+        static constexpr int NormalSamples = 2;    // teksel başına kenar boyunca alt örnek (kutu süzgeci)
+        static constexpr double TexelPixels = 1.5; // normal haritası tekselinin ekranda en büyük boyu (piksel)
 
         struct Chunk
         {
             std::shared_ptr<Nebula::Mesh> mesh;
+            std::shared_ptr<Nebula::Texture> normalMap;   // nesne uzayı, normalleştirilmemiş ortalama (RGBA16F)
             DVec3 center;        // dünya
             double radius = 0.0; // sınır küresi
         };
@@ -70,8 +78,11 @@ namespace NebulaApp
 
         // GPU'suz öbek verisi (test ve araçlar): köşeler öbek merkezine göre, merkez cisim merkezine göre (center).
         // İlk (GridCells + 1)² köşe yüzey ızgarasıdır, sonrakiler etek. error: ölçülen geometrik hata (m).
+        // normals: NormalTexels² × 3 float (satır satır, t yönünde), ortalama normaller.
         static Nebula::MeshDescription BuildChunkMesh(const Nebula::ColliderComponent& collider, double radius, int face,
-            double s0, double t0, double size, double center[3], double* error = nullptr);
+            double s0, double t0, double size, double center[3], double* error = nullptr, std::vector<float>* normals = nullptr);
+        // Normal haritası dokusunun koordinatı: öbek içi kesir f ∈ [0, 1] → teksel merkezleri öbek kenarlarına oturur.
+        static double NormalUV(double f) { return (0.5 + f * (NormalTexels - 1)) / NormalTexels; }
 
     private:
         struct Planet;

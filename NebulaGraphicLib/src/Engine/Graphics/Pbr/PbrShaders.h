@@ -31,6 +31,12 @@
 //   11    doku var mı: taban, metal-pürüzlülük, normal, örtme
 //   12    x = yayılım dokusu var mı, y = üç düzlemli izdüşüm, z = alfa kesme eşiği (0: kapalı), w = gölge alır
 // Kare sabitleri (b1, f[64]): bkz. PbrRenderer.h.
+// Nesne uzayı normal haritası varyantı (objectNormals = true, OBJECT_NORMALS 1): köşede ikinci doku koordinatı (TEXCOORD1 /
+// konum 3) vardır; normal dokusu (t2) bu koordinatla, kenara sıkıştıran örnekleyiciyle (s3) okunur ve doğrusal [−1, 1]
+// nesne uzayı normallerinin normalleştirilmemiş kutu süzgeçli ortalaması olarak yorumlanır (RGBA16F). Ortalamanın boyu
+// |n̄| < 1 normal dağılımının genişliğidir: von Mises–Fisher yaklaşımıyla pürüzlülüğe eklenir (Han ve ark. 2007, "Frequency
+// Domain Normal Map Filtering"; Neubelt & Pettineo 2013, "Crafting a Next-Gen Material Pipeline for The Order: 1886";
+// Real-Time Rendering 4. bs. §9.13.1): κ = (3r − r³) / (1 − r²), α'² = α² + 2/κ (Toksvig 2005 düzeltmesinin GGX karşılığı).
 // Dokular: t0 taban (sRGB), t1 metal-pürüzlülük (G = pürüzlülük, B = metallik), t2 normal, t3 örtme (R),
 //          t4 yayılım (sRGB); t8 gölge haritası.
 
@@ -40,12 +46,18 @@
 
 namespace Nebula::Pbr
 {
-    inline ShaderDescription CreatePbrShaderHLSL()
+    inline ShaderDescription CreatePbrShaderHLSL(bool objectNormals = false)
     {
         static const std::string common = R"hlsl(
 cbuffer DrawData : register(b0) { float4 d[16]; };
 cbuffer FrameData : register(b1) { float4 f[64]; };
-struct VSInput { float3 Position : POSITION; float3 Normal : NORMAL; float2 UV : TEXCOORD0; };
+struct VSInput
+{
+    float3 Position : POSITION; float3 Normal : NORMAL; float2 UV : TEXCOORD0;
+#if OBJECT_NORMALS
+    float2 UV1 : TEXCOORD1;
+#endif
+};
 struct VSOutput
 {
     float4 Position    : SV_POSITION;
@@ -53,6 +65,7 @@ struct VSOutput
     float3 Local       : TEXCOORD1;
     float3 LocalNormal : TEXCOORD2;
     float2 UV          : TEXCOORD3;
+    float2 UV1         : TEXCOORD4;
 };
 )hlsl";
 
@@ -70,6 +83,11 @@ VSOutput VSMain(VSInput input)
     o.Local = input.Position;
     o.LocalNormal = input.Normal;
     o.UV = input.UV * d[9].w;
+#if OBJECT_NORMALS
+    o.UV1 = input.UV1;
+#else
+    o.UV1 = float2(0.0f, 0.0f);
+#endif
     return o;
 }
 )hlsl";
@@ -83,6 +101,7 @@ Texture2D TexEmissive  : register(t4);
 Texture2D<float> ShadowMap : register(t8);
 SamplerState MaterialSampler : register(s1);
 SamplerComparisonState ShadowSampler : register(s2);
+SamplerState MaterialClampSampler : register(s3);
 
 static const float PI = 3.14159265358979f;
 
@@ -179,6 +198,21 @@ float4 PSMain(VSOutput input) : SV_TARGET
     float3 V = normalize(f[8].xyz - input.World);
     if (dot(Ng, V) < 0.0f) Ng = -Ng; // çift yüzlü çizimde arka yüz
     float3 N = Ng;
+#if OBJECT_NORMALS
+    if (d[11].z > 0.5f)
+    {
+        float3 avg = TexNormal.Sample(MaterialClampSampler, input.UV1).xyz;
+        float r = length(avg);
+        if (r > 1e-4f)
+        {
+            N = normalize(mul(float4(avg / r, 0.0f), normalMatrix).xyz);
+            r = min(r, 0.9999f);
+            float kappa = (3.0f * r - r * r * r) / (1.0f - r * r);
+            float a2 = roughness * roughness * roughness * roughness + 2.0f / kappa;
+            roughness = min(sqrt(sqrt(a2)), 1.0f);
+        }
+    }
+#else
     if (d[11].z > 0.5f)
     {
         float s = d[10].w;
@@ -203,6 +237,7 @@ float4 PSMain(VSOutput input) : SV_TARGET
             if (dot(N, Ng) < 0.0f) N = -N;
         }
     }
+#endif
 
     float a = roughness * roughness;
     float3 F0 = lerp(float3(0.04f, 0.04f, 0.04f), base.rgb, metallic);
@@ -244,21 +279,27 @@ float4 PSMain(VSOutput input) : SV_TARGET
 }
 )hlsl";
 
-        return { ShaderLanguage::HLSL, vertex, pixel, "PBR Surface Shader (HLSL)" };
+        const std::string define = objectNormals ? "#define OBJECT_NORMALS 1\n" : "#define OBJECT_NORMALS 0\n";
+        return { ShaderLanguage::HLSL, define + vertex, define + pixel,
+            objectNormals ? "PBR Surface Shader, object normals (HLSL)" : "PBR Surface Shader (HLSL)" };
     }
 
-    inline ShaderDescription CreatePbrShaderGLSL()
+    inline ShaderDescription CreatePbrShaderGLSL(bool objectNormals = false)
     {
         static const char* vertex = R"glsl(#version 330 core
 layout(location = 0) in vec3 a_Position;
 layout(location = 1) in vec3 a_Normal;
 layout(location = 2) in vec2 a_UV;
+#if OBJECT_NORMALS
+layout(location = 3) in vec2 a_UV1;
+#endif
 uniform vec4 u_Data[16];
 uniform vec4 u_Frame[64];
 out vec3 v_World;
 out vec3 v_Local;
 out vec3 v_LocalNormal;
 out vec2 v_UV;
+out vec2 v_UV1;
 void main()
 {
     mat4 model = mat4(u_Data[0], u_Data[1], u_Data[2], u_Data[3]);
@@ -268,6 +309,11 @@ void main()
     v_Local = a_Position;
     v_LocalNormal = a_Normal;
     v_UV = a_UV * u_Data[9].w;
+#if OBJECT_NORMALS
+    v_UV1 = a_UV1;
+#else
+    v_UV1 = vec2(0.0);
+#endif
     gl_Position = viewProj * world;
 }
 )glsl";
@@ -277,6 +323,7 @@ in vec3 v_World;
 in vec3 v_Local;
 in vec3 v_LocalNormal;
 in vec2 v_UV;
+in vec2 v_UV1;
 uniform vec4 u_Data[16];
 uniform vec4 u_Frame[64];
 uniform sampler2D u_Tex0; // taban renk
@@ -380,6 +427,21 @@ void main()
     vec3 V = normalize(u_Frame[8].xyz - v_World);
     if (dot(Ng, V) < 0.0) Ng = -Ng;
     vec3 N = Ng;
+#if OBJECT_NORMALS
+    if (u_Data[11].z > 0.5)
+    {
+        vec3 avg = texture(u_Tex2, v_UV1).xyz;
+        float r = length(avg);
+        if (r > 1e-4)
+        {
+            N = normalize((normalMatrix * vec4(avg / r, 0.0)).xyz);
+            r = min(r, 0.9999);
+            float kappa = (3.0 * r - r * r * r) / (1.0 - r * r);
+            float a2 = roughness * roughness * roughness * roughness + 2.0 / kappa;
+            roughness = min(sqrt(sqrt(a2)), 1.0);
+        }
+    }
+#else
     if (u_Data[11].z > 0.5)
     {
         float s = u_Data[10].w;
@@ -404,6 +466,7 @@ void main()
             if (dot(N, Ng) < 0.0) N = -N;
         }
     }
+#endif
 
     float a = roughness * roughness;
     vec3 F0 = mix(vec3(0.04), base.rgb, metallic);
@@ -442,7 +505,14 @@ void main()
 }
 )glsl";
 
-        return { ShaderLanguage::GLSL, vertex, fragment, "PBR Surface Shader (GLSL)" };
+        // Tanım #version satırından hemen sonra gelmelidir.
+        auto withDefine = [&](const char* source) {
+            std::string s = source;
+            const size_t eol = s.find('\n') + 1;
+            return s.insert(eol, objectNormals ? "#define OBJECT_NORMALS 1\n" : "#define OBJECT_NORMALS 0\n");
+        };
+        return { ShaderLanguage::GLSL, withDefine(vertex), withDefine(fragment),
+            objectNormals ? "PBR Surface Shader, object normals (GLSL)" : "PBR Surface Shader (GLSL)" };
     }
 
     // Gölge haritası derinlik geçişi: d[0..3] = ışık görüş-izdüşüm × model. Renk çıkışı yoktur.

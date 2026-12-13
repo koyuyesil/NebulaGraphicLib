@@ -92,6 +92,9 @@ namespace Nebula::Pbr
         shadow.inputLayout = { { VertexAttributeSemantic::Position, 0, 0, 3 } };
         m_surfaceMaterial = renderer.CreateMaterial(renderer.CreateShader(surface));
         m_shadowMaterial = renderer.CreateMaterial(renderer.CreateShader(shadow));
+        ShaderDescription objectNormals = d3d ? CreatePbrShaderHLSL(true) : CreatePbrShaderGLSL(true);
+        objectNormals.inputLayout = Geometry::LitVertexUV1Layout();
+        m_objectNormalMaterial = renderer.CreateMaterial(renderer.CreateShader(objectNormals));
         m_shadowMap.reset();
         m_shadowMapSize = 0;
         m_stars.Initialize(renderer);
@@ -104,6 +107,7 @@ namespace Nebula::Pbr
         m_shadowMap.reset();
         m_surfaceMaterial.reset();
         m_shadowMaterial.reset();
+        m_objectNormalMaterial.reset();
         m_shadowMapSize = 0;
     }
 
@@ -214,7 +218,7 @@ namespace Nebula::Pbr
         const MaterialParams& m = item.material;
         DrawCommand command;
         command.mesh = item.mesh;
-        command.material = m_surfaceMaterial;
+        command.material = m.objectSpaceNormals ? m_objectNormalMaterial : m_surfaceMaterial;
         command.firstIndex = item.firstIndex;
         command.indexCount = item.indexCount;
         auto& d = command.constants.data;

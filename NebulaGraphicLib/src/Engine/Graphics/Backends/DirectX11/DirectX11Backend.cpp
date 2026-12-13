@@ -126,6 +126,7 @@ namespace Nebula
         Microsoft::WRL::ComPtr<ID3D11SamplerState> g_linearClampSampler; // s0: post-process
         Microsoft::WRL::ComPtr<ID3D11SamplerState> g_materialSampler;    // s1: malzeme dokuları (sarmalı, yönsüz 16×)
         Microsoft::WRL::ComPtr<ID3D11SamplerState> g_shadowSampler;      // s2: gölge karşılaştırması (donanım 2×2 PCF)
+        Microsoft::WRL::ComPtr<ID3D11SamplerState> g_materialClampSampler; // s3: malzeme, kenara sıkıştırma (öbek başına dokular)
         std::shared_ptr<RenderTarget> g_frameShadowMap;                   // t8
 
         // [aa][depthBias][cull]
@@ -222,6 +223,8 @@ namespace Nebula
             md.ComparisonFunc = D3D11_COMPARISON_NEVER;
             md.MaxLOD = D3D11_FLOAT32_MAX;
             ThrowIfFailed(g_device->CreateSamplerState(&md, &g_materialSampler), "CreateSamplerState failed (material).");
+            md.AddressU = md.AddressV = md.AddressW = D3D11_TEXTURE_ADDRESS_CLAMP;
+            ThrowIfFailed(g_device->CreateSamplerState(&md, &g_materialClampSampler), "CreateSamplerState failed (material clamp).");
 
             D3D11_SAMPLER_DESC sh{};
             sh.Filter = D3D11_FILTER_COMPARISON_MIN_MAG_LINEAR_MIP_POINT;
@@ -853,8 +856,8 @@ namespace Nebula
         ID3D11Buffer* constantBuffers[2] = { g_constantBuffer.Get(), g_frameConstantBuffer.Get() };
         g_context->VSSetConstantBuffers(0, 2, constantBuffers);
         g_context->PSSetConstantBuffers(0, 2, constantBuffers);
-        ID3D11SamplerState* samplers[3] = { g_linearClampSampler.Get(), g_materialSampler.Get(), g_shadowSampler.Get() };
-        g_context->PSSetSamplers(0, 3, samplers);
+        ID3D11SamplerState* samplers[4] = { g_linearClampSampler.Get(), g_materialSampler.Get(), g_shadowSampler.Get(), g_materialClampSampler.Get() };
+        g_context->PSSetSamplers(0, 4, samplers);
         // Gölge haritası, o anda yazılan hedef değilse bağlanır (gölge geçişinde kendi derinliğine çizilir).
         ID3D11ShaderResourceView* shadowView = nullptr;
         if (g_frameShadowMap)
@@ -947,6 +950,7 @@ namespace Nebula
         g_frameConstantBuffer.Reset();
         g_materialSampler.Reset();
         g_shadowSampler.Reset();
+        g_materialClampSampler.Reset();
         for (auto& s : g_depthStates) s.Reset();
         for (auto& s : g_blendStates) s.Reset();
         g_linearClampSampler.Reset();
@@ -1097,6 +1101,7 @@ namespace Nebula
                 case VertexAttributeSemantic::TexCoord0: e.SemanticName = "TEXCOORD"; break;
                 case VertexAttributeSemantic::Color0: e.SemanticName = "COLOR"; break;
                 case VertexAttributeSemantic::Tangent: e.SemanticName = "TANGENT"; break;
+                case VertexAttributeSemantic::TexCoord1: e.SemanticName = "TEXCOORD"; e.SemanticIndex = 1; break;
                 }
                 static const DXGI_FORMAT formats[] = { DXGI_FORMAT_R32_FLOAT, DXGI_FORMAT_R32G32_FLOAT, DXGI_FORMAT_R32G32B32_FLOAT, DXGI_FORMAT_R32G32B32A32_FLOAT };
                 e.Format = formats[std::clamp(a.componentCount, 1u, 4u) - 1];

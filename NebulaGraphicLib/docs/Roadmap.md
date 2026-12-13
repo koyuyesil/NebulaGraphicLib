@@ -30,7 +30,7 @@ Her aşamanın sonunda şunlar yapılır:
 - `Architecture.md`'ye uzay uçuşu, otonomi ve gezegen çizimi mimarisi (§21–§26).
 - Bu yol haritası.
 
-## Aşama 1: Öbek başına normal haritası
+## Aşama 1: Öbek başına normal haritası — bitti (2026-12-13)
 **Sorun:** 5 km yükseklikte aydınlık-karanlık sınırında beyaz pikseller ve krater sırtlarında testere dişi gölgelenme. Sebebi, pikselden küçük kalan sentetik kraterlerin köşe normalleriyle örneklenmesi (örtüşme).
 
 **Yöntem:** Her LOD öbeği için, öbeğin ızgarasından daha ince çözünürlükte bir nesne uzayı normal haritası üretilir.
@@ -45,6 +45,13 @@ Her aşamanın sonunda şunlar yapılır:
 **Kabul ölçütleri:**
 - 5 km'den çekilen görüntüde aydınlık-karanlık sınırındaki izole parlak piksel sayısı ≈ 0.
 - Yakın görünümde krater ayrıntısı korunur.
+
+**Sonuç:**
+- 128² RGBA16F öbek haritası; her teksel 2×2 alt örneğin ortalamasıdır. Bölünme ölçütü: teksel ekranda en çok 1,5 piksel.
+- 5 km görüntüsünde arazideki izole parlak piksel sayısı 2 (önce krater sırtlarında yaygındı).
+- Öbek kurma süresi tek çekirdekte 30–45 ms (önce 1 ms); arka iş parçacıklarında saniyede ~150–200 öbek.
+- Testler: teksel değeri bağımsız hesapla 3e-8 içinde uyuşuyor, komşu öbek kenar tekselleri aynı. `FloatToHalf` 70 milyon değerde F16C ile bit bit aynı.
+- Yan iyileştirme: `Texture` artık piksellerin CPU kopyasını tutmuyor (8k renk haritasında ~128 MB RAM kazancı).
 
 ## Aşama 2: LOD geçişleri — geomorphing (kullanıcı seçimi: "katmanlı geçiş" = c)
 **Yöntem:** Ulrich 2002 §5 ve Cozzi & Ring böl. 14.

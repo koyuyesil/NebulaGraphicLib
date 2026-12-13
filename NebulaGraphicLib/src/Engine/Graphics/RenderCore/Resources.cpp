@@ -22,6 +22,9 @@ namespace Nebula
     Texture::Texture(TextureDescription description, std::shared_ptr<BackendResource> nativeResource)
         : m_description(std::move(description)), m_nativeResource(std::move(nativeResource))
     {
+        // Pikseller GPU'ya yüklendi: CPU kopyası tutulmaz (büyük renk haritalarında yüzlerce MB).
+        m_description.pixels.clear();
+        m_description.pixels.shrink_to_fit();
     }
 
     const TextureDescription& Texture::GetDescription() const
