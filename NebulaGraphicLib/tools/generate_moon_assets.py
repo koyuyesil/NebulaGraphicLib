@@ -432,6 +432,61 @@ def lander():
     return m
 
 
+def orion():
+    """Artemis görevlerinin Orion uzay aracı (yörünge hali): mürettebat modülü + modül adaptörü + Avrupa servis modülü,
+    dört güneş paneli kanadı, ana motor. Eksen +Y burun (kenetlenme halkası), −Y motor; orijin ısı kalkanı düzlemi.
+    Ölçüler NASA "Orion Reference Guide" (2022): kapsül taban çapı 5,02 m, yüksekliği 3,3 m, yan duvar açısı 32,5°;
+    servis modülü çapı ~4,1 m, boyu ~4 m; kanat açıklığı ~19 m. Görsel model: ayrıntı düzeyi yaklaşık, ölçüler gerçek."""
+    m = Model()
+    # Mürettebat modülü: kesik koni (32,5° yan duvar), tepe tüneli ve kenetlenme halkası (NDS)
+    base_r, top_r = 2.51, 0.95
+    cone_h = (base_r - top_r) / math.tan(math.radians(32.5))
+    m.merge(lathe(SILVER, [(0.0, 0.0), (base_r, 0.0), (base_r, 0.12), (top_r, 0.12 + cone_h), (0.0, 0.12 + cone_h)], 48, closed=True, crease_deg=30))
+    top = 0.12 + cone_h
+    m.merge(tube(PANEL, (0, top, 0), (0, top + 0.45, 0), 0.62, 32))
+    m.merge(tube(DARK, (0, top + 0.45, 0), (0, top + 0.55, 0), 0.72, 32))
+    # Pencereler: dört yan pencere (yan duvar üzerinde)
+    lean = 32.5
+    for k in range(4):
+        ang = math.radians(25 + 90 * k)
+        y = 1.2
+        r = base_r - (y - 0.12) * math.tan(math.radians(lean)) + 0.012
+        out = (math.cos(math.radians(lean)) * math.cos(ang), math.sin(math.radians(lean)), math.cos(math.radians(lean)) * math.sin(ang))
+        c = (r * math.cos(ang), y, r * math.sin(ang))
+        m.merge(box(WINDOW, (0.32, 0.30, 0.02), c, mat_mul(rot_y(-math.degrees(ang) - 90), rot_x(-(90 - lean)))))
+    # Isı kalkanı kenarı (koyu), modül adaptörü (beyaz kesik koni)
+    m.merge(tube(DARK, (0, -0.12, 0), (0, 0.0, 0), 2.53, 48))
+    m.merge(prism(WHITE, 32, 2.05, 2.45, -0.95, -0.12))
+    # Avrupa servis modülü: silindir, altın folyo kuşak, radyatör panelleri
+    m.merge(prism(PANEL, 32, 2.05, 2.05, -4.2, -0.95))
+    m.merge(prism(GOLD, 32, 2.07, 2.07, -3.0, -2.2))
+    for k in range(8):
+        ang = math.radians(22.5 + 45 * k)
+        c = (2.08 * math.cos(ang), -1.7, 2.08 * math.sin(ang))
+        m.merge(box(WHITE, (0.9, 1.1, 0.03), c, rot_y(-math.degrees(ang) - 90)))
+    m.merge(prism(DARK, 32, 1.6, 1.6, -4.35, -4.2))
+    # Ana motor (OMS-E) çanı ve sekiz yardımcı itici
+    m.merge(lathe(DARK, [(0.22, -4.35), (0.26, -4.38), (0.62, -5.6), (0.58, -5.6)], 32, closed=True, crease_deg=20))
+    for k in range(8):
+        ang = math.radians(45 * k)
+        b = (1.35 * math.cos(ang), -4.35, 1.35 * math.sin(ang))
+        m.merge(cone(DARK, b, add(b, (0, -0.35, 0)), 0.06, 0.13, 10))
+    # Güneş paneli kanatları: dört kanat (X düzeni), her biri üç panel, kol (boom) ile gövdeye bağlı
+    for k in range(4):
+        ang = math.radians(45 + 90 * k)
+        u = (math.cos(ang), 0.0, math.sin(ang))
+        t = (-math.sin(ang), 0.0, math.cos(ang))
+        root = add(mul(u, 2.07), (0, -2.0, 0))
+        m.merge(tube(SILVER, root, add(root, mul(u, 0.7)), 0.06, 8))
+        rot = rot_y(-math.degrees(ang))
+        for i in range(3):
+            c = add(add(root, mul(u, 0.7 + 1.1 + 2.25 * i)), (0, 0, 0))
+            m.merge(box(SOLAR, (2.2, 0.03, 2.0), c, rot))
+            m.merge(box(SILVER, (2.24, 0.045, 0.05), add(c, mul(t, 1.0)), rot))
+            m.merge(box(SILVER, (2.24, 0.045, 0.05), add(c, mul(t, -1.0)), rot))
+    return m
+
+
 def landing_pad():
     """İniş pisti: sinterlenmiş regolit sekizgen (r 7,5 m), işaretler ve kenar lambaları. Orijin pist merkezi, yüzey y = 0."""
     m = Model()
@@ -875,6 +930,10 @@ def main():
     write_glb(beacon(), os.path.join(out_dir, "isaret_diregi.glb"), "İşaret direği")
     for i in range(6):
         write_glb(rock(ROCK, 1000 + 37 * i), os.path.join(out_dir, "kaya_%d.glb" % (i + 1)), "Kaya %d" % (i + 1))
+    craft_dir = os.path.join(args.root, "Assets", "Models", "Araclar")
+    os.makedirs(craft_dir, exist_ok=True)
+    print("Araçlar:", os.path.normpath(craft_dir))
+    write_glb(orion(), os.path.join(craft_dir, "orion_artemis.glb"), "Orion (Artemis)")
     sky_dir = os.path.join(args.root, "Assets", "Models", "GokCisimleri")
     os.makedirs(sky_dir, exist_ok=True)
     print("Gök cisimleri:", os.path.normpath(sky_dir))

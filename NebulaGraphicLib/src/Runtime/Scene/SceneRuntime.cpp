@@ -1,5 +1,7 @@
 #include "SceneRuntime.h"
 
+#include "../../Engine/Physics/CelestialFrame.h"
+
 #include <algorithm>
 #include <cmath>
 
@@ -20,6 +22,9 @@ namespace NebulaApp
         gameplay.PrePhysics(scene, input.game, dt);
         // Betikler: girdi ve dış kuvvetler sıfırlandıktan sonra, fizikten önce (ekledikleri kuvvet bu adıma girer).
         clock += dt;
+        // Gök çerçevesi: gök cisimleri, Güneş, yıldızlar ve çerçevenin dönüşü bu karenin başlangıç anına göre.
+        if (scene.environment.celestialFrame)
+            Nebula::CelestialFrame::Update(scene, Nebula::CelestialFrame::JulianDate(scene.environment, physics.GetDiagnostics().time));
         if (scripts) scripts->Update(scene, input.keys, clock, dt, &gameplay);
         physics.Update(scene, dt);
         gameplay.PostPhysics(scene, dt);

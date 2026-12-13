@@ -166,6 +166,8 @@ namespace Nebula
         void WriteBack();
         void ComputeAccelerations(const SceneEnvironment& env, bool next);
         void Measure(const SceneEnvironment& env);
+        static bool FrameRotates(const SceneEnvironment& env);
+        int FrameCenter(const SceneEnvironment& env) const;
 
         // Fizik modu
         void StepPrecise(const SceneEnvironment& env, double h);

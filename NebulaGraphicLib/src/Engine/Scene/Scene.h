@@ -128,6 +128,19 @@ namespace Nebula
         double friction = 0.5;        // Coulomb sürtünme katsayısı μ
     };
 
+    // Gök cismi ya da yörüngedeki yapay cisim: konumu ve yönelimi her karede tarihten hesaplanır (Physics/CelestialFrame.h).
+    //  - body ≥ 0: Ephemeris::Body (Güneş, gezegenler, Dünya); JPL/IAU modelleri.
+    //  - body = −1: parent cismi etrafında iki cisim (Kepler) yörüngesi; öğeler J2000 ekvatoral, SceneEnvironment::epochJd
+    //    anında. Yönelim yerel yörünge çerçevesi (LVLH): model +X hız, +Y radyal dışa, +Z yörünge normali.
+    struct CelestialBodyComponent
+    {
+        int body = -1;
+        int parent = 3;                                  // Ephemeris::Body::Earth
+        double semiMajorAxis = 0.0;                      // m
+        double eccentricity = 0.0;
+        double inclinationDeg = 0.0, raanDeg = 0.0, argPeriapsisDeg = 0.0, meanAnomalyDeg = 0.0;
+    };
+
     // HUD işareti: nesnenin ekrandaki yerinin üstüne ters üçgen (▼), etiket ve uzaklık çizilir (oyuncu ve Oynat).
     // Gök cisimleri için bodyRadius > 0 verilir: gök haritası (M tuşu) cismi ayrı boyut ve uzaklık çarpanlarıyla gösterir.
     struct MarkerComponent
@@ -219,6 +232,7 @@ namespace Nebula
         std::optional<LightComponent> light;
         std::optional<PhysicsMaterialComponent> physicsMaterial;
         std::optional<MarkerComponent> marker;
+        std::optional<CelestialBodyComponent> celestial;
     };
 
     // Simülasyon modu: sahnenin fiziğinin hangi yöntemle çözüleceği.
@@ -271,6 +285,17 @@ namespace Nebula
         // (a_ref: referans cisminin merkezindeki çekim ivmesi). Kalan, üçüncü cisim (gelgit) ivmesidir (Curtis, "Orbital
         // Mechanics for Engineering Students", §10.10; Montenbruck & Gill, "Satellite Orbits", §3.2).
         std::string gravityFrame;
+        // Gök çerçevesi (Physics/CelestialFrame.h): sahne, gravityFrame cisminin yüzeyindeki (siteLatitude, siteLongitude)
+        // noktasına bağlı yerel ufuk çerçevesidir (+X doğu, +Y başucu, +Z güney) ve cisimle birlikte döner. Her karede
+        // epochJd + t/86400 anına göre gök cisimleri, Güneş yönü ve yıldızlar efemeristen konur; fiziğe dönen çerçevenin
+        // eylemsizlik ivmeleri eklenir.
+        bool celestialFrame = false;
+        double epochJd = 2451545.0;                        // sahne t = 0 anı (Jülyen günü, TT ≈ UT)
+        double siteLatitudeDeg = 0.0, siteLongitudeDeg = 0.0;
+        // Çalışma anı (CelestialFrame yazar, kaydedilmez): çerçevenin eylemsize göre açısal hızı (rad/s) ve ivmesi
+        // (rad/s²), sahne eksenlerinde. Sıfırdan farklıysa PhysicsWorld dönen çerçeve ivmelerini uygular.
+        double frameOmega[3] = { 0.0, 0.0, 0.0 };
+        double frameOmegaDot[3] = { 0.0, 0.0, 0.0 };
         // Cisimler arası çekim ivmesinin hesaplandığı yer (NBodyGravity.h). GPU: fp64 compute; cihaz desteklemiyorsa CPU.
         ComputeBackend gravityBackend = ComputeBackend::Cpu;
         double orbitPlaneNormal[3] = { 0.0, 1.0, 0.0 };    // gök haritası: yörünge (ekliptik) düzleminin normali, sahne eksenlerinde

@@ -1,4 +1,6 @@
 #include "ScenePresets.h"
+#include "../Engine/Math/CelestialMath.h"
+#include "../Engine/Physics/CelestialFrame.h"
 #include "../Engine/Physics/CraterTerrain.h"
 #include "../Engine/Physics/Ephemeris.h"
 #include "../Engine/Graphics/Pbr/StarField.h"
@@ -420,29 +422,29 @@ namespace NebulaApp
             //    çözemediği küçük kraterler (Pike 1977 profili). Renk: LRO LROC WAC mozaiği. Bütün küre çizilir
             //    ("planet:Ay", öbekli LOD); çarpışma, temas ve irtifa ışını aynı yükseklik fonksiyonunu kullanır.
             //  - Koordinat orijini iniş bölgesindeki yüzey noktasıdır; Ay merkezi (0, −(R + h₀), 0), h₀ o noktadaki
-            //    topoğrafya yüksekliği. Ay'ın kendi dönüşü (ω = 2,66·10⁻⁶ rad/s) modele katılmadı.
-            //  - Güneş, Dünya ve yedi gezegen efemeristen (Physics/Ephemeris.h, düşük duyarlık — yaklaşık yöntem) gerçek
-            //    boyut, uzaklık ve yönde; kütleli kinematik cisimlerdir. Sahne Ay merkezli serbest düşen çerçevededir
+            //    topoğrafya yüksekliği. Sahne Ay'a bağlı, Ay'la birlikte dönen gök çerçevesidir (Physics/CelestialFrame.h):
+            //    Ay'ın dönüşü (IAU WGCCRE, ω ≈ 2,66·10⁻⁶ rad/s) dinamik cisimlere Coriolis/merkezkaç ivmesi olarak girer;
+            //    gökte Güneş, Dünya, gezegenler ve yıldızlar tarihe göre hareket eder.
+            //  - Güneş, Dünya ve yedi gezegen efemeristen (Physics/Ephemeris.h, JPL düşük duyarlık — yaklaşık yöntem) gerçek
+            //    boyut, uzaklık ve yönde; kütleli kinematik cisimlerdir (GM: JPL DE440). Çerçeve Ay merkezli serbest düşer
             //    (gravityFrame = "Ay"): iniş modülüne Ay'ın çekimi + Güneş/Dünya/gezegenlerin gelgit ivmesi etki eder
-            //    (Dünya ~2·10⁻⁵, Güneş ~10⁻⁷ m/s²). Güneş ışığının yönü, yıldızlar ve gök cisimleri aynı tarih ve yerden.
+            //    (Dünya ~2·10⁻⁵, Güneş ~10⁻⁷ m/s²).
+            //  - Yörüngedeki araçlar: Orion (Artemis) 100 km dairesel Ay yörüngesinde, dinamik (fizik integre eder); ISS
+            //    Dünya yörüngesinde (420 km, 51,6°), Kepler yörüngesiyle (CelestialBodyComponent).
             // Motor itkisi, yakıt, yönelim dinamiği ve iniş kuralları betikte: Scripts/AyGorevi.cpp (AyModulu).
             constexpr double R = 1737400.0;                 // m
-            constexpr double GM = 4.9028e12;                // m³/s²
+            const double GM = Nebula::Ephemeris::Info(Nebula::Ephemeris::Body::Moon).gm;   // m³/s², JPL DE440
             // Tarih ve yer: 28 Nisan 2027 00:00 UT (JD 2461523,5), Ay'da 67° G, 44,5° B: LOLA haritasında yakın çevrenin
             // en düz noktası (6 km yarıçapta kot farkı ~24 m, düz bir krater tabanı; yükseklik −2,34 km). O anda Güneş
             // kuzeybatıda 17°, Dünya kuzeydoğuda 14° yükseklikte (ufuk dağları 4–8°), yedi gezegenin hepsi ufkun üstünde.
             // Güney yarıkürede Dünya kuzey göğündedir: pist (−Z, kuzey) ile Dünya ve Güneş aynı yönde, kameranın önünde.
             constexpr double Epoch = 2461523.5, SiteLatitude = -67.0, SiteLongitude = -44.5;
             using Nebula::Ephemeris::Body;
-            double moonPoleRa = 0.0, moonPoleDec = 0.0, moonMeridian = 0.0;
-            Nebula::Ephemeris::MoonOrientation(Epoch, moonPoleRa, moonPoleDec, moonMeridian);
-            // Yerel meridyenin Ay ekvator düğümünden açısı = W + λ (doğu boylamı); yıldızlarla aynı dönüşüm.
-            const double localAngle = std::fmod(moonMeridian + SiteLongitude + 360.0, 360.0);
-            double toLocal[9];
-            Nebula::Pbr::StarField::CelestialToLocal(moonPoleRa, moonPoleDec, SiteLatitude, localAngle, toLocal);
+            // Yerel çerçeve (yıldızlar ve gök cisimleriyle aynı dönüşüm; motor: CelestialFrame::MoonSite).
+            const Nebula::CelestialFrame::Site site = Nebula::CelestialFrame::MoonSite(Epoch, SiteLatitude, SiteLongitude);
             auto localOf = [&](const double eq[3]) {
                 std::array<double, 3> v{};
-                for (int r = 0; r < 3; ++r) v[r] = toLocal[r * 3] * eq[0] + toLocal[r * 3 + 1] * eq[1] + toLocal[r * 3 + 2] * eq[2];
+                Nebula::CelestialMath::Apply(site.toLocal, eq, v.data());
                 return v;
             };
             auto bodyDirection = [&](Body body, double& distance) {
@@ -456,11 +458,10 @@ namespace NebulaApp
             auto azimuthOf = [](const std::array<double, 3>& d) { return float(std::fmod(std::atan2(d[0], -d[2]) * 180.0 / 3.14159265358979323846 + 360.0, 360.0)); };
             // Motorun güneş azimutu +Z'den +X'e ölçülür (PbrRenderer SunDirection): coğrafi A → 180° − A.
             auto engineAzimuth = [](float geographic) { return 180.0f - geographic; };
-            auto elevationOf = [](const std::array<double, 3>& d) { return float(std::asin(d[1]) * 180.0 / 3.14159265358979323846); };
             double sunDistance = 0.0, earthDistance = 0.0;
             const auto sunDirection = bodyDirection(Body::Sun, sunDistance);
             const auto earthDirection = bodyDirection(Body::Earth, earthDistance);
-            const float SunAzimuth = azimuthOf(sunDirection), SunElevation = elevationOf(sunDirection);
+            const float SunAzimuth = azimuthOf(sunDirection);
             const float EarthAzimuth = azimuthOf(earthDirection);
 
             Nebula::SceneEnvironment& env = scene.environment;
@@ -472,8 +473,6 @@ namespace NebulaApp
             env.showGrid = false;
             const float black[3] = { 0.0f, 0.0f, 0.0f };
             std::copy(black, black + 3, env.background);
-            env.sunAzimuthDeg = engineAzimuth(SunAzimuth);
-            env.sunElevationDeg = SunElevation;
             env.sunIntensity = 4.0f;
             const float sun[3] = { 1.0f, 0.98f, 0.95f };
             std::copy(sun, sun + 3, env.sunColor);
@@ -484,22 +483,17 @@ namespace NebulaApp
             env.ambientIntensity = 0.35f;
             env.shadows = true;
             env.shadowDistance = 90.0f;
-            // Yıldızlı gök: Ay'ın o tarihteki dönme kutbu ve asal meridyeni (IAU WGCCRE 2009), iniş bölgesi 65° G.
-            // Güneş aydınlığındaki pozlamada yıldızlar görünmez; +13,5 EV yalnız yıldızlara uygulanan ek pozlamadır (uzun
-            // pozlamalı gök fotoğrafı gibi).
+            // Yıldızlı gök (yönü gök çerçevesi her karede günceller). Güneş aydınlığındaki pozlamada yıldızlar görünmez;
+            // +13,5 EV yalnız yıldızlara uygulanan ek pozlamadır (uzun pozlamalı gök fotoğrafı gibi).
             env.stars = true;
             env.starExposureEV = 13.5f;
-            env.starPoleRaDeg = float(moonPoleRa);
-            env.starPoleDecDeg = float(moonPoleDec);
-            env.starLatitudeDeg = float(SiteLatitude);
-            env.starLocalAngleDeg = float(localAngle);
-            // Ay merkezli serbest düşen çerçeve ve gök haritasının düzlemi (ekliptik kuzey kutbu, ε = 23,43928°).
+            // Ay merkezli serbest düşen ve Ay'la dönen gök çerçevesi: Güneş yönü, yıldızlar, ekliptik ve gök cisimleri
+            // CelestialFrame::Update ile tarihten konur (sahne sonunda t = 0 için çağrılır).
             env.gravityFrame = "Ay";
-            {
-                const double eclipticPole[3] = { 0.0, -std::sin(23.43928 * 3.14159265358979323846 / 180.0), std::cos(23.43928 * 3.14159265358979323846 / 180.0) };
-                const auto n = localOf(eclipticPole);
-                for (int k = 0; k < 3; ++k) env.orbitPlaneNormal[k] = n[k];
-            }
+            env.celestialFrame = true;
+            env.epochJd = Epoch;
+            env.siteLatitudeDeg = SiteLatitude;
+            env.siteLongitudeDeg = SiteLongitude;
 
             // Ay çarpıştırıcısı: gerçek topoğrafya. Gövde çerçevesi (x asal meridyen, z kuzey kutbu) ← yerel (doğu, başucu,
             // güney): sütunlar bu üç birim vektörün gövde çerçevesindeki halidir.
@@ -631,9 +625,9 @@ namespace NebulaApp
             }
 
             // Gök cisimleri: Güneş, Dünya ve yedi gezegen; gerçek boyut, uzaklık ve yönde (tek ortak ölçek). Modeller
-            // tools/generate_moon_assets.py ile üretilir (Assets/Models/GokCisimleri). Yönelim: IAU dönme kutbu ve asal
-            // meridyeni (W = W0 + Ẇ d); model +Y kutup, +X asal meridyen. Kinematik ve kütleli (GM/G): Ay merkezli çerçevede
-            // gelgit ivmesi verir. HUD işareti (▼, etiket, uzaklık) ve gök haritası (M) için MarkerComponent.
+            // tools/generate_moon_assets.py ile üretilir (Assets/Models/GokCisimleri); model +Y kutup, +X asal meridyen.
+            // Konum ve yönelimi CelestialFrame her karede tarihten koyar (JPL konumu, IAU dönme modeli). Kinematik ve
+            // kütleli (GM/G): Ay merkezli çerçevede gelgit ivmesi verir. HUD işareti ve gök haritası (M): MarkerComponent.
             {
                 struct SkyBody { Body body; const char* file; float color[3]; };
                 const SkyBody bodies[] = {
@@ -642,36 +636,15 @@ namespace NebulaApp
                     { Body::Mars, "mars.glb", { 1.0f, 0.52f, 0.32f } }, { Body::Jupiter, "jupiter.glb", { 0.96f, 0.82f, 0.62f } },
                     { Body::Saturn, "saturn.glb", { 0.96f, 0.86f, 0.56f } }, { Body::Uranus, "uranus.glb", { 0.62f, 0.90f, 0.95f } },
                     { Body::Neptune, "neptun.glb", { 0.48f, 0.62f, 1.0f } } };
-                constexpr double Deg = 3.14159265358979323846 / 180.0;
                 for (const SkyBody& sb : bodies)
                 {
                     const Nebula::Ephemeris::BodyInfo& info = Nebula::Ephemeris::Info(sb.body);
-                    double distance = 0.0;
-                    const auto dir = bodyDirection(sb.body, distance);
                     const float r = float(info.radius);
-                    Nebula::Entity& e = meshEntity(info.name, "", { float(dir[0] * distance), float(dir[1] * distance - Rs), float(dir[2] * distance) },
-                        { r, r * float(info.polarRatio), r });
+                    Nebula::Entity& e = meshEntity(info.name, "", { 0.0f, 0.0f, 0.0f }, { r, r * float(info.polarRatio), r });
                     e.meshRenderer->mesh = std::string("model:Assets/Models/GokCisimleri/") + sb.file;
                     e.meshRenderer->castShadows = false;
-                    // Model → yerel dönüş: sütunlar modelin X (asal meridyen), Y (kutup), Z (−90° D) eksenlerinin yerel hali.
-                    const double a = info.poleRa * Deg, d = info.poleDec * Deg;
-                    const double pole[3] = { std::cos(d) * std::cos(a), std::cos(d) * std::sin(a), std::sin(d) };
-                    double node[3] = { -pole[1], pole[0], 0.0 };
-                    const double nl = std::hypot(node[0], node[1]);
-                    if (nl < 1e-9) { node[0] = 1.0; node[1] = 0.0; } else { node[0] /= nl; node[1] /= nl; }
-                    const double ny[3] = { pole[1] * node[2] - pole[2] * node[1], pole[2] * node[0] - pole[0] * node[2], pole[0] * node[1] - pole[1] * node[0] };
-                    const double W = (info.w0 + info.wRate * (Epoch - Nebula::Ephemeris::JulianDateJ2000)) * Deg;
-                    double xb[3], zm[3];
-                    for (int k = 0; k < 3; ++k)
-                    {
-                        xb[k] = std::cos(W) * node[k] + std::sin(W) * ny[k];
-                        zm[k] = -(-std::sin(W) * node[k] + std::cos(W) * ny[k]);
-                    }
-                    const auto cx = localOf(xb), cy = localOf(pole), cz = localOf(zm);
-                    // M = Rz(γ) Ry(β) Rx(α): M20 = −sin β, M21 = cos β sin α, M22 = cos β cos α, M10 = sin γ cos β, M00 = cos γ cos β
-                    const double beta = std::asin(std::clamp(-cx[2], -1.0, 1.0));
-                    const double alpha = std::atan2(cy[2], cz[2]), gamma = std::atan2(cx[1], cx[0]);
-                    e.transform.rotationDeg = { float(alpha / Deg), float(beta / Deg), float(gamma / Deg) };
+                    e.celestial = Nebula::CelestialBodyComponent{};
+                    e.celestial->body = static_cast<int>(sb.body);
                     e.rigidBody = Nebula::RigidBodyComponent{};
                     e.rigidBody->mass = info.gm / Nebula::Scene::GravitationalConstant;
                     e.rigidBody->kinematic = true;
@@ -683,6 +656,52 @@ namespace NebulaApp
                     e.marker->bodyRadius = info.radius;
                 }
             }
+
+            // Uluslararası Uzay İstasyonu: Dünya yörüngesinde, dairesel 420 km, eğiklik 51,6° (NASA ISS Facts). Düğüm boylamı
+            // ve faz temsilîdir (gerçek iki satırlık öğeler değil). Model (Assets/Models/Araclar/ISS.glb, gömülü dokular) kiriş
+            // açıklığı 108,5 m olacak biçimde ölçeklenir (NASA: 108,5 m); yönelim LVLH (model +X hız, +Z yörünge normali).
+            {
+                constexpr double EarthRadius = 6378137.0;   // m, ekvator yarıçapı (WGS 84)
+                Nebula::Entity& iss = meshEntity("ISS", "model:Assets/Models/Araclar/ISS.glb", { 0.0f, 0.0f, 0.0f }, { 1.445f, 1.445f, 1.445f });
+                iss.meshRenderer->castShadows = false;
+                iss.celestial = Nebula::CelestialBodyComponent{};
+                iss.celestial->body = -1;
+                iss.celestial->parent = static_cast<int>(Body::Earth);
+                iss.celestial->semiMajorAxis = EarthRadius + 420e3;
+                iss.celestial->inclinationDeg = 51.6;
+                iss.celestial->raanDeg = 120.0;
+                iss.marker = Nebula::MarkerComponent{};
+                iss.marker->label = "ISS";
+                iss.marker->color[0] = 0.85f; iss.marker->color[1] = 0.9f; iss.marker->color[2] = 1.0f;
+            }
+
+            // Orion (Artemis): 100 km dairesel Ay yörüngesinde, dinamik (Ay'ın çekimi + gelgit + dönen çerçeve ivmeleri).
+            // Başlangıçta iniş bölgesinin tam üstünde, yerel kuzeye (−Z) gider: eylemsiz hız √(GM/r), dönen çerçevede
+            // v = v_eylemsiz − ω × r. Kütle ~26,5 t (Orion + Avrupa servis modülü, NASA Orion Reference Guide).
+            {
+                const double rOrbit = R + 100e3;
+                Nebula::Entity& orion = meshEntity("Orion", "model:Assets/Models/Araclar/orion_artemis.glb",
+                    { 0.0f, 0.0f, 0.0f }, { 1.0f, 1.0f, 1.0f });
+                orion.transform.position = Nebula::Geometry::DVec3{ 0.0, rOrbit - Rs, 0.0 };
+                orion.transform.rotationDeg = { -90.0f, 0.0f, 0.0f };   // burun (+Y) gidiş yönüne (−Z)
+                orion.meshRenderer->castShadows = false;
+                orion.rigidBody = Nebula::RigidBodyComponent{};
+                orion.rigidBody->mass = 26500.0;
+                orion.rigidBody->useGravity = false;
+                orion.rigidBody->mutualGravity = true;
+                double omega[3], omegaDot[3];
+                Nebula::CelestialFrame::MoonSiteRotation(Epoch, SiteLatitude, SiteLongitude, omega, omegaDot);
+                const double r[3] = { 0.0, rOrbit, 0.0 };
+                const double wr[3] = { omega[1] * r[2] - omega[2] * r[1], omega[2] * r[0] - omega[0] * r[2], omega[0] * r[1] - omega[1] * r[0] };
+                const double vc = std::sqrt(GM / rOrbit);
+                orion.rigidBody->velocity[0] = 0.0 - wr[0];
+                orion.rigidBody->velocity[1] = 0.0 - wr[1];
+                orion.rigidBody->velocity[2] = -vc - wr[2];
+                orion.marker = Nebula::MarkerComponent{};
+                orion.marker->label = "Orion";
+                orion.marker->color[0] = 1.0f; orion.marker->color[1] = 0.8f; orion.marker->color[2] = 0.4f;
+            }
+            Nebula::CelestialFrame::Update(scene, Epoch);   // gök cisimleri, Güneş, yıldızlar: t = 0
 
             // Modeller tools/generate_moon_assets.py ile koddan üretilir (glTF 2.0, metre, +Y yukarı, ön −Z; kendi PBR
             // malzemeleriyle). Bir nesneyi yüzeye oturtmak için konum yüzey yüksekliğinde, dönüş yüzey normaline göre.

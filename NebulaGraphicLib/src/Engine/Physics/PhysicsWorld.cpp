@@ -15,6 +15,12 @@ namespace Nebula
         }
 
         double Dot(const double* a, const double* b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
+        void Cross(const double* a, const double* b, double* o)
+        {
+            o[0] = a[1] * b[2] - a[2] * b[1];
+            o[1] = a[2] * b[0] - a[0] * b[2];
+            o[2] = a[0] * b[1] - a[1] * b[0];
+        }
 
         // Polinom p(t) = Σ c[k] t^k (Horner).
         double PolyEval(const double* c, int degree, double t)
@@ -322,7 +328,47 @@ namespace Nebula
                 }
             }
         }
+        // Dönen çerçeve (gök çerçevesi, CelestialFrame.h): a_rel = a − ω̇×r − 2ω×v − ω×(ω×r), r = x − x_merkez
+        // (Goldstein, "Classical Mechanics", 3. bs., §4.10). Konuma bağlı terimler burada; Coriolis terimi hıza bağlıdır:
+        // adım başında (next = false) o anki hızla, adım sonunda tahmin hızıyla (yalnız temas çözümü için) eklenir.
+        // Hız güncellemesi Advance'te örtük ve kesin çözülür.
+        if (FrameRotates(env))
+        {
+            const int center = FrameCenter(env);
+            const double* w = env.frameOmega;
+            const double* wd = env.frameOmegaDot;
+            const double c[3] = { center >= 0 ? m_bodies[static_cast<size_t>(center)].x[0] : 0.0,
+                center >= 0 ? m_bodies[static_cast<size_t>(center)].x[1] : 0.0, center >= 0 ? m_bodies[static_cast<size_t>(center)].x[2] : 0.0 };
+            m_diagnostics.energyConserved = false;   // eylemsiz olmayan çerçeve: K + U korunmaz
+            for (Body& b : m_bodies)
+            {
+                if (!b.dynamic || b.w <= 0.0) continue;
+                double* a = next ? b.a1 : b.a;
+                const double* v = next ? b.vp : b.v;
+                const double r[3] = { b.x[0] - c[0], b.x[1] - c[1], b.x[2] - c[2] };
+                double wr[3], wwr[3], wdr[3], wv[3];
+                Cross(w, r, wr);
+                Cross(w, wr, wwr);
+                Cross(wd, r, wdr);
+                Cross(w, v, wv);
+                for (int k = 0; k < 3; ++k) a[k] += -wdr[k] - wwr[k] - 2.0 * wv[k];
+            }
+        }
         if (env.mode == SimulationMode::Physics && !m_resting.empty()) SolveRestingContacts(next);
+    }
+
+    bool PhysicsWorld::FrameRotates(const SceneEnvironment& env)
+    {
+        return env.frameOmega[0] != 0.0 || env.frameOmega[1] != 0.0 || env.frameOmega[2] != 0.0 ||
+            env.frameOmegaDot[0] != 0.0 || env.frameOmegaDot[1] != 0.0 || env.frameOmegaDot[2] != 0.0;
+    }
+
+    int PhysicsWorld::FrameCenter(const SceneEnvironment& env) const
+    {
+        if (env.gravityFrame.empty()) return -1;
+        for (size_t i = 0; i < m_bodies.size(); ++i)
+            if (m_bodies[i].entity->name == env.gravityFrame) return static_cast<int>(i);
+        return -1;
     }
 
     // ---------------------------------------------------------------------------------------------
@@ -631,9 +677,34 @@ namespace Nebula
             }
         }
         ComputeAccelerations(env, true);
+        const bool rotating = FrameRotates(env);
         for (Body& b : m_bodies)
         {
             if (!b.dynamic) continue;
+            if (rotating && b.w > 0.0)
+            {
+                // Coriolis hıza doğrusal bağlıdır: v' = v + (a + ã' − 2ω×v') dt/2, ã' Coriolis'siz yeni ivme.
+                // (I + [k]×) v' = b, k = ω dt; tersi (I − [k]× + k kᵀ) / (1 + |k|²) ile kapalı biçimde çözülür
+                // (hız-Verlet'in hıza doğrusal kuvvetle örtük biçimi; Spreiter & Walter 1999, J. Comput. Phys. 152, 102).
+                const double* w = env.frameOmega;
+                double cor[3];
+                Cross(w, b.vp, cor);
+                double rhs[3], kk[3];
+                for (int k = 0; k < 3; ++k)
+                {
+                    b.a1[k] += 2.0 * cor[k];                       // ã': tahmin hızıyla eklenen Coriolis çıkarılır
+                    rhs[k] = b.v[k] + 0.5 * (b.a[k] + b.a1[k]) * dt;
+                    kk[k] = w[k] * dt;
+                }
+                double kxr[3];
+                Cross(kk, rhs, kxr);
+                const double kd = Dot(kk, rhs), k2 = Dot(kk, kk);
+                for (int k = 0; k < 3; ++k) b.v[k] = (rhs[k] - kxr[k] + kd * kk[k]) / (1.0 + k2);
+                double wv[3];
+                Cross(w, b.v, wv);
+                for (int k = 0; k < 3; ++k) { b.a1[k] -= 2.0 * wv[k]; b.a[k] = b.a1[k]; }
+                continue;
+            }
             for (int k = 0; k < 3; ++k)
             {
                 b.v[k] += 0.5 * (b.a[k] + b.a1[k]) * dt;

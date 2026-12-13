@@ -23,7 +23,7 @@ namespace Nebula
         struct BodyInfo
         {
             const char* name;          // Türkçe ad
-            double gm;                 // m³/s² (IAU 2015 / NASA Fact Sheet)
+            double gm;                 // m³/s²: JPL DE440 (Park ve ark. 2021, AJ 161, 105); gezegenlerde sistem (uydular dahil)
             double radius;             // m: ortalama yarıçap
             double polarRatio;         // kutup / ekvator yarıçapı (basıklık)
             double poleRa, poleDec;    // derece: dönme kutbu (IAU WGCCRE 2009, J2000; sabit kısım)

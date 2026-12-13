@@ -136,6 +136,12 @@ namespace Nebula
             o << "  marker " << QuoteText(m.label) << " " << Number(m.color[0]) << " " << Number(m.color[1]) << " " << Number(m.color[2]) << " "
               << Number(m.bodyRadius) << " " << m.showDistance << "\n";
         }
+        if (e.celestial)
+        {
+            const CelestialBodyComponent& c = *e.celestial;
+            o << "  celestial " << c.body << " " << c.parent << " " << Number(c.semiMajorAxis) << " " << Number(c.eccentricity) << " "
+              << Number(c.inclinationDeg) << " " << Number(c.raanDeg) << " " << Number(c.argPeriapsisDeg) << " " << Number(c.meanAnomalyDeg) << "\n";
+        }
         if (e.trail)
         {
             const TrailComponent& tr = *e.trail;
@@ -184,6 +190,8 @@ namespace Nebula
         o << "  stars " << env.stars << " " << Number(env.starExposureEV) << " " << Number(env.starPoleRaDeg) << " " << Number(env.starPoleDecDeg) << " "
           << Number(env.starLatitudeDeg) << " " << Number(env.starLocalAngleDeg) << " " << QuoteText(env.starCatalog) << "\n";
         if (!env.gravityFrame.empty()) o << "  gravityFrame " << QuoteText(env.gravityFrame) << "\n";
+        if (env.celestialFrame)
+            o << "  celestialFrame " << Number(env.epochJd) << " " << Number(env.siteLatitudeDeg) << " " << Number(env.siteLongitudeDeg) << "\n";
         if (env.gravityBackend != ComputeBackend::Cpu) o << "  gravityBackend " << ComputeBackendName(env.gravityBackend) << "\n";
         o << "  orbitPlane " << Number(env.orbitPlaneNormal[0]) << " " << Number(env.orbitPlaneNormal[1]) << " " << Number(env.orbitPlaneNormal[2]) << "\n";
         o << "  gameSolver " << env.solverIterations << " " << Number(env.baumgarte) << " " << Number(env.penetrationSlop) << " "
@@ -329,6 +337,13 @@ namespace Nebula
             ok = ReadQuotedText(in, m.label) && static_cast<bool>(in >> m.color[0] >> m.color[1] >> m.color[2] >> m.bodyRadius >> m.showDistance);
             e.marker = m;
         }
+        else if (key == "celestial")
+        {
+            CelestialBodyComponent c;
+            ok = static_cast<bool>(in >> c.body >> c.parent >> c.semiMajorAxis >> c.eccentricity >> c.inclinationDeg >> c.raanDeg
+                >> c.argPeriapsisDeg >> c.meanAnomalyDeg);
+            e.celestial = c;
+        }
         else if (key == "trail")
         {
             TrailComponent tr;
@@ -409,6 +424,11 @@ namespace Nebula
                     ok = ok && ReadQuotedText(in, env.starCatalog);
                 }
                 else if (key == "gravityFrame") ok = ReadQuotedText(in, env.gravityFrame);
+                else if (key == "celestialFrame")
+                {
+                    env.celestialFrame = true;
+                    ok = static_cast<bool>(in >> env.epochJd >> env.siteLatitudeDeg >> env.siteLongitudeDeg);
+                }
                 else if (key == "gravityBackend")
                 {
                     std::string b;

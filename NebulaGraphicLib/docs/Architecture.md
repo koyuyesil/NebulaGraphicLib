@@ -520,13 +520,18 @@ Engine/Physics
   PhysicsWorld            sabit adım, hız-Verlet (fizik modu), temas/çarpışma, arazi (CraterTerrain + ReliefMap)
   NBodyGravity            IGravityAccelerator ← CpuGravity | GpuGravity (Engine/Simulation)   (sahne: gravityBackend)
                           IBatchPropagator ← CpuBatchPropagator | GpuBatchPropagator; BuildMassiveTable
+  CelestialFrame          gök çerçevesi: cisme (Ay) bağlı dönen yerel ufuk çerçevesi; gök cisimleri, Güneş, yıldızlar ve
+                          ω, ω̇ tarihten (Ephemeris + IAU dönme modeli); PhysicsWorld dönen çerçeve ivmelerini uygular
+                          (Coriolis hız-Verlet içinde örtük ve kapalı biçimde çözülür)
+  Ephemeris               JPL düşük duyarlıklı konumlar, IAU WGCCRE dönme modelleri, GM: JPL DE440
   TimeWarp                fiziksel kademe (alt adım) | ray kademesi (Kepler)
+Engine/Math/CelestialMath.h   ekvatoral → yerel ufuk dönüşümü (yıldızlar ve gök çerçevesi ortak)
 Engine/Core/ComputeBackend.h   Cpu | Gpu seçimi (Scene ve Physics ortak kullanır)
 Engine/Simulation/GpuGravity   fp64 compute (D3D11 cs_5_0 + GL 4.3); 1/√x Newton–Raphson ile çift duyarlıkta
 Runtime/Scene/GpuComputeBinding  GPU hesaplayıcısını grafik cihazının ömrüne bağlar (oyuncu ve düzenleyici)
-Engine/Orbital            (yeni)
-  OrbitalElements         durum ↔ yörünge öğeleri (Curtis böl. 4)
-  Kepler                  evrensel değişkenlerle yayılım (Curtis §3.7)
+Engine/Orbital
+  Kepler                  evrensel değişkenlerle yayılım (Curtis §3.7, Alg. 3.3–3.4), öğeler → durum (Alg. 4.5)
+  OrbitalElements         (planlı) durum → yörünge öğeleri (Curtis Alg. 4.2)
   Lambert                 Izzo 2015
   TrajectoryPropagator    toplu ileri benzetim: Physics/NBodyGravity IBatchPropagator üstüne rota katmanı
   ManeuverPlanner         ideal rota: Lambert başlangıcı + atış yöntemi (diferansiyel düzeltme), B-düzlemi hedefleme
@@ -537,6 +542,11 @@ Engine/Orbital            (yeni)
 - Yalnız önerilen hesaplar iki yolla yazılır: N-cisim ivmesi ve toplu rota yayılımı.
 - İki yol aynı arayüzü uygular ve aynı testle karşılaştırılır.
 - GPU yolu fp64 ister; destek yoksa seçenek kapanır. Float'a düşürmek yaklaşık yöntemdir ve kullanıcı onayı gerektirir.
+
+**Gök çerçevesi (Scene):** `SceneEnvironment::celestialFrame` açıkken `SceneRuntime::Update` her karede, fizikten önce
+`CelestialFrame::Update(scene, epochJd + t/86400)` çağırır. `CelestialBodyComponent` taşıyan varlıklar ya efemeris cismidir
+(`body ≥ 0`) ya da ana cismi etrafında Kepler yörüngesindeki yapay cisimdir (`body = −1`, ör. ISS; yönelim LVLH). Dinamik araçlar
+(ör. Orion) bu bileşeni taşımaz; fizik onları dönen çerçevede integre eder.
 
 **Belirlenimcilik:** sabit adım, sabit toplama sırası, tohumlu rastgelelik. Aynı başlangıç ve eylem dizisi aynı sonucu verir. Hem yeniden oynatma hem de yapay zekâ eğitimi bunu gerektirir.
 

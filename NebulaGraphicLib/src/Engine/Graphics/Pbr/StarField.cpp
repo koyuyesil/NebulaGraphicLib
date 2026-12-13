@@ -1,5 +1,7 @@
 #include "StarField.h"
 
+#include "../../Math/CelestialMath.h"
+
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -100,33 +102,7 @@ void main() { o_Color = vec4(v_Color, 1.0); }
 
     void StarField::CelestialToLocal(double poleRaDeg, double poleDecDeg, double latitudeDeg, double localAngleDeg, double out[9])
     {
-        // Cisim sabit çerçeve (IAU): z = kutup p, x = düğüm Q = ẑ_ekv × p (ekvator ile cisim ekvatorunun kesişimi), y = p × Q.
-        const double a = poleRaDeg * Deg, d = poleDecDeg * Deg;
-        const double p[3] = { std::cos(d) * std::cos(a), std::cos(d) * std::sin(a), std::sin(d) };
-        double q[3] = { -p[1], p[0], 0.0 };
-        double ql = std::sqrt(q[0] * q[0] + q[1] * q[1]);
-        if (ql < 1e-9) { q[0] = 1.0; q[1] = 0.0; ql = 1.0; } // kutup ekvator kutbunda: düğüm +X (ilkbahar noktası)
-        q[0] /= ql; q[1] /= ql;
-        const double y[3] = { p[1] * q[2] - p[2] * q[1], p[2] * q[0] - p[0] * q[2], p[0] * q[1] - p[1] * q[0] };
-        // Yerel meridyen çerçevesi: düğümden θ kadar döndürülmüş (saat açısı H = θ − λ).
-        const double t = localAngleDeg * Deg, ct = std::cos(t), st = std::sin(t);
-        double m[3][3];
-        for (int k = 0; k < 3; ++k)
-        {
-            m[0][k] = ct * q[k] + st * y[k];    // meridyen yönü:  cos δ · cos H
-            m[1][k] = -st * q[k] + ct * y[k];   //                −cos δ · sin H (doğu bileşeni)
-            m[2][k] = p[k];                     //                 sin δ
-        }
-        // Ufuk sistemi (Meeus §13): doğu = −cos δ sin H, başucu = sin φ sin δ + cos φ cos δ cos H,
-        // kuzey = cos φ sin δ − sin φ cos δ cos H. Sahne sağ ellidir (Y yukarı): doğu × başucu = güney, bu yüzden
-        // (doğu, başucu, güney) = (+X, +Y, +Z) — kuzey −Z. (doğu, başucu, kuzey) eşlemesi yansıma olurdu (det −1: ayna gök).
-        const double f = latitudeDeg * Deg, cf = std::cos(f), sf = std::sin(f);
-        for (int k = 0; k < 3; ++k)
-        {
-            out[0 * 3 + k] = m[1][k];                          // +X doğu
-            out[1 * 3 + k] = sf * m[2][k] + cf * m[0][k];      // +Y başucu
-            out[2 * 3 + k] = sf * m[0][k] - cf * m[2][k];      // +Z güney (kuzey −Z)
-        }
+        CelestialMath::EquatorialToHorizon(poleRaDeg, poleDecDeg, latitudeDeg, localAngleDeg, out); // gök cisimleriyle ortak
     }
 
     bool StarField::ParseCatalog(const std::string& text, std::vector<StarRecord>& out, std::string* error)

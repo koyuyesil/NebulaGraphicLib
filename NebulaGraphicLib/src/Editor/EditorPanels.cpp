@@ -971,6 +971,19 @@ namespace NebulaApp
                 "çekimiyle serbest düşer; dinamik cisimlere yalnız gelgit (üçüncü cisim) ivmesi kalır:\n"
                 "a = Σ GMⱼ [(xⱼ − x)/|xⱼ − x|³ − (xⱼ − x_ref)/|xⱼ − x_ref|³]  (Curtis §10.10).");
 
+            ImGui::Checkbox("Gök çerçevesi (cisme bağlı, dönen)", &env.celestialFrame);
+            HelpMarker("Sahne, referans cisminin yüzeyindeki noktaya bağlı yerel ufuk çerçevesidir ve cisimle birlikte döner.\n"
+                "Gök cisimleri (Gök cismi bileşeni), Güneş yönü ve yıldızlar her karede tarihten konur (JPL efemerisi, IAU dönme\n"
+                "modeli); dinamik cisimlere Coriolis −2ω×v, merkezkaç −ω×(ω×r) ve −ω̇×r eklenir (Goldstein §4.10).");
+            if (env.celestialFrame)
+            {
+                ImGui::InputDouble("Başlangıç (Jülyen günü)", &env.epochJd, 1.0, 10.0, "%.5f");
+                ImGui::InputDouble("Enlem (°)", &env.siteLatitudeDeg, 0.1, 1.0, "%.4f");
+                ImGui::InputDouble("Boylam (°, doğu +)", &env.siteLongitudeDeg, 0.1, 1.0, "%.4f");
+                ImGui::TextDisabled("|ω| = %.4e rad/s", std::sqrt(env.frameOmega[0] * env.frameOmega[0] + env.frameOmega[1] * env.frameOmega[1] +
+                    env.frameOmega[2] * env.frameOmega[2]));
+            }
+
             ImGui::SeparatorText("Zaman");
             int hz = static_cast<int>(std::lround(1.0 / std::max(env.fixedTimeStep, 1e-6)));
             if (ImGui::SliderInt("Fizik frekansı", &hz, 30, 4000, "%d Hz", ImGuiSliderFlags_Logarithmic))

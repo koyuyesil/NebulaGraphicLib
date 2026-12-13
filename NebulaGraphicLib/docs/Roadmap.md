@@ -142,6 +142,33 @@ Sahne ayarına `gravityBackend = Cpu | Gpu` eklenir. Yalnızca önerilen hesapla
 - Ay'ın 27,32 günlük yörünge sonrası konumu efemeristen ≤ %0,5 sapar (düşük duyarlıklı efemeris sınırı).
 - Ray kademesi ile fiziksel integrasyon iki saat sonra ≤ 1 m farklıdır (itkisiz).
 
+**Uygulanan yol (4a, bitti):** Kullanıcı kararıyla sahne eylemsiz değil, Ay'a bağlı ve Ay'la birlikte dönen gök çerçevesidir.
+Gök (Güneş, Dünya, gezegenler, yıldızlar) JPL/IAU modellerine göre tarihle hareket eder; Ay'ın dönüşü dinamik cisimlere
+Coriolis, merkezkaç ve Euler ivmesi olarak girer. Bu yolla yüzey eylemsiz çerçevede ω × r hızıyla zaten hareket eder; döner
+çarpıştırıcı kinematiği gerekmez. ISS Dünya yörüngesinde (420 km, 51,6°, Kepler), Orion (Artemis) 100 km Ay yörüngesinde
+(dinamik). GM değerleri JPL DE440'a güncellendi.
+
+**Sonuçlar (4a):**
+
+| Ölçüm | Sonuç | Sınır |
+|---|---|---|
+| Kepler rayı − hız-Verlet (h = 1/240 s), 2 saat, e = 0 ve 0,3 | 5,0·10⁻⁵ m, 5,2·10⁻⁵ m | 1 m |
+| Kepler ileri + geri 2 saat | 1·10⁻⁸ m | 1·10⁻⁶ m |
+| Kepler 30 gün, özgül enerji | 3,5·10⁻¹⁵ bağıl | 1·10⁻¹² |
+| |ω| (merkezi fark, IAU tam model) / seküler Ẇ | 5,7·10⁻⁵ bağıl fark | 2·10⁻³ |
+| ω yönü − Ay dönme kutbu | 0,014° | 0,1° |
+| Dönen çerçevede 100 km yörünge, 2 saat − dönen eksenlerde Kepler | 3,2 mm (dönüş ihmal edilse 17,5 km) | 1 m |
+| Ay sahnesi, Orion 10 dk (85 cisim, gelgit + dönen çerçeve) | irtifa 99,999–100,000 km | ±1 km |
+| Güneş'in gökteki hareketi, 1 saat | 0,508° | ~0,5° |
+| Ay yörüngesi N-cisim (Güneş–Dünya–Ay) − efemeris | 1 gün 27 km; 7 gün 1325 km; 27,32 gün 9262 km (%2,3) | %0,5 |
+
+27,32 günlük ölçüt **karşılanamadı**. Fark zamanla karesel büyüyor (yörünge boyunca kayma): başlangıç hızı düşük duyarlıklı
+Ay formülünün (boylam ~0,3°) sonlu farkından alındığından birkaç m/s hatalı. Fizik bu ölçütle değil, analitik çözümlerle
+doğrulandı (yukarıdaki satırlar). Ölçütün anlamlı olması için başlangıç durumu ve karşılaştırma JPL Horizons vektörleriyle
+yapılmalı (çevrim dışı dosya; ileride `Ephemeris` için isteğe bağlı kaynak).
+
+**Kalan (4b):** `TimeWarp` (fiziksel ve ray kademeleri, HUD, `,` `.` tuşları).
+
 ## Aşama 5: Kontrol ve otonomi arayüzü, yapay zekâ köprüsü
 - **`ControlChannel`:** Araca giden tek eylem vektörü `VehicleCommand` (gaz, yönelim hızları ya da hedef yönelim, öteleme, araç değiştir…) ve gözlem `VehicleObservation`.
   - Kaynaklar: insan (girdi eşlemesi), kontrol betiği, otonom betik, dış yapay zekâ. Hepsi aynı yapıyı kullanır.
