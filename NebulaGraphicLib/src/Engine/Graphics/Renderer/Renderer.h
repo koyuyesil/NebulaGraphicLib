@@ -2,7 +2,7 @@
 
 #include "../Backends/IRenderBackend.h"
 #include "../RenderCore/CommandBuffer.h"
-#include "Resources.h"
+#include "../RenderCore/Resources.h"
 
 #include <memory>
 
@@ -48,6 +48,8 @@ namespace Nebula
         uint32_t GetMaxSampleCount() const;
         std::shared_ptr<RenderTarget> CreateRenderTarget(const RenderTargetDescription& description);
         void BeginRenderPass(const std::shared_ptr<RenderTarget>& target, const float* clearColor, bool clearDepth);
+        // Bekleyen çizimleri gönderir, sonra bağlı hedefin derinliğini temizler.
+        void ClearDepth();
         void ResolveRenderTarget(const std::shared_ptr<RenderTarget>& source, const std::shared_ptr<RenderTarget>& destination);
         void DrawFullscreen(const FullscreenPass& pass);
 

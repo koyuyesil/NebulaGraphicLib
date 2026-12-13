@@ -15,6 +15,17 @@ namespace Nebula
         }
     }
 
+    const char* TriggerActionName(TriggerAction action)
+    {
+        switch (action)
+        {
+        case TriggerAction::None: return "Yalnız olay (betik)";
+        case TriggerAction::Win: return "Görevi kazandır";
+        case TriggerAction::Lose: return "Görevi kaybettir";
+        default: return "?";
+        }
+    }
+
     const char* SimulationModeName(SimulationMode mode)
     {
         switch (mode)
@@ -103,11 +114,11 @@ namespace Nebula
         {
             if (!e.trail) continue;
             TrailComponent& t = *e.trail;
-            const Geometry::Vec3 p = e.transform.position;
+            const Geometry::DVec3 p = e.transform.position;
             if (!t.points.empty())
             {
-                const Geometry::Vec3& q = t.points.back();
-                const float dx = p.x - q.x, dy = p.y - q.y, dz = p.z - q.z;
+                const Geometry::DVec3& q = t.points.back();
+                const double dx = p.x - q.x, dy = p.y - q.y, dz = p.z - q.z;
                 if (dx * dx + dy * dy + dz * dz < t.minSpacing * t.minSpacing) continue;
             }
             t.points.push_back(p);

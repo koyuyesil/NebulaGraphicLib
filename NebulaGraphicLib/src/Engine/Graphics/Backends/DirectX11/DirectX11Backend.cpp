@@ -507,6 +507,13 @@ namespace Nebula
 #endif
     }
 
+    void DirectX11Backend::ClearDepth()
+    {
+#if defined(_WIN32) && defined(NEBULA_ENABLE_D3D11)
+        if (g_currentDsv) g_context->ClearDepthStencilView(g_currentDsv, D3D11_CLEAR_DEPTH | D3D11_CLEAR_STENCIL, 1.0f, 0);
+#endif
+    }
+
     void DirectX11Backend::BeginRenderPass(const std::shared_ptr<RenderTarget>& target, const float* clearColor, bool clearDepth)
     {
 #if defined(_WIN32) && defined(NEBULA_ENABLE_D3D11)

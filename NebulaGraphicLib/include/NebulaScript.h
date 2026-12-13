@@ -33,7 +33,7 @@
 #include <cstdint>
 #include <cstdio>
 
-#define NEBULA_SCRIPT_API_VERSION 1u
+#define NEBULA_SCRIPT_API_VERSION 4u   // 2: gamepad, HUD, ses, ışın, görev sonu, olay geri çağrıları; 3: serbest kamera; 4: geliştirici modu
 
 extern "C"
 {
@@ -90,6 +90,41 @@ extern "C"
         void (*log)(void* context, const char* message);                            // Konsol penceresine yazar
         void (*addScore)(void* context, int points);
         int (*score)(void* context);
+
+        // ---- Sürüm 2 ----
+        // Fizik
+        void (*setMass)(void* context, NebulaEntity entity, double kilograms);
+        NebulaVec3 (*getGravity)(void* context);                                    // m/s² (sahnenin düzgün alanı)
+        void (*setGravity)(void* context, NebulaVec3 value);
+        // Işın: dir birim vektöre çevrilir; isabet yoksa -1. hit: isabet eden nesne (nullptr olabilir). ignore: atlanacak nesne.
+        float (*raycast)(void* context, NebulaVec3 origin, NebulaVec3 dir, float maxDistance, NebulaEntity ignore, NebulaEntity* hit);
+        // Gamepad (XInput, ilk denetleyici). Eksen: bkz. Pad; değer [-1, 1] (tetikler [0, 1]), ölü bölge uygulanmış.
+        float (*gamepadAxis)(void* context, int axis);
+        int (*gamepadDown)(void* context, int button);
+        int (*gamepadPressed)(void* context, int button);
+        int (*gamepadConnected)(void* context);
+        // HUD (her karede yeniden yazılır; aynı etiket güncellenir). bar: [0, 1], < 0 ise çubuk yok.
+        void (*hudText)(void* context, const char* label, const char* value);
+        void (*hudBar)(void* context, const char* label, float fraction);
+        // Görev sonu: success 1 kazanma, 0 kaybetme. İlk çağrı geçerlidir.
+        void (*finishLevel)(void* context, int success, const char* message);
+        void (*setCameraTarget)(void* context, NebulaEntity entity);
+        // Ses (şimdilik General MIDI; instrument 0-127 GM program, note 0-127, velocity 1-127)
+        void (*playNote)(void* context, int instrument, int note, int velocity, float seconds);
+        void (*startTone)(void* context, int voice, int instrument, int note, int velocity);   // voice 0-3, Stop'a kadar çalar
+        void (*stopTone)(void* context, int voice);
+        void (*playSound)(void* context, const char* name);   // hazır sesler: click, select, back, pickup, success, fail, alarm, crash
+        // Görünüm: yayılan ışık (sRGB renk × şiddet; 1 üstü bloom'a katılır). Kamera: uzaklık (m), yön ve eğim (derece);
+        // 0 veya negatif uzaklık, NaN yön/eğim değiştirmez (fareyle verilen değer korunur).
+        void (*setEmissive)(void* context, NebulaEntity entity, float r, float g, float b, float strength);
+        void (*setCameraView)(void* context, float distance, float yawDeg, float pitchDeg);
+        // Serbest kamera: oyuncu fareyle kamerayı döndürünce açılır; açıkken setCameraView yön/eğim istekleri yok sayılır
+        // (hedef izlenmeye devam eder). Betik kapatarak takip kamerasına döner.
+        int (*getCameraFree)(void* context);
+        void (*setCameraFree)(void* context, int free);
+        // Geliştirici modu (oyuncu Ayarlar > Geliştirici, düzenleyici Oyun menüsü): betik hile/hata ayıklama
+        // kolaylıklarını açabilir (ör. sonsuz yakıt, sınırsız oyun alanı).
+        int (*isDeveloperMode)(void* context);
     };
 }
 
@@ -101,7 +136,26 @@ namespace Nebula::Scripting
         constexpr int Space = 0x20, Enter = 0x0D, Escape = 0x1B, Tab = 0x09, Backspace = 0x08;
         constexpr int Left = 0x25, Up = 0x26, Right = 0x27, Down = 0x28;
         constexpr int Shift = 0x10, Control = 0x11, Alt = 0x12;
-        constexpr int A = 'A', D = 'D', E = 'E', F = 'F', Q = 'Q', R = 'R', S = 'S', W = 'W';
+        constexpr int A = 'A', B = 'B', C = 'C', D = 'D', E = 'E', F = 'F', G = 'G', H = 'H', I = 'I', J = 'J', K = 'K', L = 'L', M = 'M',
+            N = 'N', O = 'O', P = 'P', Q = 'Q', R = 'R', S = 'S', T = 'T', U = 'U', V = 'V', W = 'W', X = 'X', Y = 'Y', Z = 'Z';
+    }
+
+    // Gamepad (XInput düzeni).
+    namespace Pad
+    {
+        // Eksenler
+        constexpr int LeftX = 0, LeftY = 1, RightX = 2, RightY = 3, LeftTrigger = 4, RightTrigger = 5;
+        // Düğmeler
+        constexpr int A = 0, B = 1, X = 2, Y = 3, LeftShoulder = 4, RightShoulder = 5, Back = 6, Start = 7,
+            LeftThumb = 8, RightThumb = 9, DpadUp = 10, DpadDown = 11, DpadLeft = 12, DpadRight = 13;
+    }
+
+    // Sık kullanılan General MIDI çalgıları (0 tabanlı program numaraları).
+    namespace Instrument
+    {
+        constexpr int Piano = 0, Celesta = 8, Glockenspiel = 9, Marimba = 12, Organ = 19, Strings = 48, Choir = 52,
+            Trumpet = 56, SquareLead = 80, SawLead = 81, WarmPad = 89, Sweep = 95, Crystal = 98, Atmosphere = 99,
+            Seashore = 122, Helicopter = 125, Applause = 126, Gunshot = 127;
     }
 
     struct Vec3
@@ -159,6 +213,8 @@ namespace Nebula::Scripting
 
         void SetColor(float r, float g, float b) const { m_host->setColor(m_host->context, m_id, r, g, b); }
         void SetMesh(const char* mesh) const { m_host->setMesh(m_host->context, m_id, mesh); }
+        void SetMass(double kilograms) const { m_host->setMass(m_host->context, m_id, kilograms); }
+        void SetEmissive(float r, float g, float b, float strength) const { m_host->setEmissive(m_host->context, m_id, r, g, b, strength); }
 
     private:
         const NebulaHost* m_host = nullptr;
@@ -173,6 +229,12 @@ namespace Nebula::Scripting
         virtual void OnCreate() {}
         virtual void OnUpdate(float deltaSeconds) { (void)deltaSeconds; }
         virtual void OnDestroy() {}
+        // Her karede, fizikten SONRA (nesneyi izleyen parçaları, kamerayı, görsel efektleri güncellemek için).
+        virtual void OnLateUpdate(float deltaSeconds) { (void)deltaSeconds; }
+        // Bu nesnenin çarpıştırıcısı other'a çarptı (fizikten sonra). impactSpeed: çarpma anındaki bağıl normal hız (m/s).
+        virtual void OnCollision(EntityRef other, float impactSpeed) { (void)other; (void)impactSpeed; }
+        // Tetik olayı: bu nesne bir tetiğe girdi ya da bu nesnenin tetiğine other girdi.
+        virtual void OnTriggerEnter(EntityRef other) { (void)other; }
 
         // ---- Kendi nesnesi ----
         EntityRef Self() const { return { m_host, m_self }; }
@@ -187,6 +249,7 @@ namespace Nebula::Scripting
         void AddForce(const Vec3& f) const { Self().AddForce(f); }
         void AddImpulse(const Vec3& j) const { Self().AddImpulse(j); }
         double Mass() const { return Self().Mass(); }
+        void SetMass(double kilograms) const { Self().SetMass(kilograms); }
         void SetColor(float r, float g, float b) const { Self().SetColor(r, g, b); }
 
         // ---- Sahne ----
@@ -202,6 +265,55 @@ namespace Nebula::Scripting
         double Time() const { return m_host->time(m_host->context); }
         void AddScore(int points) const { m_host->addScore(m_host->context, points); }
         int Score() const { return m_host->score(m_host->context); }
+
+        // ---- Fizik ve sahne (sürüm 2) ----
+        Vec3 Gravity() const { return m_host->getGravity(m_host->context); }
+        void SetGravity(const Vec3& g) const { m_host->setGravity(m_host->context, g); }
+        // Işın atar; isabet yoksa -1. Kendi nesnesi atlanır.
+        float Raycast(const Vec3& origin, const Vec3& direction, float maxDistance, EntityRef* hit = nullptr) const
+        {
+            NebulaEntity id = 0;
+            const float d = m_host->raycast(m_host->context, origin, direction, maxDistance, m_self, &id);
+            if (hit) *hit = EntityRef(m_host, id);
+            return d;
+        }
+        void SetCameraTarget(EntityRef target) const { m_host->setCameraTarget(m_host->context, target.Id()); }
+        void SetCameraView(float distance, float yawDeg, float pitchDeg) const { m_host->setCameraView(m_host->context, distance, yawDeg, pitchDeg); }
+        bool CameraFree() const { return m_host->getCameraFree(m_host->context) != 0; }
+        bool DeveloperMode() const { return m_host->isDeveloperMode(m_host->context) != 0; }
+        void SetCameraFree(bool free) const { m_host->setCameraFree(m_host->context, free ? 1 : 0); }
+
+        // ---- Gamepad ----
+        bool GamepadConnected() const { return m_host->gamepadConnected(m_host->context) != 0; }
+        float GamepadAxis(int axis) const { return m_host->gamepadAxis(m_host->context, axis); }
+        bool IsPadDown(int button) const { return m_host->gamepadDown(m_host->context, button) != 0; }
+        bool IsPadPressed(int button) const { return m_host->gamepadPressed(m_host->context, button) != 0; }
+
+        // ---- HUD ve görev ----
+        void Hud(const char* label, const char* format, ...) const
+        {
+            char buffer[256];
+            va_list args;
+            va_start(args, format);
+            std::vsnprintf(buffer, sizeof(buffer), format, args);
+            va_end(args);
+            m_host->hudText(m_host->context, label, buffer);
+        }
+        void HudBar(const char* label, float fraction) const { m_host->hudBar(m_host->context, label, fraction); }
+        void Win(const char* message = "") const { m_host->finishLevel(m_host->context, 1, message); }
+        void Lose(const char* message = "") const { m_host->finishLevel(m_host->context, 0, message); }
+
+        // ---- Ses ----
+        void PlayNote(int instrument, int note, int velocity = 100, float seconds = 0.3f) const
+        {
+            m_host->playNote(m_host->context, instrument, note, velocity, seconds);
+        }
+        void StartTone(int voice, int instrument, int note, int velocity = 100) const
+        {
+            m_host->startTone(m_host->context, voice, instrument, note, velocity);
+        }
+        void StopTone(int voice) const { m_host->stopTone(m_host->context, voice); }
+        void PlaySound(const char* name) const { m_host->playSound(m_host->context, name); }
         void Log(const char* format, ...) const
         {
             char buffer[512];

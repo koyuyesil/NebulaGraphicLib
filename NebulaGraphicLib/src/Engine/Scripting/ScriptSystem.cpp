@@ -1,8 +1,11 @@
 #include "ScriptSystem.h"
 
+#include "../Audio/GameAudio.h"
 #include "../Gameplay/GameplaySystem.h"
+#include "../Physics/PhysicsWorld.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 
 #if defined(_WIN32)
@@ -27,14 +30,26 @@ namespace Nebula
 
         // Betik çağrısı yapılandırılmış özel durum işleme (SEH) altında: erişim ihlali ve betikten kaçan C++ istisnası
         // (MSVC'de SEH istisnasıdır) yakalanır. __try içeren işlevde yıkıcılı nesne olamaz; bu yüzden ayrı ve yalındır.
-        unsigned long GuardedCall(Scripting::Script* script, int what, float deltaSeconds)
+        // what: 0 OnCreate, 1 OnUpdate, 2 OnDestroy, 3 OnCollision, 4 OnTriggerEnter, 5 OnLateUpdate
+        void Invoke(Scripting::Script* script, int what, float deltaSeconds, const Scripting::EntityRef& other, float speed)
+        {
+            switch (what)
+            {
+            case 0: script->OnCreate(); break;
+            case 1: script->OnUpdate(deltaSeconds); break;
+            case 2: script->OnDestroy(); break;
+            case 3: script->OnCollision(other, speed); break;
+            case 4: script->OnTriggerEnter(other); break;
+            default: script->OnLateUpdate(deltaSeconds); break;
+            }
+        }
+
+        unsigned long GuardedCall(Scripting::Script* script, int what, float deltaSeconds, const Scripting::EntityRef& other, float speed)
         {
 #if defined(_MSC_VER)
             __try
             {
-                if (what == 0) script->OnCreate();
-                else if (what == 1) script->OnUpdate(deltaSeconds);
-                else script->OnDestroy();
+                Invoke(script, what, deltaSeconds, other, speed);
                 return 0;
             }
             __except (EXCEPTION_EXECUTE_HANDLER)
@@ -42,14 +57,16 @@ namespace Nebula
                 return GetExceptionCode();
             }
 #else
-            if (what == 0) script->OnCreate();
-            else if (what == 1) script->OnUpdate(deltaSeconds);
-            else script->OnDestroy();
+            Invoke(script, what, deltaSeconds, other, speed);
             return 0;
 #endif
         }
 
-        const char* PhaseName(int what) { return what == 0 ? "OnCreate" : (what == 1 ? "OnUpdate" : "OnDestroy"); }
+        const char* PhaseName(int what)
+        {
+            static const char* const names[] = { "OnCreate", "OnUpdate", "OnDestroy", "OnCollision", "OnTriggerEnter", "OnLateUpdate" };
+            return what >= 0 && what < 6 ? names[what] : "?";
+        }
 
 #if defined(_WIN32)
         std::wstring Widen(const std::string& s)
@@ -110,6 +127,27 @@ namespace Nebula
         m_host.log = &HLog;
         m_host.addScore = &HAddScore;
         m_host.score = &HScore;
+        m_host.setMass = &HSetMass;
+        m_host.getGravity = &HGetGravity;
+        m_host.setGravity = &HSetGravity;
+        m_host.raycast = &HRaycast;
+        m_host.gamepadAxis = &HPadAxis;
+        m_host.gamepadDown = &HPadDown;
+        m_host.gamepadPressed = &HPadPressed;
+        m_host.gamepadConnected = &HPadConnected;
+        m_host.hudText = &HHudText;
+        m_host.hudBar = &HHudBar;
+        m_host.finishLevel = &HFinish;
+        m_host.setCameraTarget = &HCameraTarget;
+        m_host.playNote = &HPlayNote;
+        m_host.startTone = &HStartTone;
+        m_host.stopTone = &HStopTone;
+        m_host.playSound = &HPlaySound;
+        m_host.setEmissive = &HEmissive;
+        m_host.setCameraView = &HCameraView;
+        m_host.getCameraFree = &HGetCameraFree;
+        m_host.setCameraFree = &HSetCameraFree;
+        m_host.isDeveloperMode = &HDeveloperMode;
     }
 
     bool ScriptSystem::LoadModule(const std::string& dllPath, std::string* error)
@@ -170,10 +208,10 @@ namespace Nebula
         m_modulePath.clear();
     }
 
-    bool ScriptSystem::Call(Instance& instance, int what, float deltaSeconds)
+    bool ScriptSystem::Call(Instance& instance, int what, float deltaSeconds, NebulaEntity other, float speed)
     {
         if (!instance.script || instance.faulted) return false;
-        const unsigned long code = GuardedCall(instance.script, what, deltaSeconds);
+        const unsigned long code = GuardedCall(instance.script, what, deltaSeconds, Scripting::EntityRef(&m_host, other), speed);
         if (code == 0) return true;
         instance.faulted = true;
         char message[256];
@@ -200,6 +238,8 @@ namespace Nebula
         for (Instance& i : m_instances) DestroyInstance(i);
         m_instances.clear();
         m_pendingDestroy.clear();
+        m_hud.clear();
+        if (m_audio) m_audio->StopAllTones();
         m_scene = previous;
     }
 
@@ -209,6 +249,7 @@ namespace Nebula
         m_input = &input;
         m_time = time;
         m_gameplay = gameplay;
+        m_hud.clear();   // betikler HUD'ı her karede yeniden yazar
 
         // 1) Nesnesi silinmiş, etkisizleşmiş veya betiği değişmiş örnekleri kaldır.
         for (Instance& i : m_instances)
@@ -284,6 +325,34 @@ namespace Nebula
         m_input = nullptr;
     }
 
+    void ScriptSystem::PostPhysics(Scene& scene, const std::vector<ContactEvent>& contacts, const std::vector<TriggerEvent>& triggers,
+        GameplaySystem* gameplay, float deltaSeconds)
+    {
+        if (m_instances.empty()) return;
+        m_scene = &scene;
+        m_gameplay = gameplay;
+        auto deliver = [&](EntityId target, EntityId other, int what, float speed) {
+            const size_t count = m_instances.size();
+            for (size_t k = 0; k < count; ++k)
+                if (m_instances[k].entity == target && m_instances[k].created) Call(m_instances[k], what, 0.0f, other, speed);
+        };
+        for (const ContactEvent& c : contacts)
+        {
+            deliver(c.a, c.b, 3, static_cast<float>(c.speed));
+            deliver(c.b, c.a, 3, static_cast<float>(c.speed));
+        }
+        for (const TriggerEvent& t : triggers)
+        {
+            deliver(t.trigger, t.other, 4, 0.0f);
+            deliver(t.other, t.trigger, 4, 0.0f);
+        }
+        const size_t count = m_instances.size();
+        for (size_t k = 0; k < count; ++k)
+            if (m_instances[k].created && !m_instances[k].faulted) Call(m_instances[k], 5, deltaSeconds);
+        ProcessPendingDestroys();
+        m_scene = nullptr;
+    }
+
     void ScriptSystem::ProcessPendingDestroys()
     {
         if (!m_scene) return;
@@ -310,6 +379,8 @@ namespace Nebula
         ScriptSystem* Self(void* context) { return static_cast<ScriptSystem*>(context); }
         NebulaVec3 ToApi(const Geometry::Vec3& v) { return { v.x, v.y, v.z }; }
         Geometry::Vec3 FromApi(const NebulaVec3& v) { return { v.x, v.y, v.z }; }
+        // Betik API'si float (ABI): konum okunurken double → float yuvarlanır (Ay'da ~0,1 m; yalnız betik tarafı).
+        NebulaVec3 ToApi(const Geometry::DVec3& v) { return { static_cast<float>(v.x), static_cast<float>(v.y), static_cast<float>(v.z) }; }
     }
 
     NebulaEntity ScriptSystem::HFind(void* c, const char* name)
@@ -419,6 +490,26 @@ namespace Nebula
         if (!e || !e->meshRenderer) return;
         e->meshRenderer->useColor = true;
         e->meshRenderer->color[0] = r; e->meshRenderer->color[1] = g; e->meshRenderer->color[2] = b;
+        // "Gerçekçi (PBR)" görünümde yüzey rengi malzemenin temel rengidir.
+        e->meshRenderer->material.baseColor[0] = r; e->meshRenderer->material.baseColor[1] = g; e->meshRenderer->material.baseColor[2] = b;
+    }
+
+    void ScriptSystem::HEmissive(void* c, NebulaEntity id, float r, float g, float b, float strength)
+    {
+        Entity* e = Self(c)->Resolve(id);
+        if (!e || !e->meshRenderer) return;
+        SurfaceMaterial& m = e->meshRenderer->material;
+        m.emissive[0] = r; m.emissive[1] = g; m.emissive[2] = b;
+        m.emissiveStrength = std::max(strength, 0.0f);
+    }
+
+    int ScriptSystem::HDeveloperMode(void* c) { return Self(c)->m_developerMode ? 1 : 0; }
+    int ScriptSystem::HGetCameraFree(void* c) { return Self(c)->m_gameplay && Self(c)->m_gameplay->State().cameraFree ? 1 : 0; }
+    void ScriptSystem::HSetCameraFree(void* c, int free) { if (Self(c)->m_gameplay) Self(c)->m_gameplay->SetCameraFree(free != 0); }
+
+    void ScriptSystem::HCameraView(void* c, float distance, float yawDeg, float pitchDeg)
+    {
+        if (Self(c)->m_gameplay) Self(c)->m_gameplay->RequestCameraView(distance, yawDeg, pitchDeg);
     }
 
     void ScriptSystem::HMesh(void* c, NebulaEntity id, const char* mesh)
@@ -435,4 +526,70 @@ namespace Nebula
     void ScriptSystem::HLog(void* c, const char* message) { Self(c)->AddLog(message ? message : "", false); }
     void ScriptSystem::HAddScore(void* c, int points) { if (Self(c)->m_gameplay) Self(c)->m_gameplay->AddScore(points); }
     int ScriptSystem::HScore(void* c) { return Self(c)->m_gameplay ? Self(c)->m_gameplay->State().score : 0; }
+
+    // ---- Sürüm 2 ----
+    void ScriptSystem::HSetMass(void* c, NebulaEntity id, double kg)
+    {
+        Entity* e = Self(c)->Resolve(id);
+        if (e && e->rigidBody && kg > 0.0) e->rigidBody->mass = kg;
+    }
+    NebulaVec3 ScriptSystem::HGetGravity(void* c)
+    {
+        const Scene* s = Self(c)->m_scene;
+        if (!s) return { 0, 0, 0 };
+        const double* g = s->environment.gravity;
+        return { static_cast<float>(g[0]), static_cast<float>(g[1]), static_cast<float>(g[2]) };
+    }
+    void ScriptSystem::HSetGravity(void* c, NebulaVec3 g)
+    {
+        if (Scene* s = Self(c)->m_scene) { s->environment.gravity[0] = g.x; s->environment.gravity[1] = g.y; s->environment.gravity[2] = g.z; }
+    }
+    float ScriptSystem::HRaycast(void* c, NebulaVec3 origin, NebulaVec3 dir, float maxDistance, NebulaEntity ignore, NebulaEntity* hit)
+    {
+        if (hit) *hit = 0;
+        const Scene* s = Self(c)->m_scene;
+        const double len = std::sqrt(double(dir.x) * dir.x + double(dir.y) * dir.y + double(dir.z) * dir.z);
+        if (!s || len <= 0.0 || maxDistance <= 0.0f) return -1.0f;
+        const double o[3] = { origin.x, origin.y, origin.z };
+        const double d[3] = { dir.x / len, dir.y / len, dir.z / len };
+        double t = 0.0;
+        EntityId id = InvalidEntity;
+        if (!RaycastColliders(*s, o, d, maxDistance, t, id, ignore)) return -1.0f;
+        if (hit) *hit = id;
+        return static_cast<float>(t);
+    }
+    float ScriptSystem::HPadAxis(void* c, int axis)
+    {
+        const ScriptInputState* in = Self(c)->m_input;
+        return in && axis >= 0 && axis < 6 ? in->padAxes[axis] : 0.0f;
+    }
+    int ScriptSystem::HPadDown(void* c, int b) { const ScriptInputState* in = Self(c)->m_input; return in && b >= 0 && b < 16 && in->padDown[b] ? 1 : 0; }
+    int ScriptSystem::HPadPressed(void* c, int b) { const ScriptInputState* in = Self(c)->m_input; return in && b >= 0 && b < 16 && in->padPressed[b] ? 1 : 0; }
+    int ScriptSystem::HPadConnected(void* c) { const ScriptInputState* in = Self(c)->m_input; return in && in->padConnected ? 1 : 0; }
+
+    ScriptHudItem& ScriptSystem::HudItem(const char* label)
+    {
+        const std::string key = label ? label : "";
+        for (ScriptHudItem& h : m_hud)
+            if (h.label == key) return h;
+        m_hud.push_back({ key, {}, -1.0f });
+        return m_hud.back();
+    }
+    void ScriptSystem::HHudText(void* c, const char* label, const char* value) { Self(c)->HudItem(label).text = value ? value : ""; }
+    void ScriptSystem::HHudBar(void* c, const char* label, float f) { Self(c)->HudItem(label).bar = f < 0.0f ? -1.0f : std::min(f, 1.0f); }
+    void ScriptSystem::HFinish(void* c, int success, const char* message)
+    {
+        if (Self(c)->m_gameplay) Self(c)->m_gameplay->FinishLevel(success != 0, message ? message : "");
+    }
+    void ScriptSystem::HCameraTarget(void* c, NebulaEntity id) { if (Self(c)->m_gameplay) Self(c)->m_gameplay->SetCameraTarget(id); }
+    void ScriptSystem::HPlayNote(void* c, int instrument, int note, int velocity, float seconds)
+    {
+        if (IGameAudio* a = Self(c)->m_audio) a->PlayNote(instrument, note, velocity, seconds);
+    }
+    void ScriptSystem::HStartTone(void* c, int voice, int instrument, int note, int velocity)
+    {
+        if (IGameAudio* a = Self(c)->m_audio) a->StartTone(voice, instrument, note, velocity);
+    }
+    void ScriptSystem::HStopTone(void* c, int voice) { if (IGameAudio* a = Self(c)->m_audio) a->StopTone(voice); }
+    void ScriptSystem::HPlaySound(void* c, const char* name) { if (IGameAudio* a = Self(c)->m_audio) a->PlayEffect(name ? name : ""); }
 }

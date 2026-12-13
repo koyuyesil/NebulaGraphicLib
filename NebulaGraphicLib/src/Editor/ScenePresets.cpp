@@ -1,0 +1,813 @@
+#include "ScenePresets.h"
+#include "../Engine/Physics/CraterTerrain.h"
+#include "../Engine/Physics/Ephemeris.h"
+#include "../Engine/Graphics/Pbr/StarField.h"
+#include "../Runtime/Assets/TerrainMesh.h"
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <string>
+
+namespace NebulaApp
+{
+    const char* ScenePresetName(ScenePreset preset)
+    {
+        switch (preset)
+        {
+        case ScenePreset::Empty: return "Boş sahne";
+        case ScenePreset::Default: return "Varsayılan (tek nesne)";
+        case ScenePreset::TwoBodyOrbit: return "İki cisim: dairesel yörünge";
+        case ScenePreset::FigureEight: return "Üç cisim: sekiz figürü";
+        case ScenePreset::BouncingBalls: return "Fizik: zıplayan toplar (e = 0,8)";
+        case ScenePreset::NewtonsCradle: return "Fizik: sıralı esnek çarpışma (e = 1)";
+        case ScenePreset::GameBallRain: return "Oyun: top yağmuru";
+        case ScenePreset::GameCollect: return "Oyun: halka toplama (WASD + Boşluk)";
+        case ScenePreset::ScriptDemo: return "Betik örneği (Scripts/Ornekler.cpp)";
+        case ScenePreset::MoonLanding: return "Görev: Ay'a iniş (Scripts/AyGorevi.cpp)";
+        default: return "?";
+        }
+    }
+
+    bool ScenePresetAutoPlay(ScenePreset preset)
+    {
+        // Görev sahneleri Oynat'la başlar (iniş modülü düzenlerken düşmesin).
+        return preset != ScenePreset::Empty && preset != ScenePreset::Default && preset != ScenePreset::MoonLanding;
+    }
+
+    Nebula::EntityId CreateGroundEntity(Nebula::Scene& scene, float height)
+    {
+        Nebula::Entity& e = scene.CreateEntity("Zemin");
+        e.transform.position = { 0.0f, height, 0.0f };
+        e.transform.scale = { 20.0f, 1.0f, 20.0f };
+        e.meshRenderer = Nebula::MeshRendererComponent{};
+        e.meshRenderer->mesh = "Grid Plane";
+        e.collider = Nebula::ColliderComponent{};
+        e.collider->shape = Nebula::ColliderShape::Plane;
+        return e.id;
+    }
+
+    namespace
+    {
+        void SetColor(Nebula::Entity& e, float r, float g, float b)
+        {
+            if (!e.meshRenderer) return;
+            e.meshRenderer->useColor = true;
+            e.meshRenderer->color[0] = r;
+            e.meshRenderer->color[1] = g;
+            e.meshRenderer->color[2] = b;
+        }
+    }
+
+    Nebula::EntityId CreateWallEntity(Nebula::Scene& scene, const Nebula::Geometry::Vec3& position, float yawDeg, float width)
+    {
+        constexpr float Height = 1.5f;
+        Nebula::Entity& e = scene.CreateEntity("Duvar");
+        // Rx(90°) yerel +Y'yi +Z'ye çevirir (ızgara dikilir), ardından Ry(ψ) normali (sin ψ, 0, cos ψ) yapar.
+        e.transform.position = { position.x, Height * 0.5f, position.z };
+        e.transform.rotationDeg = { 90.0f, yawDeg, 0.0f };
+        e.transform.scale = { width, 1.0f, Height };
+        e.meshRenderer = Nebula::MeshRendererComponent{};
+        e.meshRenderer->mesh = "Grid Plane";
+        SetColor(e, 0.35f, 0.55f, 0.75f);
+        e.collider = Nebula::ColliderComponent{};
+        e.collider->shape = Nebula::ColliderShape::Plane;
+        e.collider->restitution = 0.5;
+        e.collider->friction = 0.2;
+        return e.id;
+    }
+
+    Nebula::EntityId CreatePlayerEntity(Nebula::Scene& scene, const Nebula::Geometry::Vec3& position)
+    {
+        constexpr float Radius = 0.35f;
+        Nebula::Entity& e = scene.CreateEntity("Oyuncu");
+        e.transform.position = { position.x, std::max(position.y, Radius), position.z };
+        e.transform.scale = { Radius, Radius, Radius };
+        e.meshRenderer = Nebula::MeshRendererComponent{};
+        e.meshRenderer->mesh = "Ico Sphere";
+        SetColor(e, 1.0f, 0.55f, 0.1f);
+        e.rigidBody = Nebula::RigidBodyComponent{};
+        e.rigidBody->mass = 1.0;
+        e.rigidBody->mutualGravity = false;
+        // k = F / v_son² : 12 N itmede (sürtünme 4,9 N düşülünce) son hız ≈ 4,6 m/s.
+        e.rigidBody->drag = 0.33;
+        e.collider = Nebula::ColliderComponent{};
+        e.collider->radius = 1.0f;
+        e.collider->restitution = 0.2;
+        e.collider->friction = 0.5;
+        e.playerController = Nebula::PlayerControllerComponent{};
+        e.playerController->moveForce = 12.0;
+        // Δv = 5 m/s; karesel dirençle düşey atışın tepesi h = (m / 2k) ln(1 + k v² / (m g)) ≈ 0,93 m (dirençsiz 1,27 m).
+        e.playerController->jumpImpulse = 5.0;
+        e.playerController->respawnHeight = -5.0f;
+        return e.id;
+    }
+
+    Nebula::EntityId CreatePickupEntity(Nebula::Scene& scene, const Nebula::Geometry::Vec3& position)
+    {
+        Nebula::Entity& e = scene.CreateEntity("Halka");
+        e.transform.position = position;
+        e.transform.rotationDeg = { 90.0f, 0.0f, 0.0f };
+        e.transform.scale = { 0.25f, 0.25f, 0.25f };
+        e.meshRenderer = Nebula::MeshRendererComponent{};
+        e.meshRenderer->mesh = "Torus";
+        SetColor(e, 1.0f, 0.85f, 0.2f);
+        e.rotator = Nebula::RotatorComponent{};
+        e.rotator->degreesPerSecond = { 0.0f, 120.0f, 0.0f };
+        e.pickup = Nebula::PickupComponent{};
+        e.pickup->radius = 1.0f;
+        return e.id;
+    }
+
+    Nebula::EntityId CreateMeshEntity(Nebula::Scene& scene, const std::string& mesh, bool withRigidBody)
+    {
+        Nebula::Entity& e = scene.CreateEntity(mesh);
+        e.meshRenderer = Nebula::MeshRendererComponent{};
+        e.meshRenderer->mesh = mesh;
+        if (withRigidBody)
+        {
+            e.rigidBody = Nebula::RigidBodyComponent{};
+            e.trail = Nebula::TrailComponent{};
+        }
+        return e.id;
+    }
+
+    namespace
+    {
+        // Yörünge sahnelerinde düzgün yerçekimi alanı yoktur (uzay); cisimler yalnızca birbirini çeker.
+        void SetSpaceEnvironment(Nebula::Scene& scene)
+        {
+            scene.environment.gravity[0] = scene.environment.gravity[1] = scene.environment.gravity[2] = 0.0;
+            scene.environment.mutualGravity = true;
+        }
+
+        Nebula::Entity& AddBody(Nebula::Scene& scene, const char* name, double mass, const double x[3], const double v[3], float size,
+            const float trailColor[3])
+        {
+            Nebula::Entity& e = scene.CreateEntity(name);
+            e.meshRenderer = Nebula::MeshRendererComponent{};
+            e.meshRenderer->mesh = "Ico Sphere";
+            e.transform.position = { static_cast<float>(x[0]), static_cast<float>(x[1]), static_cast<float>(x[2]) };
+            e.transform.scale = { size, size, size };
+            e.rigidBody = Nebula::RigidBodyComponent{};
+            e.rigidBody->mass = mass;
+            e.rigidBody->useGravity = false;
+            for (int k = 0; k < 3; ++k) e.rigidBody->velocity[k] = v[k];
+            // Konum double olarak verilir: float'a yuvarlanmış Transform'dan değil, tam değerden başlar.
+            for (int k = 0; k < 3; ++k) e.rigidBody->simPosition[k] = x[k];
+            e.rigidBody->writtenPosition = e.transform.position;
+            e.rigidBody->simSynced = true;
+            e.trail = Nebula::TrailComponent{};
+            e.trail->maxPoints = 1500;
+            e.trail->minSpacing = 0.01f;
+            for (int k = 0; k < 3; ++k) e.trail->color[k] = trailColor[k];
+            return e;
+        }
+
+        // Çarpıştırıcılı küre (Ico Sphere yarıçapı 1: ölçek = yarıçap). Karşılıklı kütleçekimi kapalı.
+        Nebula::Entity& AddBall(Nebula::Scene& scene, const char* name, double mass, const double x[3], const double v[3], float radius,
+            const float color[3], bool trail)
+        {
+            Nebula::Entity& e = AddBody(scene, name, mass, x, v, radius, color);
+            e.rigidBody->useGravity = true;
+            e.rigidBody->mutualGravity = false;
+            e.collider = Nebula::ColliderComponent{};
+            e.collider->radius = 1.0f;
+            if (!trail) e.trail.reset();
+            else e.trail->maxPoints = 600;
+            return e;
+        }
+    }
+
+    void BuildScenePreset(Nebula::Scene& scene, ScenePreset preset)
+    {
+        scene.Clear();
+        scene.environment = Nebula::SceneEnvironment{};
+        scene.name = ScenePresetName(preset);
+
+        switch (preset)
+        {
+        case ScenePreset::Empty:
+            break;
+
+        case ScenePreset::Default:
+        {
+            Nebula::Entity& e = scene.CreateEntity("Küp");
+            e.meshRenderer = Nebula::MeshRendererComponent{};
+            e.meshRenderer->mesh = "Cube";
+            e.rotator = Nebula::RotatorComponent{};
+            break;
+        }
+
+        case ScenePreset::TwoBodyOrbit:
+        {
+            // İki cisim problemi, dairesel yörünge (Kepler; Goldstein, "Classical Mechanics", §3.7).
+            // Ağırlık merkezi çerçevesinde: bağıl hız v = sqrt(G (M + m) / r), cisimler kütleleriyle ters orantılı
+            // yarıçaplarda döner. Toplam momentum sıfırdır, ağırlık merkezi orijinde sabit kalır.
+            SetSpaceEnvironment(scene);
+            const double G = Nebula::Scene::GravitationalConstant;
+            const double M = 1.5e11, m = 1.5e9, r = 2.0;   // kg, kg, m
+            const double total = M + m;
+            const double vRel = std::sqrt(G * total / r);
+            const double xM[3] = { -r * m / total, 0, 0 }, vM[3] = { 0, 0, vRel * m / total };
+            const double xm[3] = { r * M / total, 0, 0 }, vm[3] = { 0, 0, -vRel * M / total };
+            const float orange[3] = { 1.0f, 0.7f, 0.3f }, blue[3] = { 0.4f, 0.75f, 1.0f };
+            AddBody(scene, "Merkez cisim", M, xM, vM, 0.35f, orange);
+            AddBody(scene, "Uydu", m, xm, vm, 0.12f, blue);
+            break;
+        }
+
+        case ScenePreset::FigureEight:
+        {
+            // Eşit kütleli üç cismin periyodik "sekiz" çözümü (Moore 1993; varlık ispatı Chenciner & Montgomery 2000,
+            // Annals of Mathematics 152, 881). Başlangıç değerleri G = m = 1 birimlerinde Simó'nun hesabı:
+            // x1 = -x2 = (0,97000436, -0,24308753), x3 = 0, v3 = (-0,93240737, -0,86473146), v1 = v2 = -v3 / 2.
+            // Periyot T = 6,32591398. SI'da m = 1/G kg seçilirse uzunluk 1 m, zaman 1 s olur: değerler aynen geçerlidir.
+            SetSpaceEnvironment(scene);
+            const double m = 1.0 / Nebula::Scene::GravitationalConstant;
+            const double px = 0.97000436, pz = -0.24308753;
+            const double v3x = -0.93240737, v3z = -0.86473146;
+            const double x1[3] = { px, 0, pz }, x2[3] = { -px, 0, -pz }, x3[3] = { 0, 0, 0 };
+            const double v1[3] = { -v3x / 2, 0, -v3z / 2 }, v3[3] = { v3x, 0, v3z };
+            const float c1[3] = { 1.0f, 0.45f, 0.4f }, c2[3] = { 0.45f, 1.0f, 0.5f }, c3[3] = { 0.45f, 0.6f, 1.0f };
+            AddBody(scene, "Cisim 1", m, x1, v1, 0.08f, c1);
+            AddBody(scene, "Cisim 2", m, x2, v1, 0.08f, c2);
+            AddBody(scene, "Cisim 3", m, x3, v3, 0.08f, c3);
+            break;
+        }
+
+        case ScenePreset::BouncingBalls:
+        {
+            // Düzgün yerçekiminde zemine çarpan toplar (fizik modu, e = 0,8). Her zıplamada hız e katına iner;
+            // toplar sonlu sürede durur (Zeno limiti): t_dur = t₀ + 2 e v₀ / (g (1 - e)).
+            scene.environment.restitution = 0.8;
+            scene.environment.mutualGravity = false;
+            CreateGroundEntity(scene, 0.0f);
+            const float colors[3][3] = { { 1.0f, 0.45f, 0.4f }, { 0.45f, 1.0f, 0.5f }, { 0.45f, 0.6f, 1.0f } };
+            for (int i = 0; i < 3; ++i)
+            {
+                const double x[3] = { -1.0 + i * 1.0, 1.0 + i * 0.75, 0.0 }, v[3] = { 0, 0, 0 };
+                AddBall(scene, i == 0 ? "Top 1" : (i == 1 ? "Top 2" : "Top 3"), 0.5, x, v, 0.25f, colors[i], true);
+            }
+            break;
+        }
+
+        case ScenePreset::NewtonsCradle:
+        {
+            // Değen beş eşit küre + çarpan küre (uzay, e = 1). Olay güdümlü çözümde çarpışmalar sırayla iletilir:
+            // eşit kütlelerde esnek çarpışma hızları takas eder, en sondaki küre aynı hızla ayrılır.
+            scene.environment.restitution = 1.0;
+            scene.environment.mutualGravity = false;
+            scene.environment.gravity[0] = scene.environment.gravity[1] = scene.environment.gravity[2] = 0.0;
+            const float grey[3] = { 0.7f, 0.75f, 0.85f }, red[3] = { 1.0f, 0.45f, 0.35f };
+            // Yarıçap, çarpıştırıcının kullanacağı değerle aynı olmalı: ölçek float tutulur (0,2f ≠ 0,2).
+            const double r = static_cast<double>(0.2f), zero[3] = { 0, 0, 0 };
+            for (int i = 0; i < 5; ++i)
+            {
+                const double x[3] = { i * 2.0 * r, 0.0, 0.0 };
+                AddBall(scene, "Küre", 1.0, x, zero, static_cast<float>(r), grey, false).rigidBody->useGravity = false;
+            }
+            const double xs[3] = { -2.0, 0.0, 0.0 }, vs[3] = { 1.0, 0.0, 0.0 };
+            AddBall(scene, "Çarpan küre", 1.0, xs, vs, static_cast<float>(r), red, true).rigidBody->useGravity = false;
+            break;
+        }
+
+        case ScenePreset::GameBallRain:
+        {
+            // Oyun modu (yaklaşık yöntem): yarı örtük Euler + ardışık dürtüler + sürtünme.
+            scene.environment.mode = Nebula::SimulationMode::Game;
+            scene.environment.mutualGravity = false;
+            scene.environment.fixedTimeStep = 1.0 / 60.0;
+            CreateGroundEntity(scene, 0.0f);
+            unsigned seed = 2026u;
+            auto random01 = [&seed]() { seed = seed * 1664525u + 1013904223u; return static_cast<double>(seed >> 8) / 16777216.0; };
+            for (int i = 0; i < 40; ++i)
+            {
+                const double x[3] = { random01() * 3.0 - 1.5, 1.0 + i * 0.35, random01() * 3.0 - 1.5 }, v[3] = { 0, 0, 0 };
+                const float color[3] = { 0.4f + 0.6f * static_cast<float>(random01()), 0.4f + 0.6f * static_cast<float>(random01()), 1.0f };
+                Nebula::Entity& e = AddBall(scene, "Top", 1.0, x, v, 0.15f + 0.1f * static_cast<float>(random01()), color, false);
+                e.collider->restitution = 0.3;
+                e.collider->friction = 0.4;
+            }
+            break;
+        }
+
+        case ScenePreset::GameCollect:
+        {
+            // Basit oyun: kapalı alanda turuncu topu sür (WASD, kameraya göre), halkaları topla; ikisi kaya
+            // tepesinde, zıplamak (Boşluk) gerekir. Mavi toplar itilebilir (momentum aktarımı), kayalar durağandır.
+            // Oyun modu (yaklaşık yöntem): yarı örtük Euler, ardışık dürtüler, Coulomb sürtünmesi, hava direnci.
+            scene.environment.mode = Nebula::SimulationMode::Game;
+            scene.environment.mutualGravity = false;
+            scene.environment.fixedTimeStep = 1.0 / 120.0;
+            scene.environment.background[0] = 0.02f;
+            scene.environment.background[1] = 0.03f;
+            scene.environment.background[2] = 0.05f;
+            scene.environment.showGrid = false;
+
+            CreatePlayerEntity(scene, { 0.0f, 0.35f, 6.5f });
+            const Nebula::EntityId ground = CreateGroundEntity(scene, 0.0f);
+            if (Nebula::Entity* g = scene.Find(ground))
+            {
+                SetColor(*g, 0.15f, 0.45f, 0.35f);
+                g->collider->friction = 0.5;
+                g->collider->restitution = 0.2;
+            }
+            constexpr float Half = 9.0f;
+            CreateWallEntity(scene, { 0.0f, 0.0f, -Half }, 0.0f, 2.0f * Half);
+            CreateWallEntity(scene, { 0.0f, 0.0f, Half }, 180.0f, 2.0f * Half);
+            CreateWallEntity(scene, { -Half, 0.0f, 0.0f }, 90.0f, 2.0f * Half);
+            CreateWallEntity(scene, { Half, 0.0f, 0.0f }, -90.0f, 2.0f * Half);
+
+            // Kayalar: durağan küre çarpıştırıcılar (rijit cisim yok = sonsuz kütle), tepeleri y = 0,7 m olacak kadar gömülü.
+            struct Rock { float x, z, r; };
+            const Rock rocks[] = { { 3.5f, -1.0f, 1.0f }, { -3.5f, 1.5f, 0.8f }, { 0.0f, -4.5f, 1.2f } };
+            for (const Rock& r : rocks)
+            {
+                Nebula::Entity& e = scene.CreateEntity("Kaya");
+                e.transform.position = { r.x, 0.7f - r.r, r.z };
+                e.transform.scale = { r.r, r.r, r.r };
+                e.meshRenderer = Nebula::MeshRendererComponent{};
+                e.meshRenderer->mesh = "Ico Sphere";
+                SetColor(e, 0.55f, 0.55f, 0.6f);
+                e.collider = Nebula::ColliderComponent{};
+                e.collider->restitution = 0.3;
+                e.collider->friction = 0.6;
+            }
+
+            // İtilebilir toplar: 3 kg, oyuncudan ağır.
+            const float pushables[][2] = { { -2.0f, -1.5f }, { 2.0f, 3.0f }, { -5.0f, -5.0f } };
+            for (const auto& p : pushables)
+            {
+                const double x[3] = { p[0], 0.4, p[1] }, v[3] = { 0, 0, 0 };
+                const float color[3] = { 0.3f, 0.6f, 1.0f };
+                Nebula::Entity& e = AddBall(scene, "İtilebilir top", 3.0, x, v, 0.4f, color, false);
+                SetColor(e, 0.3f, 0.6f, 1.0f);
+                e.collider->restitution = 0.4;
+                e.collider->friction = 0.3;
+                e.rigidBody->drag = 0.1;
+            }
+
+            // Halkalar: on tanesi çember üzerinde, ikisi kaya tepesinde (zıplama gerekir).
+            constexpr float Pi = 3.14159265358979323846f;
+            for (int i = 0; i < 10; ++i)
+            {
+                const float a = 2.0f * Pi * static_cast<float>(i) / 10.0f;
+                CreatePickupEntity(scene, { 6.0f * std::sin(a), 0.5f, 6.0f * std::cos(a) - 0.5f });
+            }
+            // Zıplama tepesinde top merkezi y ≈ 0,35 + 0,93 = 1,28 m; halka 1,3 m'de (erişim 0,35 + 0,25 m), kaya tepesinin 0,6 m üstünde.
+            CreatePickupEntity(scene, { 3.5f, 1.3f, -1.0f });
+            CreatePickupEntity(scene, { 0.0f, 1.3f, -4.5f });
+            break;
+        }
+
+        case ScenePreset::ScriptDemo:
+        {
+            // Scripts/Ornekler.cpp'deki sınıfları kullanan sahne: Fıskiye top fırlatır, Takipçi oyuncuya doğru itilir,
+            // Salınım ve RenkDöngüsü animasyondur, PuanKristali yakınlaşınca puan verir. Betikler derlenmemişse
+            // nesneler durur ve Konsol penceresi uyarır. Oyun modu (yaklaşık yöntem).
+            scene.environment.mode = Nebula::SimulationMode::Game;
+            scene.environment.mutualGravity = false;
+            scene.environment.fixedTimeStep = 1.0 / 120.0;
+            scene.environment.showGrid = false;
+            const Nebula::EntityId ground = CreateGroundEntity(scene, 0.0f);
+            if (Nebula::Entity* g = scene.Find(ground))
+            {
+                SetColor(*g, 0.18f, 0.22f, 0.32f);
+                g->collider->friction = 0.5;
+                g->collider->restitution = 0.3;
+            }
+            constexpr float Half = 8.0f;
+            CreateWallEntity(scene, { 0.0f, 0.0f, -Half }, 0.0f, 2.0f * Half);
+            CreateWallEntity(scene, { 0.0f, 0.0f, Half }, 180.0f, 2.0f * Half);
+            CreateWallEntity(scene, { -Half, 0.0f, 0.0f }, 90.0f, 2.0f * Half);
+            CreateWallEntity(scene, { Half, 0.0f, 0.0f }, -90.0f, 2.0f * Half);
+            CreatePlayerEntity(scene, { 0.0f, 0.35f, 5.0f });
+
+            auto scripted = [&](const char* name, const char* mesh, const char* cls, Nebula::Geometry::Vec3 p, float scale, float r, float g, float b) -> Nebula::Entity& {
+                const Nebula::EntityId id = CreateMeshEntity(scene, mesh, false);
+                Nebula::Entity& e = *scene.Find(id);
+                e.name = name;
+                e.transform.position = p;
+                e.transform.scale = { scale, scale, scale };
+                SetColor(e, r, g, b);
+                e.script = Nebula::ScriptComponent{ cls, true };
+                return e;
+            };
+            scripted("Fıskiye", "Cylinder", "Fiskiye", { -4.0f, 0.25f, -3.0f }, 0.3f, 0.3f, 0.8f, 1.0f);
+            scripted("Salınan küp", "Cube", "Salinim", { 4.0f, 1.5f, -3.0f }, 0.4f, 1.0f, 0.6f, 0.2f);
+            scripted("Renkli halka", "Torus", "RenkDongusu", { 0.0f, 1.5f, -5.0f }, 0.8f, 1.0f, 1.0f, 1.0f);
+            Nebula::Entity& chaser = scripted("Takipçi", "Ico Sphere", "Takipci", { 4.0f, 0.3f, 3.0f }, 0.3f, 0.9f, 0.2f, 0.3f);
+            chaser.rigidBody = Nebula::RigidBodyComponent{};
+            chaser.rigidBody->mass = 1.0;
+            chaser.rigidBody->drag = 0.5;
+            chaser.rigidBody->mutualGravity = false;
+            chaser.collider = Nebula::ColliderComponent{};
+            chaser.collider->restitution = 0.3;
+            const float crystals[][2] = { { -5.0f, 3.0f }, { 5.5f, -5.5f }, { -6.0f, -6.0f }, { 2.0f, -2.0f } };
+            for (const auto& c : crystals)
+                scripted("Kristal", "Octahedron", "PuanKristali", { c[0], 0.5f, c[1] }, 0.25f, 0.6f, 1.0f, 0.7f);
+            break;
+        }
+
+        case ScenePreset::MoonLanding:
+        {
+            // Ay yüzeyine kontrollü iniş, gerçek ölçekte. Fizik modu (kesin):
+            //  - Ay: R = 1737,4 km küre çarpıştırıcısı; kütleçekimi nokta kütle olarak, GM☾ = 4,9028·10¹² m³/s²
+            //    (NASA Moon Fact Sheet; yüzeyde g = GM/R² = 1,624 m/s²). Ay kinematik: çeker ama ivmelenmez
+            //    (iniş modülünün Ay'a etkisi ~10⁻²⁰ m/s²). Atmosfer yok.
+            //  - Yüzey: gerçek topoğrafya (NASA CGI Moon Kit, LRO LOLA 16 piksel/derece, Assets/Moon; bikübik) + haritanın
+            //    çözemediği küçük kraterler (Pike 1977 profili). Renk: LRO LROC WAC mozaiği. Bütün küre çizilir
+            //    ("planet:Ay", öbekli LOD); çarpışma, temas ve irtifa ışını aynı yükseklik fonksiyonunu kullanır.
+            //  - Koordinat orijini iniş bölgesindeki yüzey noktasıdır; Ay merkezi (0, −(R + h₀), 0), h₀ o noktadaki
+            //    topoğrafya yüksekliği. Ay'ın kendi dönüşü (ω = 2,66·10⁻⁶ rad/s) modele katılmadı.
+            //  - Güneş, Dünya ve yedi gezegen efemeristen (Physics/Ephemeris.h, düşük duyarlık — yaklaşık yöntem) gerçek
+            //    boyut, uzaklık ve yönde; kütleli kinematik cisimlerdir. Sahne Ay merkezli serbest düşen çerçevededir
+            //    (gravityFrame = "Ay"): iniş modülüne Ay'ın çekimi + Güneş/Dünya/gezegenlerin gelgit ivmesi etki eder
+            //    (Dünya ~2·10⁻⁵, Güneş ~10⁻⁷ m/s²). Güneş ışığının yönü, yıldızlar ve gök cisimleri aynı tarih ve yerden.
+            // Motor itkisi, yakıt, yönelim dinamiği ve iniş kuralları betikte: Scripts/AyGorevi.cpp (AyModulu).
+            constexpr double R = 1737400.0;                 // m
+            constexpr double GM = 4.9028e12;                // m³/s²
+            // Tarih ve yer: 28 Nisan 2027 00:00 UT (JD 2461523,5), Ay'da 67° G, 44,5° B: LOLA haritasında yakın çevrenin
+            // en düz noktası (6 km yarıçapta kot farkı ~24 m, düz bir krater tabanı; yükseklik −2,34 km). O anda Güneş
+            // kuzeybatıda 17°, Dünya kuzeydoğuda 14° yükseklikte (ufuk dağları 4–8°), yedi gezegenin hepsi ufkun üstünde.
+            // Güney yarıkürede Dünya kuzey göğündedir: pist (−Z, kuzey) ile Dünya ve Güneş aynı yönde, kameranın önünde.
+            constexpr double Epoch = 2461523.5, SiteLatitude = -67.0, SiteLongitude = -44.5;
+            using Nebula::Ephemeris::Body;
+            double moonPoleRa = 0.0, moonPoleDec = 0.0, moonMeridian = 0.0;
+            Nebula::Ephemeris::MoonOrientation(Epoch, moonPoleRa, moonPoleDec, moonMeridian);
+            // Yerel meridyenin Ay ekvator düğümünden açısı = W + λ (doğu boylamı); yıldızlarla aynı dönüşüm.
+            const double localAngle = std::fmod(moonMeridian + SiteLongitude + 360.0, 360.0);
+            double toLocal[9];
+            Nebula::Pbr::StarField::CelestialToLocal(moonPoleRa, moonPoleDec, SiteLatitude, localAngle, toLocal);
+            auto localOf = [&](const double eq[3]) {
+                std::array<double, 3> v{};
+                for (int r = 0; r < 3; ++r) v[r] = toLocal[r * 3] * eq[0] + toLocal[r * 3 + 1] * eq[1] + toLocal[r * 3 + 2] * eq[2];
+                return v;
+            };
+            auto bodyDirection = [&](Body body, double& distance) {
+                double eq[3];
+                Nebula::Ephemeris::MoonCentric(body, Epoch, eq);
+                distance = std::sqrt(eq[0] * eq[0] + eq[1] * eq[1] + eq[2] * eq[2]);
+                for (double& v : eq) v /= distance;
+                return localOf(eq);
+            };
+            // Coğrafi azimut (kuzeyden doğuya). Sahne: +X doğu, +Y başucu, kuzey −Z (sağ elli; StarField::CelestialToLocal).
+            auto azimuthOf = [](const std::array<double, 3>& d) { return float(std::fmod(std::atan2(d[0], -d[2]) * 180.0 / 3.14159265358979323846 + 360.0, 360.0)); };
+            // Motorun güneş azimutu +Z'den +X'e ölçülür (PbrRenderer SunDirection): coğrafi A → 180° − A.
+            auto engineAzimuth = [](float geographic) { return 180.0f - geographic; };
+            auto elevationOf = [](const std::array<double, 3>& d) { return float(std::asin(d[1]) * 180.0 / 3.14159265358979323846); };
+            double sunDistance = 0.0, earthDistance = 0.0;
+            const auto sunDirection = bodyDirection(Body::Sun, sunDistance);
+            const auto earthDirection = bodyDirection(Body::Earth, earthDistance);
+            const float SunAzimuth = azimuthOf(sunDirection), SunElevation = elevationOf(sunDirection);
+            const float EarthAzimuth = azimuthOf(earthDirection);
+
+            Nebula::SceneEnvironment& env = scene.environment;
+            env.mode = Nebula::SimulationMode::Physics;
+            env.gravity[0] = env.gravity[1] = env.gravity[2] = 0.0;   // düzgün alan yok: Ay'ın radyal çekimi
+            env.mutualGravity = true;
+            env.restitution = 0.1;                                    // regolit: neredeyse tam esnek olmayan çarpma
+            env.fixedTimeStep = 1.0 / 240.0;
+            env.showGrid = false;
+            const float black[3] = { 0.0f, 0.0f, 0.0f };
+            std::copy(black, black + 3, env.background);
+            env.sunAzimuthDeg = engineAzimuth(SunAzimuth);
+            env.sunElevationDeg = SunElevation;
+            env.sunIntensity = 4.0f;
+            const float sun[3] = { 1.0f, 0.98f, 0.95f };
+            std::copy(sun, sun + 3, env.sunColor);
+            // Atmosfer yok: gökten saçılan ışık yok; zeminden yansıyan zayıf ışık (yarıküre ortam ışığı).
+            const float sky[3] = { 0.02f, 0.02f, 0.03f }, ground[3] = { 0.25f, 0.24f, 0.23f };
+            std::copy(sky, sky + 3, env.skyColor);
+            std::copy(ground, ground + 3, env.groundColor);
+            env.ambientIntensity = 0.35f;
+            env.shadows = true;
+            env.shadowDistance = 90.0f;
+            // Yıldızlı gök: Ay'ın o tarihteki dönme kutbu ve asal meridyeni (IAU WGCCRE 2009), iniş bölgesi 65° G.
+            // Güneş aydınlığındaki pozlamada yıldızlar görünmez; +13,5 EV yalnız yıldızlara uygulanan ek pozlamadır (uzun
+            // pozlamalı gök fotoğrafı gibi).
+            env.stars = true;
+            env.starExposureEV = 13.5f;
+            env.starPoleRaDeg = float(moonPoleRa);
+            env.starPoleDecDeg = float(moonPoleDec);
+            env.starLatitudeDeg = float(SiteLatitude);
+            env.starLocalAngleDeg = float(localAngle);
+            // Ay merkezli serbest düşen çerçeve ve gök haritasının düzlemi (ekliptik kuzey kutbu, ε = 23,43928°).
+            env.gravityFrame = "Ay";
+            {
+                const double eclipticPole[3] = { 0.0, -std::sin(23.43928 * 3.14159265358979323846 / 180.0), std::cos(23.43928 * 3.14159265358979323846 / 180.0) };
+                const auto n = localOf(eclipticPole);
+                for (int k = 0; k < 3; ++k) env.orbitPlaneNormal[k] = n[k];
+            }
+
+            // Ay çarpıştırıcısı: gerçek topoğrafya. Gövde çerçevesi (x asal meridyen, z kuzey kutbu) ← yerel (doğu, başucu,
+            // güney): sütunlar bu üç birim vektörün gövde çerçevesindeki halidir.
+            Nebula::ColliderComponent moonCollider;
+            moonCollider.radius = float(R);
+            moonCollider.reliefMap = "Assets/Moon/ay_yukseklik_16ppd.png";
+            moonCollider.reliefBase = 1727400.0;   // LOLA ldem_16_uint: yarıçap = 1 727 400 m + 0,5 m × değer
+            moonCollider.reliefScale = 0.5;
+            {
+                constexpr double Deg = 3.14159265358979323846 / 180.0;
+                const double sp = std::sin(SiteLatitude * Deg), cp = std::cos(SiteLatitude * Deg);
+                const double sl = std::sin(SiteLongitude * Deg), cl = std::cos(SiteLongitude * Deg);
+                const double east[3] = { -sl, cl, 0.0 }, up[3] = { cp * cl, cp * sl, sp }, south[3] = { sp * cl, sp * sl, -cp };
+                for (int r = 0; r < 3; ++r)
+                {
+                    moonCollider.reliefFrame[r * 3 + 0] = east[r];
+                    moonCollider.reliefFrame[r * 3 + 1] = up[r];
+                    moonCollider.reliefFrame[r * 3 + 2] = south[r];
+                }
+            }
+            // İniş noktasının yüksekliği h₀ (harita yoksa 0 ve düz küre). Önce yalnız topoğrafyadan; kraterler eklenince
+            // (yakın kraterlerin fırlatma örtüsü orijine cm mertebesinde uzanır) yeniden hesaplanır.
+            double siteHeight = 0.0;
+            {
+                const Nebula::CraterTerrain::Shape dem = Nebula::CraterTerrain::MakeShape(moonCollider, R);
+                const double up[3] = { 0.0, 1.0, 0.0 };
+                if (dem.Valid()) siteHeight = Nebula::CraterTerrain::Height(dem, up);
+                else moonCollider.reliefMap.clear();
+            }
+            double Rs = R + siteHeight;   // merkezden iniş noktasına uzaklık
+
+            // Yükseklik (orijine göre) Rs yarıçaplı kürede: √(Rs² − x² − z²) − Rs, iptalsiz biçim.
+            auto surfaceY = [&](double x, double z) { const double q = x * x + z * z; return -q / (Rs + std::sqrt(Rs * Rs - q)); };
+            // Yüzey normalini +Y'ye taşıyan dönüş (Rz·Rx; dönüş sırası Z·Y·X).
+            auto surfaceRotation = [&](double x, double z) {
+                const double nx = x / Rs, nz = z / Rs;
+                const double alpha = std::asin(nz), gamma = std::asin(-nx / std::cos(alpha));
+                return Nebula::Geometry::Vec3{ float(alpha * 180.0 / 3.14159265358979323846), 0.0f, float(gamma * 180.0 / 3.14159265358979323846) };
+            };
+            auto material = [](Nebula::Entity& e, float r, float g, float b, float roughness, float metallic) {
+                Nebula::SurfaceMaterial& m = e.meshRenderer->material;
+                m.baseColor[0] = r; m.baseColor[1] = g; m.baseColor[2] = b;
+                m.roughness = roughness;
+                m.metallic = metallic;
+                SetColor(e, r, g, b);
+            };
+            auto meshEntity = [&](const std::string& name, const char* mesh, Nebula::Geometry::Vec3 p, Nebula::Geometry::Vec3 s) -> Nebula::Entity& {
+                Nebula::Entity& e = scene.CreateEntity(name);
+                e.transform.position = p;
+                e.transform.scale = s;
+                e.meshRenderer = Nebula::MeshRendererComponent{};
+                e.meshRenderer->mesh = mesh;
+                return e;
+            };
+
+            // Tekrarlanabilir sözde rastgele sayılar (Knuth MMIX doğrusal eşlik üreteci): sahne her üretimde aynı.
+            uint64_t seed = 0x5EED1969ull;
+            auto random = [&](double lo, double hi) {
+                seed = seed * 6364136223846793005ull + 1442695040888963407ull;
+                return lo + (hi - lo) * double(seed >> 11) / double(1ull << 53);
+            };
+
+            // Kraterler: Ay yüzeyine oyulur (CraterTerrain: Pike 1977 profili). Çarpışma, temas, irtifa ışını ve yüzey ağı
+            // aynı yükseklik fonksiyonunu kullanır. İniş bölgesindekiler elle yerleştirildi { x, z, yarıçap (m) }; pist, üs ve
+            // başlangıç noktası etki bölgelerinin (3 Rc) dışında kalır.
+            constexpr double PadX = -8.0, PadZ = -70.0;
+            constexpr double BaseX = PadX + 40.0, BaseZ = PadZ - 12.0;
+            std::vector<Nebula::CraterFeature> craterList;
+            auto craterAt = [&](double x, double z, double radius) {
+                const double q = x * x + z * z;
+                Nebula::CraterFeature c;
+                c.direction[0] = x / Rs; c.direction[1] = std::sqrt(Rs * Rs - q) / Rs; c.direction[2] = z / Rs;
+                c.radius = radius;
+                craterList.push_back(c);
+            };
+            const double nearCraters[][3] = { { 30.0, -130.0, 22.0 }, { -45.0, -95.0, 14.0 }, { 55.0, -40.0, 9.0 }, { -40.0, 10.0, 18.0 },
+                { 70.0, 40.0, 30.0 }, { -90.0, -150.0, 40.0 }, { 10.0, 60.0, 12.0 }, { -70.0, -30.0, 7.0 }, { 110.0, -110.0, 26.0 },
+                { -20.0, -190.0, 16.0 }, { 140.0, 10.0, 35.0 }, { -130.0, 60.0, 28.0 } };
+            for (const auto& c : nearCraters) craterAt(c[0], c[1], c[2]);
+            // Uzak kraterler: denge (doygunluk) boyut dağılımı N(>D) ∝ D⁻² (Gault 1970, Radio Science 5, 273). Kraterlerin
+            // uzaklığı log-düzgün dağılır, yarıçap Rmin(s) / √U ile örneklenir (yakında küçük, uzakta büyük). Üst sınır
+            // Rc ≤ 1,5 km: LOLA haritası (~1,9 km/piksel) bundan büyük kraterleri zaten içerir; bunlar haritanın çözemediği
+            // ölçekteki ayrıntıdır (sentetik, gerçek konumları değildir).
+            for (int attempt = 0, placedCraters = 0; attempt < 2000 && placedCraters < 150; ++attempt)
+            {
+                const double s = 160.0 * std::pow(60000.0 / 160.0, random(0.0, 1.0));
+                const double phi = random(0.0, 2.0 * 3.14159265358979323846);
+                const double radius = std::min({ NebulaApp::TerrainMesh::MinimumCraterRadius(s) / std::sqrt(random(0.02, 1.0)), 1500.0, 0.3 * s });
+                const double x = s * std::cos(phi), z = s * std::sin(phi);
+                const double keepOut = 3.0 * radius + 15.0;
+                if (std::hypot(x - PadX, z - PadZ) < keepOut || std::hypot(x - BaseX, z - BaseZ) < keepOut + 20.0 || std::hypot(x, z) < keepOut) continue;
+                bool overlaps = false;   // aynı boyda kraterler iç içe binmesin (görsel çeşitlilik); küçük-büyük örtüşmesi serbest
+                for (const Nebula::CraterFeature& c : craterList)
+                {
+                    const double cx = c.direction[0] * Rs, cz = c.direction[2] * Rs;
+                    if (std::hypot(x - cx, z - cz) < 1.2 * (radius + c.radius) && std::max(radius, c.radius) < 2.5 * std::min(radius, c.radius)) { overlaps = true; break; }
+                }
+                if (overlaps) continue;
+                const double theta = s / Rs;
+                Nebula::CraterFeature c;
+                c.direction[0] = std::sin(theta) * std::cos(phi); c.direction[1] = std::cos(theta); c.direction[2] = std::sin(theta) * std::sin(phi);
+                c.radius = radius;
+                craterList.push_back(c);
+                ++placedCraters;
+            }
+            moonCollider.craters = craterList;
+            const Nebula::CraterTerrain::Shape relief = Nebula::CraterTerrain::MakeShape(moonCollider, R);
+            {
+                const double up[3] = { 0.0, 1.0, 0.0 };
+                siteHeight = Nebula::CraterTerrain::Height(relief, up);
+                Rs = R + siteHeight;   // krater yönleri cm farkla önceki Rs'ye göre: etkisi ihmal edilebilir (~10⁻⁸ rad)
+            }
+
+            // Ay: topoğrafyalı küre çarpıştırıcısı + kütle (görünmez) ve bütün kürenin yüzeyi (öbekli LOD, LROC renkleri)
+            {
+                Nebula::Entity& moon = scene.CreateEntity("Ay");
+                moon.transform.position = Nebula::Geometry::DVec3{ 0.0, -Rs, 0.0 };
+                moon.rigidBody = Nebula::RigidBodyComponent{};
+                moon.rigidBody->mass = GM / Nebula::Scene::GravitationalConstant;
+                moon.rigidBody->kinematic = true;
+                moon.rigidBody->useGravity = false;
+                moon.rigidBody->mutualGravity = true;
+                moon.collider = moonCollider;
+                Nebula::Entity& surface = meshEntity("Ay yüzeyi", "planet:Ay", { 0.0f, 0.0f, 0.0f }, { 1.0f, 1.0f, 1.0f });
+                material(surface, 1.0f, 1.0f, 1.0f, 0.97f, 0.0f);
+                surface.meshRenderer->material.baseColorMap = "Assets/Moon/ay_renk_8k.jpg";   // LROC WAC, eşdikdörtgen
+                surface.meshRenderer->material.uvScale = 1.0f;
+                surface.meshRenderer->castShadows = true;                  // krater içleri kendi gölgesini alır
+            }
+
+            // Gök cisimleri: Güneş, Dünya ve yedi gezegen; gerçek boyut, uzaklık ve yönde (tek ortak ölçek). Modeller
+            // tools/generate_moon_assets.py ile üretilir (Assets/Models/GokCisimleri). Yönelim: IAU dönme kutbu ve asal
+            // meridyeni (W = W0 + Ẇ d); model +Y kutup, +X asal meridyen. Kinematik ve kütleli (GM/G): Ay merkezli çerçevede
+            // gelgit ivmesi verir. HUD işareti (▼, etiket, uzaklık) ve gök haritası (M) için MarkerComponent.
+            {
+                struct SkyBody { Body body; const char* file; float color[3]; };
+                const SkyBody bodies[] = {
+                    { Body::Sun, "gunes.glb", { 1.0f, 0.85f, 0.40f } }, { Body::Mercury, "merkur.glb", { 0.78f, 0.75f, 0.72f } },
+                    { Body::Venus, "venus.glb", { 0.98f, 0.90f, 0.62f } }, { Body::Earth, "dunya.glb", { 0.45f, 0.72f, 1.0f } },
+                    { Body::Mars, "mars.glb", { 1.0f, 0.52f, 0.32f } }, { Body::Jupiter, "jupiter.glb", { 0.96f, 0.82f, 0.62f } },
+                    { Body::Saturn, "saturn.glb", { 0.96f, 0.86f, 0.56f } }, { Body::Uranus, "uranus.glb", { 0.62f, 0.90f, 0.95f } },
+                    { Body::Neptune, "neptun.glb", { 0.48f, 0.62f, 1.0f } } };
+                constexpr double Deg = 3.14159265358979323846 / 180.0;
+                for (const SkyBody& sb : bodies)
+                {
+                    const Nebula::Ephemeris::BodyInfo& info = Nebula::Ephemeris::Info(sb.body);
+                    double distance = 0.0;
+                    const auto dir = bodyDirection(sb.body, distance);
+                    const float r = float(info.radius);
+                    Nebula::Entity& e = meshEntity(info.name, "", { float(dir[0] * distance), float(dir[1] * distance - Rs), float(dir[2] * distance) },
+                        { r, r * float(info.polarRatio), r });
+                    e.meshRenderer->mesh = std::string("model:Assets/Models/GokCisimleri/") + sb.file;
+                    e.meshRenderer->castShadows = false;
+                    // Model → yerel dönüş: sütunlar modelin X (asal meridyen), Y (kutup), Z (−90° D) eksenlerinin yerel hali.
+                    const double a = info.poleRa * Deg, d = info.poleDec * Deg;
+                    const double pole[3] = { std::cos(d) * std::cos(a), std::cos(d) * std::sin(a), std::sin(d) };
+                    double node[3] = { -pole[1], pole[0], 0.0 };
+                    const double nl = std::hypot(node[0], node[1]);
+                    if (nl < 1e-9) { node[0] = 1.0; node[1] = 0.0; } else { node[0] /= nl; node[1] /= nl; }
+                    const double ny[3] = { pole[1] * node[2] - pole[2] * node[1], pole[2] * node[0] - pole[0] * node[2], pole[0] * node[1] - pole[1] * node[0] };
+                    const double W = (info.w0 + info.wRate * (Epoch - Nebula::Ephemeris::JulianDateJ2000)) * Deg;
+                    double xb[3], zm[3];
+                    for (int k = 0; k < 3; ++k)
+                    {
+                        xb[k] = std::cos(W) * node[k] + std::sin(W) * ny[k];
+                        zm[k] = -(-std::sin(W) * node[k] + std::cos(W) * ny[k]);
+                    }
+                    const auto cx = localOf(xb), cy = localOf(pole), cz = localOf(zm);
+                    // M = Rz(γ) Ry(β) Rx(α): M20 = −sin β, M21 = cos β sin α, M22 = cos β cos α, M10 = sin γ cos β, M00 = cos γ cos β
+                    const double beta = std::asin(std::clamp(-cx[2], -1.0, 1.0));
+                    const double alpha = std::atan2(cy[2], cz[2]), gamma = std::atan2(cx[1], cx[0]);
+                    e.transform.rotationDeg = { float(alpha / Deg), float(beta / Deg), float(gamma / Deg) };
+                    e.rigidBody = Nebula::RigidBodyComponent{};
+                    e.rigidBody->mass = info.gm / Nebula::Scene::GravitationalConstant;
+                    e.rigidBody->kinematic = true;
+                    e.rigidBody->useGravity = false;
+                    e.rigidBody->mutualGravity = true;
+                    e.marker = Nebula::MarkerComponent{};
+                    e.marker->label = info.name;
+                    std::copy(sb.color, sb.color + 3, e.marker->color);
+                    e.marker->bodyRadius = info.radius;
+                }
+            }
+
+            // Modeller tools/generate_moon_assets.py ile koddan üretilir (glTF 2.0, metre, +Y yukarı, ön −Z; kendi PBR
+            // malzemeleriyle). Bir nesneyi yüzeye oturtmak için konum yüzey yüksekliğinde, dönüş yüzey normaline göre.
+            const std::string Models = "model:Assets/Models/AyGorevi/";
+            // Arazi noktası: Rs küresinin noktası (x, y_küre, z) + (h(u) − h₀) u (u merkezden birim yön; topoğrafya ve
+            // kraterler dahil).
+            auto groundPoint = [&](double x, double z) {
+                const double y = surfaceY(x, z);
+                const double u[3] = { x / Rs, (Rs + y) / Rs, z / Rs };
+                const double h = Nebula::CraterTerrain::Height(relief, u) - siteHeight;
+                return std::array<double, 3>{ x + h * u[0], y + h * u[1], z + h * u[2] };
+            };
+            auto placed = [&](const std::string& name, const std::string& file, double x, double z, float yawDeg, float scale, float lift = 0.0f) -> Nebula::Entity& {
+                const auto g = groundPoint(x, z);
+                Nebula::Entity& e = meshEntity(name, "", { float(g[0]), float(g[1]) + lift * scale, float(g[2]) }, { scale, scale, scale });
+                e.meshRenderer->mesh = Models + file;
+                Nebula::Geometry::Vec3 r = surfaceRotation(x, z);
+                r.y = yawDeg;                          // Rz·Ry·Rx; yüzey eğimi ~10⁻⁴ rad: sıra etkisi ihmal edilebilir
+                e.transform.rotationDeg = r;
+                return e;
+            };
+            auto staticCollider = [](Nebula::Entity& e, float localRadius) {
+                e.collider = Nebula::ColliderComponent{};
+                e.collider->radius = localRadius;      // dünya yarıçapı = yerel × en büyük ölçek
+            };
+            // İniş pisti: sinterlenmiş regolit, ışıklı halka ve kenar lambaları; ileri yönde (−Z) 70 m
+            {
+                Nebula::Entity& pad = placed("İniş pisti", "inis_pisti.glb", PadX, PadZ, 0.0f, 1.0f);
+                pad.meshRenderer->castShadows = false;
+                pad.marker = Nebula::MarkerComponent{};
+                pad.marker->label = "Pist";
+                pad.marker->color[0] = 0.35f; pad.marker->color[1] = 1.0f; pad.marker->color[2] = 0.55f;
+                for (double dx : { -8.5, 8.5 })
+                {
+                    Nebula::Entity& l = scene.CreateEntity("Pist ışığı");
+                    l.transform.position = { float(PadX + dx), float(groundPoint(PadX + dx, PadZ)[1]) + 1.5f, float(PadZ) };
+                    l.light = Nebula::LightComponent{};
+                    l.light->color[0] = 0.3f; l.light->color[1] = 1.0f; l.light->color[2] = 0.5f;
+                    l.light->intensity = 40.0f;
+                    l.light->range = 25.0f;
+                }
+                // Yaklaşma yolu işaret direkleri (başlangıçtan piste)
+                for (int i = 1; i <= 4; ++i)
+                    for (double side : { -11.0, 11.0 })
+                        placed("İşaret direği", "isaret_diregi.glb", PadX + side, PadZ + 12.0 * i + 6.0, 0.0f, 1.0f);
+            }
+
+            // Yüzey üssü: pistin 40 m doğusunda (yaşam modülü, güneş panelleri, anten, gezgin, kargo)
+            {
+                const double bx = BaseX, bz = BaseZ;
+                staticCollider(placed("Yaşam modülü", "yasam_modulu.glb", bx, bz, -15.0f, 1.0f), 4.6f);
+                Nebula::Entity& light = scene.CreateEntity("Üs ışığı");
+                light.transform.position = { float(bx - 2.0), float(groundPoint(bx - 2.0, bz - 5.0)[1]) + 3.0f, float(bz - 5.0) };
+                light.light = Nebula::LightComponent{};
+                light.light->color[0] = 1.0f; light.light->color[1] = 0.8f; light.light->color[2] = 0.55f;
+                light.light->intensity = 30.0f;
+                light.light->range = 18.0f;
+                // Paneller Güneş'e döner: kanat normali −Z'den yukarı (14°) eğik; yaw = Güneş azimutu − 180°.
+                for (int i = 0; i < 3; ++i)
+                    staticCollider(placed("Güneş paneli", "gunes_paneli.glb", bx + 14.0 + 7.0 * i, bz + 10.0 - 3.0 * i, engineAzimuth(SunAzimuth) - 180.0f, 1.0f), 3.6f);
+                staticCollider(placed("Haberleşme anteni", "anten.glb", bx - 10.0, bz + 9.0, engineAzimuth(EarthAzimuth) - 180.0f, 1.0f), 2.6f);
+                staticCollider(placed("Gezgin", "gezgin.glb", bx - 7.0, bz - 9.0, 35.0f, 1.0f), 1.6f);
+                const double crates[][3] = { { 6.0, -6.0, 10.0 }, { 7.4, -5.6, 40.0 }, { 6.6, -7.4, -20.0 }, { -5.0, 7.0, 5.0 } };
+                for (const auto& c : crates) staticCollider(placed("Kargo", "kargo.glb", bx + c[0], bz + c[1], float(c[2]), 1.0f), 0.9f);
+            }
+
+            // Regolit malzemesi (Ay yüzeyiyle aynı): kraterler ve kayalar zeminle aynı albedo ve dokuyu taşır. Modellerde UV
+            // yok: doku yerel (ölçeksiz) uzayda üç düzlemli eşlenir; uvScale = metre başına tekrar için yerel birimin boyu / 6.
+            auto regolith = [&](Nebula::Entity& e, float localUnitMeters, float r, float g, float b) {
+                e.meshRenderer->useModelMaterials = false;
+                material(e, r, g, b, 0.97f, 0.0f);
+                e.meshRenderer->material.baseColorMap = "builtin:noise";
+                e.meshRenderer->material.uvScale = localUnitMeters / 6.0f;
+            };
+
+            // Kayalar: 6 biçimli kaya modelinden 48 tane; pist ve üs çevresi boş bırakılır. Büyükler (> 1,2 m) durağan küre
+            // çarpıştırıcılıdır (çarpmak kaza demektir); küçükler görsel.
+            int rockCount = 0;
+            for (int attempt = 0; attempt < 400 && rockCount < 48; ++attempt)
+            {
+                const double x = random(-120.0, 120.0), z = random(-180.0, 60.0);
+                const double size = std::pow(random(0.0, 1.0), 2.2) * 3.2 + 0.25;
+                const double dPad = std::hypot(x - PadX, z - PadZ), dBase = std::hypot(x - (PadX + 40.0), z - (PadZ - 12.0));
+                if (dPad < 14.0 || dBase < 26.0 || std::hypot(x, z) < 8.0) continue;
+                const int variant = 1 + rockCount % 6;
+                Nebula::Entity& rock = placed("Kaya", "kaya_" + std::to_string(variant) + ".glb", x, z, float(random(0.0, 360.0)), float(size), 0.2f);
+                regolith(rock, float(size), 0.40f, 0.39f, 0.37f);
+                if (size > 1.2) staticCollider(rock, 0.7f);
+                ++rockCount;
+            }
+
+            // İniş modülü (rijit cisim + küre çarpıştırıcı + betik): üretilmiş model; burun +Y, ön −Z; ayak tabanları
+            // gövde merkezinin 1,5 m altında (çarpıştırıcı yarıçapı). Alev ayrı görsel nesne: betik itkiyle boyunu ayarlar.
+            constexpr float BodyRadius = 1.5f, StartHeight = 150.0f;
+            {
+                Nebula::Entity& body = meshEntity("Ay modülü", "", { 0.0f, StartHeight, 0.0f }, { 1.0f, 1.0f, 1.0f });
+                body.meshRenderer->mesh = Models + "ay_modulu.glb";
+                body.rigidBody = Nebula::RigidBodyComponent{};
+                body.rigidBody->mass = 2550.0;                    // betik kuru kütle + yakıt olarak yeniden yazar
+                body.rigidBody->useGravity = false;
+                body.rigidBody->mutualGravity = true;
+                body.rigidBody->velocity[1] = -6.0;               // m/s
+                body.rigidBody->velocity[2] = -4.0;               // pistin yönünde
+                body.collider = Nebula::ColliderComponent{};
+                body.collider->radius = BodyRadius;
+                body.script = Nebula::ScriptComponent{ "AyModulu", true };
+                body.trail = Nebula::TrailComponent{};
+                body.trail->maxPoints = 2000;
+                body.trail->minSpacing = 0.5f;
+            }
+            {
+                Nebula::Entity& flame = meshEntity("Ay modülü/alev", "Cone", { 0.0f, StartHeight - 2.0f, 0.0f }, { 0.42f, 1.0f, 0.42f });
+                flame.transform.rotationDeg = { 180.0f, 0.0f, 0.0f };   // tepe aşağıda
+                material(flame, 1.0f, 0.6f, 0.2f, 1.0f, 0.0f);
+                flame.meshRenderer->material.emissive[0] = 1.0f;
+                flame.meshRenderer->material.emissive[1] = 0.55f;
+                flame.meshRenderer->material.emissive[2] = 0.15f;
+                flame.meshRenderer->material.emissiveStrength = 6.0f;
+                flame.meshRenderer->castShadows = false;   // betik OnCreate'te gizler (Find yalnız etkin nesneleri bulur)
+            }
+            break;
+        }
+
+        default:
+            break;
+        }
+    }
+}

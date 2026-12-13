@@ -373,3 +373,9 @@ imgui_viewer.ini
 # Nebula düzenleyici: betik derleme çıktıları ve kullanıcıya özel dosyalar
 NebulaGraphicLib/Scripts/.build/
 recent_scenes.txt
+
+# Yerel çalışma dosyaları (test sahneleri, analiz çıktıları, Python önbelleği)
+NebulaGraphicLib/.build/
+NebulaGraphicLib/bagimlilik.json
+NebulaGraphicLib/moduller.mmd
+__pycache__/

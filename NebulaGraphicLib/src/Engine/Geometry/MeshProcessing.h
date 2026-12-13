@@ -1,6 +1,6 @@
 #pragma once
 
-// Mesh işleme: aydınlatma için köşe normalleri, GPU köşe biçimi, kütle özellikleri.
+// Mesh işleme: kütle özellikleri ve yönelim. GPU köşe biçimi ve normaller: Graphics/Mesh/LitMesh.h.
 //
 //  - Köşe normalleri: her üçgen köşesinde, aynı köşeyi paylaşan ve yüz normali kırılma açısından (crease angle)
 //    küçük açı yapan yüzlerin normalleri köşe açısıyla ağırlıklandırılarak toplanır (açı ağırlıklı ortalama:
@@ -16,20 +16,7 @@
 
 namespace Nebula::Geometry
 {
-    // Aydınlatılan mesh köşe biçimi: konum (3) + normal (3) + doku koordinatı (2) = 8 float, 32 bayt.
-    // Konumlar 0, 1, 2 (GLSL location; HLSL POSITION, NORMAL, TEXCOORD0).
-    constexpr uint32_t LitVertexFloats = 8;
-    std::vector<VertexAttribute> LitVertexLayout();
 
-    struct LitMeshInfo
-    {
-        bool hasUVs = false;        // false: malzeme dokuları üç düzlemli izdüşümle örneklenir
-        size_t vertexCount = 0;     // keskin kenarlarda çoğaltılmış köşelerle
-        size_t triangleCount = 0;
-    };
-
-    // Dolu üçgen mesh (konum + normal + UV). Nokta bulutunda boş döner.
-    MeshDescription BuildLitMeshDescription(const PrimitiveData& data, float creaseAngleDegrees, LitMeshInfo* info = nullptr);
 
     struct MassProperties
     {
@@ -56,15 +43,6 @@ namespace Nebula::Geometry
     // Çizimde arka yüz ayıklanabilir mi: kapalı, tutarlı yönelimli ağlar. Değilse iki yüzlü çizilmelidir.
     inline bool CanCullBackFaces(const MassProperties& m) { return m.closed && m.consistentWinding; }
 
-    // Aydınlatılmış çizim için hazırlık: kütle özellikleri, içe dönük kapalı ağın dışa çevrilmesi, köşe normalleri.
-    struct PreparedLitMesh
-    {
-        MeshDescription mesh;
-        LitMeshInfo info;
-        MassProperties mass;
-        bool cullBackFaces = false;
-    };
-    PreparedLitMesh PrepareLitMesh(const PrimitiveData& data, float creaseAngleDegrees);
 
     // Ölçeklenmiş kopya için hacim: V' = V × |sx · sy · sz| (doğrusal dönüşümün determinantı).
     inline double ScaledVolume(double volume, const Vec3& scale)

@@ -1,0 +1,90 @@
+#pragma once
+
+// Gök cismi yüzeyi, bütün küre: "planet:<nesne adı>" mesh adı, o adlı nesnenin kraterli/topoğrafyalı küre
+// çarpıştırıcısını (CraterTerrain::Height) çizer. Görünen yüzey çarpışma yüzeyidir (köşeler tam üstündedir).
+//
+// YÖNTEM: öbekli ayrıntı düzeyi ("Chunked LOD", Ulrich 2002, "Rendering Massive Terrains using Chunked Level of
+// Detail Control", SIGGRAPH kursu; Cozzi & Ring, "3D Engine Design for Virtual Globes", 2011, böl. 12–14).
+//  - Küp-küre: küpün 6 yüzü dörtlü ağaçla bölünür; yön = normalize(n + a tan(πs/4) + b tan(πt/4)) (tanjant eşlemesi:
+//    öbek boyları küre üzerinde düzgüne yakın).
+//  - Öbek: 33 × 33 köşe ızgarası + etek (skirt: kenar köşelerinin içe indirilmiş kopyası; komşu düzeyler arasındaki
+//    T-kavşak çatlaklarını kapatır, Ulrich §4).
+//  - Geometrik hata ε: hücre ortasındaki gerçek yüzey noktasının, hücre köşelerinin doğrusal ortalamasından uzaklığının
+//    en büyüğü (öbek kurulurken ölçülür). Ekran hatası ρ = ε K / D, K = görüntü yüksekliği / (2 tan(fov/2)), D gözün
+//    öbeğin sınır küresine uzaklığı. ρ > τ ise (ya da hücre ekranda CellPixels pikselden büyükse) öbek bölünür.
+//  - Göreli merkez (RTC, Cozzi & Ring §5.3): köşeler öbek merkezine göre float; merkez double, çizimde kameraya göre.
+//  - Ayıklama: görüş hacminin yan düzlemleri (Gribb & Hartmann 2001) ve ufuk (Ring 2013, "Horizon culling": küre
+//    yarıçapı en küçük yüzey yarıçapı; öbek köşeleri en yüksek yarıçapta sınanır, içe doğru ışın da örtülü kalır).
+//  - Öbekler arka iş parçacıklarında kurulur (CPU veri hazırlar), GPU'ya ana iş parçacığında yüklenir. Bir öbeğin
+//    dört çocuğu hazır olana kadar kendisi çizilir. Uzun süre kullanılmayan alt ağaçlar silinir.
+// Konum: cisim nesnesinin konumu (dönüşü yok sayılır; kraterler ve topoğrafya yerel eksendedir, fizik de böyle).
+// Mesh nesnesinin kendi dönüşümü kullanılmaz; malzemesi kullanılır (renk haritası eşdikdörtgen UV ile örneklenir).
+
+#include "../../Engine/Graphics/Renderer/Renderer.h"
+#include "../../Engine/Scene/Scene.h"
+#include "ViewerRendering.h"
+
+#include <cstdint>
+#include <map>
+#include <memory>
+#include <string>
+#include <vector>
+
+namespace NebulaApp
+{
+    class PlanetRenderer
+    {
+    public:
+        static constexpr const char* Prefix = "planet:";
+        static bool IsPlanetMesh(const std::string& mesh) { return mesh.rfind(Prefix, 0) == 0; }
+        static std::string SourceOf(const std::string& mesh) { return IsPlanetMesh(mesh) ? mesh.substr(7) : std::string(); }
+
+        static constexpr int GridCells = 32;       // öbek kenarı başına hücre (33 × 33 köşe)
+        static constexpr int MaxLevel = 20;        // Ay'da en ince hücre ~8 cm
+        static constexpr double Tau = 1.0;         // izin verilen ekran hatası (piksel)
+        static constexpr double CellPixels = 6.0;  // bir hücrenin ekranda en büyük boyu (piksel; gölgelenme köşe normaliyle
+                                                   // ara değerlenir: büyük hücre krater kenarında testere dişi yapar)
+
+        struct Chunk
+        {
+            std::shared_ptr<Nebula::Mesh> mesh;
+            DVec3 center;        // dünya
+            double radius = 0.0; // sınır küresi
+        };
+        struct Stats
+        {
+            size_t nodes = 0, drawn = 0, pending = 0, built = 0;
+            std::string error;
+        };
+
+        PlanetRenderer();
+        ~PlanetRenderer();
+        void Initialize(Nebula::Renderer& renderer) { m_renderer = &renderer; }
+        void Shutdown();
+
+        // Bu karede çizilecek öbekleri seçer (gerekirse yeni öbek kurulumu başlatır). body: çarpıştırıcılı cisim.
+        void Select(const std::string& meshName, const Nebula::Entity& body, const FrameContext& frame, std::vector<Chunk>& out);
+        // Bu karede adı geçmeyen gezegenleri bırakır (kare sonunda çağrılır).
+        void EndFrame();
+        Stats GetStats() const;   // son tamamlanan karenin sayıları
+
+        // GPU'suz öbek verisi (test ve araçlar): köşeler öbek merkezine göre, merkez cisim merkezine göre (center).
+        // İlk (GridCells + 1)² köşe yüzey ızgarasıdır, sonrakiler etek. error: ölçülen geometrik hata (m).
+        static Nebula::MeshDescription BuildChunkMesh(const Nebula::ColliderComponent& collider, double radius, int face,
+            double s0, double t0, double size, double center[3], double* error = nullptr);
+
+    private:
+        struct Planet;
+        struct Node;
+        void Visit(Planet& planet, Node& node, const FrameContext& frame, const DVec3& center, std::vector<Chunk>& out);
+        void Request(Planet& planet, Node& node);
+
+        Nebula::Renderer* m_renderer = nullptr;
+        std::map<std::string, std::unique_ptr<Planet>> m_planets;
+        uint64_t m_frame = 0;
+        size_t m_inFlight = 0;
+        size_t m_uploads = 0;
+        Stats m_stats;   // bu kare (birikir)
+        Stats m_last;    // son tamamlanan kare
+    };
+}

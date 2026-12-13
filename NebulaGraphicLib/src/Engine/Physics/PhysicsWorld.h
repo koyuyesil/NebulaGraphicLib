@@ -22,6 +22,12 @@
 //  - Kalıcı temas (dinlenen cisim): tek yönlü kısıt, Signorini koşulu: λ ≥ 0, a_n ≥ 0, λ a_n = 0. Temas kuvvetleri
 //    bu doğrusal tamamlayıcılık probleminin (LCP) çözümüdür (Baraff 1994, "Fast contact force computation for
 //    nonpenetrating rigid bodies", SIGGRAPH); çözüm yinelemeli (projected Gauss-Seidel) yakınsamaya kadar bulunur.
+//  - Kraterli küre (gök cismi arazisi, CraterTerrain.h): boşluk g(t) = D(d(t)) − r, D yüzeye işaretli uzaklık.
+//    Polinom değildir; temas anı korunumlu ilerlemeyle bulunur (conservative advancement; Mirtich 1996, "Impulse-based
+//    dynamic simulation of rigid body systems", doktora tezi, UC Berkeley, §2.3): D 1-Lipschitz olduğundan
+//    t ← t + g / v_max adımı teması atlamaz (v_max adım içindeki bağıl hız üst sınırı). Sıyırarak yaklaşmada yavaş
+//    yakınsarsa örnekleme + ikiye bölme ile bitirilir. Kalıcı temasın eğrilik terimi Δvᵀ H Δv, uzaklık alanının
+//    Hessiyeni H'nin Δv yönündeki merkezi farkıyla hesaplanır (normal alanının türevi; küre için (|Δv|² − v_n²)/|d|).
 //  - e < 1 ile zıplayan cisim sonsuz sayıda, giderek kısalan zıplamayla sonlu sürede durur (Zeno davranışı).
 //    Bir sonraki uçuş süresi 2 v_n / |a_n| ZenoTime'ın altına inince serinin limitine geçilir: kalan zıplamaların
 //    toplam süresi ≤ ZenoTime / (1 - e), enerjisi ½ μ v_n² olup tamamı dağılmış sayılır (bu dizinin kesin limitidir).
@@ -37,6 +43,7 @@
 // parçacık için GPU'daki NBodySimulation kullanılır.
 
 #include "../Scene/Scene.h"
+#include "CraterTerrain.h"
 
 #include <cstdint>
 #include <vector>
@@ -48,6 +55,21 @@ namespace Nebula
     void ColliderPlaneNormal(const TransformComponent& transform, double n[3]);
     // Küre çarpıştırıcısının dünya yarıçapı: radius × en büyük mutlak ölçek (m).
     double ColliderWorldRadius(const Entity& entity);
+
+    // Çarpışma olayı: iki çarpıştırıcı bir adımda birbirine çarptı. speed: çarpma anındaki bağıl normal yaklaşma
+    // hızı |v_n| (m/s), dürtü uygulanmadan önce. Oyun mantığı (iniş hızı, hasar) ve sesler için.
+    struct ContactEvent
+    {
+        EntityId a = InvalidEntity, b = InvalidEntity;
+        double speed = 0.0;
+    };
+
+    // Işın atma: origin + t·dir (dir birim olmalı), 0 ≤ t ≤ maxDistance. Küre ve düzlem çarpıştırıcılarıyla kesişim;
+    // başlangıç noktasını içeren küreler (ör. atan nesnenin kendisi) atlanır. Kesişim yoksa false.
+    // Yöntem: ışın-küre ikinci dereceden denklemi ve ışın-düzlem kesişimi (Ericson, "Real-Time Collision Detection",
+    // 2005, §5.3.2 ve §5.3.1).
+    bool RaycastColliders(const Scene& scene, const double origin[3], const double dir[3], double maxDistance, double& hitDistance,
+        EntityId& hitEntity, EntityId ignore = InvalidEntity);
 
     struct PhysicsDiagnostics
     {
@@ -88,6 +110,10 @@ namespace Nebula
         void RestartMeasurement() { m_baselineDirty = true; }
 
         const PhysicsDiagnostics& GetDiagnostics() const { return m_diagnostics; }
+        // Son Update/Step çağrısındaki çarpışma olayları (bir sonraki çağrıda temizlenir).
+        const std::vector<ContactEvent>& Contacts() const { return m_contacts; }
+        // Oyun modunda kalıcı temasın her adımda olay üretmemesi için alt sınır (m/s).
+        static constexpr double ContactEventMinSpeed = 0.05;
 
         // Bir adımdaki en fazla çarpışma olayı ve Zeno limitine geçiş süresi (fizik modu).
         static constexpr int MaxEventsPerStep = 20000;
@@ -109,6 +135,8 @@ namespace Nebula
             ColliderShape shape = ColliderShape::Sphere;
             double radius = 0.0;         // dünya yarıçapı (m)
             double n[3]{ 0, 1, 0 };      // düzlem normali
+            bool terrain = false;        // kraterli küre (arazi)
+            CraterTerrain::Shape relief; // terrain: kraterler + sınırlar
             double restitution = 0.0, friction = 0.0;
             double f[3]{};               // dış kuvvet (N), kare boyunca sabit
             double drag = 0.0;           // karesel sürükleme katsayısı k (kg/m), yalnız oyun modu
@@ -140,6 +168,11 @@ namespace Nebula
         void ResolveCollision(const SceneEnvironment& env, int a, int b);
         void SolveRestingContacts(bool next);
         bool ContactFrame(int a, int b, bool next, double n[3], double& gap, double& curvature) const;
+        // Çift sırası: a düzlem veya arazi (kraterli küre) ya da ilk küre, b küre.
+        void OrderPair(int i, int j, int& a, int& b) const;
+        bool TerrainPair(int a, int b) const { return m_bodies[a].terrain && m_bodies[a].shape == ColliderShape::Sphere && !m_bodies[b].terrain; }
+        // Arazi–küre çiftinde ilk temas anı (korunumlu ilerleme); yoksa < 0.
+        double TerrainContactTime(int a, int b, const double d0[3], const double dv[3], const double da[3], double horizon) const;
         bool IsResting(int a, int b) const;
 
         // Oyun modu (yaklaşık yöntem)
@@ -147,6 +180,7 @@ namespace Nebula
 
         std::vector<Body> m_bodies;
         std::vector<RestingContact> m_resting;
+        std::vector<ContactEvent> m_contacts;
         PhysicsDiagnostics m_diagnostics;
         double m_accumulator = 0.0;
         bool m_baselineDirty = true;

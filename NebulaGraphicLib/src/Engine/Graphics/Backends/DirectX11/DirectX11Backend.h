@@ -22,6 +22,7 @@ namespace Nebula
         uint32_t GetMaxSampleCount() const override;
         std::shared_ptr<RenderTarget> CreateRenderTarget(const RenderTargetDescription& description) override;
         void BeginRenderPass(const std::shared_ptr<RenderTarget>& target, const float* clearColor, bool clearDepth) override;
+        void ClearDepth() override;
         void ResolveRenderTarget(const std::shared_ptr<RenderTarget>& source, const std::shared_ptr<RenderTarget>& destination) override;
         void DrawFullscreen(const FullscreenPass& pass) override;
 

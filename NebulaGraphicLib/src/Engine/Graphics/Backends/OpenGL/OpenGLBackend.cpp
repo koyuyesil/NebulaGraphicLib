@@ -427,6 +427,15 @@ namespace Nebula
         return std::make_shared<RenderTarget>(actual, resource);
     }
 
+    void OpenGLBackend::ClearDepth()
+    {
+#if defined(NEBULA_ENABLE_OPENGL)
+        glDepthMask(GL_TRUE);
+        glClearDepth(1.0);
+        glClear(GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
+#endif
+    }
+
     void OpenGLBackend::BeginRenderPass(const std::shared_ptr<RenderTarget>& target, const float* clearColor, bool clearDepth)
     {
         if (target)

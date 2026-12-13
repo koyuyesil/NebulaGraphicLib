@@ -34,7 +34,7 @@
 // Dokular: t0 taban (sRGB), t1 metal-pürüzlülük (G = pürüzlülük, B = metallik), t2 normal, t3 örtme (R),
 //          t4 yayılım (sRGB); t8 gölge haritası.
 
-#include "../Renderer/Resources.h"
+#include "../RenderCore/Resources.h"
 
 #include <string>
 

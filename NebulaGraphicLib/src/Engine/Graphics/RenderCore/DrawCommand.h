@@ -1,6 +1,6 @@
 #pragma once
 
-#include "../Renderer/Resources.h"
+#include "Resources.h"
 
 #include <array>
 #include <memory>

@@ -41,8 +41,56 @@ namespace Nebula
     bool GameplaySystem::HasGameplay(const Scene& scene)
     {
         for (const Entity& e : scene.Entities())
-            if (e.active && (e.playerController || e.pickup || (e.script && e.script->enabled))) return true;
+            if (e.active && (e.playerController || e.pickup || e.trigger || (e.script && e.script->enabled))) return true;
         return false;
+    }
+
+    void GameplaySystem::FinishLevel(bool success, const std::string& message)
+    {
+        if (Ended()) return;
+        if (success) m_state.finished = true;
+        else m_state.failed = true;
+        m_state.message = message;
+    }
+
+    void GameplaySystem::UpdateTriggers(Scene& scene)
+    {
+        m_triggerEvents.clear();
+        for (const Entity& t : scene.Entities())
+        {
+            if (!t.active || !t.trigger || m_spent.count(t.id)) continue;
+            const TriggerComponent& tc = *t.trigger;
+            double c[3];
+            Position(t, c);
+            const double h[3] = { std::fabs(tc.halfExtents[0] * t.transform.scale.x), std::fabs(tc.halfExtents[1] * t.transform.scale.y),
+                std::fabs(tc.halfExtents[2] * t.transform.scale.z) };
+            for (const Entity& o : scene.Entities())
+            {
+                if (&o == &t || !o.active) continue;
+                if (tc.target.empty() ? !o.rigidBody : o.name != tc.target) continue;
+                double p[3];
+                Position(o, p);
+                const double r = o.collider && o.collider->shape == ColliderShape::Sphere ? ColliderWorldRadius(o) : 0.0;
+                // Küre-AABB: kutunun küre merkezine en yakın noktası ile merkez arası uzaklık ≤ r (Ericson §5.2.5).
+                double d2 = 0.0;
+                for (int k = 0; k < 3; ++k)
+                {
+                    const double q = std::clamp(p[k], c[k] - h[k], c[k] + h[k]);
+                    d2 += (p[k] - q) * (p[k] - q);
+                }
+                const bool inside = d2 <= r * r;
+                const auto key = std::make_pair(t.id, o.id);
+                if (inside && !m_inside.count(key))
+                {
+                    m_inside.insert(key);
+                    m_triggerEvents.push_back({ t.id, o.id });
+                    if (tc.action == TriggerAction::Win) FinishLevel(true, tc.message);
+                    else if (tc.action == TriggerAction::Lose) FinishLevel(false, tc.message);
+                    if (tc.once) { m_spent.insert(t.id); break; }
+                }
+                else if (!inside) m_inside.erase(key);
+            }
+        }
     }
 
     EntityId GameplaySystem::CameraTarget(const Scene& scene)
@@ -180,10 +228,11 @@ namespace Nebula
                 }
             }
         }
-        if (!m_state.finished)
+        UpdateTriggers(scene);
+        if (!Ended())
         {
             m_state.time += dt;
-            if (m_state.totalPickups > 0 && m_state.collected >= m_state.totalPickups) m_state.finished = true;
+            if (m_state.totalPickups > 0 && m_state.collected >= m_state.totalPickups) FinishLevel(true, "Tüm halkalar toplandı!");
         }
     }
 }

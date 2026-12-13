@@ -1,0 +1,162 @@
+# NebulaGraphicLib — Yol Haritası
+
+Son güncelleme: 2026-12-13. Mimari ayrıntılar: [Architecture.md](Architecture.md) §21–§26.
+Çalışma kuralları: depo kökündeki `CLAUDE.md` (ders kitabı yöntemleri, yeniden kullanılabilirlik, CPU/GPU, otonomi).
+
+Her aşamanın sonunda şunlar yapılır:
+- Release ve Debug x64 derlemeleri uyarısız geçer.
+- Konsol testleri geçer (`test_ay` düzeni: analitik ya da bağımsız Python ön hesabıyla karşılaştırma).
+- Görsel değişiklikler, kullanıcının izniyle ekran görüntüsü alınarak doğrulanır.
+- Kullanıcı istemedikçe commit atılmaz.
+
+---
+
+## Tamamlananlar (özet)
+
+| Konu | Durum |
+|---|---|
+| Katmanlı mimari: NebulaEngine (lib) / NebulaEditor / NebulaPlayer | bitti |
+| game.json, oyuncu programı, tek tıkla exe dışa aktarma, ImGui başlangıç menüsü | bitti |
+| Girdi (klavye/fare/XInput), tetik, raycast, betik API v4, Ay Görevi | bitti |
+| Gerçek ölçekte Ay: kütleçekim, efemerisle Güneş/Dünya/gezegenler, gelgit çerçevesi, HUD ▼ işaretleri, gök haritası (M) | bitti |
+| Kameraya göreli çizim (double konumlar), kilitli kamera takibi: 1000 km'de titreme giderildi | bitti |
+| Çoklu izdüşüm kesitleri (Cozzi & Ring §6.4), görüş derinliğiyle kesit seçimi | bitti |
+| NASA LOLA topoğrafyası + LROC rengi, bütün Ay öbekli LOD ile (`planet:Ay`), iniş yeri 67° G 44,5° B | bitti |
+
+---
+
+## Aşama 0: Kurallar ve belgeler (bu adım)
+- `CLAUDE.md`'ye yeni kurallar: yeniden kullanılabilirlik, CPU/GPU hesaplama yolu, otonomi uyumu.
+- `Architecture.md`'ye uzay uçuşu, otonomi ve gezegen çizimi mimarisi (§21–§26).
+- Bu yol haritası.
+
+## Aşama 1: Öbek başına normal haritası
+**Sorun:** 5 km yükseklikte aydınlık-karanlık sınırında beyaz pikseller ve krater sırtlarında testere dişi gölgelenme. Sebebi, pikselden küçük kalan sentetik kraterlerin köşe normalleriyle örneklenmesi (örtüşme).
+
+**Yöntem:** Her LOD öbeği için, öbeğin ızgarasından daha ince çözünürlükte bir nesne uzayı normal haritası üretilir.
+- Mip zinciri kurulur (Cozzi & Ring böl. 12–13).
+- Uzaktan bakıldığında mip filtrelemesi küçük ayrıntıyı ortalar; ayrıntı kendiliğinden kaybolur, örtüşme olmaz.
+- Normal uzunluğundaki kısalma, Toksvig 2005 ("Mipmapping Normal Maps") düzeltmesiyle pürüzlülüğe çevrilir. Böylece filtrelenmiş yüzeyde parlama olmaz.
+
+**İşler:**
+- PBR gölgelendiricisine "nesne uzayı normal haritası" yolu eklenir (iki API).
+- PlanetRenderer'da normal haritası arka iş parçacığında üretilir, GPU'ya ana iş parçacığında yüklenir.
+
+**Kabul ölçütleri:**
+- 5 km'den çekilen görüntüde aydınlık-karanlık sınırındaki izole parlak piksel sayısı ≈ 0.
+- Yakın görünümde krater ayrıntısı korunur.
+
+## Aşama 2: LOD geçişleri — geomorphing (kullanıcı seçimi: "katmanlı geçiş" = c)
+**Yöntem:** Ulrich 2002 §5 ve Cozzi & Ring böl. 14.
+- Öbeğin her köşesi, ebeveyn öbekteki karşılık konumuna doğru bir "morph" farkı taşır.
+- Köşe gölgelendiricisi, ekran hatasına bağlı t ∈ [0, 1] katsayısıyla iki konum arasında ara değerler.
+- Bölünme ve birleşme sıçramasız olur. Normal haritası da aynı t ile karıştırılır.
+
+**Kabul ölçütleri:**
+- Yaklaşırken ya da uzaklaşırken art arda iki kare arasında ekran uzayında sıçrama ≤ 1 piksel. Yeniden oynatılan kamera yolunda kare farkıyla ölçülür.
+
+## Aşama 3: Fizik hesaplama arka ucu (CPU / GPU seçimli)
+Sahne ayarına `gravityBackend = Cpu | Gpu` eklenir. Yalnızca önerilen hesaplar çift yollu yazılır:
+
+| Hesap | CPU | GPU |
+|---|---|---|
+| N-cisim kütleçekim ivmesi (adım) | ✔ | ✔ |
+| Toplu rota yayılımı (çok sayıda ileri benzetim) | ✔ | ✔ |
+| Lambert / hedefleme | ✔ | — |
+| Kepler rayları | ✔ | — |
+| Çarpışma / arazi | ✔ | — |
+
+**Duyarlık:**
+- GPU yolu çift duyarlıklı (fp64) gölgelendirici ister (D3D11 `DoublePrecisionFloatShaderOps`, GL 4.0+).
+- Desteklenmiyorsa seçenek devre dışı kalır. Sessiz float yaklaşımı yapılmaz; gerekirse kullanıcıya sorulur.
+
+**Belirlenimcilik:** Sabit adım ve sabit toplama sırası kullanılır; aynı girdiler aynı sonucu verir.
+
+**Kabul ölçütleri:**
+- CPU ve GPU sonuçları 1 gün boyunca benzetilen Dünya–Ay–araç sisteminde ≤ 1e-9 göreli farkla örtüşür.
+- Aynı tohum ve girdilerle iki çalıştırmanın sonucu bit bit aynıdır.
+
+## Aşama 4: Gerçek Dünya–Ay sistemi ve zaman hızlandırma
+**Eylemsiz çerçeve:**
+- Ay, efemeristen alınan başlangıç durumuyla Dünya etrafında dinamik olarak dolanır.
+- Ay kendi ekseninde de döner (IAU W hızı, eş zamanlı dönme): yüzeydeki pist Ay'la birlikte hareket eder.
+- Döner çarpıştırıcının temas kinematiği eklenir: yüzey hızı ω × r (Ay'da ~4,6 m/s).
+- Güneş gelgiti korunur.
+
+**Zaman hızlandırma** (motor kütüphanesinde `TimeWarp`):
+- Fiziksel kademeler 1×–100×: sabit adım korunur, kare başına daha çok adım atılır.
+- Ray kademeleri 1000×–100 000×: itki yoksa ve yüzeyden yeterince uzaktaysa yörünge, Kepler evrensel değişkenleriyle çözülür (Curtis böl. 3.7).
+- Geçiş kuralları: itki ya da atmosfer olunca ray kademesinden çıkılır; yüzeye yakın sınırlar uygulanır; bir etki alanına (SOI) girerken kademe düşürülür.
+- Kademe HUD'da gösterilir; tuşlar `,` ve `.`.
+
+**Kabul ölçütleri:**
+- Ay'ın 27,32 günlük yörünge sonrası konumu efemeristen ≤ %0,5 sapar (düşük duyarlıklı efemeris sınırı).
+- Ray kademesi ile fiziksel integrasyon iki saat sonra ≤ 1 m farklıdır (itkisiz).
+
+## Aşama 5: Kontrol ve otonomi arayüzü, yapay zekâ köprüsü
+- **`ControlChannel`:** Araca giden tek eylem vektörü `VehicleCommand` (gaz, yönelim hızları ya da hedef yönelim, öteleme, araç değiştir…) ve gözlem `VehicleObservation`.
+  - Kaynaklar: insan (girdi eşlemesi), kontrol betiği, otonom betik, dış yapay zekâ. Hepsi aynı yapıyı kullanır.
+  - Araç başına bir etkin denetleyici vardır; insan her an devralabilir.
+- Ay modülü betiğindeki kontrol ve otomatik pilot kodu motora taşınır (`VehicleController`, `Autopilot`). Betik yalnızca göreve özgü kuralları tutar.
+- Betik API v5: `getObservation`, `setCommand`, `setController`.
+- **Yapay zekâ köprüsü (TCP, yerel):**
+  - `NebulaPlayer --headless --ai-port 5555`.
+  - Mesajlar: `spaces`, `reset(seed, senaryo)`, `step(eylem)` → (gözlem, ödül, terminated, truncated, info).
+  - Eğitim için kilitli adım (lockstep), izleme için gerçek zamanlı kip.
+- **Python tarafı:** `tools/nebula_gym/`, Gymnasium uyumlu `NebulaEnv`. Ödül görev tanımından gelir (`Mission::Reward`).
+
+**Kabul ölçütleri:**
+- Rastgele eylemli 10 000 adımlık Gymnasium `check_env` testi geçer.
+- Python'dan yazılmış basit bir PD iniş denetleyicisi, betikteki otomatik pilotla aynı sonuca ulaşır.
+
+## Aşama 6: Ay yörüngesinde uzay aracı ve araç değiştirme
+- Yörünge aracı alçak Ay yörüngesinde dolanır: ~100 km, dairesel, kutupsal ya da iniş yerinin üzerinden geçen eğimde.
+- Motoru daha güçlüdür; Ay'dan Dünya'ya dönüş için gereken Δv'yi (~1,1 km/s) karşılayacak yakıtı vardır.
+- `VehicleComponent` (itki, Isp, yakıt, RCS) ve araç değiştirme: araca değince ya da kenetlenme yarıçapına girince denetim ve kamera yeni araca geçer.
+- Ay'dan kalkışta yörüngeye çıkış ~1,7–1,9 km/s Δv ister. İniş modülünün yakıt bütçesi buna göre ayarlanır.
+
+**Kabul ölçütleri:**
+- 10 yörünge boyunca yörünge yüksekliği ±1 km içinde kalır (mascon olmadan, nokta kütle + gelgit).
+- Değiştirme sonrası gözlem ve eylem yeni araca bağlanır.
+
+## Aşama 7: Rota planlama — ideal rota ve sapma rotası
+- **İdeal rota** (CPU, hedefleme):
+  - İniş için güdüm profili: Apollo tipi iniş güdümü (Klumpp 1974) ya da enerji-optimal polinom güdüm.
+  - Dünya'ya gidiş için: alçak Ay yörüngesi → periselende itki (Oberth) → Ay'ın etki alanından, Ay'ın Dünya etrafındaki hızına ters yönde çıkış (sapan geometrisi, Curtis §8.9) → ISS yüksekliğinde Dünya perigesi.
+  - Hedefleme Lambert (Izzo 2015) ile başlar, tam N-cisim modelinde atış yöntemiyle (shooting, diferansiyel düzeltme) iyileştirilir.
+  - B-düzlemi hedeflemesiyle varışta eğim 51,6°'ye getirilir. Böylece pahalı düzlem değişimi gerekmez.
+- **Sapma rotası** (CPU/GPU, Aşama 3): Aracın o anki durumundan tam modelle ileri yayılım; rotaya göre sapma, en yakın geçiş ve gereken düzeltme Δv'si hesaplanır.
+
+**Kabul ölçütleri:**
+- İtkisiz yayılım ideal rotayı ≤ 1 km izler (sapan dahil).
+- Gereken düzeltme Δv'si bağımsız bir Python ön hesabıyla %1 içinde uyuşur.
+
+## Aşama 8: Rota tüneli çizimi
+- Kare kesitli tünel; belirli aralıklarla yalnızca çerçevelerin dört köşesindeki L işaretleri çizilir.
+- Çerçeve yönelimi paralel taşımayla belirlenir (Bishop 1975, "There is more than one way to frame a curve"); Frenet çerçevesi düz kesimlerde tanımsız kaldığı için kullanılmaz.
+- CPU yalnızca rota örneklerini ve çerçeveleri hazırlar. Köşe işaretleri, örnek başına bir örnekleme (instance) ile köşe gölgelendiricisinde üretilir.
+- Sapma rotası ince çizgi olarak çizilir; tünel dışına çıkılınca renk değişir.
+- Tünel ölçeği kameraya göre ayarlanır (yakında metre, uzakta km), kameraya göreli çizilir.
+
+**Kabul ölçütleri:**
+- Tünel köşeleri rota eğrisine göre doğru yönelir. Yönelim sürekliliği testle ölçülür: ardışık çerçeveler arasında ani dönme yok.
+- Ekran görüntüsüyle doğrulanır.
+
+## Aşama 9: Görevler
+1. **Ay'a iniş (güncellenmiş):** İdeal iniş rotası tünelle gösterilir, sapma çizgisi HUD'da. Mevcut kurallar korunur.
+2. **Dünya'ya gidiş:**
+   - Ay'dan kalkış → yörüngedeki araçla buluşma ve değiştirme → TEI itkisi ve Ay sapanı → Dünya'ya yaklaşma → ISS'ye paralel yörüngeye yerleşme.
+   - Hedef yörünge: 420 km, 51,6°, dairesel.
+   - Kazanma toleransı: yarı büyük eksen ±10 km, eğim ±0,5°, basıklık (e) < 0,005. ISS yörüngesinin düğüm boylamı ±1°, ISS'den ayrı ama paralel (iki parametre birlikte).
+   - Zaman hızlandırma ile birkaç dakikada oynanabilir.
+
+Her iki görev hem insan hem otonom (betik ya da yapay zekâ) denetimiyle tamamlanabilir olmalıdır. Kabul testi: otonom denetleyici her iki görevi başsız kipte kazanır.
+
+---
+
+## Bekleyen / sonraki işler
+- Gerçek ses (miniaudio) ve 3B konumsal `AudioSource`.
+- game.json giriş eşlemesi.
+- Render performansı: sıralama anahtarı, instancing, GPU zaman damgaları.
+- IBL, kaskatlı gölge haritaları (CSM), SSAO, TAA.
+- Dünya yüzeyi için de `planet:` LOD (renk ve atmosfer saçılması).

@@ -1,18 +1,12 @@
 #include "SceneSerializer.h"
 
+#include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <fstream>
 #include <sstream>
 
-#if defined(_WIN32)
-#ifndef WIN32_LEAN_AND_MEAN
-#define WIN32_LEAN_AND_MEAN
-#endif
-#ifndef NOMINMAX
-#define NOMINMAX
-#endif
-#include <windows.h>
-#endif
+#include "../Core/Utf8Path.h"
 
 namespace Nebula
 {
@@ -64,16 +58,6 @@ namespace Nebula
         const char* ModeKey(SimulationMode m) { return m == SimulationMode::Game ? "Game" : "Physics"; }
         const char* ShapeKey(ColliderShape s) { return s == ColliderShape::Plane ? "Plane" : "Sphere"; }
 
-#if defined(_WIN32)
-        std::wstring Widen(const std::string& utf8)
-        {
-            if (utf8.empty()) return {};
-            const int n = MultiByteToWideChar(CP_UTF8, 0, utf8.data(), static_cast<int>(utf8.size()), nullptr, 0);
-            std::wstring w(static_cast<size_t>(n), L'\0');
-            MultiByteToWideChar(CP_UTF8, 0, utf8.data(), static_cast<int>(utf8.size()), w.data(), n);
-            return w;
-        }
-#endif
     }
 
     std::string SceneSerializer::QuoteText(const std::string& text) { return Quote(text); }
@@ -128,12 +112,29 @@ namespace Nebula
         {
             const ColliderComponent& c = *e.collider;
             o << "  collider " << ShapeKey(c.shape) << " " << Number(c.radius) << " " << Number(c.restitution) << " " << Number(c.friction) << "\n";
+            // Kraterler: merkez yönü (birim) ve kenar sırtı yarıçapı (m); çarpıştırıcı satırından sonra gelir.
+            for (const CraterFeature& k : c.craters)
+                o << "  crater " << Number(k.direction[0]) << " " << Number(k.direction[1]) << " " << Number(k.direction[2]) << " "
+                  << Number(k.radius) << "\n";
+            // Topoğrafya: yol (boşluksuz), taban, ölçek ve 3×3 gövde çerçevesi.
+            if (!c.reliefMap.empty())
+            {
+                o << "  relief " << c.reliefMap << " " << Number(c.reliefBase) << " " << Number(c.reliefScale);
+                for (double v : c.reliefFrame) o << " " << Number(v);
+                o << "\n";
+            }
         }
         if (e.rotator)
         {
             const RotatorComponent& r = *e.rotator;
             o << "  rotator " << Number(r.degreesPerSecond.x) << " " << Number(r.degreesPerSecond.y) << " " << Number(r.degreesPerSecond.z)
               << " " << r.enabled << "\n";
+        }
+        if (e.marker)
+        {
+            const MarkerComponent& m = *e.marker;
+            o << "  marker " << QuoteText(m.label) << " " << Number(m.color[0]) << " " << Number(m.color[1]) << " " << Number(m.color[2]) << " "
+              << Number(m.bodyRadius) << " " << m.showDistance << "\n";
         }
         if (e.trail)
         {
@@ -150,6 +151,12 @@ namespace Nebula
         if (e.script) o << "  script " << Quote(e.script->className) << " " << e.script->enabled << "\n";
         if (e.physicsMaterial) o << "  physmat " << Quote(e.physicsMaterial->material) << " " << e.physicsMaterial->massFromVolume << "\n";
         if (e.pickup) o << "  pickup " << e.pickup->value << " " << Number(e.pickup->radius) << "\n";
+        if (e.trigger)
+        {
+            const TriggerComponent& t = *e.trigger;
+            o << "  trigger " << Number(t.halfExtents[0]) << " " << Number(t.halfExtents[1]) << " " << Number(t.halfExtents[2]) << " "
+              << static_cast<int>(t.action) << " " << t.once << " " << Quote(t.target) << " " << Quote(t.message) << "\n";
+        }
         o << "end\n";
     }
 
@@ -174,6 +181,10 @@ namespace Nebula
           << Number(env.groundColor[0]) << " " << Number(env.groundColor[1]) << " " << Number(env.groundColor[2]) << " "
           << Number(env.ambientIntensity) << "\n";
         o << "  fog " << Number(env.fogDensity) << " " << Number(env.fogColor[0]) << " " << Number(env.fogColor[1]) << " " << Number(env.fogColor[2]) << "\n";
+        o << "  stars " << env.stars << " " << Number(env.starExposureEV) << " " << Number(env.starPoleRaDeg) << " " << Number(env.starPoleDecDeg) << " "
+          << Number(env.starLatitudeDeg) << " " << Number(env.starLocalAngleDeg) << " " << QuoteText(env.starCatalog) << "\n";
+        if (!env.gravityFrame.empty()) o << "  gravityFrame " << QuoteText(env.gravityFrame) << "\n";
+        o << "  orbitPlane " << Number(env.orbitPlaneNormal[0]) << " " << Number(env.orbitPlaneNormal[1]) << " " << Number(env.orbitPlaneNormal[2]) << "\n";
         o << "  gameSolver " << env.solverIterations << " " << Number(env.baumgarte) << " " << Number(env.penetrationSlop) << " "
           << Number(env.restitutionThreshold) << "\n";
         o << "end\n";
@@ -246,6 +257,15 @@ namespace Nebula
             ok = ReadQuoted(in, pm.material) && static_cast<bool>(in >> pm.massFromVolume);
             e.physicsMaterial = pm;
         }
+        else if (key == "trigger")
+        {
+            TriggerComponent t;
+            int action = 0;
+            ok = static_cast<bool>(in >> t.halfExtents[0] >> t.halfExtents[1] >> t.halfExtents[2] >> action >> t.once) &&
+                ReadQuoted(in, t.target) && ReadQuoted(in, t.message);
+            t.action = action >= 0 && action < static_cast<int>(TriggerAction::Count) ? static_cast<TriggerAction>(action) : TriggerAction::None;
+            e.trigger = t;
+        }
         else if (key == "pickup")
         {
             PickupComponent pk;
@@ -270,11 +290,43 @@ namespace Nebula
             c.shape = shape == "Plane" ? ColliderShape::Plane : ColliderShape::Sphere;
             e.collider = c;
         }
+        else if (key == "crater")
+        {
+            CraterFeature k;
+            ok = static_cast<bool>(in >> k.direction[0] >> k.direction[1] >> k.direction[2] >> k.radius) && e.collider.has_value();
+            if (ok)
+            {
+                const double l = std::sqrt(k.direction[0] * k.direction[0] + k.direction[1] * k.direction[1] + k.direction[2] * k.direction[2]);
+                ok = l > 0.0 && k.radius > 0.0;
+                if (ok) { for (double& v : k.direction) v /= l; e.collider->craters.push_back(k); }
+            }
+        }
+        else if (key == "relief")
+        {
+            ColliderComponent* c = e.collider ? &*e.collider : nullptr;
+            std::string path;
+            double base = 0.0, scale = 1.0, frame[9];
+            ok = c && static_cast<bool>(in >> path >> base >> scale);
+            for (int k = 0; ok && k < 9; ++k) ok = static_cast<bool>(in >> frame[k]);
+            if (ok)
+            {
+                c->reliefMap = path;
+                c->reliefBase = base;
+                c->reliefScale = scale;
+                std::copy(frame, frame + 9, c->reliefFrame);
+            }
+        }
         else if (key == "rotator")
         {
             RotatorComponent r;
             ok = static_cast<bool>(in >> r.degreesPerSecond.x >> r.degreesPerSecond.y >> r.degreesPerSecond.z >> r.enabled);
             e.rotator = r;
+        }
+        else if (key == "marker")
+        {
+            MarkerComponent m;
+            ok = ReadQuotedText(in, m.label) && static_cast<bool>(in >> m.color[0] >> m.color[1] >> m.color[2] >> m.bodyRadius >> m.showDistance);
+            e.marker = m;
         }
         else if (key == "trail")
         {
@@ -350,6 +402,13 @@ namespace Nebula
                 else if (key == "ambient") ok = static_cast<bool>(in >> env.skyColor[0] >> env.skyColor[1] >> env.skyColor[2] >> env.groundColor[0] >> env.groundColor[1]
                     >> env.groundColor[2] >> env.ambientIntensity);
                 else if (key == "fog") ok = static_cast<bool>(in >> env.fogDensity >> env.fogColor[0] >> env.fogColor[1] >> env.fogColor[2]);
+                else if (key == "stars")
+                {
+                    ok = static_cast<bool>(in >> env.stars >> env.starExposureEV >> env.starPoleRaDeg >> env.starPoleDecDeg >> env.starLatitudeDeg >> env.starLocalAngleDeg);
+                    ok = ok && ReadQuotedText(in, env.starCatalog);
+                }
+                else if (key == "gravityFrame") ok = ReadQuotedText(in, env.gravityFrame);
+                else if (key == "orbitPlane") ok = static_cast<bool>(in >> env.orbitPlaneNormal[0] >> env.orbitPlaneNormal[1] >> env.orbitPlaneNormal[2]);
                 else if (key == "gameSolver") ok = static_cast<bool>(in >> env.solverIterations >> env.baumgarte >> env.penetrationSlop >> env.restitutionThreshold);
             }
             else if (current) ok = ReadEntityLine(*current, key, in);
@@ -361,11 +420,7 @@ namespace Nebula
 
     bool SceneSerializer::Save(const Scene& scene, const std::string& path, std::string* error)
     {
-#if defined(_WIN32)
-        std::ofstream out(Widen(path), std::ios::binary);
-#else
-        std::ofstream out(path, std::ios::binary);
-#endif
+        std::ofstream out(Core::Utf8Path(path), std::ios::binary);
         if (!out)
         {
             if (error) *error = "Dosya yazılamadı: " + path;
@@ -377,11 +432,7 @@ namespace Nebula
 
     bool SceneSerializer::Load(Scene& scene, const std::string& path, std::string* error)
     {
-#if defined(_WIN32)
-        std::ifstream in(Widen(path), std::ios::binary);
-#else
-        std::ifstream in(path, std::ios::binary);
-#endif
+        std::ifstream in(Core::Utf8Path(path), std::ios::binary);
         if (!in)
         {
             if (error) *error = "Dosya açılamadı: " + path;

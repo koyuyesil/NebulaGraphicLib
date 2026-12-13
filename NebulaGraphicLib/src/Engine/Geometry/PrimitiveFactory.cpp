@@ -1,4 +1,4 @@
-﻿#include "PrimitiveFactory.h"
+#include "PrimitiveFactory.h"
 
 #include <algorithm>
 #include <cmath>
@@ -585,6 +585,50 @@ namespace Nebula::Geometry {
 			PrimitiveData m_data;
 		};
 
+		// Gezegen yüzeyi: birim kürenin tepe noktası (0,0,0) çevresindeki küresel başlık; küre merkezi (0,-1,0).
+		// Nesne ölçeği = gezegen yarıçapı (m). Köşeler tam küre üzerindedir; halkalar tepe noktasından geometrik dizi
+		// ile açılır (Δθ / θ sabit), böylece kameraya yakın yerde ince, uzakta kaba ağ olur (yerel çözünürlük ∝ uzaklık:
+		// sabit ekran-uzayı hatası, Cozzi & Ring, "3D Engine Design for Virtual Globes", §12 "Terrain LOD").
+		// Kiriş sapması h ≈ s² / (8R): Ay'da (R = 1737,4 km) 1 km uzakta ~0,1 mm, 70 km uzakta ~0,6 m.
+		// Yerel koordinatlar tepe noktasına göre olduğundan float duyarlığı yakında korunur (orijin kaydırma).
+		// Normaller analitiktir (küre normali); cos θ − 1 = −2 sin²(θ/2) biçimiyle sayısal iptal önlenir.
+		class PlanetSurfaceGenerator final : public IPrimitiveGenerator {
+		public:
+			std::string Name() const override { return "Planet Surface"; }
+			PrimitiveData Generate() const override {
+				constexpr double ThetaMin = 4.0e-7;   // rad: ilk halka (Ay'da ~0,7 m)
+				constexpr double ThetaMax = 0.04;     // rad: başlığın açısal yarıçapı (Ay'da ~70 km; ufuk 600 m irtifada ~46 km)
+				constexpr int Segments = 160;
+				const double ratio = 1.0 + 2.0 * 3.14159265358979323846 / Segments; // halka aralığı ≈ çevresel aralık
+				PrimitiveData d;
+				auto vertex = [&](double theta, double phi) {
+					const double st = std::sin(theta), half = std::sin(theta * 0.5);
+					d.vertices.push_back({ float(st * std::cos(phi)), float(-2.0 * half * half), float(st * std::sin(phi)) });
+					d.normals.push_back({ float(st * std::cos(phi)), float(std::cos(theta)), float(st * std::sin(phi)) });
+				};
+				vertex(0.0, 0.0); // tepe
+				int rings = 0;
+				for (double theta = ThetaMin; theta <= ThetaMax * 1.0000001; theta *= ratio, ++rings)
+					for (int j = 0; j < Segments; ++j) vertex(theta, 2.0 * 3.14159265358979323846 * j / Segments);
+				auto at = [&](int ring, int j) { return uint32_t(1 + ring * Segments + (j % Segments)); };
+				// Dışa (+y) bakan, saat yönü tersine üçgenler.
+				for (int j = 0; j < Segments; ++j) { d.triangles.push_back(0); d.triangles.push_back(at(0, j + 1)); d.triangles.push_back(at(0, j)); }
+				for (int i = 0; i + 1 < rings; ++i)
+					for (int j = 0; j < Segments; ++j) {
+						const uint32_t a = at(i, j), b = at(i, j + 1), c = at(i + 1, j), e = at(i + 1, j + 1);
+						d.triangles.insert(d.triangles.end(), { a, b, c, b, e, c });
+					}
+				// Tel kafes: her 8. halka ve her 8. ışın (tüm kenarlar çok yoğun).
+				for (int i = 0; i < rings; i += 8)
+					for (int j = 0; j < Segments; ++j) { d.lines.push_back(at(i, j)); d.lines.push_back(at(i, j + 1)); }
+				for (int j = 0; j < Segments; j += 8) {
+					d.lines.push_back(0); d.lines.push_back(at(0, j));
+					for (int i = 0; i + 1 < rings; ++i) { d.lines.push_back(at(i, j)); d.lines.push_back(at(i + 1, j)); }
+				}
+				return d;
+			}
+		};
+
 	} // anonymous namespace
 
 	std::vector<std::shared_ptr<IPrimitiveGenerator>> CreateDefaultPrimitivePipeline() {
@@ -621,6 +665,7 @@ namespace Nebula::Geometry {
 		pipeline.push_back(std::make_shared<StaticGenerator>("Grid Plane", BuildGridPlane()));
 		pipeline.push_back(std::make_shared<StaticGenerator>("Circle", BuildCircle()));
 		pipeline.push_back(std::make_shared<StaticGenerator>("Ring", BuildRing()));
+		pipeline.push_back(std::make_shared<PlanetSurfaceGenerator>()); // ölçek = gezegen yarıçapı
 
 		// Point-based primitives
 		pipeline.push_back(std::make_shared<StaticGenerator>("Fibonacci Distribution", BuildFibonacci()));
@@ -694,17 +739,6 @@ namespace Nebula::Geometry {
 			b.radius = std::max(b.radius, std::sqrt(v.x * v.x + v.y * v.y + v.z * v.z));
 		}
 		return b;
-	}
-
-	MeshDescription BuildMeshDescription(const PrimitiveData& data, PrimitiveBuildOptions options) {
-		MeshDescription m;
-		m.layout = { {VertexAttributeSemantic::Position,0,0,3} };
-		m.vertexStrideBytes = 3 * sizeof(float);
-		for (const auto& v : data.vertices) { m.vertices.insert(m.vertices.end(), { v.x,v.y,v.z }); }
-		if (options.asPoints || data.pointCloud) { m.topology = PrimitiveTopology::Points; m.indices.resize(data.vertices.size()); for (uint32_t i = 0; i < data.vertices.size(); ++i) m.indices[i] = i; return m; }
-		if (options.wireframe) { m.indices = data.lines; m.topology = PrimitiveTopology::Lines; }
-		else { m.indices = data.triangles; m.topology = PrimitiveTopology::Triangles; }
-		return m;
 	}
 
 	PrimitiveData TransformPrimitive(const PrimitiveData& source, const Vec3& position, const Vec3& rotation, const Vec3& scale) {

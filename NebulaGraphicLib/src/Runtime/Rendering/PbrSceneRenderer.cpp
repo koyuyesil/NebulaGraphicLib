@@ -1,0 +1,255 @@
+#include "PbrSceneRenderer.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstring>
+#include <vector>
+
+namespace NebulaApp
+{
+    namespace
+    {
+        std::filesystem::path Utf8Path(const std::string& s)
+        {
+            return std::filesystem::u8path(s);
+        }
+    }
+
+    void PbrSceneRenderer::Initialize(Nebula::Renderer& renderer)
+    {
+        m_pbr.Initialize(renderer);
+        m_planets.Initialize(renderer);
+        m_textures = std::make_unique<Nebula::Pbr::TextureLibrary>(renderer);
+        if (m_root.empty()) m_root = std::filesystem::current_path();
+    }
+
+    void PbrSceneRenderer::Shutdown()
+    {
+        m_pbr.Shutdown();
+        m_planets.Shutdown();
+        m_textures.reset();
+    }
+
+    std::string PbrSceneRenderer::ResolvePath(const std::string& path) const
+    {
+        if (path.empty() || path.rfind("builtin:", 0) == 0) return path;
+        const std::filesystem::path p = Utf8Path(path);
+        if (p.is_absolute()) return path;
+        return (m_root / p).lexically_normal().u8string();
+    }
+
+    Nebula::Pbr::LightingSettings PbrSceneRenderer::LightingFrom(const Nebula::SceneEnvironment& env)
+    {
+        Nebula::Pbr::LightingSettings l;
+        l.sunAzimuthDeg = env.sunAzimuthDeg;
+        l.sunElevationDeg = env.sunElevationDeg;
+        std::memcpy(l.sunColor, env.sunColor, sizeof(l.sunColor));
+        l.sunIntensity = env.sunIntensity;
+        std::memcpy(l.skyColor, env.skyColor, sizeof(l.skyColor));
+        std::memcpy(l.groundColor, env.groundColor, sizeof(l.groundColor));
+        l.ambientIntensity = env.ambientIntensity;
+        l.shadows = env.shadows;
+        l.shadowMapSize = env.shadowMapSize;
+        l.shadowDistance = env.shadowDistance;
+        l.fogDensity = env.fogDensity;
+        std::memcpy(l.fogColor, env.fogColor, sizeof(l.fogColor));
+        return l;
+    }
+
+    Nebula::Pbr::MaterialParams PbrSceneRenderer::ToParams(const Nebula::SurfaceMaterial& m, bool hasUVs)
+    {
+        using namespace Nebula::Pbr;
+        MaterialParams p;
+        for (int k = 0; k < 3; ++k) p.baseColor[k] = SrgbToLinear(m.baseColor[k]);
+        p.baseColor[3] = m.baseColor[3];
+        for (int k = 0; k < 3; ++k) p.emissive[k] = SrgbToLinear(m.emissive[k]) * m.emissiveStrength;
+        p.metallic = m.metallic;
+        p.roughness = m.roughness;
+        p.occlusionStrength = m.occlusionStrength;
+        p.normalScale = m.normalScale;
+        p.uvScale = m.uvScale;
+        p.alphaCutoff = m.alphaCutoff;
+        p.triplanar = !hasUVs;
+        if (m_textures)
+        {
+            p.textures[BaseColorSlot] = m_textures->Get(ResolvePath(m.baseColorMap), true);
+            p.textures[MetalRoughSlot] = m_textures->Get(ResolvePath(m.metallicRoughnessMap), false);
+            p.textures[NormalSlot] = m_textures->Get(ResolvePath(m.normalMap), false);
+            p.textures[OcclusionSlot] = m_textures->Get(ResolvePath(m.occlusionMap), false);
+            p.textures[EmissiveSlot] = m_textures->Get(ResolvePath(m.emissiveMap), true);
+        }
+        return p;
+    }
+
+    namespace
+    {
+        // Görüş derinliği (kameranın bakış ekseni boyunca, z_görüş = −z): izdüşümün yakın/uzak düzlemleri bu derinlikte
+        // kırpar. Kesit seçimi Öklid uzaklığıyla değil bununla yapılmalı: ekran kenarındaki bir noktanın derinliği
+        // uzaklığından küçüktür; uzaklıkla seçilen bir öğe hiçbir kesitte çizilmeyebilir (kesit sınırında boşluk).
+        float ViewDepth(const Mat4& view, const Vec3& p)
+        {
+            return -(view.m[2] * p.x + view.m[6] * p.y + view.m[10] * p.z + view.m[14]);
+        }
+    }
+
+    void PbrSceneRenderer::AddFarSlices(const FrameContext& frame, double farthest)
+    {
+        // Ana kesitin ötesi, uzak/yakın oranı SliceRatio olan kesitlerle kaplanır (Cozzi & Ring §6.4). Komşu kesitler
+        // %0,1 örtüşür: sınırdaki üçgenlerde kırpma çatlağı kalmaz (yakın kesit sonra çizildiği için örtüşmede o kazanır).
+        if (frame.orthographic || frame.farPlane <= 0.0f || farthest <= frame.farPlane) return;
+        constexpr double SliceRatio = 1000.0;
+        std::vector<Nebula::Pbr::FrustumSlice> slices;
+        double nearPlane = frame.farPlane * 0.999;
+        while (nearPlane < farthest && slices.size() < 16)
+        {
+            const double farPlane = nearPlane * SliceRatio;
+            Nebula::Pbr::FrustumSlice s;
+            const Mat4 vp = Mat4::Perspective(frame.fovYRadians, frame.aspect, float(nearPlane), float(farPlane)) * frame.view;
+            std::memcpy(s.viewProjection, vp.m, sizeof(s.viewProjection));
+            s.nearPlane = float(nearPlane);
+            s.farPlane = float(farPlane);
+            slices.push_back(s);
+            nearPlane = farPlane * 0.999;
+        }
+        m_pbr.SetFarSlices(std::move(slices));
+    }
+
+    void PbrSceneRenderer::Prepare(const Nebula::Scene& scene, PrimitiveCache& primitives, const FrameContext& frame, const Vec3& focus)
+    {
+        Nebula::Pbr::FrameInput input;
+        std::memcpy(input.viewProjection, frame.viewProjection.m, sizeof(input.viewProjection));
+        input.cameraPosition[0] = frame.cameraPosition.x;
+        input.cameraPosition[1] = frame.cameraPosition.y;
+        input.cameraPosition[2] = frame.cameraPosition.z;
+        input.focus[0] = focus.x; input.focus[1] = focus.y; input.focus[2] = focus.z;
+        input.origin[0] = frame.origin.x; input.origin[1] = frame.origin.y; input.origin[2] = frame.origin.z;
+        input.time = frame.time;
+        input.lighting = LightingFrom(scene.environment);
+
+        // Nokta ışıklar: kameraya en yakın 8 tanesi (shader sınırı).
+        struct Candidate { float distance2; Nebula::Pbr::PointLight light; };
+        std::vector<Candidate> lights;
+        for (const Nebula::Entity& e : scene.Entities())
+        {
+            if (!e.active || !e.light || !e.light->enabled) continue;
+            Nebula::Pbr::PointLight l;
+            const Vec3 rel = ToFloat(e.transform.position - frame.origin);   // çizim uzayı
+            l.position[0] = rel.x; l.position[1] = rel.y; l.position[2] = rel.z;
+            for (int k = 0; k < 3; ++k) l.color[k] = Nebula::Pbr::SrgbToLinear(e.light->color[k]);
+            l.intensity = e.light->intensity;
+            l.range = e.light->range;
+            lights.push_back({ rel.x * rel.x + rel.y * rel.y + rel.z * rel.z, l });
+        }
+        std::sort(lights.begin(), lights.end(), [](const Candidate& a, const Candidate& b) { return a.distance2 < b.distance2; });
+        for (size_t i = 0; i < lights.size() && i < 8; ++i) input.pointLights.push_back(lights[i].light);
+        m_pointLights = input.pointLights.size();
+
+        // Yıldızlar (StarField.h): katalog içerik köküne göreli; yalnız dönme içeren görüş (sonsuz uzaklık).
+        const Nebula::SceneEnvironment& env = scene.environment;
+        if (env.stars && !frame.orthographic && !env.starCatalog.empty())
+        {
+            Nebula::Pbr::StarSettings& s = input.stars;
+            s.enabled = true;
+            s.catalogPath = ResolvePath(env.starCatalog);
+            s.exposureEV = env.starExposureEV;
+            s.poleRaDeg = env.starPoleRaDeg;
+            s.poleDecDeg = env.starPoleDecDeg;
+            s.latitudeDeg = env.starLatitudeDeg;
+            s.localAngleDeg = env.starLocalAngleDeg;
+            // Güneş ışınımının ışıklılığı (Rec. 709 / sRGB katsayıları).
+            const float r = Nebula::Pbr::SrgbToLinear(env.sunColor[0]), g = Nebula::Pbr::SrgbToLinear(env.sunColor[1]), b = Nebula::Pbr::SrgbToLinear(env.sunColor[2]);
+            s.sunIrradiance = (0.2126f * r + 0.7152f * g + 0.0722f * b) * env.sunIntensity;
+            const float pixel = 2.0f * std::tan(frame.fovYRadians * 0.5f) / frame.viewportHeight;
+            s.pixelSolidAngle = pixel * pixel;
+            Mat4 rotation = frame.view;
+            rotation.m[12] = rotation.m[13] = rotation.m[14] = 0.0f;
+            const Mat4 vp = Mat4::Perspective(frame.fovYRadians, frame.aspect, 0.01f, 10.0f) * rotation;
+            std::memcpy(s.viewProjection, vp.m, sizeof(s.viewProjection));
+        }
+
+        m_pbr.Begin(input);
+        // Uzak kesitler: ana izdüşümün uzak düzleminin ötesine uzanan nesneler (arazi, gök cisimleri).
+        double farthest = 0.0;
+        for (const Nebula::Entity& e : scene.Entities())
+        {
+            if (!e.active || !e.meshRenderer || !e.meshRenderer->visible) continue;
+            if (PlanetRenderer::IsPlanetMesh(e.meshRenderer->mesh))
+            {
+                // Bütün küre yüzeyi (PlanetRenderer.h): görünen öbekler ayrı çizim öğeleri olur.
+                const std::string source = PlanetRenderer::SourceOf(e.meshRenderer->mesh);
+                const Nebula::Entity* body = nullptr;
+                for (const Nebula::Entity& other : scene.Entities())
+                    if (other.name == source && other.collider && other.collider->IsTerrain()) { body = &other; break; }
+                if (!body) continue;
+                m_chunks.clear();
+                m_planets.Select(e.meshRenderer->mesh, *body, frame, m_chunks);
+                const Nebula::MeshRendererComponent& mr = *e.meshRenderer;
+                Nebula::Pbr::DrawItem item;
+                item.material = ToParams(mr.material, true);
+                item.castShadows = mr.castShadows;
+                item.receiveShadows = mr.receiveShadows;
+                item.doubleSided = false;
+                for (const PlanetRenderer::Chunk& c : m_chunks)
+                {
+                    const Vec3 t = ToFloat(c.center - frame.origin);
+                    item.mesh = c.mesh;
+                    const Mat4 model = Mat4::Translation(t);
+                    std::memcpy(item.model, model.m, sizeof(item.model));
+                    item.boundsCenter[0] = t.x; item.boundsCenter[1] = t.y; item.boundsCenter[2] = t.z;
+                    item.boundsRadius = float(c.radius);
+                    item.distance = ViewDepth(frame.view, t);
+                    item.distant = !frame.orthographic && frame.farPlane > 0.0f && item.distance - item.boundsRadius > frame.farPlane;
+                    farthest = std::max(farthest, double(item.distance) + item.boundsRadius);
+                    m_pbr.Add(item);
+                }
+                continue;
+            }
+            const int index = primitives.Find(e.meshRenderer->mesh);
+            if (index < 0) continue;
+            const PrimitiveEntry& entry = primitives.GetLit(static_cast<size_t>(index));
+            if (!entry.lit) continue; // nokta bulutu: PBR yüzeyi yok
+            const Nebula::MeshRendererComponent& mr = *e.meshRenderer;
+
+            Nebula::Pbr::DrawItem item;
+            item.mesh = entry.lit;
+            const Mat4 model = TransformMatrix(e.transform, frame.origin);
+            std::memcpy(item.model, model.m, sizeof(item.model));
+            // Sınır küresi: yerel orijin merkezli (Bounds::radius orijine göre en uzak köşe), yarıçap en büyük ölçekle büyür.
+            item.boundsCenter[0] = model.m[12];
+            item.boundsCenter[1] = model.m[13];
+            item.boundsCenter[2] = model.m[14];
+            item.boundsRadius = std::max(entry.bounds.radius * MaxAbsScale(e.transform), 0.01f);
+            item.castShadows = mr.castShadows;
+            item.receiveShadows = mr.receiveShadows;
+            item.distance = ViewDepth(frame.view, Vec3{ model.m[12], model.m[13], model.m[14] });
+            item.distant = !frame.orthographic && frame.farPlane > 0.0f && item.distance - item.boundsRadius > frame.farPlane;
+            farthest = std::max(farthest, double(item.distance) + item.boundsRadius);
+            // Negatif ölçek (ayna) dizilişi ters çevirir: ayıklama yönü bozulmasın diye iki yüzlü çizilir.
+            const bool mirrored = e.transform.scale.x * e.transform.scale.y * e.transform.scale.z < 0.0f;
+            // Alt mesh'ler: modelin kendi malzemeleri (açıksa) ya da nesnenin tek malzemesi.
+            const std::vector<Nebula::SurfaceMaterial>& modelMaterials = primitives.Materials(static_cast<size_t>(index));
+            const bool useModel = mr.useModelMaterials && !modelMaterials.empty();
+            auto submit = [&](const Nebula::SurfaceMaterial& material, uint32_t first, uint32_t count) {
+                item.material = ToParams(material, entry.litHasUVs);
+                item.doubleSided = material.doubleSided || !entry.cullBackFaces || mirrored;
+                item.firstIndex = first;
+                item.indexCount = count;
+                m_pbr.Add(item);
+            };
+            if (entry.data.submeshes.empty())
+            {
+                submit(useModel ? modelMaterials.front() : mr.material, 0, 0);
+            }
+            else
+            {
+                for (const auto& sub : entry.data.submeshes)
+                {
+                    const Nebula::SurfaceMaterial& material = useModel && sub.material < modelMaterials.size() ? modelMaterials[sub.material] : mr.material;
+                    submit(material, sub.firstIndex, sub.indexCount);
+                }
+            }
+        }
+        AddFarSlices(frame, farthest);
+        m_planets.EndFrame();
+    }
+}

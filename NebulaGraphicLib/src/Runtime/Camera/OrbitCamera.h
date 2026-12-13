@@ -1,0 +1,74 @@
+#pragma once
+
+// Editör kamerası: hedef etrafında yörünge (yaw/pitch/mesafe), perspektif veya ortografik izdüşüm.
+// Hedef dünya koordinatında double tutulur. Sahne çizimi kameraya göreli yapılır (göz orijinde, RelativeView;
+// Cozzi & Ring §5.4): GPU'ya giden konumlar (dünya − göz) farkıdır, büyük koordinatlarda float titremesi olmaz.
+// View() dünya uzayı float görüşüdür; yalnız orijin yakınında çalışan simülasyonlar (galaksi, dalga) için.
+
+#include "../../Engine/Math/ViewerMath.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+
+namespace NebulaApp
+{
+    struct OrbitCamera
+    {
+        static constexpr float DegToRad = 3.14159265358979323846f / 180.0f;
+        static constexpr float MinDistance = 0.2f;
+        static constexpr float MaxDistance = 5000.0f;
+
+        DVec3 target{ 0, 0, 0 };
+        float distance = 4.5f;
+        float yawDeg = 35.0f;
+        float pitchDeg = 22.0f;
+        float fovDeg = 50.0f;
+        bool orthographic = false;
+        // Takip (SceneRuntime::FollowCamera): hedef nesneye kilitlidir; yalnız takip başlarken/hedef değişirken kalan
+        // fark üstel olarak sönümlenir. Sabit hızda gecikme yoktur (eski alçak geçiren takip v/8 kadar geride kalıyordu).
+        uint32_t followId = 0;
+        Vec3 followOffset{ 0, 0, 0 };
+
+        // Gözün hedefe göre konumu (göz − hedef).
+        Vec3 Offset() const
+        {
+            const float yaw = yawDeg * DegToRad;
+            const float pitch = pitchDeg * DegToRad;
+            const Vec3 offset{ std::cos(pitch) * std::sin(yaw), std::sin(pitch), std::cos(pitch) * std::cos(yaw) };
+            return offset * distance;
+        }
+        // Bakış yönü (birim).
+        Vec3 Forward() const { return Normalize(Offset() * -1.0f); }
+        DVec3 EyeWorld() const { return target + DVec3(Offset()); }
+        // Dünya uzayı float göz (orijin yakınındaki simülasyonlar için).
+        Vec3 Eye() const { return ToFloat(EyeWorld()); }
+
+        // Dünya uzayı görüşü (float; büyük koordinatlarda duyarlık kaybeder).
+        Mat4 View() const { return Mat4::LookAt(Eye(), ToFloat(target), { 0, 1, 0 }); }
+        // Kameraya göreli görüş: göz orijinde, yalnız dönme. Model matrisleri (konum − EyeWorld()) ile kurulur.
+        Mat4 RelativeView() const { return Mat4::LookAt(Vec3{ 0, 0, 0 }, Offset() * -1.0f, { 0, 1, 0 }); }
+
+        float NearPlane() const { return std::max(0.01f, distance * 0.01f); }
+        float FarPlane(float sceneRadius) const { return distance + sceneRadius * 4.0f + 50.0f; }
+
+        Mat4 Projection(float aspect, float sceneRadius) const
+        {
+            const float nearPlane = NearPlane();
+            const float farPlane = FarPlane(sceneRadius);
+            if (orthographic)
+            {
+                const float halfHeight = distance * std::tan(fovDeg * DegToRad * 0.5f);
+                return Mat4::Orthographic(halfHeight, aspect, nearPlane, farPlane);
+            }
+            return Mat4::Perspective(fovDeg * DegToRad, aspect, nearPlane, farPlane);
+        }
+
+        // Verilen yarıçaptaki küreyi görüş açısına sığdıracak mesafe.
+        void Frame(float radius)
+        {
+            const float halfFov = std::max(5.0f, fovDeg) * DegToRad * 0.5f;
+            distance = std::clamp(radius / std::sin(halfFov) * 1.6f, 0.5f, MaxDistance);
+        }
+    };
+}

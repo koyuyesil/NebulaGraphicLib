@@ -131,6 +131,7 @@ namespace Nebula
         const SceneEnvironment& env = scene.environment;
         const double h = env.fixedTimeStep > 1e-6 ? env.fixedTimeStep : 1e-6;
         m_accumulator += frameSeconds * (env.timeScale > 0.0 ? env.timeScale : 0.0);
+        m_contacts.clear();
         int steps = 0;
         const int maxSteps = env.maxSubSteps > 0 ? env.maxSubSteps : 1;
         while (m_accumulator >= h && steps < maxSteps)
@@ -159,7 +160,7 @@ namespace Nebula
             if (b.rigid)
             {
                 RigidBodyComponent& rb = *e.rigidBody;
-                const Geometry::Vec3& p = e.transform.position;
+                const Geometry::DVec3& p = e.transform.position;
                 const bool moved = p.x != rb.writtenPosition.x || p.y != rb.writtenPosition.y || p.z != rb.writtenPosition.z;
                 if (!rb.simSynced || moved)
                 {
@@ -184,7 +185,7 @@ namespace Nebula
             }
             else
             {
-                const Geometry::Vec3& p = e.transform.position;
+                const Geometry::DVec3& p = e.transform.position;
                 b.x[0] = p.x; b.x[1] = p.y; b.x[2] = p.z;
             }
             if (e.collider)
@@ -196,6 +197,11 @@ namespace Nebula
                 b.radius = std::fabs(static_cast<double>(c.radius)) * MaxAbsScale(e.transform);
                 b.restitution = std::clamp(c.restitution, 0.0, 1.0);
                 b.friction = std::max(c.friction, 0.0);
+                if (c.IsTerrain())
+                {
+                    b.relief = CraterTerrain::MakeShape(c, b.radius);
+                    b.terrain = b.relief.Valid();
+                }
                 if (c.shape == ColliderShape::Plane)
                 {
                     // Sonsuz düzlem sonsuz kütlelidir: hareket etmez.
@@ -240,8 +246,8 @@ namespace Nebula
             rb.writtenFlags = BodyFlags(rb);
             if (b.moving)
             {
-                Geometry::Vec3& p = b.entity->transform.position;
-                p = { static_cast<float>(b.x[0]), static_cast<float>(b.x[1]), static_cast<float>(b.x[2]) };
+                Geometry::DVec3& p = b.entity->transform.position;
+                p = { b.x[0], b.x[1], b.x[2] };
                 rb.writtenPosition = p;
             }
         }
@@ -290,6 +296,37 @@ namespace Nebula
                     }
                 }
             }
+            // Serbest düşen referans çerçevesi: çerçevenin (referans cismin merkezinin) ivmesi a_ref her dinamik cisimden
+            // çıkarılır. Dinamik cismin toplam ivmesi böylece Σ GMⱼ [(xⱼ − x)/|xⱼ − x|³ − (xⱼ − x_ref)/|xⱼ − x_ref|³]
+            // olur: uzak cisimlerin (Güneş, Dünya) düzgün kısmı düşer, gelgit (üçüncü cisim) kısmı kalır. Fark iki ayrı
+            // çift döngüden gelir; her terim ~10⁻³ m/s², sonuç ~10⁻⁷ m/s², double ile göreli hata ~10⁻¹³.
+            if (!env.gravityFrame.empty())
+            {
+                int ref = -1;
+                for (size_t i = 0; i < n; ++i)
+                    if (m_bodies[i].mutual && m_bodies[i].entity->name == env.gravityFrame) { ref = static_cast<int>(i); break; }
+                if (ref >= 0)
+                {
+                    const Body& R = m_bodies[static_cast<size_t>(ref)];
+                    double aRef[3] = { 0.0, 0.0, 0.0 };
+                    for (size_t j = 0; j < n; ++j)
+                    {
+                        const Body& bj = m_bodies[j];
+                        if (static_cast<int>(j) == ref || !bj.mutual) continue;
+                        const double d[3] = { bj.x[0] - R.x[0], bj.x[1] - R.x[1], bj.x[2] - R.x[2] };
+                        const double r2 = Dot(d, d);
+                        if (r2 <= 0.0) continue;
+                        const double invR3 = 1.0 / (r2 * std::sqrt(r2));
+                        for (int k = 0; k < 3; ++k) aRef[k] += G * bj.m * d[k] * invR3;
+                    }
+                    for (Body& b : m_bodies)
+                    {
+                        if (!b.dynamic || b.w <= 0.0) continue;
+                        double* a = next ? b.a1 : b.a;
+                        for (int k = 0; k < 3; ++k) a[k] -= aRef[k];
+                    }
+                }
+            }
         }
         if (env.mode == SimulationMode::Physics && !m_resting.empty()) SolveRestingContacts(next);
     }
@@ -312,6 +349,27 @@ namespace Nebula
             gap = Dot(n, d) - B.radius;
             return true;
         }
+        if (TerrainPair(a, b))
+        {
+            const double d[3] = { B.x[0] - A.x[0], B.x[1] - A.x[1], B.x[2] - A.x[2] };
+            bool exact = true;
+            gap = CraterTerrain::SignedDistance(A.relief, d, n, nullptr, std::max(4.0 * B.radius, 1.0), &exact) - B.radius;
+            const double dv[3] = { vb[0] - va[0], vb[1] - va[1], vb[2] - va[2] };
+            const double speed = std::sqrt(Dot(dv, dv));
+            if (exact && speed > 0.0)
+            {
+                // d²D/dt² = n·Δa + Δvᵀ H Δv; H Δv̂ ≈ (∇D(d + ε Δv̂) − ∇D(d − ε Δv̂)) / 2ε  (merkezi fark, hata O(ε²)).
+                constexpr double Epsilon = 1e-3; // m; yüzey eğrilik yarıçapı ≳ krater yarıçapı (≥ metreler)
+                double dp[3], dm[3], np[3], nm[3];
+                for (int k = 0; k < 3; ++k) { dp[k] = d[k] + Epsilon * dv[k] / speed; dm[k] = d[k] - Epsilon * dv[k] / speed; }
+                CraterTerrain::SignedDistance(A.relief, dp, np);
+                CraterTerrain::SignedDistance(A.relief, dm, nm);
+                double hv = 0.0;
+                for (int k = 0; k < 3; ++k) hv += (np[k] - nm[k]) / (2.0 * Epsilon) * dv[k] / speed;
+                curvature = speed * speed * hv;
+            }
+            return true;
+        }
         const double d[3] = { B.x[0] - A.x[0], B.x[1] - A.x[1], B.x[2] - A.x[2] };
         const double dist = std::sqrt(Dot(d, d));
         if (dist <= 0.0) return false;
@@ -322,6 +380,87 @@ namespace Nebula
         const double vn = Dot(n, dv);
         curvature = (Dot(dv, dv) - vn * vn) / dist;
         return true;
+    }
+
+    void PhysicsWorld::OrderPair(int i, int j, int& a, int& b) const
+    {
+        const Body& Bi = m_bodies[i];
+        const Body& Bj = m_bodies[j];
+        if (Bi.shape == ColliderShape::Plane) a = i;
+        else if (Bj.shape == ColliderShape::Plane) a = j;
+        else if (Bj.terrain && !Bi.terrain) a = j;
+        else a = i;
+        b = a == i ? j : i;
+    }
+
+    double PhysicsWorld::TerrainContactTime(int a, int b, const double d0[3], const double dv[3], const double da[3], double horizon) const
+    {
+        const Body& A = m_bodies[a];
+        const Body& B = m_bodies[b];
+        const double tolerance = 1e-9 * std::max(1.0, B.radius);
+        const double inputTolerance = InputGapTolerance(A.x, B.x, B.radius);
+        // Adım içindeki bağıl hız üst sınırı: |Δv + Δa t| ≤ |Δv| + |Δa| T.
+        const double vmax = std::sqrt(Dot(dv, dv)) + std::sqrt(Dot(da, da)) * horizon;
+        if (!(vmax > 0.0)) return -1.0;
+        const double far = std::max(4.0 * B.radius, 1.0);
+        auto gapAt = [&](double t, double n[3]) {
+            double p[3];
+            for (int k = 0; k < 3; ++k) p[k] = d0[k] + dv[k] * t + 0.5 * da[k] * t * t;
+            return CraterTerrain::SignedDistance(A.relief, p, n, nullptr, far) - B.radius;
+        };
+        double n[3];
+        double g = gapAt(0.0, n);
+        if (g < -std::max(tolerance, inputTolerance)) return -1.0;   // iç içe yerleştirilmiş: atlanır (panelde bildirilir)
+        double t = 0.0;
+        if (g <= tolerance)
+        {
+            // Temas halinde: yaklaşıyorsa ya da içe doğru ivmeleniyorsa olay şimdi.
+            double nc[3], gc = 0.0, curvature = 0.0;
+            ContactFrame(a, b, false, nc, gc, curvature);
+            const double vn = Dot(nc, dv), an = Dot(nc, da) + curvature;
+            if (vn < -1e-12 * std::max(std::sqrt(Dot(dv, dv)), 1e-12) || (vn <= 0.0 && an < 0.0)) return 0.0;
+            // Ayrılıyor: temas bölgesinden (g ≤ tol) çıkana kadar süre ikiye katlanır (bölge ~tol / v_n kadar kısadır).
+            t = tolerance / vmax;
+            for (int i = 0; i < 200 && t < horizon; ++i)
+            {
+                g = gapAt(t, n);
+                if (g > tolerance) break;
+                t *= 2.0;
+            }
+            if (t >= horizon || g <= tolerance) return -1.0;
+        }
+        // Korunumlu ilerleme: g(t + g/v_max) ≥ 0.
+        for (int i = 0; i < 64; ++i)
+        {
+            if (g <= tolerance) return t;
+            t += g / vmax;
+            if (t > horizon) return -1.0;
+            g = gapAt(t, n);
+        }
+        if (g <= tolerance) return t;
+        // Sıyırarak yaklaşma (yavaş yakınsama): eşit örnekleme (en az güvenli adım kadar) ve ikiye bölme.
+        double lo = t, glo = g;
+        const double sample = (horizon - t) / 64.0;
+        for (int s = 0; s < 64 && lo < horizon; ++s)
+        {
+            double hi = std::min(lo + std::max(sample, glo / vmax), horizon);
+            const double ghi = gapAt(hi, n);
+            if (ghi <= tolerance)
+            {
+                for (int it = 0; it < 200; ++it)
+                {
+                    const double mid = 0.5 * (lo + hi);
+                    if (mid <= lo || mid >= hi) break;
+                    const double gm = gapAt(mid, n);
+                    if (gm > tolerance) lo = mid;
+                    else { hi = mid; if (gm >= -tolerance) break; }
+                }
+                return hi;
+            }
+            lo = hi;
+            glo = ghi;
+        }
+        return -1.0;
     }
 
     bool PhysicsWorld::IsResting(int a, int b) const
@@ -397,9 +536,9 @@ namespace Nebula
                 if (!Bj.hasCollider) continue;
                 if (Bi.w + Bj.w <= 0.0) continue;                 // iki sonsuz kütle: dürtü tanımsız
                 if (Bi.shape == ColliderShape::Plane && Bj.shape == ColliderShape::Plane) continue;
-                // a: düzlem veya ilk küre, b: küre.
-                const int a = Bi.shape == ColliderShape::Plane ? i : (Bj.shape == ColliderShape::Plane ? j : i);
-                const int b = a == i ? j : i;
+                // a: düzlem, arazi veya ilk küre; b: küre.
+                int a = i, b = j;
+                OrderPair(i, j, a, b);
                 if (IsResting(a, b)) continue;
                 const Body& A = m_bodies[a];
                 const Body& B = m_bodies[b];
@@ -414,6 +553,18 @@ namespace Nebula
                 const double dv[3] = { B.v[0] - A.v[0], B.v[1] - A.v[1], B.v[2] - A.v[2] };
                 double da[3] = { 0, 0, 0 };
                 for (int k = 0; k < 3; ++k) da[k] = (ab ? ab[k] : 0.0) - (aa ? aa[k] : 0.0);
+                if (TerrainPair(a, b))
+                {
+                    const double t = TerrainContactTime(a, b, d0, dv, da, best.t);
+                    if (t >= 0.0 && (!best.found || t < best.t))
+                    {
+                        best.found = true;
+                        best.t = t;
+                        best.a = a;
+                        best.b = b;
+                    }
+                    continue;
+                }
                 if (A.shape == ColliderShape::Plane)
                 {
                     // g(t) = n·d(t) - r  (boşluk)
@@ -522,6 +673,7 @@ namespace Nebula
         const double vn = relativeNormalVelocity();
         if (vn < 0.0)
         {
+            m_contacts.push_back({ A.entity->id, B.entity->id, -vn });
             // Newton çarpma yasası + momentum korunumu.
             applyImpulse(-(1.0 + e) * vn / k);
             m_diagnostics.dissipatedEnergy += 0.5 * (1.0 - e * e) * vn * vn / k;
@@ -587,8 +739,8 @@ namespace Nebula
                 const Body& A = m_bodies[i];
                 const Body& B = m_bodies[j];
                 if (!A.hasCollider || !B.hasCollider || (A.shape == ColliderShape::Plane && B.shape == ColliderShape::Plane)) continue;
-                const int a = A.shape == ColliderShape::Plane ? static_cast<int>(i) : (B.shape == ColliderShape::Plane ? static_cast<int>(j) : static_cast<int>(i));
-                const int b = a == static_cast<int>(i) ? static_cast<int>(j) : static_cast<int>(i);
+                int a = 0, b = 0;
+                OrderPair(static_cast<int>(i), static_cast<int>(j), a, b);
                 double n[3], gap = 0.0, curvature = 0.0;
                 const double size = std::max(m_bodies[a].shape == ColliderShape::Plane ? m_bodies[b].radius : A.radius + B.radius, 1e-6);
                 if (ContactFrame(a, b, false, n, gap, curvature) &&
@@ -616,6 +768,31 @@ namespace Nebula
             {
                 m_diagnostics.eventLimitHit = true;
                 break;
+            }
+        }
+        // Kısıt kayması düzeltmesi (post-stabilization; Cline & Pai 2003, "Post-stabilization for rigid body simulation
+        // with contact and constraints", ICRA; Ascher ve ark. 1995): ivme düzeyindeki Signorini kısıtı konumda adım başına
+        // O(h³) kayma biriktirir (eğri yüzeyde kayarken belirgin). Adım sonunda her kalıcı temasta konum ve normal hız
+        // kısıt manifolduna (g = 0, v_n = 0) kütle ağırlıklı izdüşürülür; kayma panelde düzeltme öncesi değerle gösterilir.
+        for (const RestingContact& c : m_resting)
+        {
+            Body& A = m_bodies[c.ia];
+            Body& B = m_bodies[c.ib];
+            const double k = A.w + B.w;
+            double n[3], gap = 0.0, curvature = 0.0;
+            if (k <= 0.0 || !ContactFrame(c.ia, c.ib, false, n, gap, curvature)) continue;
+            for (int i = 0; i < 3; ++i)
+            {
+                B.x[i] -= gap * B.w / k * n[i];
+                A.x[i] += gap * A.w / k * n[i];
+            }
+            if (!ContactFrame(c.ia, c.ib, false, n, gap, curvature)) continue;
+            const double dv[3] = { B.v[0] - A.v[0], B.v[1] - A.v[1], B.v[2] - A.v[2] };
+            const double vn = Dot(n, dv);
+            for (int i = 0; i < 3; ++i)
+            {
+                B.v[i] -= vn * B.w / k * n[i];
+                A.v[i] += vn * A.w / k * n[i];
             }
         }
         m_diagnostics.time += h - remaining;
@@ -657,8 +834,8 @@ namespace Nebula
                 const Body& Bj = m_bodies[j];
                 if (!Bi.hasCollider || !Bj.hasCollider || Bi.w + Bj.w <= 0.0) continue;
                 if (Bi.shape == ColliderShape::Plane && Bj.shape == ColliderShape::Plane) continue;
-                const int a = Bi.shape == ColliderShape::Plane ? i : (Bj.shape == ColliderShape::Plane ? j : i);
-                const int b = a == i ? j : i;
+                int a = i, b = j;
+                OrderPair(i, j, a, b);
                 const Body& A = m_bodies[a];
                 const Body& B = m_bodies[b];
 
@@ -669,6 +846,10 @@ namespace Nebula
                 {
                     for (int k = 0; k < 3; ++k) c.n[k] = A.n[k];
                     depth = B.radius - Dot(c.n, d);
+                }
+                else if (TerrainPair(a, b))
+                {
+                    depth = B.radius - CraterTerrain::SignedDistance(A.relief, d, c.n, nullptr, B.radius + 1.0);
                 }
                 else
                 {
@@ -688,6 +869,7 @@ namespace Nebula
                 const double baumgarte = env.baumgarte / h * std::max(depth - env.penetrationSlop, 0.0);
                 c.target = std::max(bounce, baumgarte);
                 if (vn < 0.0) ++m_diagnostics.collisions;
+                if (vn < -ContactEventMinSpeed) m_contacts.push_back({ A.entity->id, B.entity->id, -vn });
                 contacts.push_back(c);
             }
         }
@@ -822,5 +1004,54 @@ namespace Nebula
         for (const Body& b : m_bodies) // dış kuvvet iş yapar: mekanik enerji korunmaz
             if (b.dynamic && (b.f[0] != 0.0 || b.f[1] != 0.0 || b.f[2] != 0.0)) conserved = false;
         m_diagnostics.energyConserved = conserved;
+    }
+
+    bool RaycastColliders(const Scene& scene, const double origin[3], const double dir[3], double maxDistance, double& hitDistance,
+        EntityId& hitEntity, EntityId ignore)
+    {
+        hitDistance = maxDistance;
+        hitEntity = InvalidEntity;
+        for (const Entity& e : scene.Entities())
+        {
+            if (!e.active || !e.collider || e.id == ignore) continue;
+            const double c[3] = { e.transform.position.x, e.transform.position.y, e.transform.position.z };
+            const double m[3] = { origin[0] - c[0], origin[1] - c[1], origin[2] - c[2] };
+            double t = -1.0;
+            CraterTerrain::Shape terrain;
+            if (e.collider->IsTerrain()) terrain = CraterTerrain::MakeShape(*e.collider, ColliderWorldRadius(e));
+            if (e.collider->shape == ColliderShape::Plane)
+            {
+                // n·(o + t d - c) = 0  →  t = -n·m / n·d  (yalnız düzlemin ön yüzünden, n·d < 0)
+                double n[3];
+                ColliderPlaneNormal(e.transform, n);
+                const double nd = n[0] * dir[0] + n[1] * dir[1] + n[2] * dir[2];
+                const double nm = n[0] * m[0] + n[1] * m[1] + n[2] * m[2];
+                if (nd < 0.0 && nm >= 0.0) t = -nm / nd;
+            }
+            else if (terrain.Valid())
+            {
+                // Kraterli/topoğrafyalı küre: küre izleme (CraterTerrain::Raycast).
+                double hit = 0.0;
+                if (CraterTerrain::Raycast(terrain, m, dir, hitDistance, hit)) t = hit;
+            }
+            else
+            {
+                // |m + t d|² = r²  →  t² + 2 b t + c = 0, b = m·d, c = m·m - r²  (Ericson §5.3.2)
+                const double r = ColliderWorldRadius(e);
+                const double b = m[0] * dir[0] + m[1] * dir[1] + m[2] * dir[2];
+                const double cc = m[0] * m[0] + m[1] * m[1] + m[2] * m[2] - r * r;
+                if (cc <= 0.0) continue;                    // başlangıç kürenin içinde
+                if (b > 0.0) continue;                      // küre ışının arkasında
+                const double disc = b * b - cc;
+                if (disc < 0.0) continue;
+                t = -b - std::sqrt(disc);
+            }
+            if (t >= 0.0 && t <= hitDistance)
+            {
+                hitDistance = t;
+                hitEntity = e.id;
+            }
+        }
+        return hitEntity != InvalidEntity;
     }
 }

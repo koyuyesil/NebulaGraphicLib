@@ -22,7 +22,7 @@ namespace Nebula
     // Konum (m), Euler açıları (derece, uygulama sırası Z·Y·X) ve ölçek.
     struct TransformComponent
     {
-        Geometry::Vec3 position{ 0, 0, 0 };
+        Geometry::DVec3 position{ 0, 0, 0 };          // dünya konumu, double (bkz. Math::DVec3)
         Geometry::Vec3 rotationDeg{ 0, 0, 0 };
         Geometry::Vec3 scale{ 1, 1, 1 };
     };
@@ -83,7 +83,7 @@ namespace Nebula
         // Transform dışarıdan (editör, oyun kodu) değiştirilirse fizik bir sonraki adımda yeni konumu alır.
         // Hız, kütle ve bayraklar da son yazılan değerle karşılaştırılır: dışarıdan değişiklik enerji ölçümünü sıfırlar.
         double simPosition[3] = { 0, 0, 0 };
-        Geometry::Vec3 writtenPosition{ 0, 0, 0 };
+        Geometry::DVec3 writtenPosition{ 0, 0, 0 };
         double writtenVelocity[3] = { 0, 0, 0 };
         double writtenMass = 0.0;
         int writtenFlags = -1;
@@ -98,13 +98,43 @@ namespace Nebula
     enum class ColliderShape { Sphere, Plane, Count };
     const char* ColliderShapeName(ColliderShape shape);
 
+    // Küre çarpıştırıcısının yüzeyine oyulmuş basit (çanak) krater: merkez yönü (küre merkezinden, dünya eksenlerinde
+    // birim vektör) ve kenar sırtı yarıçapı (m, yüzey üzerinde yay uzunluğu). Profil: Physics/CraterTerrain.h.
+    struct CraterFeature
+    {
+        double direction[3] = { 0.0, 1.0, 0.0 };
+        double radius = 10.0;
+    };
+
     struct ColliderComponent
     {
         ColliderShape shape = ColliderShape::Sphere;
         float radius = 1.0f;          // yerel yarıçap (Ico Sphere mesh'inin yarıçapı 1'dir)
+        // Yalnız küre: yüzeye oyulmuş kraterler (gök cismi arazisi). Boşsa düz küre. Fizik (çarpışma anı, temas, ışın)
+        // ve "terrain:<nesne adı>" yüzey ağı aynı yükseklik fonksiyonunu kullanır.
+        std::vector<CraterFeature> craters;
+        // Yalnız küre: gerçek topoğrafya (Physics/ReliefMap.h, eşdikdörtgen 16 bit yükseklik haritası, içerik köküne göreli
+        // yol). Haritanın yarıçapı = reliefBase + reliefScale × değer; yükseklik h = bu yarıçap − küre yarıçapı (kraterler
+        // üstüne eklenir). reliefFrame: nesnenin yerel ekseninden cismin gövde çerçevesine (x asal meridyen, z kuzey kutbu)
+        // dönüş, satır düzeninde 3×3.
+        std::string reliefMap;
+        double reliefBase = 0.0;
+        double reliefScale = 1.0;
+        double reliefFrame[9] = { 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0 };
+        bool IsTerrain() const { return shape == ColliderShape::Sphere && (!craters.empty() || !reliefMap.empty()); }
         // Yalnızca oyun modunda kullanılır (fizik modunda çarpışma katsayısı sahne ayarındadır, bkz. SceneEnvironment).
         double restitution = 0.3;     // sekme katsayısı e
         double friction = 0.5;        // Coulomb sürtünme katsayısı μ
+    };
+
+    // HUD işareti: nesnenin ekrandaki yerinin üstüne ters üçgen (▼), etiket ve uzaklık çizilir (oyuncu ve Oynat).
+    // Gök cisimleri için bodyRadius > 0 verilir: gök haritası (M tuşu) cismi ayrı boyut ve uzaklık çarpanlarıyla gösterir.
+    struct MarkerComponent
+    {
+        std::string label;                          // boşsa nesne adı
+        float color[3] = { 1.0f, 0.85f, 0.35f };    // sRGB
+        double bodyRadius = 0.0;                    // m: gerçek yarıçap (0: gök haritasında yok)
+        bool showDistance = true;
     };
 
     // Görselleştirme: cismin geçtiği yolu çizgi olarak saklar.
@@ -113,7 +143,7 @@ namespace Nebula
         int maxPoints = 600;
         float minSpacing = 0.02f;           // m: bu kadar ilerlemeden yeni nokta eklenmez
         float color[4] = { 1.0f, 0.75f, 0.3f, 0.8f };
-        std::deque<Geometry::Vec3> points;  // çalışma anı verisi
+        std::deque<Geometry::DVec3> points; // çalışma anı verisi (dünya konumu, double)
     };
 
     // Oyun mantığı bileşenleri (davranışı GameplaySystem çalıştırır; yalnızca Oynat sırasında).
@@ -134,6 +164,22 @@ namespace Nebula
     {
         int value = 1;
         float radius = 1.0f;            // yerel tetik yarıçapı (dünya = radius × en büyük mutlak ölçek)
+    };
+
+    // Tetik bölgesi: eksene hizalı kutu (merkez Transform konumunda, yarı boyutlar × ölçek; dönüş yok sayılır).
+    // Hedef nesnenin çarpıştırıcı küresi (yoksa merkez noktası) kutuya girince olay üretir: betiklere OnTriggerEnter,
+    // isteğe bağlı olarak görevi kazandırır/kaybettirir. Örtüşme sınaması küre-AABB en yakın nokta yöntemiyle yapılır
+    // (Ericson, "Real-Time Collision Detection", 2005, §5.2.5). Fiziksel değildir: kuvvet uygulamaz.
+    enum class TriggerAction { None, Win, Lose, Count };
+    const char* TriggerActionName(TriggerAction action);
+
+    struct TriggerComponent
+    {
+        float halfExtents[3] = { 1.0f, 1.0f, 1.0f };   // yerel yarı boyutlar (dünya = × ölçek)
+        std::string target;                            // hedef nesne adı; boş: rijit cismi olan her nesne
+        TriggerAction action = TriggerAction::None;
+        std::string message;                           // kazanma/kaybetme iletisi
+        bool once = true;                              // ilk girişten sonra devre dışı
     };
 
     // C++ betiği: Scripts klasöründeki betik sınıfının adı (bkz. include/NebulaScript.h). Davranışı ScriptSystem
@@ -167,9 +213,11 @@ namespace Nebula
         std::optional<TrailComponent> trail;
         std::optional<PlayerControllerComponent> playerController;
         std::optional<PickupComponent> pickup;
+        std::optional<TriggerComponent> trigger;
         std::optional<ScriptComponent> script;
         std::optional<LightComponent> light;
         std::optional<PhysicsMaterialComponent> physicsMaterial;
+        std::optional<MarkerComponent> marker;
     };
 
     // Simülasyon modu: sahnenin fiziğinin hangi yöntemle çözüleceği.
@@ -204,11 +252,25 @@ namespace Nebula
         float ambientIntensity = 0.5f;
         float fogDensity = 0.0f;                           // 1/m; 0: kapalı
         float fogColor[3] = { 0.6f, 0.68f, 0.8f };
+        // Yıldızlı gök (gerçek katalog; StarField.h). Atmosfersiz gökler için.
+        bool stars = false;
+        float starExposureEV = 0.0f;                       // yalnız yıldızlara ek pozlama; 0: Güneş ile aynı fiziksel ölçek
+        float starPoleRaDeg = 0.0f;                        // gök cisminin kuzey dönme kutbu, J2000 (Dünya 0/90; Ay 269,9949/66,5392)
+        float starPoleDecDeg = 90.0f;
+        float starLatitudeDeg = 0.0f;                      // gözlemcinin enlemi
+        float starLocalAngleDeg = 0.0f;                    // yerel meridyenin kutup düğümünden açısı (yerel yıldız zamanı)
+        std::string starCatalog = "Assets/Sky/bsc5_stars.csv";
 
         // Fizik
         SimulationMode mode = SimulationMode::Physics;
         double gravity[3] = { 0.0, -9.80665, 0.0 };        // m/s²; standart yerçekimi ivmesi g_n (3. CGPM, 1901)
         bool mutualGravity = true;                         // cisimler arası Newton kütleçekimi
+        // Serbest düşen referans çerçevesi (boş: eylemsiz çerçeve). Sahne bir gök cismine bağlıysa (ör. Ay merkezli) ve o
+        // cisim kinematikse, çerçeve diğer cisimlerin çekimiyle serbest düşer: her dinamik cisme −a_ref eklenir
+        // (a_ref: referans cisminin merkezindeki çekim ivmesi). Kalan, üçüncü cisim (gelgit) ivmesidir (Curtis, "Orbital
+        // Mechanics for Engineering Students", §10.10; Montenbruck & Gill, "Satellite Orbits", §3.2).
+        std::string gravityFrame;
+        double orbitPlaneNormal[3] = { 0.0, 1.0, 0.0 };    // gök haritası: yörünge (ekliptik) düzleminin normali, sahne eksenlerinde
         double fixedTimeStep = 1.0 / 240.0;                // s
         double timeScale = 1.0;
         int maxSubSteps = 32;                              // kare başına en fazla fizik adımı

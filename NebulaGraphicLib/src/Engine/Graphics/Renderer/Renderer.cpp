@@ -110,6 +110,12 @@ namespace Nebula
         return m_backend->CreateRenderTarget(description);
     }
 
+    void Renderer::ClearDepth()
+    {
+        if (!m_commandBuffer.IsEmpty()) Flush();
+        m_backend->ClearDepth();
+    }
+
     void Renderer::BeginRenderPass(const std::shared_ptr<RenderTarget>& target, const float* clearColor, bool clearDepth)
     {
         // Bekleyen çizimler önceki hedefe aittir; hedef değişmeden önce gönder.

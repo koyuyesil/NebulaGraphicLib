@@ -1,6 +1,6 @@
 #pragma once
 
-#include "../Graphics/Renderer/Resources.h"
+#include "../Math/Vector.h"
 #include <cstdint>
 #include <memory>
 #include <string>
@@ -8,8 +8,9 @@
 
 namespace Nebula::Geometry {
 
-struct Vec3 { float x{}, y{}, z{}; };
-struct Vec2 { float x{}, y{}; };
+using Math::Vec3;
+using Math::Vec2;
+using Math::DVec3;
 
 struct PrimitiveData {
     std::vector<Vec3> vertices;
@@ -34,13 +35,7 @@ public:
     virtual PrimitiveData Generate() const = 0;
 };
 
-struct PrimitiveBuildOptions {
-    bool wireframe = true;
-    bool asPoints = false;
-};
-
 std::vector<std::shared_ptr<IPrimitiveGenerator>> CreateDefaultPrimitivePipeline();
-MeshDescription BuildMeshDescription(const PrimitiveData& data, PrimitiveBuildOptions options);
 PrimitiveData TransformPrimitive(const PrimitiveData& source, const Vec3& position, const Vec3& rotation, const Vec3& scale);
 
 // Üçgenlerden "özellik kenarları" çıkarır: dörtgen/çokgen köşegenlerini atar.

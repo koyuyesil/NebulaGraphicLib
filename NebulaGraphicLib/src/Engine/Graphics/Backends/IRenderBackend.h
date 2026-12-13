@@ -1,7 +1,7 @@
 #pragma once
 
 #include "../RenderCore/CommandBuffer.h"
-#include "../Renderer/Resources.h"
+#include "../RenderCore/Resources.h"
 
 #include <memory>
 #include <string>
@@ -52,6 +52,8 @@ namespace Nebula
         // Sonraki Execute / DrawFullscreen çağrılarının hedefini seçer. target == nullptr: pencerenin back buffer'ı.
         // clearColor == nullptr ise renk temizlenmez.
         virtual void BeginRenderPass(const std::shared_ptr<RenderTarget>& target, const float* clearColor, bool clearDepth) = 0;
+        // Bağlı hedefin yalnız derinliğini temizler (çoklu izdüşüm hacmi: kesitler arasında).
+        virtual void ClearDepth() = 0;
         // MSAA hedefini aynı boyut ve formattaki tek örnekli hedefe çözer.
         virtual void ResolveRenderTarget(const std::shared_ptr<RenderTarget>& source, const std::shared_ptr<RenderTarget>& destination) = 0;
         virtual void DrawFullscreen(const FullscreenPass& pass) = 0;

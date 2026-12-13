@@ -482,3 +482,95 @@ etkinlik/işaret koşulu, eylem). Menüler, komut paleti (Ctrl+Shift+P; Türkçe
 önce) ve Yardım → Kısayollar aynı kayıttan beslenir. İkonlar Windows'un vektör ikon fontundan (Segoe Fluent Icons / Segoe MDL2
 Assets); font yoksa yalnız metin gösterilir. Sahne penceresinde sürüklemeden sağ tık bağlam menüsü açar. Son açılan sahneler
 `recent_scenes.txt`.
+
+---
+
+# Uzay uçuşu, otonomi ve gezegen çizimi mimarisi (2026-12)
+
+Uygulama sırası ve kabul ölçütleri: [Roadmap.md](Roadmap.md).
+
+## 21) Proje ve klasör düzeni (güncel)
+
+| Proje | Klasör | İçerik |
+|---|---|---|
+| NebulaEngine (static lib) | `src/Engine/**`, `src/Runtime/**` | Motor: matematik, sahne, fizik, yörünge, oyun mantığı, betik sistemi, grafik (RenderCore/Backends/Pbr), çalışma zamanı (kamera, sahne döngüsü, çizim köprüleri, HUD, menü, AI köprüsü) |
+| NebulaEditor (exe) | `src/Editor/**` | Düzenleyici arayüzü, hazır sahneler (yalnız içerik), dışa aktarma |
+| NebulaPlayer (exe) | `src/Player/**` | Oyuncu programı; `--headless --ai-port` ile pencerisiz eğitim sunucusu |
+| Betikler | `Scripts/*.cpp` → DLL | Yalnız göreve özgü kurallar ve metinler |
+| Araçlar | `tools/*.py` | Varlık üretimi/dönüştürme, `tools/nebula_gym/` (Python Gymnasium ortamı) |
+
+**Yeniden kullanılabilirlik kuralı (CLAUDE.md):** Harita, sahne yerleşimi, görev kuralları ve metinleri içeriktir. Bunların
+dışındaki her şey motora girer: kontroller, araç dinamiği, otomatik pilot, HUD öğeleri, efektler, LOD geçişleri, rota ve yörünge
+hesapları, zaman hızlandırma, otonomi arayüzü. Betik bunları yalnız API üzerinden kullanır.
+
+## 22) Koordinatlar ve duyarlık
+
+- Dünya konumları `DVec3` (double). Çizim kameraya göreli yapılır (Cozzi & Ring §5.4): `FrameContext.origin` kameranın dünya
+  konumudur, view yalnız dönme içerir, model ötelemesi `float(konum − origin)`.
+- Gezegen öbekleri merkeze göreli (RTC): köşeler öbek merkezine göre float, merkez double.
+- Derinlik: çoklu izdüşüm kesitleri (§6.4), uzak/yakın oranı 1000. Kesitler uzaktan yakına çizilir, aralarında derinlik
+  temizlenir. Öğeler kesitlere **görüş derinliğiyle** atanır (izdüşüm düzlemleri derinlikte kırpar).
+- Fizik çerçevesi (Aşama 4): eylemsiz çerçeve (Dünya–Ay sistemi), Güneş ve gezegenlerin gelgiti. Gök cisimlerinin dönmesi
+  IAU kutup ve W açısıyla.
+
+## 23) Fizik ve yörünge modülleri
+
+```text
+Engine/Physics
+  PhysicsWorld            sabit adım, hız-Verlet (fizik modu), temas/çarpışma, arazi (CraterTerrain + ReliefMap)
+  GravitySolver           IGravitySolver ← CpuGravitySolver | GpuGravitySolver   (sahne: gravityBackend)
+  TimeWarp                fiziksel kademe (alt adım) | ray kademesi (Kepler)
+Engine/Orbital            (yeni)
+  OrbitalElements         durum ↔ yörünge öğeleri (Curtis böl. 4)
+  Kepler                  evrensel değişkenlerle yayılım (Curtis §3.7)
+  Lambert                 Izzo 2015
+  TrajectoryPropagator    toplu ileri benzetim ← CPU | GPU (aynı kuvvet modeli, aynı integratör)
+  ManeuverPlanner         ideal rota: Lambert başlangıcı + atış yöntemi (diferansiyel düzeltme), B-düzlemi hedefleme
+  RouteDeviation          sapma rotası, en yakın geçiş, düzeltme Δv'si
+```
+
+**CPU/GPU kuralı:**
+- Yalnız önerilen hesaplar iki yolla yazılır: N-cisim ivmesi ve toplu rota yayılımı.
+- İki yol aynı arayüzü uygular ve aynı testle karşılaştırılır.
+- GPU yolu fp64 ister; destek yoksa seçenek kapanır. Float'a düşürmek yaklaşık yöntemdir ve kullanıcı onayı gerektirir.
+
+**Belirlenimcilik:** sabit adım, sabit toplama sırası, tohumlu rastgelelik. Aynı başlangıç ve eylem dizisi aynı sonucu verir. Hem yeniden oynatma hem de yapay zekâ eğitimi bunu gerektirir.
+
+## 24) Kontrol ve otonomi
+
+```text
+           ┌────────────── VehicleObservation (durum, yönelim, yakıt, hedef, rota sapması) ─────────────┐
+           │                                                                                              ▼
+ İnsan (girdi eşlemesi) ┐                                                                           betik / AI
+ Kontrol betiği         ├─► ControlChannel ──► VehicleCommand ──► VehicleController ──► fizik (kuvvet, tork)
+ Otonom betik/Autopilot │        (araç başına tek etkin denetleyici; insan her an devralır)
+ Dış yapay zekâ (TCP)   ┘
+```
+
+- `VehicleCommand`: gaz [0,1], hedef yönelim ya da açısal hız, öteleme [−1,1]³, araç değiştir ve kenetlen istekleri.
+- `VehicleObservation`: konum ve hız (hem eylemsiz hem hedef cisme göre), yönelim kuaterniyonu, açısal hız, kütle ve yakıt, irtifa, ideal rotaya göre sapma, görev durumu.
+- Kare sırası: girdi → **denetleyiciler (eylem üretir)** → `VehicleController` (eylem → kuvvet) → betikler → fizik → görev kuralları.
+- **Betik API v5:** `getObservation`, `setCommand`, `setController`. Otonom betikler insanla aynı eylemleri üretir.
+- **AI köprüsü** (`Runtime/Ai/AiBridge`):
+  - Yerel TCP, uzunluk önekli JSON mesajlar.
+  - Mesajlar: `spaces`, `reset{seed, scenario}`, `step{action}` → `{obs, reward, terminated, truncated, info}`, `close`.
+  - Kipler: eğitim için lockstep (benzetim eylemi bekler, pencere gerekmez, gerçek zamandan hızlı); izleme için gerçek zamanlı.
+- **Ödül:** görev tanımından gelir (`Mission::Reward`: hedefe ilerleme, yakıt, sapma, kaza cezası).
+- **Python:** `tools/nebula_gym/` paketinde `NebulaEnv(gymnasium.Env)` var; süreci başlatır ve bağlanır.
+
+## 25) Gezegen çizimi
+
+- `planet:<cisim>` mesh adı, cismin çarpıştırıcısını (topoğrafya + kraterler) çizer. Görünen yüzey çarpışma yüzeyidir.
+- Öbekli LOD (Ulrich 2002): küp-küre dörtlü ağaç, 33×33 öbek, etekler, ekran hatası ρ = εK/D.
+  - Ayıklama: yan düzlemler ve ufuk (Ring 2013).
+  - Öbekler arka iş parçacıklarında kurulur.
+- **Normal haritası** (Aşama 1): öbek başına nesne uzayı normal dokusu ve mip zinciri; Toksvig pürüzlülük düzeltmesi.
+- **Geomorphing** (Aşama 2): köşeler ebeveyn konumuna doğru morph farkı taşır; t ekran hatasından hesaplanır.
+- Veri: NASA CGI Moon Kit (LOLA 16 ppd, LROC 8k), `tools/prepare_moon_maps.py`, `Assets/Moon/KAYNAK.txt`.
+
+## 26) Rota tüneli ve HUD
+
+- `Runtime/Rendering/RouteRenderer`: ideal rota kare kesitli tünel olarak çizilir; yalnız köşe L işaretleri görünür. Sapma rotası çizgi olarak çizilir.
+  - Çerçeveler paralel taşımayla belirlenir (Bishop 1975).
+  - Köşe işaretleri, örnek başına bir instance ile köşe gölgelendiricisinde üretilir.
+- HUD öğeleri (`Runtime/UI`) motordadır ve görevden bağımsızdır: ▼ işaretler, gök haritası, araç paneli, zaman hızlandırma göstergesi, rota sapması göstergesi.

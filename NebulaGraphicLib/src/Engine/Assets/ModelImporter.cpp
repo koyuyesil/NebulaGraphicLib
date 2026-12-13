@@ -24,15 +24,7 @@
 #include <unordered_set>
 #include <vector>
 
-#if defined(_WIN32)
-#ifndef WIN32_LEAN_AND_MEAN
-#define WIN32_LEAN_AND_MEAN
-#endif
-#ifndef NOMINMAX
-#define NOMINMAX
-#endif
-#include <windows.h>
-#endif
+#include "../Core/Utf8Path.h"
 
 namespace Nebula
 {
@@ -58,14 +50,7 @@ namespace Nebula
 
         bool ReadFile(const std::string& path, std::vector<char>& bytes)
         {
-#if defined(_WIN32)
-            const int n = MultiByteToWideChar(CP_UTF8, 0, path.c_str(), -1, nullptr, 0);
-            std::wstring wide(static_cast<size_t>(n > 0 ? n - 1 : 0), L'\0');
-            if (n > 1) MultiByteToWideChar(CP_UTF8, 0, path.c_str(), -1, wide.data(), n);
-            std::ifstream in(wide, std::ios::binary);
-#else
-            std::ifstream in(path, std::ios::binary);
-#endif
+            std::ifstream in(Core::Utf8Path(path), std::ios::binary);
             if (!in) return false;
             in.seekg(0, std::ios::end);
             const std::streamoff size = in.tellg();

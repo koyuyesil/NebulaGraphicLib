@@ -3,7 +3,7 @@
 #include "PbrShaders.h"
 #include "../../Assets/ImageLoader.h"
 #include "../../Assets/ProceduralTextures.h"
-#include "../../Geometry/MeshProcessing.h"
+#include "../Mesh/LitMesh.h"
 
 #include <algorithm>
 #include <cmath>
@@ -94,10 +94,12 @@ namespace Nebula::Pbr
         m_shadowMaterial = renderer.CreateMaterial(renderer.CreateShader(shadow));
         m_shadowMap.reset();
         m_shadowMapSize = 0;
+        m_stars.Initialize(renderer);
     }
 
     void PbrRenderer::Shutdown()
     {
+        m_stars.Shutdown();
         m_items.clear();
         m_shadowMap.reset();
         m_surfaceMaterial.reset();
@@ -109,6 +111,7 @@ namespace Nebula::Pbr
     {
         m_frame = frame;
         m_items.clear();
+        m_slices.clear();
         m_shadowsRendered = false;
         m_stats = FrameStats{};
     }
@@ -136,7 +139,7 @@ namespace Nebula::Pbr
         float lo[3] = { 1e30f, 1e30f, 1e30f }, hi[3] = { -1e30f, -1e30f, -1e30f };
         for (const DrawItem& item : m_items)
         {
-            if (!item.castShadows && !item.receiveShadows) continue;
+            if (item.distant || (!item.castShadows && !item.receiveShadows)) continue;
             for (int k = 0; k < 3; ++k)
             {
                 lo[k] = std::min(lo[k], item.boundsCenter[k] - item.boundsRadius);
@@ -172,8 +175,14 @@ namespace Nebula::Pbr
         float cx = s[0] * center[0] + s[1] * center[1] + s[2] * center[2];
         float cy = u[0] * center[0] + u[1] * center[1] + u[2] * center[2];
         const float cz = -(forward[0] * center[0] + forward[1] * center[1] + forward[2] * center[2]);
-        cx = std::floor(cx / texelWorld) * texelWorld;
-        cy = std::floor(cy / texelWorld) * texelWorld;
+        {
+            // Dünya uzayında oturt: c_dünya = c + o (ışık eksenlerinde), yuvarla, geri çıkar (double).
+            const double* o = m_frame.origin;
+            const double ox = s[0] * o[0] + s[1] * o[1] + s[2] * o[2], oy = u[0] * o[0] + u[1] * o[1] + u[2] * o[2];
+            const double t = texelWorld;
+            cx = static_cast<float>(std::floor((cx + ox) / t) * t - ox);
+            cy = static_cast<float>(std::floor((cy + oy) / t) * t - oy);
+        }
         const float l = cx - radius, r = cx + radius, b = cy - radius, t = cy + radius;
         // Görüş uzayında nesneler −z yönünde: uzaklık = −z. Merkezin uzaklığı −cz.
         const float n = -cz - radius * 2.0f, f = -cz + radius * 2.0f;
@@ -184,7 +193,7 @@ namespace Nebula::Pbr
         renderer.BeginRenderPass(m_shadowMap, nullptr, true);
         for (const DrawItem& item : m_items)
         {
-            if (!item.castShadows || !item.mesh) continue;
+            if (item.distant || !item.castShadows || !item.mesh) continue;
             DrawCommand command;
             command.mesh = item.mesh;
             command.material = m_shadowMaterial;
@@ -198,6 +207,30 @@ namespace Nebula::Pbr
         }
         renderer.Flush();
         m_shadowsRendered = true;
+    }
+
+    void PbrRenderer::SubmitSurface(Renderer& renderer, const DrawItem& item, DepthMode depth)
+    {
+        const MaterialParams& m = item.material;
+        DrawCommand command;
+        command.mesh = item.mesh;
+        command.material = m_surfaceMaterial;
+        command.firstIndex = item.firstIndex;
+        command.indexCount = item.indexCount;
+        auto& d = command.constants.data;
+        SetMatrix(d, 0, item.model);
+        float normal[16];
+        NormalMatrix(item.model, normal);
+        SetMatrix(d, 4, normal);
+        SetVec4(d, 8, m.baseColor[0], m.baseColor[1], m.baseColor[2], m.baseColor[3]);
+        SetVec4(d, 9, m.emissive[0], m.emissive[1], m.emissive[2], m.uvScale);
+        SetVec4(d, 10, std::clamp(m.metallic, 0.0f, 1.0f), std::clamp(m.roughness, 0.0f, 1.0f), m.occlusionStrength, m.normalScale);
+        auto has = [&](size_t slot) { return m.textures[slot] ? 1.0f : 0.0f; };
+        SetVec4(d, 11, has(BaseColorSlot), has(MetalRoughSlot), has(NormalSlot), has(OcclusionSlot));
+        SetVec4(d, 12, has(EmissiveSlot), m.triplanar ? 1.0f : 0.0f, m.alphaCutoff, item.receiveShadows && !item.distant ? 1.0f : 0.0f);
+        for (size_t t = 0; t < MaterialSlotCount; ++t) command.textures[t] = m.textures[t];
+        command.state = { depth, BlendMode::Opaque, false, item.doubleSided ? CullMode::None : CullMode::Back };
+        renderer.Submit(std::move(command));
     }
 
     void PbrRenderer::DrawScene(Renderer& renderer)
@@ -230,31 +263,44 @@ namespace Nebula::Pbr
             SetVec4(frame.data, 17 + i * 2, p.color[0] * p.intensity, p.color[1] * p.intensity, p.color[2] * p.intensity, 0.0f);
         }
         frame.shadowMap = m_shadowsRendered ? m_shadowMap : nullptr;
-        renderer.SetFrameConstants(frame);
 
+        // Gök küresi: yıldızlar sonsuz uzaklıkta; her şeyden önce, derinliksiz ve toplamalı çizilir (StarField.h).
+        if (m_frame.stars.enabled)
+        {
+            m_stars.Draw(renderer, m_frame.stars);
+            m_stats.stars = m_stars.Count();
+        }
+
+        // Çoklu izdüşüm hacmi ("multi-frustum rendering", Cozzi & Ring, "3D Engine Design for Virtual Globes" §6.4):
+        // görüş hacmi derinlik boyunca kesitlere bölünür; kesitler uzaktan yakına, her biri kendi yakın/uzak düzlemiyle
+        // ve derinlik testiyle çizilir, aralarında derinlik temizlenir. Bir nesne kestiği her kesitte çizilir; donanım
+        // kırpması onu kesit sınırında böler. Ay yüzeyinden gezegenlere 10¹³ oranındaki derinlik aralığı böylece
+        // birkaç kesite sığar. Ana kesit dışındakiler gölge almaz (gölge haritası odak çevresindedir).
+        m_stats.distantItems = 0;
+        for (const DrawItem& item : m_items) if (item.distant) ++m_stats.distantItems;
+        for (size_t s = m_slices.size(); s-- > 0;)
+        {
+            const FrustumSlice& slice = m_slices[s];
+            FrameConstants far = frame;
+            SetMatrix(far.data, 0, slice.viewProjection);
+            SetVec4(far.data, 9, dir[0], dir[1], dir[2], 0.0f); // gölge kapalı
+            far.shadowMap = nullptr;
+            renderer.SetFrameConstants(far);
+            bool any = false;
+            for (const DrawItem& item : m_items)
+            {
+                if (!item.mesh || item.distance - item.boundsRadius > slice.farPlane || item.distance + item.boundsRadius < slice.nearPlane) continue;
+                SubmitSurface(renderer, item, DepthMode::TestWrite);
+                any = true;
+            }
+            if (any) renderer.ClearDepth();
+        }
+
+        renderer.SetFrameConstants(frame);
         for (const DrawItem& item : m_items)
         {
-            if (!item.mesh) continue;
-            const MaterialParams& m = item.material;
-            DrawCommand command;
-            command.mesh = item.mesh;
-            command.material = m_surfaceMaterial;
-            command.firstIndex = item.firstIndex;
-            command.indexCount = item.indexCount;
-            auto& d = command.constants.data;
-            SetMatrix(d, 0, item.model);
-            float normal[16];
-            NormalMatrix(item.model, normal);
-            SetMatrix(d, 4, normal);
-            SetVec4(d, 8, m.baseColor[0], m.baseColor[1], m.baseColor[2], m.baseColor[3]);
-            SetVec4(d, 9, m.emissive[0], m.emissive[1], m.emissive[2], m.uvScale);
-            SetVec4(d, 10, std::clamp(m.metallic, 0.0f, 1.0f), std::clamp(m.roughness, 0.0f, 1.0f), m.occlusionStrength, m.normalScale);
-            auto has = [&](size_t slot) { return m.textures[slot] ? 1.0f : 0.0f; };
-            SetVec4(d, 11, has(BaseColorSlot), has(MetalRoughSlot), has(NormalSlot), has(OcclusionSlot));
-            SetVec4(d, 12, has(EmissiveSlot), m.triplanar ? 1.0f : 0.0f, m.alphaCutoff, item.receiveShadows ? 1.0f : 0.0f);
-            for (size_t t = 0; t < MaterialSlotCount; ++t) command.textures[t] = m.textures[t];
-            command.state = { DepthMode::TestWrite, BlendMode::Opaque, false, item.doubleSided ? CullMode::None : CullMode::Back };
-            renderer.Submit(std::move(command));
+            if (!item.mesh || item.distant) continue;
+            SubmitSurface(renderer, item, DepthMode::TestWrite);
         }
         renderer.Flush();
         // Sonraki çizimler (ızgara, izler, arayüz) gölge haritasını bağlamasın.

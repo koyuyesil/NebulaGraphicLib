@@ -22,4 +22,6 @@ namespace Nebula::Assets
     bool LoadImageFile(const std::string& path, Image& out, std::string* error = nullptr);
     // Bellekten çözer (glTF içine gömülü görüntüler, bufferView).
     bool LoadImageMemory(const uint8_t* data, size_t size, Image& out, std::string* error = nullptr);
+    // 16 bit tek kanallı görüntü (yükseklik haritası, 16 bit gri PNG). Değerler dönüştürülmeden okunur.
+    bool LoadGray16File(const std::string& path, uint32_t& width, uint32_t& height, std::vector<uint16_t>& out, std::string* error = nullptr);
 }

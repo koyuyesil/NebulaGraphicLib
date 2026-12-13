@@ -17,15 +17,7 @@
 #pragma warning(pop)
 #endif
 
-#if defined(_WIN32)
-#ifndef WIN32_LEAN_AND_MEAN
-#define WIN32_LEAN_AND_MEAN
-#endif
-#ifndef NOMINMAX
-#define NOMINMAX
-#endif
-#include <windows.h>
-#endif
+#include "../Core/Utf8Path.h"
 
 namespace Nebula::Assets
 {
@@ -52,20 +44,32 @@ namespace Nebula::Assets
         return true;
     }
 
+    bool LoadGray16File(const std::string& path, uint32_t& width, uint32_t& height, std::vector<uint16_t>& out, std::string* error)
+    {
+        std::ifstream in(Core::Utf8Path(path), std::ios::binary);
+        if (!in)
+        {
+            if (error) *error = "Dosya açılamadı: " + path;
+            return false;
+        }
+        const std::vector<uint8_t> bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+        int w = 0, h = 0, channels = 0;
+        stbi_us* pixels = stbi_load_16_from_memory(bytes.data(), static_cast<int>(bytes.size()), &w, &h, &channels, 1);
+        if (!pixels)
+        {
+            if (error) *error = std::string("Görüntü çözülemedi: ") + stbi_failure_reason() + " (" + path + ")";
+            return false;
+        }
+        width = static_cast<uint32_t>(w);
+        height = static_cast<uint32_t>(h);
+        out.assign(pixels, pixels + static_cast<size_t>(w) * h);
+        stbi_image_free(pixels);
+        return true;
+    }
+
     bool LoadImageFile(const std::string& path, Image& out, std::string* error)
     {
-#if defined(_WIN32)
-        std::wstring wide;
-        if (!path.empty())
-        {
-            const int n = MultiByteToWideChar(CP_UTF8, 0, path.data(), static_cast<int>(path.size()), nullptr, 0);
-            wide.assign(static_cast<size_t>(n), L'\0');
-            MultiByteToWideChar(CP_UTF8, 0, path.data(), static_cast<int>(path.size()), wide.data(), n);
-        }
-        std::ifstream in(wide, std::ios::binary);
-#else
-        std::ifstream in(path, std::ios::binary);
-#endif
+        std::ifstream in(Core::Utf8Path(path), std::ios::binary);
         if (!in)
         {
             if (error) *error = "Dosya açılamadı: " + path;

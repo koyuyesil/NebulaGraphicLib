@@ -1,0 +1,7 @@
+NASA Goddard Scientific Visualization Studio, CGI Moon Kit (SVS 4720), https://svs.gsfc.nasa.gov/4720
+Kamu malı (NASA). Veri: LRO LOLA (yükseklik) ve LRO LROC WAC (renk), 2019.
+
+ay_yukseklik_16ppd.png: ldem_16_uint.tif ile aynı değerler. 16 bit işaretsiz, birim 0,5 m,
+  yarıçap = 1 727 400 m + 0,5 × değer. Eşdikdörtgen 5760×2880, sütun 0 = 180° B, satır 0 = 90° K,
+  piksel merkezi: boylam = −180 + (i + 0,5)/16, enlem = 90 − (j + 0,5)/16 (derece).
+ay_renk_8k.jpg: lroc_color_poles_8k.tif, sRGB, aynı eşdikdörtgen düzen (8192×4096).

@@ -19,6 +19,7 @@
 //   16+2i nokta ışık i: xyz konum, w = menzil;  17+2i: doğrusal rgb × şiddet   (en çok 8)
 
 #include "../Renderer/Renderer.h"
+#include "StarField.h"
 
 #include <array>
 #include <memory>
@@ -54,8 +55,19 @@ namespace Nebula::Pbr
         bool castShadows = true;
         bool receiveShadows = true;
         bool doubleSided = false;
+        bool distant = false;                        // ana izdüşümün uzak düzleminin tamamen ötesinde (yalnız uzak kesitlerde)
+        float distance = 0.0f;                       // sınır küresi merkezinin görüş derinliği (−z_görüş; kesit seçimi)
         uint32_t firstIndex = 0;                     // alt mesh dizin aralığı; indexCount == 0: tamamı
         uint32_t indexCount = 0;                    // false: arka yüzler ayıklanır (yalnız kapalı, dışa dönük, tutarlı ağlar)
+    };
+
+    // Çoklu izdüşüm hacmi kesiti (Cozzi & Ring, "3D Engine Design for Virtual Globes" §6.4): aynı görüş, farklı
+    // yakın/uzak düzlem. Uzak/yakın oranı ~1000 tutulur: 24 bitlik derinlikte göreli duyarlık ~10⁻⁴.
+    struct FrustumSlice
+    {
+        float viewProjection[16] = {};
+        float nearPlane = 1.0f;
+        float farPlane = 1000.0f;
     };
 
     struct PointLight
@@ -89,15 +101,21 @@ namespace Nebula::Pbr
         float viewProjection[16] = {};
         float cameraPosition[3] = { 0, 0, 0 };
         float focus[3] = { 0, 0, 0 };                // kamera hedefi (gölge kutusu sınırlanınca merkez)
+        // Çizim uzayının dünya konumu (kameraya göreli çizim; tüm float konumlar buna göre). Gölge kutusu texel
+        // ızgarasına dünya uzayında oturtulur, böylece orijin kamerayla kayarken gölge kenarları kıpırdamaz.
+        double origin[3] = { 0, 0, 0 };
         float time = 0.0f;
         LightingSettings lighting;
         std::vector<PointLight> pointLights;
+        StarSettings stars;                          // gök küresi yıldızları (uzak bölmeden önce çizilir)
     };
 
     struct FrameStats
     {
         size_t items = 0;
         size_t shadowCasters = 0;
+        size_t distantItems = 0;
+        size_t stars = 0;
         float shadowRadius = 0.0f;
     };
 
@@ -115,13 +133,17 @@ namespace Nebula::Pbr
 
         void Begin(const FrameInput& frame);
         void Add(const DrawItem& item) { m_items.push_back(item); }
+        // Ana izdüşümün ötesindeki kesitler, yakından uzağa. Uzaktan yakına çizilir, aralarında derinlik temizlenir.
+        void SetFarSlices(std::vector<FrustumSlice> slices) { m_slices = std::move(slices); }
         void RenderShadows(Renderer& renderer);
         void DrawScene(Renderer& renderer);
         const FrameStats& Stats() const { return m_stats; }
         const std::shared_ptr<RenderTarget>& ShadowMap() const { return m_shadowMap; }
+        const StarField& Stars() const { return m_stars; }
 
     private:
         void EnsureShadowMap(Renderer& renderer, int size);
+        void SubmitSurface(Renderer& renderer, const DrawItem& item, DepthMode depth);
 
         std::shared_ptr<Material> m_surfaceMaterial;
         std::shared_ptr<Material> m_shadowMaterial;
@@ -130,8 +152,10 @@ namespace Nebula::Pbr
         FrameInput m_frame;
         std::vector<DrawItem> m_items;
         float m_lightViewProjection[16] = {};
+        std::vector<FrustumSlice> m_slices;
         bool m_shadowsRendered = false;
         FrameStats m_stats;
+        StarField m_stars;
     };
 
     // Dosyadan ve yordamsal dokular: yol + renk uzayı başına bir kez yüklenir.
