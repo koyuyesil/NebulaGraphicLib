@@ -184,6 +184,7 @@ namespace Nebula
         o << "  stars " << env.stars << " " << Number(env.starExposureEV) << " " << Number(env.starPoleRaDeg) << " " << Number(env.starPoleDecDeg) << " "
           << Number(env.starLatitudeDeg) << " " << Number(env.starLocalAngleDeg) << " " << QuoteText(env.starCatalog) << "\n";
         if (!env.gravityFrame.empty()) o << "  gravityFrame " << QuoteText(env.gravityFrame) << "\n";
+        if (env.gravityBackend != ComputeBackend::Cpu) o << "  gravityBackend " << ComputeBackendName(env.gravityBackend) << "\n";
         o << "  orbitPlane " << Number(env.orbitPlaneNormal[0]) << " " << Number(env.orbitPlaneNormal[1]) << " " << Number(env.orbitPlaneNormal[2]) << "\n";
         o << "  gameSolver " << env.solverIterations << " " << Number(env.baumgarte) << " " << Number(env.penetrationSlop) << " "
           << Number(env.restitutionThreshold) << "\n";
@@ -408,6 +409,12 @@ namespace Nebula
                     ok = ok && ReadQuotedText(in, env.starCatalog);
                 }
                 else if (key == "gravityFrame") ok = ReadQuotedText(in, env.gravityFrame);
+                else if (key == "gravityBackend")
+                {
+                    std::string b;
+                    ok = static_cast<bool>(in >> b);
+                    env.gravityBackend = b == "gpu" ? ComputeBackend::Gpu : ComputeBackend::Cpu;
+                }
                 else if (key == "orbitPlane") ok = static_cast<bool>(in >> env.orbitPlaneNormal[0] >> env.orbitPlaneNormal[1] >> env.orbitPlaneNormal[2]);
                 else if (key == "gameSolver") ok = static_cast<bool>(in >> env.solverIterations >> env.baumgarte >> env.penetrationSlop >> env.restitutionThreshold);
             }

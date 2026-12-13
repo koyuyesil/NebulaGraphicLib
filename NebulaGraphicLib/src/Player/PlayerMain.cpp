@@ -31,6 +31,7 @@
 #include "../Runtime/Input/InputReader.h"
 #include "../Runtime/Project/GameProject.h"
 #include "../Runtime/Rendering/SceneView.h"
+#include "../Runtime/Scene/GpuComputeBinding.h"
 #include "../Runtime/Scene/SceneRuntime.h"
 #include "../Runtime/UI/GameHud.h"
 #include "../Runtime/UI/CelestialHud.h"
@@ -246,6 +247,7 @@ int main(int argc, char** argv)
             {
                 // GPU kaynakları bu blokta yaşar: renderer.Shutdown()'dan önce serbest kalırlar.
                 PrimitiveCache primitives(renderer, CreatePrimitivePipeline());
+                GpuComputeBinding gpuCompute(renderer, runtime.physics);
                 ModelLibrary models;
                 const Nebula::MeshVolumeQuery meshVolume = MakeMeshVolumeQuery(primitives);
                 SceneView view;
@@ -523,6 +525,7 @@ int main(int argc, char** argv)
                 }
 
                 if (!restart) scripts.StopAll(&scene);
+                gpuCompute.Release();
                 primitives.Clear();
                 view.Shutdown();
                 post.Shutdown();

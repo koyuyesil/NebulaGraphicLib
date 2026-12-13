@@ -518,13 +518,17 @@ hesapları, zaman hızlandırma, otonomi arayüzü. Betik bunları yalnız API �
 ```text
 Engine/Physics
   PhysicsWorld            sabit adım, hız-Verlet (fizik modu), temas/çarpışma, arazi (CraterTerrain + ReliefMap)
-  GravitySolver           IGravitySolver ← CpuGravitySolver | GpuGravitySolver   (sahne: gravityBackend)
+  NBodyGravity            IGravityAccelerator ← CpuGravity | GpuGravity (Engine/Simulation)   (sahne: gravityBackend)
+                          IBatchPropagator ← CpuBatchPropagator | GpuBatchPropagator; BuildMassiveTable
   TimeWarp                fiziksel kademe (alt adım) | ray kademesi (Kepler)
+Engine/Core/ComputeBackend.h   Cpu | Gpu seçimi (Scene ve Physics ortak kullanır)
+Engine/Simulation/GpuGravity   fp64 compute (D3D11 cs_5_0 + GL 4.3); 1/√x Newton–Raphson ile çift duyarlıkta
+Runtime/Scene/GpuComputeBinding  GPU hesaplayıcısını grafik cihazının ömrüne bağlar (oyuncu ve düzenleyici)
 Engine/Orbital            (yeni)
   OrbitalElements         durum ↔ yörünge öğeleri (Curtis böl. 4)
   Kepler                  evrensel değişkenlerle yayılım (Curtis §3.7)
   Lambert                 Izzo 2015
-  TrajectoryPropagator    toplu ileri benzetim ← CPU | GPU (aynı kuvvet modeli, aynı integratör)
+  TrajectoryPropagator    toplu ileri benzetim: Physics/NBodyGravity IBatchPropagator üstüne rota katmanı
   ManeuverPlanner         ideal rota: Lambert başlangıcı + atış yöntemi (diferansiyel düzeltme), B-düzlemi hedefleme
   RouteDeviation          sapma rotası, en yakın geçiş, düzeltme Δv'si
 ```

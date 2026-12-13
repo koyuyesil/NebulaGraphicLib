@@ -154,6 +154,11 @@ namespace Nebula
         return m_backend->SupportsCompute();
     }
 
+    bool Renderer::SupportsDoublePrecisionCompute() const
+    {
+        return m_backend->SupportsCompute() && m_backend->SupportsDoublePrecisionCompute();
+    }
+
     std::shared_ptr<GpuBuffer> Renderer::CreateGpuBuffer(const GpuBufferDescription& description)
     {
         if (description.elementCount == 0 || description.elementSize == 0)
@@ -214,6 +219,17 @@ namespace Nebula
             Flush();
         }
         m_backend->ReadGpuBuffer(buffer, firstElement, elementCount, destination);
+    }
+
+    void Renderer::WriteGpuBuffer(const std::shared_ptr<GpuBuffer>& buffer, uint32_t firstElement, uint32_t elementCount, const void* source)
+    {
+        if (!buffer || !source || elementCount == 0) return;
+        const auto& d = buffer->GetDescription();
+        if (static_cast<uint64_t>(firstElement) + elementCount > d.elementCount)
+        {
+            throw std::out_of_range("Renderer::WriteGpuBuffer: aralik buffer disinda.");
+        }
+        m_backend->WriteGpuBuffer(buffer, firstElement, elementCount, source);
     }
 
     uint32_t Renderer::BeginReadback(const std::shared_ptr<GpuBuffer>& buffer, uint32_t firstElement, uint32_t elementCount)

@@ -309,6 +309,13 @@ namespace Nebula
         }
         ThrowIfFailed(hr, "D3D11CreateDevice failed (feature level 11_0 gerekli).");
 
+        // fp64 compute: isteğe bağlı donanım özelliği (D3D11_FEATURE_DATA_DOUBLES).
+        {
+            D3D11_FEATURE_DATA_DOUBLES doubles{};
+            m_supportsDoubles = SUCCEEDED(g_device->CheckFeatureSupport(D3D11_FEATURE_DOUBLES, &doubles, sizeof(doubles))) &&
+                doubles.DoublePrecisionFloatShaderOps;
+        }
+
         // HDR (RGBA16F) render target'ları ve derinlik için ortak desteklenen en yüksek MSAA seviyesi.
         m_maxSampleCount = 1;
         for (UINT count : { 8u, 4u, 2u })
@@ -625,6 +632,11 @@ namespace Nebula
         return true; // feature level 11_0 zorunlu tutuluyor: cs_5_0 her zaman mevcut
     }
 
+    bool DirectX11Backend::SupportsDoublePrecisionCompute() const
+    {
+        return m_supportsDoubles;
+    }
+
     uint64_t DirectX11Backend::GetRenderTargetUITexture(const std::shared_ptr<RenderTarget>& target) const
     {
         if (!target) return 0;
@@ -736,6 +748,18 @@ namespace Nebula
         g_context->CSSetShader(nullptr, nullptr, 0);
 #else
         (void)dispatch;
+#endif
+    }
+
+    void DirectX11Backend::WriteGpuBuffer(const std::shared_ptr<GpuBuffer>& buffer, uint32_t firstElement, uint32_t elementCount, const void* source)
+    {
+#if defined(_WIN32) && defined(NEBULA_ENABLE_D3D11)
+        const uint32_t stride = buffer->GetDescription().elementSize;
+        const auto target = std::static_pointer_cast<DirectX11BufferResource>(buffer->GetNativeResource());
+        const D3D11_BOX box{ firstElement * stride, 0, 0, (firstElement + elementCount) * stride, 1, 1 };
+        g_context->UpdateSubresource(target->buffer.Get(), 0, &box, source, 0, 0);
+#else
+        (void)buffer; (void)firstElement; (void)elementCount; (void)source;
 #endif
     }
 

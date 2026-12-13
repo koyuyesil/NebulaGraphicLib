@@ -66,6 +66,9 @@ namespace Nebula
 
         // --- GPU hesaplama (compute) ---
         virtual bool SupportsCompute() const = 0;
+        // Compute shader'da çift duyarlıklı (fp64) toplama/çarpma. D3D11: D3D11_FEATURE_DOUBLES
+        // (DoublePrecisionFloatShaderOps); OpenGL: 4.0 çekirdeği (compute için zaten 4.3 gerekir).
+        virtual bool SupportsDoublePrecisionCompute() const = 0;
         virtual std::shared_ptr<GpuBuffer> CreateGpuBuffer(const GpuBufferDescription& description) = 0;
         virtual std::shared_ptr<ComputeShader> CreateComputeShader(const ComputeShaderDescription& description) = 0;
         // Dispatch sonrası yazılan buffer'lar, sonraki dispatch / çizimlerde okunabilir hale getirilir (bellek bariyeri).
@@ -73,6 +76,8 @@ namespace Nebula
         virtual void DrawProcedural(const ProceduralDraw& draw) = 0;
         // GPU buffer'ının bir aralığını CPU'ya kopyalar (eşzamanlı; yalnızca tanı ve backend geçişi için).
         virtual void ReadGpuBuffer(const std::shared_ptr<GpuBuffer>& buffer, uint32_t firstElement, uint32_t elementCount, void* destination) = 0;
+        // CPU verisini GPU buffer'ının bir aralığına yazar (sonraki dispatch/çizimden önce görünür olur).
+        virtual void WriteGpuBuffer(const std::shared_ptr<GpuBuffer>& buffer, uint32_t firstElement, uint32_t elementCount, const void* source) = 0;
         // Eşzamansız okuma: kopya GPU kuyruğuna eklenir, CPU beklemez. TryCompleteReadback veri hazırsa kopyalayıp
         // true döner (ve bileti serbest bırakır); hazır değilse beklemeden false döner. Her karede sorgulanabilir.
         virtual uint32_t BeginReadback(const std::shared_ptr<GpuBuffer>& buffer, uint32_t firstElement, uint32_t elementCount) = 0;

@@ -955,6 +955,16 @@ namespace NebulaApp
             HelpMarker("Yüzeye yakın düzgün yerçekimi alanı. Dünya: standart g_n = 9,80665 m/s² (3. CGPM, 1901).\n"
                 "Ay 1,62 ve Mars 3,71 m/s²: NASA gezegen bilgi sayfaları (Moon / Mars Fact Sheet).");
             ImGui::Checkbox("Cisimler arası kütleçekimi", &env.mutualGravity);
+            {
+                int backend = static_cast<int>(env.gravityBackend);
+                const char* names[] = { Nebula::ComputeBackendDisplayName(Nebula::ComputeBackend::Cpu),
+                    Nebula::ComputeBackendDisplayName(Nebula::ComputeBackend::Gpu) };
+                if (ImGui::Combo("Kütleçekim hesabı", &backend, names, 2)) env.gravityBackend = static_cast<Nebula::ComputeBackend>(backend);
+                HelpMarker("Cisimler arası çekim ivmesinin hesaplandığı yer. İki yol aynı formülü aynı toplama sırasıyla uygular\n"
+                    "(doğrudan toplama, Aarseth 2003 §1.2); sonuçlar birkaç ulp içinde aynıdır.\n"
+                    "GPU: çift duyarlıklı compute shader. Cihaz fp64 desteklemiyorsa CPU kullanılır (Fizik panelinde görünür).\n"
+                    "Az cisimde GPU'ya gönderme/geri okuma maliyeti hesaptan büyüktür; GPU yolu çok cisim ve toplu rota içindir.");
+            }
             ImGui::TextDisabled("G = 6,67430e-11 m³ kg⁻¹ s⁻² (CODATA 2018)");
             InputString("Referans cismi (serbest düşen)", env.gravityFrame);
             HelpMarker("Boş: eylemsiz çerçeve. Bir nesne adı (ör. \"Ay\"): sahne o kinematik cisme bağlı, çerçeve diğer cisimlerin\n"
@@ -1007,6 +1017,12 @@ namespace NebulaApp
 
             ImGui::Text("t = %.3f s   adım: %llu   cisim: %d", d.time, static_cast<unsigned long long>(d.steps), d.bodyCount);
             ImGui::TextDisabled("h = %.3g s (%.0f Hz)   zaman ölçeği × %.3g", env.fixedTimeStep, 1.0 / std::max(env.fixedTimeStep, 1e-9), env.timeScale);
+            if (env.mutualGravity)
+            {
+                ImGui::TextDisabled("Kütleçekim hesabı: %s", Nebula::ComputeBackendDisplayName(d.gravityBackend));
+                if (env.gravityBackend == Nebula::ComputeBackend::Gpu && !d.gpuGravityAvailable)
+                    ImGui::TextColored(ImVec4(1.0f, 0.75f, 0.3f, 1.0f), "GPU seçili ama cihaz fp64 compute desteklemiyor: CPU kullanılıyor");
+            }
             if (d.fellBehind && playing)
                 ImGui::TextColored(ImVec4(1.0f, 0.75f, 0.3f, 1.0f), "Adım sınırı aşıldı: gerçek zamandan yavaş oynatılıyor");
             HelpMarker("Kuvvetler: düzgün yerçekimi alanı ve Newton'un evrensel çekim yasası (nokta kütleler, yumuşatma yok).\n"

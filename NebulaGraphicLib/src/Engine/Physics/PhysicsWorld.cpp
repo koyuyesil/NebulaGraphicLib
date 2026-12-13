@@ -273,28 +273,32 @@ namespace Nebula
         }
         if (env.mutualGravity)
         {
+            // Karşılıklı çekim NBodyGravity'de (CPU veya GPU fp64; sahne ayarı). Her cisme diğerlerinin alanı j artan
+            // sırada toplanır. Kinematik cisim çeker ama ivmelenmez.
             const double G = Scene::GravitationalConstant;
+            m_masses.clear();
+            m_massIndex.clear();
             for (size_t i = 0; i < n; ++i)
             {
-                Body& bi = m_bodies[i];
-                if (!bi.mutual) continue;
-                for (size_t j = i + 1; j < n; ++j)
-                {
-                    Body& bj = m_bodies[j];
-                    if (!bj.mutual) continue;
-                    const double d[3] = { bj.x[0] - bi.x[0], bj.x[1] - bi.x[1], bj.x[2] - bi.x[2] };
-                    const double r2 = Dot(d, d);
-                    if (r2 <= 0.0) continue; // çakışık nokta kütleler: kuvvet tanımsız
-                    const double invR3 = 1.0 / (r2 * std::sqrt(r2));
-                    double* ai = next ? bi.a1 : bi.a;
-                    double* aj = next ? bj.a1 : bj.a;
-                    for (int k = 0; k < 3; ++k)
-                    {
-                        // Newton'un 3. yasası: eşit ve zıt kuvvetler. Kinematik cisim çeker ama ivmelenmez.
-                        if (bi.dynamic) ai[k] += G * bj.m * d[k] * invR3;
-                        if (bj.dynamic) aj[k] -= G * bi.m * d[k] * invR3;
-                    }
-                }
+                const Body& b = m_bodies[i];
+                if (!b.mutual) continue;
+                PointMass p;
+                for (int k = 0; k < 3; ++k) p.x[k] = b.x[k];
+                p.gm = G * b.m;
+                m_masses.push_back(p);
+                m_massIndex.push_back(static_cast<int>(i));
+            }
+            IGravityAccelerator& gravity = (env.gravityBackend == ComputeBackend::Gpu && m_gpuGravity) ? *m_gpuGravity
+                : static_cast<IGravityAccelerator&>(m_cpuGravity);
+            m_diagnostics.gravityBackend = gravity.Backend();
+            m_massAcc.assign(3 * m_masses.size(), 0.0);
+            if (m_masses.size() > 1) gravity.Accelerations(m_masses.data(), m_masses.size(), m_massAcc.data());
+            for (size_t q = 0; q < m_masses.size(); ++q)
+            {
+                Body& b = m_bodies[static_cast<size_t>(m_massIndex[q])];
+                if (!b.dynamic) continue;
+                double* a = next ? b.a1 : b.a;
+                for (int k = 0; k < 3; ++k) a[k] += m_massAcc[3 * q + k];
             }
             // Serbest düşen referans çerçevesi: çerçevenin (referans cismin merkezinin) ivmesi a_ref her dinamik cisimden
             // çıkarılır. Dinamik cismin toplam ivmesi böylece Σ GMⱼ [(xⱼ − x)/|xⱼ − x|³ − (xⱼ − x_ref)/|xⱼ − x_ref|³]
@@ -302,23 +306,13 @@ namespace Nebula
             // çift döngüden gelir; her terim ~10⁻³ m/s², sonuç ~10⁻⁷ m/s², double ile göreli hata ~10⁻¹³.
             if (!env.gravityFrame.empty())
             {
+                // a_ref: referans cisminin merkezindeki çekim ivmesi = hesaplayıcının o cisim için verdiği ivme.
                 int ref = -1;
-                for (size_t i = 0; i < n; ++i)
-                    if (m_bodies[i].mutual && m_bodies[i].entity->name == env.gravityFrame) { ref = static_cast<int>(i); break; }
+                for (size_t q = 0; q < m_masses.size(); ++q)
+                    if (m_bodies[static_cast<size_t>(m_massIndex[q])].entity->name == env.gravityFrame) { ref = static_cast<int>(q); break; }
                 if (ref >= 0)
                 {
-                    const Body& R = m_bodies[static_cast<size_t>(ref)];
-                    double aRef[3] = { 0.0, 0.0, 0.0 };
-                    for (size_t j = 0; j < n; ++j)
-                    {
-                        const Body& bj = m_bodies[j];
-                        if (static_cast<int>(j) == ref || !bj.mutual) continue;
-                        const double d[3] = { bj.x[0] - R.x[0], bj.x[1] - R.x[1], bj.x[2] - R.x[2] };
-                        const double r2 = Dot(d, d);
-                        if (r2 <= 0.0) continue;
-                        const double invR3 = 1.0 / (r2 * std::sqrt(r2));
-                        for (int k = 0; k < 3; ++k) aRef[k] += G * bj.m * d[k] * invR3;
-                    }
+                    const double aRef[3] = { m_massAcc[3 * ref + 0], m_massAcc[3 * ref + 1], m_massAcc[3 * ref + 2] };
                     for (Body& b : m_bodies)
                     {
                         if (!b.dynamic || b.w <= 0.0) continue;

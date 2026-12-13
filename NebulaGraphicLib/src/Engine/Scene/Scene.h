@@ -6,6 +6,7 @@
 // çizim) her karede sahne üzerinde çalıştırır. Bu katman grafik API'sine ve arayüze bağımlı değildir.
 
 #include "../Assets/SurfaceMaterial.h"
+#include "../Core/ComputeBackend.h"
 #include "../Geometry/PrimitiveFactory.h"
 
 #include <cstdint>
@@ -270,6 +271,8 @@ namespace Nebula
         // (a_ref: referans cisminin merkezindeki çekim ivmesi). Kalan, üçüncü cisim (gelgit) ivmesidir (Curtis, "Orbital
         // Mechanics for Engineering Students", §10.10; Montenbruck & Gill, "Satellite Orbits", §3.2).
         std::string gravityFrame;
+        // Cisimler arası çekim ivmesinin hesaplandığı yer (NBodyGravity.h). GPU: fp64 compute; cihaz desteklemiyorsa CPU.
+        ComputeBackend gravityBackend = ComputeBackend::Cpu;
         double orbitPlaneNormal[3] = { 0.0, 1.0, 0.0 };    // gök haritası: yörünge (ekliptik) düzleminin normali, sahne eksenlerinde
         double fixedTimeStep = 1.0 / 240.0;                // s
         double timeScale = 1.0;

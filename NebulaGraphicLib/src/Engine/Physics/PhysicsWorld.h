@@ -44,6 +44,7 @@
 
 #include "../Scene/Scene.h"
 #include "CraterTerrain.h"
+#include "NBodyGravity.h"
 
 #include <cstdint>
 #include <vector>
@@ -87,6 +88,8 @@ namespace Nebula
         bool energyConserved = true;    // kinematik cisim dış iş yaparsa veya oyun modunda enerji hesabı tutmaz
         double momentum[3] = { 0, 0, 0 };  // kg m/s
         bool fellBehind = false;        // son karede adım sınırı aşıldı: simülasyon gerçek zamandan yavaş
+        ComputeBackend gravityBackend = ComputeBackend::Cpu; // çekim ivmesini son hesaplayan yol
+        bool gpuGravityAvailable = false;                    // fp64 compute bağlı (SetGpuGravity)
 
         uint64_t collisions = 0;        // toplam çarpışma sayısı
         int restingContacts = 0;        // fizik modu: kalıcı temas sayısı
@@ -112,6 +115,9 @@ namespace Nebula
         const PhysicsDiagnostics& GetDiagnostics() const { return m_diagnostics; }
         // Son Update/Step çağrısındaki çarpışma olayları (bir sonraki çağrıda temizlenir).
         const std::vector<ContactEvent>& Contacts() const { return m_contacts; }
+        // Sahne GPU yolunu seçtiğinde kullanılacak hesaplayıcı (sahibi grafik katmanıdır; nullptr: yok, CPU kullanılır).
+        // Grafik cihazı kapanmadan önce nullptr ile çözülmelidir.
+        void SetGpuGravity(IGravityAccelerator* gravity) { m_gpuGravity = gravity; m_diagnostics.gpuGravityAvailable = gravity != nullptr; }
         // Oyun modunda kalıcı temasın her adımda olay üretmemesi için alt sınır (m/s).
         static constexpr double ContactEventMinSpeed = 0.05;
 
@@ -179,6 +185,11 @@ namespace Nebula
         void StepGame(const SceneEnvironment& env, double h);
 
         std::vector<Body> m_bodies;
+        CpuGravity m_cpuGravity;
+        IGravityAccelerator* m_gpuGravity = nullptr;
+        std::vector<PointMass> m_masses;   // karşılıklı çekime katılan cisimler (m_bodies sırasıyla)
+        std::vector<int> m_massIndex;      // m_masses[k] → m_bodies indisi
+        std::vector<double> m_massAcc;
         std::vector<RestingContact> m_resting;
         std::vector<ContactEvent> m_contacts;
         PhysicsDiagnostics m_diagnostics;

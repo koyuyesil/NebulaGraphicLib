@@ -37,11 +37,13 @@ namespace Nebula
         void DrawFullscreen(const FullscreenPass& pass) override;
 
         bool SupportsCompute() const override;
+        bool SupportsDoublePrecisionCompute() const override;
         std::shared_ptr<GpuBuffer> CreateGpuBuffer(const GpuBufferDescription& description) override;
         std::shared_ptr<ComputeShader> CreateComputeShader(const ComputeShaderDescription& description) override;
         void Dispatch(const ComputeDispatch& dispatch) override;
         void DrawProcedural(const ProceduralDraw& draw) override;
         void ReadGpuBuffer(const std::shared_ptr<GpuBuffer>& buffer, uint32_t firstElement, uint32_t elementCount, void* destination) override;
+        void WriteGpuBuffer(const std::shared_ptr<GpuBuffer>& buffer, uint32_t firstElement, uint32_t elementCount, const void* source) override;
         uint32_t BeginReadback(const std::shared_ptr<GpuBuffer>& buffer, uint32_t firstElement, uint32_t elementCount) override;
         bool TryCompleteReadback(uint32_t ticket, void* destination) override;
         std::string GetDeviceDescription() const override;
@@ -69,6 +71,7 @@ namespace Nebula
         bool m_initialized = false;
         bool m_antialiasingEnabled = true;
         bool m_supportsCompute = false;
+        bool m_supportsDoubles = false;
         std::string m_deviceDescription;
         float m_maxAnisotropy = 1.0f;          // 1: yönsüz süzgeç desteklenmiyor
         FrameConstants m_frame;                // u_Frame[64] + gölge haritası

@@ -45,6 +45,7 @@
 #include "../Runtime/App/BackendFactory.h"
 #include "../Runtime/Input/InputReader.h"
 #include "../Runtime/Rendering/SceneView.h"
+#include "../Runtime/Scene/GpuComputeBinding.h"
 #include "../Runtime/Scene/SceneRuntime.h"
 #include "../Runtime/UI/GameHud.h"
 #include "../Runtime/UI/CelestialHud.h"
@@ -358,6 +359,7 @@ int main(int argc, char** argv)
 				PbrSceneRenderer& pbrScene = sceneView.Pbr();
 
 				PrimitiveCache primitives(renderer, NebulaApp::CreatePrimitivePipeline());
+				NebulaApp::GpuComputeBinding gpuCompute(renderer, physics);
 				// Nesne varlıkları: yerleşik katalog + Assets/Objects klasörü (dosyadaki hal geçerlidir; eksikler yazılır).
 				Nebula::ObjectAssetLibrary objectAssets;
 				{
@@ -2525,6 +2527,7 @@ int main(int argc, char** argv)
 						for (Nebula::NBodySimulation& sim : galaxies) sim.Shutdown();
 						blackHole.Shutdown();
 						gravitationalWaves.Shutdown();
+						gpuCompute.Release();
 						sceneView.Shutdown();
 						post.Shutdown();
 					}

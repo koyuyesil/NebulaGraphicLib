@@ -54,11 +54,13 @@ namespace Nebula
         void DrawFullscreen(const FullscreenPass& pass);
 
         bool SupportsCompute() const;
+        bool SupportsDoublePrecisionCompute() const;
         std::shared_ptr<GpuBuffer> CreateGpuBuffer(const GpuBufferDescription& description);
         std::shared_ptr<ComputeShader> CreateComputeShader(const ComputeShaderDescription& description);
         void Dispatch(const ComputeDispatch& dispatch);
         void DrawProcedural(const ProceduralDraw& draw);
         void ReadGpuBuffer(const std::shared_ptr<GpuBuffer>& buffer, uint32_t firstElement, uint32_t elementCount, void* destination);
+        void WriteGpuBuffer(const std::shared_ptr<GpuBuffer>& buffer, uint32_t firstElement, uint32_t elementCount, const void* source);
         // Eşzamansız okuma (bkz. IRenderBackend): 0 = geçersiz bilet.
         uint32_t BeginReadback(const std::shared_ptr<GpuBuffer>& buffer, uint32_t firstElement, uint32_t elementCount);
         bool TryCompleteReadback(uint32_t ticket, void* destination);

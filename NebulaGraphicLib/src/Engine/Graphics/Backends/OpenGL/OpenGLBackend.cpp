@@ -280,6 +280,7 @@ namespace Nebula
             throw std::runtime_error("gladLoadGL basarisiz (en az OpenGL 3.3 gerekli).");
         }
         m_supportsCompute = GLVersion.major > 4 || (GLVersion.major == 4 && GLVersion.minor >= 3);
+        m_supportsDoubles = m_supportsCompute; // GL_ARB_gpu_shader_fp64 4.0'dan beri çekirdekte
         {
             const char* renderer = reinterpret_cast<const char*>(glGetString(GL_RENDERER));
             const char* version = reinterpret_cast<const char*>(glGetString(GL_VERSION));
@@ -544,6 +545,11 @@ namespace Nebula
         return m_supportsCompute;
     }
 
+    bool OpenGLBackend::SupportsDoublePrecisionCompute() const
+    {
+        return m_supportsDoubles;
+    }
+
     uint64_t OpenGLBackend::GetRenderTargetUITexture(const std::shared_ptr<RenderTarget>& target) const
     {
         if (!target) return 0;
@@ -615,6 +621,20 @@ namespace Nebula
         glUseProgram(0);
 #else
         (void)dispatch;
+#endif
+    }
+
+    void OpenGLBackend::WriteGpuBuffer(const std::shared_ptr<GpuBuffer>& buffer, uint32_t firstElement, uint32_t elementCount, const void* source)
+    {
+#if defined(NEBULA_ENABLE_OPENGL)
+        const GLsizeiptr stride = buffer->GetDescription().elementSize;
+        const auto target = std::static_pointer_cast<OpenGLBufferResource>(buffer->GetNativeResource());
+        glMemoryBarrier(GL_BUFFER_UPDATE_BARRIER_BIT); // önceki compute yazmaları bu yazmanın önüne geçmesin
+        glBindBuffer(GL_SHADER_STORAGE_BUFFER, target->buffer);
+        glBufferSubData(GL_SHADER_STORAGE_BUFFER, firstElement * stride, elementCount * stride, source);
+        glBindBuffer(GL_SHADER_STORAGE_BUFFER, 0);
+#else
+        (void)buffer; (void)firstElement; (void)elementCount; (void)source;
 #endif
     }
 

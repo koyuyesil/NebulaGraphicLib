@@ -81,7 +81,7 @@ Her aşamanın sonunda şunlar yapılır:
 **İzleyen iş (sonraya):** Öbek normal haritasının GPU compute ile üretilmesi (kurma süresinin asıl çözümü). Aynı CPU yoluyla
 karşılaştırma testi yapılır.
 
-## Aşama 3: Fizik hesaplama arka ucu (CPU / GPU seçimli)
+## Aşama 3: Fizik hesaplama arka ucu (CPU / GPU seçimli) — bitti (2026-12-13)
 Sahne ayarına `gravityBackend = Cpu | Gpu` eklenir. Yalnızca önerilen hesaplar çift yollu yazılır:
 
 | Hesap | CPU | GPU |
@@ -101,6 +101,29 @@ Sahne ayarına `gravityBackend = Cpu | Gpu` eklenir. Yalnızca önerilen hesapla
 **Kabul ölçütleri:**
 - CPU ve GPU sonuçları 1 gün boyunca benzetilen Dünya–Ay–araç sisteminde ≤ 1e-9 göreli farkla örtüşür.
 - Aynı tohum ve girdilerle iki çalıştırmanın sonucu bit bit aynıdır.
+
+**Sonuç:**
+- `Engine/Physics/NBodyGravity`: `IGravityAccelerator` (tek ivme hesabı) ve `IBatchPropagator` (kısıtlı N-cisim: kütlesiz araçlar,
+  kütleli cisimlerin ortak konum tablosu, hız-Verlet). CPU yolu grafikten bağımsız; GPU yolu `Engine/Simulation/GpuGravity`.
+- `PhysicsWorld` karşılıklı çekimi bu arayüzle hesaplıyor; serbest düşen çerçevenin a_ref'i de aynı sonuçtan geliyor.
+  Sahne ayarı `gravityBackend cpu|gpu` (Ortam paneli), etkin yol Fizik panelinde görünür. Cihaz fp64 desteklemiyorsa CPU.
+- D3D11 SM5'te fp64 karekök/bölme yok: 1/√x float tahmininden 3 Newton–Raphson yinelemesiyle çift duyarlığa çıkarılıyor
+  (Muller ve ark. 2010 §5.3); GLSL aynı yinelemeyi kullanıyor. Yaklaşık yöntem değil: tek ivmede CPU'ya göre en çok 5,8e-16.
+- Ölçüm (Intel HD 530, D3D11 ve GL 4.6; test_gravity):
+
+| Test | D3D11 | OpenGL | Sınır |
+|---|---|---|---|
+| Tek ivme, 300 cisim, 10³–10¹² m | 5,8e-16 | 5,8e-16 | 1e-13 |
+| 1 gün Dünya–Ay–Güneş–araç (100 km), araç | 1,4e-12 | aynı mertebe | 1e-9 |
+| Toplu yayılım, 512 araç × 8640 adım, son konum ve 144 örnek | 6,2e-12 | aynı mertebe | 1e-9 |
+| GPU iki çalıştırma | bit bit aynı | bit bit aynı | — |
+| PhysicsWorld (Ay iniş sahnesi, 480 adım) | 1,3e-18 m | 5,8e-19 m | 1e-6 m |
+
+- Ölçüm çerçevesi: Ay'ın başlangıç dinlenme çerçevesi (Galilei dönüşümü, eylemsiz). Güneş merkezli koordinatta 1 AU'da ulp ~3e-5 m;
+  orada CPU'nun kendisi de başlangıcı 1 ulp oynatınca 1 günde 4,4e-9 sapıyor (CPU/GPU farkı 5e-8). Ay yörüngesi rotaları bu yüzden
+  Ay'a yakın orijinli çerçevede yürütülmeli (Aşama 4 ve 7 için not).
+- Süre: toplu yayılımda GPU 0,06 s, CPU 0,22 s (512 araç). Adım başına tek ivme hesabında GPU, eşzamanlı gönderme/okuma yüzünden
+  az cisimde yavaş (8640 adım 2,4 s); bu yol çok cisim ve doğrulama içindir.
 
 ## Aşama 4: Gerçek Dünya–Ay sistemi ve zaman hızlandırma
 **Eylemsiz çerçeve:**
