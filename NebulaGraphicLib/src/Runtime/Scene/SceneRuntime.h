@@ -10,6 +10,7 @@
 #include "../../Engine/Gameplay/GameplaySystem.h"
 #include "../../Engine/Physics/PhysicsWorld.h"
 #include "../../Engine/Physics/TimeWarp.h"
+#include "../../Engine/Vehicle/PilotAssist.h"
 #include "../../Engine/Scene/PhysicsMaterialSystem.h"
 #include "../../Engine/Scene/Scene.h"
 #include "../../Engine/Scripting/ScriptSystem.h"
@@ -43,6 +44,7 @@ namespace NebulaApp
 
         Nebula::PhysicsWorld physics;
         Nebula::TimeWarp timeWarp;           // ',' yavaşlatır, '.' hızlandırır (klavye düzenindeki karakterle)
+        Nebula::PilotAssist pilot;           // hedef (Tab), otomatik yönelim (T, 1–0), transfer planı (P)
         Nebula::GameplaySystem gameplay;
         double clock = 0.0;                  // betiklerin gördüğü oyun süresi
 

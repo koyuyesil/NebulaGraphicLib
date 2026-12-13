@@ -186,12 +186,33 @@ eşlenir, TR-Q'da da çalışır.
 
 Not: Betik ve yapay zekâ erişimi (zaman hızlandırma eylemi) Aşama 5'teki `ControlChannel` ile eklenecek.
 
+## Ara adım 4c (kullanıcı isteği, Aşama 5'ten önce): hedefe kilitlenme, otomatik yönelim, rota, yeni bölümler — bitti (2026-12-14)
+Aşama 6, 7 ve 9'un bir kısmı öne alındı. Eksikler Aşama 7'de yeniden düzenlenecek.
+
+- [x] **Hedef seçimi** (`Engine/Vehicle/PilotAssist`): Tab / Shift+Tab ile işaretli nesneler arasında uzaklık sırasıyla geçiş
+  (Orion, ISS, pist…). HUD'da hedef çerçevesi, uzaklık, göreli hız, en yakın geçiş.
+- [x] **Otomatik yönelim:** T SAS; 1 ileri, 2 geri, 3/4 normal/karşı normal, 5/6 radyal dış/iç, 7/8 hedefe/hedeften,
+  9 göreli hızı sıfırla, 0 manevra yönü. Özeksenli, hız sınırlı denetim (Wie §7.3). 150° dönüş 11,9 s'de oturur.
+  Elle dönme girdisi o eksende önceliklidir.
+- [x] **Orion'a gidiş rotası:** Lambert (Curtis Alg. 5.2) ile aktarım planı (P); rota çizgisi ve varış işareti; manevra
+  yönü ve kalan Δv. Gerçek sahnede (gelgit dahil, 85 cisim) plan Orion'a 0,1 m geçiş verdi (Δv1 0,236 m/s, 6997 s).
+- [x] **Bölümler** (aynı oyun, `game.json`): Ay'a iniş, Ay'dan Orion'a (LM kalkış katı, pistten), Orion'la buluşma
+  (100 km, 5 km geriden), Orion'dan Ay'a (Apollo LM, yörüngeden pistin üzerine).
+- [x] Betik API v5: hedef, yönelim kipi, yönelim denetimi, yörünge/göreli/plan durumu, çift duyarlık konum.
+- [x] Fizik düzeltmesi: arazide tepe noktası temas toleransı içinde kalan sıçrama olay olarak bulunur ve kalıcı temasa
+  bağlanır (önceden pistte duran araç adım başına ~10 µm gömülüyordu).
+- [ ] **Orion → ISS ve ISS → Orion:** Δv bütçesi kararı bekliyor (Orion ~1,25 km/s; TLI ~3,1 km/s, Dünya yörüngesine
+  yakalanma ~3,2 km/s).
+- Aşama 7'ye kalanlar: çok turlu Lambert (Izzo), N-cisim atışıyla planın iyileştirilmesi, iniş güdümü (Klumpp),
+  plan için zaman hızlandırmada otomatik durma.
+
 ## Aşama 5: Kontrol ve otonomi arayüzü, yapay zekâ köprüsü
 - **`ControlChannel`:** Araca giden tek eylem vektörü `VehicleCommand` (gaz, yönelim hızları ya da hedef yönelim, öteleme, araç değiştir…) ve gözlem `VehicleObservation`.
   - Kaynaklar: insan (girdi eşlemesi), kontrol betiği, otonom betik, dış yapay zekâ. Hepsi aynı yapıyı kullanır.
   - Araç başına bir etkin denetleyici vardır; insan her an devralabilir.
 - Ay modülü betiğindeki kontrol ve otomatik pilot kodu motora taşınır (`VehicleController`, `Autopilot`). Betik yalnızca göreve özgü kuralları tutar.
-- Betik API v5: `getObservation`, `setCommand`, `setController`.
+- Betik API v6 (v5, 4c'deki pilot yardımcısıyla kullanıldı): `getObservation`, `setCommand`, `setController`. Pilot yardımcısı
+  (hedef, yönelim kipi, plan) aynı eylem yapısına taşınır.
 - **Yapay zekâ köprüsü (TCP, yerel):**
   - `NebulaPlayer --headless --ai-port 5555`.
   - Mesajlar: `spaces`, `reset(seed, senaryo)`, `step(eylem)` → (gözlem, ödül, terminated, truncated, info).

@@ -1,0 +1,397 @@
+#include "PilotAssist.h"
+
+#include "../Math/CelestialMath.h"
+#include "../Orbital/Kepler.h"
+#include "../Orbital/Lambert.h"
+#include "../Physics/CelestialFrame.h"
+
+#include <algorithm>
+#include <cmath>
+
+namespace Nebula
+{
+    namespace
+    {
+        constexpr double Pi = 3.14159265358979323846;
+        double Dot(const double* a, const double* b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
+        double Len(const double* a) { return std::sqrt(Dot(a, a)); }
+        void Cross(const double* a, const double* b, double* o)
+        {
+            o[0] = a[1] * b[2] - a[2] * b[1];
+            o[1] = a[2] * b[0] - a[0] * b[2];
+            o[2] = a[0] * b[1] - a[1] * b[0];
+        }
+        bool Unit(const double* a, double* o, double minLength = 1e-9)
+        {
+            const double l = Len(a);
+            if (l <= minLength) return false;
+            for (int k = 0; k < 3; ++k) o[k] = a[k] / l;
+            return true;
+        }
+
+        // Klavye (Windows sanal tuş kodları)
+        constexpr int KeyTab = 0x09, KeyShift = 0x10, KeyP = 0x50, KeyT = 0x54;
+        constexpr AttitudeMode DigitModes[10] = {   // '0'..'9'
+            AttitudeMode::Maneuver, AttitudeMode::Prograde, AttitudeMode::Retrograde, AttitudeMode::Normal, AttitudeMode::AntiNormal,
+            AttitudeMode::RadialOut, AttitudeMode::RadialIn, AttitudeMode::Target, AttitudeMode::AntiTarget, AttitudeMode::KillRelative };
+
+        double Mu(const Entity& center) { return Scene::GravitationalConstant * center.rigidBody->mass; }
+
+        void ApplyTranspose(const double m[9], const double v[3], double o[3])
+        {
+            for (int k = 0; k < 3; ++k) o[k] = m[k] * v[0] + m[3 + k] * v[1] + m[6 + k] * v[2];
+        }
+    }
+
+    const char* AttitudeModeName(AttitudeMode mode)
+    {
+        switch (mode)
+        {
+        case AttitudeMode::Manual: return "elle";
+        case AttitudeMode::Hold: return "SAS (dönmeyi durdur)";
+        case AttitudeMode::Prograde: return "ileri";
+        case AttitudeMode::Retrograde: return "geri";
+        case AttitudeMode::Normal: return "normal";
+        case AttitudeMode::AntiNormal: return "ters normal";
+        case AttitudeMode::RadialOut: return "radyal dışa";
+        case AttitudeMode::RadialIn: return "radyal içe";
+        case AttitudeMode::Target: return "hedefe";
+        case AttitudeMode::AntiTarget: return "hedeften";
+        case AttitudeMode::KillRelative: return "göreli hızı sıfırla";
+        case AttitudeMode::Maneuver: return "manevra (plan Δv)";
+        default: return "";
+        }
+    }
+
+    void AttitudeControl(const AttitudeControlInput& in, double u[3])
+    {
+        constexpr double Tau = 1.5;       // s: küçük açılarda yönelim hatasının zaman sabiti
+        constexpr double RateTau = 0.25;  // s: hız döngüsünün zaman sabiti
+        double wd[3] = { 0.0, 0.0, 0.0 };
+        if (in.hasDirection)
+        {
+            const double* R = in.bodyToWorld;
+            double a[3], d[3], e[3];
+            for (int k = 0; k < 3; ++k) a[k] = R[k * 3] * in.axis[0] + R[k * 3 + 1] * in.axis[1] + R[k * 3 + 2] * in.axis[2];
+            if (Unit(in.direction, d) && Unit(a, a))
+            {
+                Cross(a, d, e);
+                const double s = Len(e), c = Dot(a, d);
+                const double theta = std::atan2(s, c);
+                double eb[3] = { 0.0, 0.0, 0.0 };
+                bool haveAxis = false;
+                if (s > 1e-9)
+                {
+                    for (int k = 0; k < 3; ++k) e[k] /= s;
+                    ApplyTranspose(R, e, eb);
+                    haveAxis = true;
+                }
+                else if (c < 0.0)
+                {
+                    // Tam ters yön: itki eksenine dik herhangi bir eksen.
+                    const double ref[3] = { std::fabs(in.axis[0]) < 0.9 ? 1.0 : 0.0, std::fabs(in.axis[0]) < 0.9 ? 0.0 : 1.0, 0.0 };
+                    Cross(in.axis, ref, eb);
+                    haveAxis = Unit(eb, eb);
+                }
+                if (haveAxis)
+                {
+                    double alpha = HUGE_VAL;
+                    for (int k = 0; k < 3; ++k) alpha = std::min(alpha, in.maxTorque[k] / std::max(in.inertia[k], 1e-9));
+                    alpha *= 0.5;   // ivme payı (eksenler arası bölünme ve sönüm için)
+                    const double mag = std::min({ in.maxRate, theta / Tau, std::sqrt(2.0 * alpha * theta) });
+                    for (int k = 0; k < 3; ++k) wd[k] = mag * eb[k];
+                }
+            }
+        }
+        for (int k = 0; k < 3; ++k)
+        {
+            const double cmd = in.inertia[k] * (wd[k] - in.omega[k]) / (RateTau * std::max(in.maxTorque[k], 1e-9));
+            u[k] = std::clamp(cmd, -1.0, 1.0);
+        }
+    }
+
+    void PilotAssist::Reset()
+    {
+        target = InvalidEntity;
+        mode = AttitudeMode::Hold;
+        m_relative = RelativeState{};
+        m_orbit = OrbitSummary{};
+        m_plan = TransferPlan{};
+        m_notice.clear();
+        m_stateValid = false;
+    }
+
+    void PilotAssist::SetMode(AttitudeMode m)
+    {
+        mode = m;
+        m_notice.clear();
+    }
+
+    void PilotAssist::ManualOverride()
+    {
+        if (mode != AttitudeMode::Manual && mode != AttitudeMode::Hold) mode = AttitudeMode::Hold;
+    }
+
+    void PilotAssist::HandleInput(const Scene& scene, const ScriptInputState& keys, double time)
+    {
+        const bool shift = keys.down[KeyShift];
+        if (keys.pressed[KeyTab]) CycleTarget(scene, shift ? -1 : 1);
+        if (keys.pressed[KeyT]) SetMode(mode == AttitudeMode::Manual ? AttitudeMode::Hold : AttitudeMode::Manual);
+        for (int d = 0; d < 10; ++d)
+            if (keys.pressed[0x30 + d]) SetMode(mode == DigitModes[d] ? AttitudeMode::Hold : DigitModes[d]);
+        if (keys.pressed[KeyP])
+        {
+            if (shift) ClearPlan();
+            else MakePlan(scene, time);
+        }
+    }
+
+    void PilotAssist::CycleTarget(const Scene& scene, int direction)
+    {
+        // Adaylar: işaretli etkin nesneler (araç hariç), araca uzaklığa göre sıralı; sonda "hedef yok".
+        const Entity* self = scene.Find(vehicle);
+        struct Candidate { EntityId id; double distance; };
+        std::vector<Candidate> list;
+        for (const Entity& e : scene.Entities())
+        {
+            if (!e.active || !e.marker || e.id == vehicle) continue;
+            double d = 0.0;
+            if (self)
+            {
+                const double dx = e.transform.position.x - self->transform.position.x, dy = e.transform.position.y - self->transform.position.y,
+                    dz = e.transform.position.z - self->transform.position.z;
+                d = std::sqrt(dx * dx + dy * dy + dz * dz);
+            }
+            list.push_back({ e.id, d });
+        }
+        std::stable_sort(list.begin(), list.end(), [](const Candidate& a, const Candidate& b) { return a.distance < b.distance; });
+        const int n = static_cast<int>(list.size()) + 1;   // + "hedef yok"
+        int current = n - 1;
+        for (int i = 0; i < static_cast<int>(list.size()); ++i) if (list[i].id == target) current = i;
+        const int next = ((current + direction) % n + n) % n;
+        target = next == n - 1 ? InvalidEntity : list[static_cast<size_t>(next)].id;
+        if (m_plan.phase != PlanPhase::None) ClearPlan();
+        m_notice.clear();
+    }
+
+    bool PilotAssist::VehicleState(const Scene& scene, double jd, double r[3], double v[3]) const
+    {
+        const Entity* self = scene.Find(vehicle);
+        return self && self->active && CelestialFrame::LocalState(scene, *self, jd, r, v);
+    }
+
+    void PilotAssist::Update(const Scene& scene, double time)
+    {
+        const double jd = CelestialFrame::JulianDate(scene.environment, time);
+        m_stateValid = VehicleState(scene, jd, m_r, m_vSurface);
+        m_orbit = OrbitSummary{};
+        m_relative = RelativeState{};
+        const Entity* center = CelestialFrame::FindCenter(scene);
+        if (!m_stateValid || !center) { if (m_plan.phase != PlanPhase::None) ClearPlan(); return; }
+        const CelestialFrame::FrameState f = CelestialFrame::FrameAt(scene.environment, jd);
+        double wr[3];
+        Cross(f.omega, m_r, wr);
+        for (int k = 0; k < 3; ++k) m_vInertialLocal[k] = m_vSurface[k] + wr[k];
+
+        // Yörünge özeti (merkez cisim etrafında iki cisim)
+        {
+            const double mu = Mu(*center), radius = CelestialFrame::SurfaceRadius(*center);
+            double rp = 0.0, ra = 0.0, e = 0.0;
+            Kepler::Apsides(mu, m_r, m_vInertialLocal, rp, ra, e);
+            m_orbit.valid = true;
+            m_orbit.altitude = Len(m_r) - radius;
+            m_orbit.periapsisAltitude = rp - radius;
+            m_orbit.apoapsisAltitude = ra == HUGE_VAL ? HUGE_VAL : ra - radius;
+            m_orbit.eccentricity = e;
+            m_orbit.orbitalSpeed = Len(m_vInertialLocal);
+            m_orbit.surfaceSpeed = Len(m_vSurface);
+            m_orbit.surfaceFrame = m_orbit.altitude < SurfaceFrameAltitude;
+        }
+
+        // Hedefe göre (eylemsiz göreli hız: v_t − v + ω × Δr)
+        if (const Entity* t = scene.Find(target); t && t->active)
+        {
+            double rt[3], vt[3];
+            if (CelestialFrame::LocalState(scene, *t, jd, rt, vt))
+            {
+                RelativeState& s = m_relative;
+                for (int k = 0; k < 3; ++k) s.r[k] = rt[k] - m_r[k];
+                double wd[3];
+                Cross(f.omega, s.r, wd);
+                for (int k = 0; k < 3; ++k) s.v[k] = vt[k] - m_vSurface[k] + wd[k];
+                s.valid = true;
+                s.distance = Len(s.r);
+                s.speed = Len(s.v);
+                s.closingSpeed = s.distance > 0.0 ? -Dot(s.r, s.v) / s.distance : 0.0;
+                const double v2 = Dot(s.v, s.v);
+                s.closestTime = v2 > 1e-12 ? std::max(0.0, -Dot(s.r, s.v) / v2) : 0.0;
+                double c[3];
+                for (int k = 0; k < 3; ++k) c[k] = s.r[k] + s.v[k] * s.closestTime;
+                s.closestDistance = Len(c);
+            }
+        }
+        else target = InvalidEntity;
+        UpdatePlan(scene, time);
+    }
+
+    bool PilotAssist::VelocityDirection(double dir[3]) const
+    {
+        if (!m_stateValid) return false;
+        return Unit(m_orbit.surfaceFrame ? m_vSurface : m_vInertialLocal, dir, 0.05);
+    }
+
+    bool PilotAssist::ReferenceDirection(const Scene& scene, double time, double dir[3]) const
+    {
+        (void)scene; (void)time;
+        if (!m_stateValid) return false;
+        double h[3];
+        switch (mode)
+        {
+        case AttitudeMode::Prograde: return VelocityDirection(dir);
+        case AttitudeMode::Retrograde:
+            if (!VelocityDirection(dir)) return false;
+            for (int k = 0; k < 3; ++k) dir[k] = -dir[k];
+            return true;
+        case AttitudeMode::Normal:
+        case AttitudeMode::AntiNormal:
+            Cross(m_r, m_vInertialLocal, h);
+            if (!Unit(h, dir)) return false;
+            if (mode == AttitudeMode::AntiNormal) for (int k = 0; k < 3; ++k) dir[k] = -dir[k];
+            return true;
+        case AttitudeMode::RadialOut:
+        case AttitudeMode::RadialIn:
+            if (!Unit(m_r, dir)) return false;
+            if (mode == AttitudeMode::RadialIn) for (int k = 0; k < 3; ++k) dir[k] = -dir[k];
+            return true;
+        case AttitudeMode::Target:
+        case AttitudeMode::AntiTarget:
+            if (!m_relative.valid || !Unit(m_relative.r, dir)) return false;
+            if (mode == AttitudeMode::AntiTarget) for (int k = 0; k < 3; ++k) dir[k] = -dir[k];
+            return true;
+        case AttitudeMode::KillRelative:
+            return m_relative.valid && Unit(m_relative.v, dir, 0.01);
+        case AttitudeMode::Maneuver:
+            return m_plan.phase != PlanPhase::None && Unit(m_plan.dv, dir, 0.01);
+        default:
+            return false;
+        }
+    }
+
+    void PilotAssist::ClearPlan()
+    {
+        m_plan = TransferPlan{};
+        if (mode == AttitudeMode::Maneuver) mode = AttitudeMode::Hold;
+    }
+
+    bool PilotAssist::MakePlan(const Scene& scene, double time)
+    {
+        ClearPlan();
+        const Entity* center = CelestialFrame::FindCenter(scene);
+        const Entity* t = scene.Find(target);
+        if (!center || !t || !m_stateValid) { m_notice = "Plan için hedef seçin (Tab)."; return false; }
+        const double mu = Mu(*center);
+        const double jd = CelestialFrame::JulianDate(scene.environment, time);
+        const CelestialFrame::FrameState f = CelestialFrame::FrameAt(scene.environment, jd);
+        double rt[3], vt[3];
+        if (!CelestialFrame::LocalState(scene, *t, jd, rt, vt)) return false;
+        Kepler::State c, s;
+        CelestialFrame::LocalToInertial(f, m_r, m_vSurface, c.r, c.v);
+        CelestialFrame::LocalToInertial(f, rt, vt, s.r, s.v);
+        double rp = 0.0, ra = 0.0, e = 0.0;
+        Kepler::Apsides(mu, s.r, s.v, rp, ra, e);
+        if (e >= 1.0) { m_notice = "Hedef bu cismin etrafında yörüngede değil: plan yok."; return false; }
+        const double a = 0.5 * (rp + ra);
+        const double period = 2.0 * Pi * std::sqrt(a * a * a / mu);
+        const double minRadius = CelestialFrame::SurfaceBound(*center) + 2000.0;
+        double normal[3];
+        Cross(c.r, c.v, normal);
+        if (Len(normal) < 1e-6) Cross(s.r, s.v, normal);
+
+        double bestCost = HUGE_VAL, bestTof = 0.0;
+        for (int i = 1; i <= 200; ++i)
+        {
+            const double tof = period * (0.005 * i);
+            Kepler::State arrive;
+            if (!Kepler::Propagate(mu, s, tof, arrive)) continue;
+            double v1[3], v2[3];
+            if (!Lambert::Solve(mu, c.r, arrive.r, tof, normal, v1, v2)) continue;
+            // Yol boyunca yüzeye çarpma denetimi
+            bool clear = true;
+            Kepler::State k0;
+            for (int m = 0; m < 3; ++m) { k0.r[m] = c.r[m]; k0.v[m] = v1[m]; }
+            for (int j = 1; j < 32 && clear; ++j)
+            {
+                Kepler::State p;
+                if (!Kepler::Propagate(mu, k0, tof * j / 32.0, p) || Len(p.r) < minRadius) clear = false;
+            }
+            if (!clear) continue;
+            double d1[3], d2[3];
+            for (int m = 0; m < 3; ++m) { d1[m] = v1[m] - c.v[m]; d2[m] = arrive.v[m] - v2[m]; }
+            const double cost = Len(d1) + Len(d2);
+            if (cost < bestCost) { bestCost = cost; bestTof = tof; }
+        }
+        if (bestTof <= 0.0) { m_notice = "Uygun aktarım bulunamadı (yüzeye çarpıyor ya da tek turda erişilemiyor)."; return false; }
+        m_plan.phase = PlanPhase::Transfer;
+        m_plan.arrivalTime = time + bestTof;
+        m_notice.clear();
+        UpdatePlan(scene, time);
+        return true;
+    }
+
+    void PilotAssist::UpdatePlan(const Scene& scene, double time)
+    {
+        if (m_plan.phase == PlanPhase::None) return;
+        if (!m_relative.valid) { ClearPlan(); return; }
+        const double remaining = m_plan.arrivalTime - time;
+        if (m_plan.phase == PlanPhase::Approach || m_relative.distance < ApproachDistance || remaining < 1.0)
+        {
+            // Yanaşma: göreli hızı sıfırla (hedefe doğru yaklaşma hızı oyuncunun elinde).
+            m_plan.phase = PlanPhase::Approach;
+            for (int k = 0; k < 3; ++k) { m_plan.dv[k] = m_relative.v[k]; m_plan.arrivalDv[k] = 0.0; }
+            m_plan.route.clear();
+            return;
+        }
+        const Entity* center = CelestialFrame::FindCenter(scene);
+        const Entity* t = scene.Find(target);
+        if (!center || !t) { ClearPlan(); return; }
+        const double mu = Mu(*center);
+        const SceneEnvironment& env = scene.environment;
+        const double jd = CelestialFrame::JulianDate(env, time);
+        const CelestialFrame::FrameState f = CelestialFrame::FrameAt(env, jd);
+        double rt[3], vt[3];
+        if (!CelestialFrame::LocalState(scene, *t, jd, rt, vt)) return;
+        Kepler::State c, s, arrive;
+        CelestialFrame::LocalToInertial(f, m_r, m_vSurface, c.r, c.v);
+        CelestialFrame::LocalToInertial(f, rt, vt, s.r, s.v);
+        if (!Kepler::Propagate(mu, s, remaining, arrive)) return;
+        double normal[3], v1[3], v2[3];
+        Cross(c.r, c.v, normal);
+        if (Len(normal) < 1e-6) Cross(s.r, s.v, normal);
+        if (!Lambert::Solve(mu, c.r, arrive.r, remaining, normal, v1, v2)) return;   // önceki Δv kalır
+        double dvi[3], dva[3];
+        for (int k = 0; k < 3; ++k) { dvi[k] = v1[k] - c.v[k]; dva[k] = arrive.v[k] - v2[k]; }
+        CelestialMath::Apply(f.toLocal, dvi, m_plan.dv);
+        const double jdArrive = jd + remaining / 86400.0;
+        const CelestialFrame::FrameState fa = CelestialFrame::OrientationAt(env, jdArrive);
+        CelestialMath::Apply(fa.toLocal, dva, m_plan.arrivalDv);
+        // Planlı yol: (r1, v1) iki cisim yayılımı, her örnek kendi anındaki sahne eksenlerinde.
+        const Geometry::DVec3 cp = center->transform.position;
+        constexpr int Samples = 64;
+        m_plan.route.clear();
+        Kepler::State k0;
+        for (int k = 0; k < 3; ++k) { k0.r[k] = c.r[k]; k0.v[k] = v1[k]; }
+        for (int j = 0; j <= Samples; ++j)
+        {
+            const double dt = remaining * j / Samples;
+            Kepler::State p;
+            if (!Kepler::Propagate(mu, k0, dt, p)) break;
+            const CelestialFrame::FrameState fj = CelestialFrame::OrientationAt(env, jd + dt / 86400.0);
+            double l[3];
+            CelestialMath::Apply(fj.toLocal, p.r, l);
+            m_plan.route.push_back(Geometry::DVec3{ cp.x + l[0], cp.y + l[1], cp.z + l[2] });
+        }
+        double la[3];
+        CelestialMath::Apply(fa.toLocal, arrive.r, la);
+        m_plan.arrivalPoint = Geometry::DVec3{ cp.x + la[0], cp.y + la[1], cp.z + la[2] };
+    }
+}

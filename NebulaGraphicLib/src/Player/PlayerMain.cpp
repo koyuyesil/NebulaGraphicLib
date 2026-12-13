@@ -33,6 +33,7 @@
 #include "../Runtime/Rendering/SceneView.h"
 #include "../Runtime/Scene/GpuComputeBinding.h"
 #include "../Runtime/Scene/SceneRuntime.h"
+#include "../Runtime/UI/PilotHud.h"
 #include "../Runtime/UI/GameHud.h"
 #include "../Runtime/UI/CelestialHud.h"
 #include "../Runtime/UI/GameMenu.h"
@@ -496,6 +497,8 @@ int main(int argc, char** argv)
                         DrawSceneMarkers(fg, ImVec2(0.0f, 0.0f), io.DisplaySize, scene, vp.frame, dpiScale, &hudBounds);
                         DrawSkyMap(fg, ImVec2(0.0f, 0.0f), io.DisplaySize, scene, skyMap, dpiScale);
                         DrawTimeWarpHud(fg, ImVec2(0.0f, 0.0f), io.DisplaySize, runtime.timeWarp, dpiScale);
+                        if (!skyMap.open)
+                            DrawPilotHud(fg, ImVec2(0.0f, 0.0f), io.DisplaySize, scene, vp.frame, runtime.pilot, runtime.physics.GetDiagnostics().time, dpiScale);
                         if (HasCelestialMarkers(scene) && !skyMap.open)
                         {
                             const char* hint = "M: gök haritası";

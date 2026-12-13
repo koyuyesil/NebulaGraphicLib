@@ -33,7 +33,7 @@
 #include <cstdint>
 #include <cstdio>
 
-#define NEBULA_SCRIPT_API_VERSION 4u   // 2: gamepad, HUD, ses, ışın, görev sonu, olay geri çağrıları; 3: serbest kamera; 4: geliştirici modu
+#define NEBULA_SCRIPT_API_VERSION 5u   // 2: gamepad, HUD, ses, ışın, görev sonu, olay geri çağrıları; 3: serbest kamera; 4: geliştirici modu; 5: pilot yardımcısı (hedef, otomatik yönelim, yörünge, plan), çift duyarlık konum
 
 extern "C"
 {
@@ -42,6 +42,49 @@ extern "C"
     struct NebulaVec3
     {
         float x, y, z;
+    };
+
+    // ---- Sürüm 5 ----
+    struct NebulaDVec3
+    {
+        double x, y, z;
+    };
+
+    // Hedefe göre durum (motor çift duyarlıkla hesaplar; sahne eksenleri). r: hedef − araç, v: hedefin hızı − aracın hızı.
+    struct NebulaTargetState
+    {
+        int valid;
+        NebulaEntity target;
+        double r[3], v[3];
+        double distance, speed, closingSpeed;     // m, m/s; closingSpeed > 0: yaklaşıyor
+        double closestTime, closestDistance;       // doğrusal en yakın geçiş (s, m)
+    };
+
+    // Merkez cisim (gravityFrame) etrafında yörünge özeti.
+    struct NebulaOrbitState
+    {
+        int valid;
+        double altitude, periapsisAltitude, apoapsisAltitude;   // m (ortalama yarıçapın üstünde); kaçışta yeröte HUGE_VAL
+        double eccentricity, orbitalSpeed, surfaceSpeed;
+        int surfaceFrame;                                         // ileri/geri yönleri yüzeye göre hızdan
+    };
+
+    // Transfer planı: phase 0 yok, 1 aktarım (Lambert güdümü), 2 yanaşma (göreli hızı sıfırla).
+    struct NebulaPlanState
+    {
+        int phase;
+        double timeToArrival;                      // s
+        double dv[3], dvMagnitude;                 // şimdi gereken Δv (m/s)
+        double arrivalDvMagnitude;                 // varışta hız eşleme Δv'si
+    };
+
+    // Otomatik yönelim girdisi: gövde → dünya dönüşü (satır düzeni), gövde açısal hızı, asal eylemsizlik, eksen başına en
+    // büyük tork, gövdede itki ekseni. Çıkış: eksen başına tork komutu [−1, 1].
+    struct NebulaAttitudeInput
+    {
+        double bodyToWorld[9];
+        double omega[3], inertia[3], maxTorque[3], axis[3];
+        double maxRate;                            // rad/s
     };
 
     // Motorun betiğe sunduğu işlevler. context her çağrıda ilk argüman olarak geri verilir.
@@ -125,6 +168,24 @@ extern "C"
         // Geliştirici modu (oyuncu Ayarlar > Geliştirici, düzenleyici Oyun menüsü): betik hile/hata ayıklama
         // kolaylıklarını açabilir (ör. sonsuz yakıt, sınırsız oyun alanı).
         int (*isDeveloperMode)(void* context);
+
+        // ---- Sürüm 5: pilot yardımcısı (Engine/Vehicle/PilotAssist) ve çift duyarlık konum ----
+        // Oyuncu tuşları motorda: Tab / Shift+Tab hedef, T SAS, 1–0 yönelim modları, P plan (Shift+P sil).
+        void (*setPilotVehicle)(void* context, NebulaEntity entity);   // yardımcının denetlediği araç
+        NebulaEntity (*getTarget)(void* context);
+        void (*setTarget)(void* context, NebulaEntity entity);
+        int (*getAttitudeMode)(void* context);                          // Nebula::AttitudeMode (bkz. AttitudeModeId)
+        void (*setAttitudeMode)(void* context, int mode);
+        void (*attitudeOverride)(void* context);                        // elle dönme girdisi: yön modundan SAS'a
+        // Modun gerektirdiği tork komutu. Mod "elle" ise 0 döner (u değişmez), değilse 1.
+        int (*attitudeControl)(void* context, const NebulaAttitudeInput* input, double u[3]);
+        int (*targetState)(void* context, NebulaTargetState* out);
+        int (*orbitState)(void* context, NebulaOrbitState* out);
+        int (*planState)(void* context, NebulaPlanState* out);
+        int (*makePlan)(void* context);
+        void (*clearPlan)(void* context);
+        NebulaDVec3 (*getPositionD)(void* context, NebulaEntity entity);
+        void (*setPositionD)(void* context, NebulaEntity entity, NebulaDVec3 value);
     };
 }
 
@@ -193,6 +254,9 @@ namespace Nebula::Scripting
         bool Active() const { return m_host->isActive(m_host->context, m_id) != 0; }
         void SetActive(bool active) const { m_host->setActive(m_host->context, m_id, active ? 1 : 0); }
         void Destroy() const { m_host->destroyEntity(m_host->context, m_id); }
+        // Çift duyarlık konum (Ay yörüngesi gibi büyük koordinatlarda float yetmez).
+        NebulaDVec3 PositionD() const { return m_host->getPositionD(m_host->context, m_id); }
+        void SetPositionD(const NebulaDVec3& p) const { m_host->setPositionD(m_host->context, m_id, p); }
 
         Vec3 Position() const { return m_host->getPosition(m_host->context, m_id); }
         void SetPosition(const Vec3& p) const { m_host->setPosition(m_host->context, m_id, p); }
@@ -282,6 +346,22 @@ namespace Nebula::Scripting
         bool CameraFree() const { return m_host->getCameraFree(m_host->context) != 0; }
         bool DeveloperMode() const { return m_host->isDeveloperMode(m_host->context) != 0; }
         void SetCameraFree(bool free) const { m_host->setCameraFree(m_host->context, free ? 1 : 0); }
+
+        // ---- Pilot yardımcısı (sürüm 5) ----
+        void SetPilotVehicle(EntityRef vehicle) const { m_host->setPilotVehicle(m_host->context, vehicle.Id()); }
+        EntityRef Target() const { return { m_host, m_host->getTarget(m_host->context) }; }
+        void SetTarget(EntityRef target) const { m_host->setTarget(m_host->context, target.Id()); }
+        int AttitudeModeId() const { return m_host->getAttitudeMode(m_host->context); }
+        void SetAttitudeMode(int mode) const { m_host->setAttitudeMode(m_host->context, mode); }
+        void AttitudeOverride() const { m_host->attitudeOverride(m_host->context); }
+        bool AttitudeControl(const NebulaAttitudeInput& input, double u[3]) const { return m_host->attitudeControl(m_host->context, &input, u) != 0; }
+        NebulaTargetState TargetState() const { NebulaTargetState s{}; m_host->targetState(m_host->context, &s); return s; }
+        NebulaOrbitState OrbitState() const { NebulaOrbitState s{}; m_host->orbitState(m_host->context, &s); return s; }
+        NebulaPlanState PlanState() const { NebulaPlanState s{}; m_host->planState(m_host->context, &s); return s; }
+        bool MakePlan() const { return m_host->makePlan(m_host->context) != 0; }
+        void ClearPlan() const { m_host->clearPlan(m_host->context); }
+        NebulaDVec3 PositionD() const { return Self().PositionD(); }
+        void SetPositionD(const NebulaDVec3& p) const { Self().SetPositionD(p); }
 
         // ---- Gamepad ----
         bool GamepadConnected() const { return m_host->gamepadConnected(m_host->context) != 0; }

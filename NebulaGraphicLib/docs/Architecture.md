@@ -528,6 +528,14 @@ Engine/Physics
                           1000–100 000× (gravityFrame etrafında Kepler; dönen çerçevede IAU dönüşümüyle; yaklaşık yöntem:
                           ray süresince gelgit ihmal). Çıkış: itki, düzgün alan, direnç, yüzeye yakın yeriberi, SOI aşımı.
                           SceneRuntime sahiplenir; ',' '.' tuşları (klavye düzenindeki karakter), HUD: DrawTimeWarpHud
+Engine/Vehicle
+  PilotAssist             hedef seçimi (Tab, işaretli nesneler uzaklık sırasıyla), otomatik yönelim kipleri (SAS, ileri/geri,
+                          normal, radyal, hedef, göreli hızı sıfırla, manevra; özeksenli hız sınırlı denetim, Wie §7.3),
+                          yörünge özeti (yeriberi/yeröte, Kepler.Apsides), göreli durum ve en yakın geçiş, Lambert aktarım
+                          planı (uçuş süresi taraması, en az Δv1+Δv2, yüzey açıklığı denetimi; her kare sabit varış noktasına
+                          yeniden çözülür, yakında göreli hızı sıfırlama). Plan modeli iki cisimdir; N-cisim atışı Aşama 7.
+                          SceneRuntime sahiplenir; betik API v5 (hedef, yönelim, yörünge, plan, çift duyarlık konum)
+Runtime/UI/PilotHud           rota çizgisi, varış işareti, hedef çerçevesi, ileri/geri ve manevra işaretleri, pilot paneli
 Engine/Math/CelestialMath.h   ekvatoral → yerel ufuk dönüşümü (yıldızlar ve gök çerçevesi ortak)
 Engine/Core/ComputeBackend.h   Cpu | Gpu seçimi (Scene ve Physics ortak kullanır)
 Engine/Simulation/GpuGravity   fp64 compute (D3D11 cs_5_0 + GL 4.3); 1/√x Newton–Raphson ile çift duyarlıkta
@@ -535,7 +543,8 @@ Runtime/Scene/GpuComputeBinding  GPU hesaplayıcısını grafik cihazının ömr
 Engine/Orbital
   Kepler                  evrensel değişkenlerle yayılım (Curtis §3.7, Alg. 3.3–3.4), öğeler → durum (Alg. 4.5)
   OrbitalElements         (planlı) durum → yörünge öğeleri (Curtis Alg. 4.2)
-  Lambert                 Izzo 2015
+  Lambert                 evrensel değişkenlerle tek turlu Lambert (Curtis Alg. 5.2; z ikiye bölmeyle, 180° üstü aktarım
+                          referans normalle); çok turlu Izzo 2015 Aşama 7'de
   TrajectoryPropagator    toplu ileri benzetim: Physics/NBodyGravity IBatchPropagator üstüne rota katmanı
   ManeuverPlanner         ideal rota: Lambert başlangıcı + atış yöntemi (diferansiyel düzeltme), B-düzlemi hedefleme
   RouteDeviation          sapma rotası, en yakın geçiş, düzeltme Δv'si

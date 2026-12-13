@@ -32,6 +32,9 @@ namespace Nebula
 
         // Öğelerden durum (referans düzlemi, öğelerin tanımlandığı çerçeve).
         State FromElements(double mu, const Elements& el);
+        // Yeriberi ve yeröte yarıçapı (m) ve dışmerkezlik: r_p = h²/(μ(1+e)), r_a = h²/(μ(1−e)) (Curtis §2.6);
+        // e ≥ 1 ise yeröte sonsuz (HUGE_VAL).
+        void Apsides(double mu, const double r[3], const double v[3], double& periapsis, double& apoapsis, double& eccentricity);
         // Ortalama anomaliden dışmerkez anomali: Kepler denklemi M = E − e sin E (Newton, Curtis Alg. 3.1).
         double EccentricAnomaly(double meanAnomalyRad, double e);
     }

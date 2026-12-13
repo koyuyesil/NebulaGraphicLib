@@ -12,6 +12,27 @@
       "description": "150 m yükseklikten pistin üzerine 2 m/s'den yavaş in.",
       "scene": "Scenes/AyGorevi.nscene",
       "lockedUntilPrevious": false
+    },
+    {
+      "id": "",
+      "title": "Ay'dan Orion'a",
+      "description": "Pistten kalk, yörüngeye çık ve 100 km'de dolanan Orion'la buluş (50 m, 0,5 m/s). Tab hedef, P plan, 0 manevra.",
+      "scene": "Scenes/AydanOrion.nscene",
+      "lockedUntilPrevious": false
+    },
+    {
+      "id": "",
+      "title": "Orion'la buluşma",
+      "description": "100 km yörüngede Orion'un 5 km gerisindesin. Aktarım planı kur, yak ve yanaş.",
+      "scene": "Scenes/OrionBulusma.nscene",
+      "lockedUntilPrevious": false
+    },
+    {
+      "id": "",
+      "title": "Orion'dan Ay'a",
+      "description": "Orion'un yanından yörüngeden çık, pistin üzerine 2 m/s'den yavaş in.",
+      "scene": "Scenes/OriondanAy.nscene",
+      "lockedUntilPrevious": false
     }
   ],
   "menu": {
@@ -19,36 +40,11 @@
     "subtitle": "Kontrollü iniş benzetimi",
     "backgroundScene": "",
     "orbitSpeedDeg": 6,
-    "accent": [
-      0.95,
-      0.72,
-      0.25,
-      1
-    ],
-    "panel": [
-      0.07,
-      0.08,
-      0.1,
-      0.82
-    ],
-    "text": [
-      0.95,
-      0.95,
-      0.96,
-      1
-    ],
-    "muted": [
-      0.65,
-      0.68,
-      0.74,
-      1
-    ],
-    "backdrop": [
-      0,
-      0,
-      0,
-      0.35
-    ],
+    "accent": [0.95, 0.72, 0.25, 1],
+    "panel": [0.07, 0.08, 0.1, 0.82],
+    "text": [0.95, 0.95, 0.96, 1],
+    "muted": [0.65, 0.68, 0.74, 1],
+    "backdrop": [0, 0, 0, 0.35],
     "layout": "left",
     "showLevelSelect": true,
     "showSettings": true,
@@ -78,6 +74,11 @@
     "masterVolume": 1,
     "musicVolume": 0.699999988,
     "mouseSensitivity": 1,
-    "showFps": false
+    "showFps": false,
+    "developerMode": false
+  },
+  "export": {
+    "outputDir": "C:\\Users\\Asus\\Desktop\\AD",
+    "zip": false
   }
 }

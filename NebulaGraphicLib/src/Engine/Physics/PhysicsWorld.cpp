@@ -481,14 +481,32 @@ namespace Nebula
             const double vn = Dot(nc, dv), an = Dot(nc, da) + curvature;
             if (vn < -1e-12 * std::max(std::sqrt(Dot(dv, dv)), 1e-12) || (vn <= 0.0 && an < 0.0)) return 0.0;
             // Ayrılıyor: temas bölgesinden (g ≤ tol) çıkana kadar süre ikiye katlanır (bölge ~tol / v_n kadar kısadır).
-            t = tolerance / vmax;
-            for (int i = 0; i < 200 && t < horizon; ++i)
+            // Sıçramanın tepesi bandın içinde kalırsa (v_n² / 2|a_n| ≤ tol) cisim bölgeden çıkmadan geri döner: g, −tol'un
+            // altına indiği ilk aralıkta ikiye bölmeyle bulunan an geri dönüş temasıdır (olay atlanırsa cisim adımın
+            // kalanında serbest düşüp araziye gömülür). Ardışık sıçramalar Zeno ölçütüyle kalıcı temasa bağlanır.
+            double prev = 0.0;
+            t = std::min(tolerance / vmax, horizon);
+            for (int i = 0; i < 200; ++i)
             {
                 g = gapAt(t, n);
                 if (g > tolerance) break;
-                t *= 2.0;
+                if (g < -tolerance)
+                {
+                    double lo = prev, hi = t;
+                    for (int it = 0; it < 200; ++it)
+                    {
+                        const double mid = 0.5 * (lo + hi);
+                        if (mid <= lo || mid >= hi) break;
+                        if (gapAt(mid, n) < -tolerance) hi = mid;
+                        else lo = mid;
+                    }
+                    return lo > 0.0 ? lo : hi;   // olay zamanı ilerlemeli (aynı anda tekrar eden olay döngüsü olmaz)
+                }
+                if (t >= horizon) return -1.0;
+                prev = t;
+                t = std::min(2.0 * t, horizon);
             }
-            if (t >= horizon || g <= tolerance) return -1.0;
+            if (g <= tolerance) return -1.0;
         }
         // Korunumlu ilerleme: g(t + g/v_max) ≥ 0.
         for (int i = 0; i < 64; ++i)
@@ -769,7 +787,10 @@ namespace Nebula
         // Kalıcı temasa geçiş: içe doğru ivme varken bağıl hız sıfırsa ya da bir sonraki uçuş Zeno süresinin altındaysa.
         double vn1 = relativeNormalVelocity();
         const double an = Dot(n, B.a) * (B.dynamic ? 1.0 : 0.0) - Dot(n, A.a) * (A.dynamic ? 1.0 : 0.0) + curvature;
-        if (an < 0.0 && (vn1 <= 0.0 || 2.0 * vn1 / -an < ZenoTime))
+        // İkinci ölçüt: sıçramanın tepe yüksekliği v_n² / 2|a_n| temas toleransının altındaysa cisim temas bölgesinden hiç
+        // çıkmaz; o çözünürlükte duruştan ayırt edilemez (arazi temasında uçuş süresi ölçütünden önce gelir).
+        const double contactTolerance = 1e-9 * std::max(1.0, B.radius);
+        if (an < 0.0 && (vn1 <= 0.0 || 2.0 * vn1 / -an < ZenoTime || vn1 * vn1 / (2.0 * -an) <= contactTolerance))
         {
             if (vn1 != 0.0)
             {

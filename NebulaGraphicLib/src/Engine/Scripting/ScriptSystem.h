@@ -39,6 +39,7 @@ namespace Nebula
     class IGameAudio;
     struct ContactEvent;
     struct TriggerEvent;
+    class PilotAssist;
 
     struct ScriptLogEntry
     {
@@ -74,6 +75,8 @@ namespace Nebula
         void SetAudio(IGameAudio* audio) { m_audio = audio; }
         // Geliştirici modu: betiklere isDeveloperMode ile bildirilir (sonsuz yakıt gibi kolaylıklar betiğe bağlıdır).
         void SetDeveloperMode(bool on) { m_developerMode = on; }
+        // Pilot yardımcısı (API v5) ve fizik saati (plan ve yönelim hesapları için). nullptr: işlevler etkisiz.
+        void SetPilotAssist(PilotAssist* pilot, double physicsTime) { m_pilot = pilot; m_physicsTime = physicsTime; }
         bool DeveloperMode() const { return m_developerMode; }
         const std::vector<ScriptHudItem>& Hud() const { return m_hud; }
         // Tüm örnekleri yok eder (Durdur, sahne değişimi). scene: OnDestroy'un erişeceği sahne (nullptr olabilir).
@@ -152,6 +155,20 @@ namespace Nebula
         static int HGetCameraFree(void*);
         static int HDeveloperMode(void*);
         static void HSetCameraFree(void*, int);
+        static void HSetPilotVehicle(void*, NebulaEntity);
+        static NebulaEntity HGetTarget(void*);
+        static void HSetTarget(void*, NebulaEntity);
+        static int HGetAttitudeMode(void*);
+        static void HSetAttitudeMode(void*, int);
+        static void HAttitudeOverride(void*);
+        static int HAttitudeControl(void*, const NebulaAttitudeInput*, double*);
+        static int HTargetState(void*, NebulaTargetState*);
+        static int HOrbitState(void*, NebulaOrbitState*);
+        static int HPlanState(void*, NebulaPlanState*);
+        static int HMakePlan(void*);
+        static void HClearPlan(void*);
+        static NebulaDVec3 HGetPositionD(void*, NebulaEntity);
+        static void HSetPositionD(void*, NebulaEntity, NebulaDVec3);
         ScriptHudItem& HudItem(const char* label);
         Entity* Resolve(NebulaEntity id) const;
 
@@ -176,5 +193,7 @@ namespace Nebula
         std::vector<ScriptHudItem> m_hud;
         IGameAudio* m_audio = nullptr;
         bool m_developerMode = false;
+        PilotAssist* m_pilot = nullptr;
+        double m_physicsTime = 0.0;
     };
 }

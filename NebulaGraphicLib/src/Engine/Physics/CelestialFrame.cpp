@@ -97,6 +97,136 @@ namespace Nebula
             return { float(alpha / Deg), float(beta / Deg), float(gamma / Deg) };
         }
 
+        const Entity* FindCenter(const Scene& scene)
+        {
+            const std::string& name = scene.environment.gravityFrame;
+            if (name.empty()) return nullptr;
+            for (const Entity& e : scene.Entities())
+                if (e.active && e.name == name && e.rigidBody && e.rigidBody->mass > 0.0) return &e;
+            return nullptr;
+        }
+
+        double SurfaceRadius(const Entity& center)
+        {
+            if (!center.collider) return 0.0;
+            const Geometry::Vec3& s = center.transform.scale;
+            return double(center.collider->radius) * std::max({ std::fabs(s.x), std::fabs(s.y), std::fabs(s.z) });
+        }
+
+        double SurfaceBound(const Entity& center)
+        {
+            if (!center.collider) return 0.0;
+            const ColliderComponent& c = *center.collider;
+            if (!c.reliefMap.empty()) return std::max(c.reliefBase + 65535.0 * c.reliefScale, SurfaceRadius(center));
+            return SurfaceRadius(center);
+        }
+
+        FrameState OrientationAt(const SceneEnvironment& env, double jd)
+        {
+            FrameState f;
+            if (!env.celestialFrame)
+            {
+                for (int k = 0; k < 3; ++k) f.omega[k] = env.frameOmega[k];
+                return f;
+            }
+            const Site site = MoonSite(jd, env.siteLatitudeDeg, env.siteLongitudeDeg);
+            std::copy(site.toLocal, site.toLocal + 9, f.toLocal);
+            return f;
+        }
+
+        FrameState FrameAt(const SceneEnvironment& env, double jd)
+        {
+            FrameState f = OrientationAt(env, jd);
+            if (env.celestialFrame)
+            {
+                double omegaDot[3];
+                MoonSiteRotation(jd, env.siteLatitudeDeg, env.siteLongitudeDeg, f.omega, omegaDot);
+            }
+            return f;
+        }
+
+        void LocalToInertial(const FrameState& f, const double r[3], const double v[3], double ri[3], double vi[3])
+        {
+            double wr[3], vv[3];
+            Cross(f.omega, r, wr);
+            for (int k = 0; k < 3; ++k) vv[k] = v[k] + wr[k];
+            for (int k = 0; k < 3; ++k)
+            {
+                ri[k] = f.toLocal[k] * r[0] + f.toLocal[3 + k] * r[1] + f.toLocal[6 + k] * r[2];
+                vi[k] = f.toLocal[k] * vv[0] + f.toLocal[3 + k] * vv[1] + f.toLocal[6 + k] * vv[2];
+            }
+        }
+
+        void InertialToLocal(const FrameState& f, const double ri[3], const double vi[3], double r[3], double v[3])
+        {
+            CelestialMath::Apply(f.toLocal, ri, r);
+            CelestialMath::Apply(f.toLocal, vi, v);
+            double wr[3];
+            Cross(f.omega, r, wr);
+            for (int k = 0; k < 3; ++k) v[k] -= wr[k];
+        }
+
+        bool CelestialLocal(const SceneEnvironment& env, const CelestialBodyComponent& cb, double jd, double pos[3], double x[3], double y[3], double z[3])
+        {
+            double eq[3], bx[3], by[3], bz[3];
+            if (cb.body >= 0 && cb.body < static_cast<int>(Ephemeris::Body::Count))
+            {
+                const auto body = static_cast<Ephemeris::Body>(cb.body);
+                if (body == Ephemeris::Body::Moon) return false;   // merkez cisim
+                const Ephemeris::BodyInfo& info = Ephemeris::Info(body);
+                Ephemeris::MoonCentric(body, jd, eq);
+                BodyAxes(info.poleRa, info.poleDec, info.w0 + info.wRate * (jd - Ephemeris::JulianDateJ2000), bx, by, bz);
+            }
+            else
+            {
+                // Yapay uydu: ana cismin konumu + Kepler yörüngesi (J2000 ekvatoral).
+                const auto parent = static_cast<Ephemeris::Body>(std::clamp(cb.parent, 0, static_cast<int>(Ephemeris::Body::Count) - 1));
+                const double mu = Ephemeris::Info(parent).gm;
+                Kepler::Elements el;
+                el.a = cb.semiMajorAxis; el.e = cb.eccentricity; el.inclinationDeg = cb.inclinationDeg;
+                el.raanDeg = cb.raanDeg; el.argPeriapsisDeg = cb.argPeriapsisDeg; el.meanAnomalyDeg = cb.meanAnomalyDeg;
+                if (el.a <= 0.0) return false;
+                Kepler::State s = Kepler::FromElements(mu, el);
+                Kepler::Propagate(mu, s, (jd - env.epochJd) * 86400.0, s);
+                double p[3] = { 0.0, 0.0, 0.0 };
+                if (parent != Ephemeris::Body::Moon) Ephemeris::MoonCentric(parent, jd, p);
+                for (int k = 0; k < 3; ++k) eq[k] = p[k] + s.r[k];
+                // LVLH: X hız yönü (yörünge düzleminde, radyale dik), Y radyal, Z yörünge normali.
+                for (int k = 0; k < 3; ++k) by[k] = s.r[k];
+                Normalize(by);
+                Cross(s.r, s.v, bz);
+                Normalize(bz);
+                Cross(by, bz, bx);
+            }
+            const FrameState f = OrientationAt(env, jd);
+            CelestialMath::Apply(f.toLocal, eq, pos);
+            if (x) CelestialMath::Apply(f.toLocal, bx, x);
+            if (y) CelestialMath::Apply(f.toLocal, by, y);
+            if (z) CelestialMath::Apply(f.toLocal, bz, z);
+            return true;
+        }
+
+        bool LocalState(const Scene& scene, const Entity& e, double jd, double r[3], double v[3])
+        {
+            const Entity* center = FindCenter(scene);
+            if (!center) return false;
+            const Geometry::DVec3 c = center->transform.position;
+            const SceneEnvironment& env = scene.environment;
+            if (e.celestial && env.celestialFrame)
+            {
+                constexpr double Delta = 30.0;   // s
+                double p0[3], p1[3];
+                if (!CelestialLocal(env, *e.celestial, jd, r) || !CelestialLocal(env, *e.celestial, jd - Delta / 86400.0, p0) ||
+                    !CelestialLocal(env, *e.celestial, jd + Delta / 86400.0, p1))
+                    return false;
+                for (int k = 0; k < 3; ++k) v[k] = (p1[k] - p0[k]) / (2.0 * Delta);
+                return true;
+            }
+            r[0] = e.transform.position.x - c.x; r[1] = e.transform.position.y - c.y; r[2] = e.transform.position.z - c.z;
+            for (int k = 0; k < 3; ++k) v[k] = e.rigidBody ? e.rigidBody->velocity[k] : 0.0;
+            return true;
+        }
+
         void Update(Scene& scene, double jd)
         {
             SceneEnvironment& env = scene.environment;
@@ -131,40 +261,8 @@ namespace Nebula
             for (Entity& e : scene.Entities())
             {
                 if (!e.celestial) continue;
-                const CelestialBodyComponent& cb = *e.celestial;
-                double eq[3], x[3], y[3], z[3];
-                if (cb.body >= 0 && cb.body < static_cast<int>(Ephemeris::Body::Count))
-                {
-                    const auto body = static_cast<Ephemeris::Body>(cb.body);
-                    if (body == Ephemeris::Body::Moon) continue;   // merkez cisim
-                    const Ephemeris::BodyInfo& info = Ephemeris::Info(body);
-                    Ephemeris::MoonCentric(body, jd, eq);
-                    BodyAxes(info.poleRa, info.poleDec, info.w0 + info.wRate * (jd - Ephemeris::JulianDateJ2000), x, y, z);
-                }
-                else
-                {
-                    // Yapay uydu: ana cismin konumu + Kepler yörüngesi (J2000 ekvatoral).
-                    const auto parent = static_cast<Ephemeris::Body>(std::clamp(cb.parent, 0, static_cast<int>(Ephemeris::Body::Count) - 1));
-                    const double mu = Ephemeris::Info(parent).gm;
-                    Kepler::Elements el;
-                    el.a = cb.semiMajorAxis; el.e = cb.eccentricity; el.inclinationDeg = cb.inclinationDeg;
-                    el.raanDeg = cb.raanDeg; el.argPeriapsisDeg = cb.argPeriapsisDeg; el.meanAnomalyDeg = cb.meanAnomalyDeg;
-                    if (el.a <= 0.0) continue;
-                    Kepler::State s = Kepler::FromElements(mu, el);
-                    Kepler::Propagate(mu, s, (jd - env.epochJd) * 86400.0, s);
-                    double p[3] = { 0.0, 0.0, 0.0 };
-                    if (parent != Ephemeris::Body::Moon) Ephemeris::MoonCentric(parent, jd, p);
-                    for (int k = 0; k < 3; ++k) eq[k] = p[k] + s.r[k];
-                    // LVLH: X hız yönü (yörünge düzleminde, radyale dik), Y radyal, Z yörünge normali.
-                    for (int k = 0; k < 3; ++k) y[k] = s.r[k];
-                    Normalize(y);
-                    Cross(s.r, s.v, z);
-                    Normalize(z);
-                    Cross(y, z, x);
-                }
                 double pl[3], xl[3], yl[3], zl[3];
-                local(eq, pl);
-                local(x, xl); local(y, yl); local(z, zl);
+                if (!CelestialLocal(env, *e.celestial, jd, pl, xl, yl, zl)) continue;
                 e.transform.position = Geometry::DVec3{ c.x + pl[0], c.y + pl[1], c.z + pl[2] };
                 e.transform.rotationDeg = EulerFromColumns(xl, yl, zl);
                 if (e.rigidBody && e.rigidBody->kinematic)

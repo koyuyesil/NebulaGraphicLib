@@ -17,6 +17,8 @@ namespace NebulaApp
     {
         physics.Reset();
         timeWarp.Reset();
+        pilot.Reset();
+        pilot.vehicle = Nebula::InvalidEntity;
         gameplay.Reset();
         clock = 0.0;
         m_lastCollected = 0;
@@ -32,6 +34,14 @@ namespace NebulaApp
         // Gök çerçevesi: gök cisimleri, Güneş, yıldızlar ve çerçevenin dönüşü bu karenin başlangıç anına göre.
         if (scene.environment.celestialFrame)
             Nebula::CelestialFrame::Update(scene, Nebula::CelestialFrame::JulianDate(scene.environment, physics.GetDiagnostics().time));
+        // Pilot yardımcısı: tuşlar ve durum betiklerden önce (betik yönelim komutunu bu durumdan hesaplar).
+        {
+            const double t = physics.GetDiagnostics().time;
+            if (pilot.vehicle == Nebula::InvalidEntity) pilot.vehicle = Nebula::GameplaySystem::CameraTarget(scene);
+            pilot.HandleInput(scene, input.keys, t);
+            pilot.Update(scene, t);
+            if (scripts) scripts->SetPilotAssist(&pilot, t);
+        }
         if (scripts) scripts->Update(scene, input.keys, clock, dt, &gameplay);
         // Zaman hızlandırma tuşları: ',' ve '.' karakterlerinin bu klavye düzenindeki sanal tuşu (TR-Q dahil).
         {

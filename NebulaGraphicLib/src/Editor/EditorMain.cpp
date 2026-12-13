@@ -47,6 +47,7 @@
 #include "../Runtime/Rendering/SceneView.h"
 #include "../Runtime/Scene/GpuComputeBinding.h"
 #include "../Runtime/Scene/SceneRuntime.h"
+#include "../Runtime/UI/PilotHud.h"
 #include "../Runtime/UI/GameHud.h"
 #include "../Runtime/UI/CelestialHud.h"
 #include "../Runtime/UI/SystemFonts.h"
@@ -722,6 +723,8 @@ int main(int argc, char** argv)
 					DrawSceneMarkers(list, origin, size, editorScene, hudFrame, dpiScale, &hudBounds);
 					DrawSkyMap(list, origin, size, editorScene, skyMap, dpiScale);
 					DrawTimeWarpHud(list, origin, size, sceneRuntime.timeWarp, dpiScale);
+					if (!skyMap.open)
+						DrawPilotHud(list, origin, size, editorScene, hudFrame, sceneRuntime.pilot, sceneRuntime.physics.GetDiagnostics().time, dpiScale);
 				};
 				if (firstRun)
 				{

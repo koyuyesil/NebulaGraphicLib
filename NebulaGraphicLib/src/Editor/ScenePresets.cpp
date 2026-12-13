@@ -27,6 +27,9 @@ namespace NebulaApp
         case ScenePreset::GameCollect: return "Oyun: halka toplama (WASD + Boşluk)";
         case ScenePreset::ScriptDemo: return "Betik örneği (Scripts/Ornekler.cpp)";
         case ScenePreset::MoonLanding: return "Görev: Ay'a iniş (Scripts/AyGorevi.cpp)";
+        case ScenePreset::MoonAscentToOrion: return "Görev: Ay'dan kalkış, Orion'la buluşma";
+        case ScenePreset::OrionRendezvous: return "Görev: yörüngede Orion'la buluşma";
+        case ScenePreset::OrionToMoon: return "Görev: Orion'dan Ay'a iniş";
         default: return "?";
         }
     }
@@ -34,7 +37,8 @@ namespace NebulaApp
     bool ScenePresetAutoPlay(ScenePreset preset)
     {
         // Görev sahneleri Oynat'la başlar (iniş modülü düzenlerken düşmesin).
-        return preset != ScenePreset::Empty && preset != ScenePreset::Default && preset != ScenePreset::MoonLanding;
+        return preset != ScenePreset::Empty && preset != ScenePreset::Default && preset != ScenePreset::MoonLanding &&
+            preset != ScenePreset::MoonAscentToOrion && preset != ScenePreset::OrionRendezvous && preset != ScenePreset::OrionToMoon;
     }
 
     Nebula::EntityId CreateGroundEntity(Nebula::Scene& scene, float height)
@@ -412,8 +416,17 @@ namespace NebulaApp
             break;
         }
 
+        case ScenePreset::MoonAscentToOrion:
+        case ScenePreset::OrionRendezvous:
+        case ScenePreset::OrionToMoon:
         case ScenePreset::MoonLanding:
         {
+            // Aynı Ay sahnesi dört senaryoda; yalnız aracın başlangıç durumu, Orion'un yörüngedeki yeri ve betik sınıfı değişir:
+            //  MoonLanding        150 m'den pist üzerine iniş (AyModulu)
+            //  MoonAscentToOrion  pistten kalkış, yörüngeye çıkış, Orion'la buluşma (AydanOrion; LM kalkış katı)
+            //  OrionRendezvous    100 km yörüngede Orion'un 5 km gerisinde, buluşma (OrionBulusma)
+            //  OrionToMoon        Orion'un 60 m gerisinde, yörüngeden inip pistin üzerine konma (OriondanAy; LM tam)
+            const ScenePreset scenario = preset;
             // Ay yüzeyine kontrollü iniş, gerçek ölçekte. Fizik modu (kesin):
             //  - Ay: R = 1737,4 km küre çarpıştırıcısı; kütleçekimi nokta kütle olarak, GM☾ = 4,9028·10¹² m³/s²
             //    (NASA Moon Fact Sheet; yüzeyde g = GM/R² = 1,624 m/s²). Ay kinematik: çeker ama ivmelenmez
@@ -678,25 +691,35 @@ namespace NebulaApp
             // Orion (Artemis): 100 km dairesel Ay yörüngesinde, dinamik (Ay'ın çekimi + gelgit + dönen çerçeve ivmeleri).
             // Başlangıçta iniş bölgesinin tam üstünde, yerel kuzeye (−Z) gider: eylemsiz hız √(GM/r), dönen çerçevede
             // v = v_eylemsiz − ω × r. Kütle ~26,5 t (Orion + Avrupa servis modülü, NASA Orion Reference Guide).
+            // Yörünge düzlemi iniş yerinden geçer (yerel kuzey–güney, x = 0); faz θ > 0 iniş yerinin ilerisi (−Z yönü).
+            constexpr double OrbitAltitude = 100e3;
+            double siteOmega[3], siteOmegaDot[3];
+            Nebula::CelestialFrame::MoonSiteRotation(Epoch, SiteLatitude, SiteLongitude, siteOmega, siteOmegaDot);
+            auto orbitState = [&](double phase, Nebula::Geometry::DVec3& position, double velocity[3]) {
+                const double rOrbit = R + OrbitAltitude, vc = std::sqrt(GM / rOrbit);
+                // 0.0 − x: faz 0'da işaretli sıfır (−0) yazılmasın (sahne dosyası kararlı kalsın)
+                const double r[3] = { 0.0, rOrbit * std::cos(phase), 0.0 - rOrbit * std::sin(phase) };
+                const double v[3] = { 0.0, 0.0 - vc * std::sin(phase), 0.0 - vc * std::cos(phase) };
+                const double* w = siteOmega;
+                const double wr[3] = { w[1] * r[2] - w[2] * r[1], w[2] * r[0] - w[0] * r[2], w[0] * r[1] - w[1] * r[0] };
+                position = Nebula::Geometry::DVec3{ r[0], r[1] - Rs, r[2] };
+                for (int k = 0; k < 3; ++k) velocity[k] = v[k] - wr[k];
+            };
+            constexpr double DegToRad = 3.14159265358979323846 / 180.0;
+            // Orion'un fazı: kalkışta 10° geride (kalkış ~7 dk sürer, araç alçak yörüngede yetişir); Orion'dan inişte iniş
+            // yerinden 150° önce (yörüngeden çıkış ve güçlü iniş için zaman); diğerlerinde iniş yerinin üstünde.
+            const double orionPhase = scenario == ScenePreset::MoonAscentToOrion ? -10.0 * DegToRad
+                : scenario == ScenePreset::OrionToMoon ? -150.0 * DegToRad : 0.0;
             {
-                const double rOrbit = R + 100e3;
                 Nebula::Entity& orion = meshEntity("Orion", "model:Assets/Models/Araclar/orion_artemis.glb",
                     { 0.0f, 0.0f, 0.0f }, { 1.0f, 1.0f, 1.0f });
-                orion.transform.position = Nebula::Geometry::DVec3{ 0.0, rOrbit - Rs, 0.0 };
-                orion.transform.rotationDeg = { -90.0f, 0.0f, 0.0f };   // burun (+Y) gidiş yönüne (−Z)
-                orion.meshRenderer->castShadows = false;
                 orion.rigidBody = Nebula::RigidBodyComponent{};
+                orbitState(orionPhase, orion.transform.position, orion.rigidBody->velocity);
+                orion.transform.rotationDeg = { float(-90.0 - orionPhase / DegToRad), 0.0f, 0.0f };   // burun (+Y) gidiş yönüne
+                orion.meshRenderer->castShadows = false;
                 orion.rigidBody->mass = 26500.0;
                 orion.rigidBody->useGravity = false;
                 orion.rigidBody->mutualGravity = true;
-                double omega[3], omegaDot[3];
-                Nebula::CelestialFrame::MoonSiteRotation(Epoch, SiteLatitude, SiteLongitude, omega, omegaDot);
-                const double r[3] = { 0.0, rOrbit, 0.0 };
-                const double wr[3] = { omega[1] * r[2] - omega[2] * r[1], omega[2] * r[0] - omega[0] * r[2], omega[0] * r[1] - omega[1] * r[0] };
-                const double vc = std::sqrt(GM / rOrbit);
-                orion.rigidBody->velocity[0] = 0.0 - wr[0];
-                orion.rigidBody->velocity[1] = 0.0 - wr[1];
-                orion.rigidBody->velocity[2] = -vc - wr[2];
                 orion.marker = Nebula::MarkerComponent{};
                 orion.marker->label = "Orion";
                 orion.marker->color[0] = 1.0f; orion.marker->color[1] = 0.8f; orion.marker->color[2] = 0.4f;
@@ -803,14 +826,40 @@ namespace NebulaApp
                 body.rigidBody->mass = 2550.0;                    // betik kuru kütle + yakıt olarak yeniden yazar
                 body.rigidBody->useGravity = false;
                 body.rigidBody->mutualGravity = true;
-                body.rigidBody->velocity[1] = -6.0;               // m/s
-                body.rigidBody->velocity[2] = -4.0;               // pistin yönünde
                 body.collider = Nebula::ColliderComponent{};
                 body.collider->radius = BodyRadius;
-                body.script = Nebula::ScriptComponent{ "AyModulu", true };
                 body.trail = Nebula::TrailComponent{};
                 body.trail->maxPoints = 2000;
                 body.trail->minSpacing = 0.5f;
+                switch (scenario)
+                {
+                case ScenePreset::MoonAscentToOrion:
+                {
+                    // Pistin üzerinde duruyor (çarpıştırıcı küresi yüzeye değer).
+                    const auto g = groundPoint(PadX, PadZ);
+                    body.transform.position = Nebula::Geometry::DVec3{ g[0], g[1] + BodyRadius + 0.05, g[2] };
+                    body.script = Nebula::ScriptComponent{ "AydanOrion", true };
+                    break;
+                }
+                case ScenePreset::OrionRendezvous:
+                    orbitState(orionPhase - 5000.0 / (R + OrbitAltitude), body.transform.position, body.rigidBody->velocity);
+                    body.script = Nebula::ScriptComponent{ "OrionBulusma", true };
+                    break;
+                case ScenePreset::OrionToMoon:
+                    orbitState(orionPhase - 60.0 / (R + OrbitAltitude), body.transform.position, body.rigidBody->velocity);
+                    body.script = Nebula::ScriptComponent{ "OriondanAy", true };
+                    break;
+                default:
+                    body.rigidBody->velocity[1] = -6.0;           // m/s
+                    body.rigidBody->velocity[2] = -4.0;           // pistin yönünde
+                    body.script = Nebula::ScriptComponent{ "AyModulu", true };
+                    break;
+                }
+                if (scenario != ScenePreset::MoonLanding)
+                {
+                    body.trail->maxPoints = 4000;
+                    body.trail->minSpacing = 50.0f;               // yörüngede km'lerce yol
+                }
             }
             {
                 Nebula::Entity& flame = meshEntity("Ay modülü/alev", "Cone", { 0.0f, StartHeight - 2.0f, 0.0f }, { 0.42f, 1.0f, 0.42f });

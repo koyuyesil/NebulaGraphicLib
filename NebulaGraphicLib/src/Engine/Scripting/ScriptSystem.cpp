@@ -3,6 +3,7 @@
 #include "../Audio/GameAudio.h"
 #include "../Gameplay/GameplaySystem.h"
 #include "../Physics/PhysicsWorld.h"
+#include "../Vehicle/PilotAssist.h"
 
 #include <algorithm>
 #include <cmath>
@@ -148,6 +149,20 @@ namespace Nebula
         m_host.getCameraFree = &HGetCameraFree;
         m_host.setCameraFree = &HSetCameraFree;
         m_host.isDeveloperMode = &HDeveloperMode;
+        m_host.setPilotVehicle = &HSetPilotVehicle;
+        m_host.getTarget = &HGetTarget;
+        m_host.setTarget = &HSetTarget;
+        m_host.getAttitudeMode = &HGetAttitudeMode;
+        m_host.setAttitudeMode = &HSetAttitudeMode;
+        m_host.attitudeOverride = &HAttitudeOverride;
+        m_host.attitudeControl = &HAttitudeControl;
+        m_host.targetState = &HTargetState;
+        m_host.orbitState = &HOrbitState;
+        m_host.planState = &HPlanState;
+        m_host.makePlan = &HMakePlan;
+        m_host.clearPlan = &HClearPlan;
+        m_host.getPositionD = &HGetPositionD;
+        m_host.setPositionD = &HSetPositionD;
     }
 
     bool ScriptSystem::LoadModule(const std::string& dllPath, std::string* error)
@@ -504,6 +519,95 @@ namespace Nebula
     }
 
     int ScriptSystem::HDeveloperMode(void* c) { return Self(c)->m_developerMode ? 1 : 0; }
+
+    // ---- Sürüm 5: pilot yardımcısı ----
+    void ScriptSystem::HSetPilotVehicle(void* c, NebulaEntity e) { if (Self(c)->m_pilot) Self(c)->m_pilot->vehicle = e; }
+    NebulaEntity ScriptSystem::HGetTarget(void* c) { return Self(c)->m_pilot ? Self(c)->m_pilot->target : 0; }
+    void ScriptSystem::HSetTarget(void* c, NebulaEntity e) { if (Self(c)->m_pilot) Self(c)->m_pilot->target = e; }
+    int ScriptSystem::HGetAttitudeMode(void* c) { return Self(c)->m_pilot ? static_cast<int>(Self(c)->m_pilot->mode) : 0; }
+    void ScriptSystem::HSetAttitudeMode(void* c, int mode)
+    {
+        if (Self(c)->m_pilot && mode >= 0 && mode < static_cast<int>(AttitudeMode::Count)) Self(c)->m_pilot->SetMode(static_cast<AttitudeMode>(mode));
+    }
+    void ScriptSystem::HAttitudeOverride(void* c) { if (Self(c)->m_pilot) Self(c)->m_pilot->ManualOverride(); }
+
+    int ScriptSystem::HAttitudeControl(void* c, const NebulaAttitudeInput* in, double* u)
+    {
+        ScriptSystem* s = Self(c);
+        if (!s->m_pilot || !in || !u || !s->m_scene || s->m_pilot->mode == AttitudeMode::Manual) return 0;
+        AttitudeControlInput a;
+        for (int k = 0; k < 9; ++k) a.bodyToWorld[k] = in->bodyToWorld[k];
+        for (int k = 0; k < 3; ++k)
+        {
+            a.omega[k] = in->omega[k]; a.inertia[k] = in->inertia[k]; a.maxTorque[k] = in->maxTorque[k]; a.axis[k] = in->axis[k];
+        }
+        a.maxRate = in->maxRate > 0.0 ? in->maxRate : a.maxRate;
+        a.hasDirection = s->m_pilot->ReferenceDirection(*s->m_scene, s->m_physicsTime, a.direction);
+        AttitudeControl(a, u);
+        return 1;
+    }
+
+    int ScriptSystem::HTargetState(void* c, NebulaTargetState* out)
+    {
+        if (!out) return 0;
+        *out = NebulaTargetState{};
+        const PilotAssist* p = Self(c)->m_pilot;
+        if (!p || !p->Relative().valid) return 0;
+        const RelativeState& r = p->Relative();
+        out->valid = 1;
+        out->target = p->target;
+        for (int k = 0; k < 3; ++k) { out->r[k] = r.r[k]; out->v[k] = r.v[k]; }
+        out->distance = r.distance; out->speed = r.speed; out->closingSpeed = r.closingSpeed;
+        out->closestTime = r.closestTime; out->closestDistance = r.closestDistance;
+        return 1;
+    }
+
+    int ScriptSystem::HOrbitState(void* c, NebulaOrbitState* out)
+    {
+        if (!out) return 0;
+        *out = NebulaOrbitState{};
+        const PilotAssist* p = Self(c)->m_pilot;
+        if (!p || !p->Orbit().valid) return 0;
+        const OrbitSummary& o = p->Orbit();
+        out->valid = 1;
+        out->altitude = o.altitude; out->periapsisAltitude = o.periapsisAltitude; out->apoapsisAltitude = o.apoapsisAltitude;
+        out->eccentricity = o.eccentricity; out->orbitalSpeed = o.orbitalSpeed; out->surfaceSpeed = o.surfaceSpeed;
+        out->surfaceFrame = o.surfaceFrame ? 1 : 0;
+        return 1;
+    }
+
+    int ScriptSystem::HPlanState(void* c, NebulaPlanState* out)
+    {
+        if (!out) return 0;
+        *out = NebulaPlanState{};
+        const PilotAssist* p = Self(c)->m_pilot;
+        if (!p || p->Plan().phase == PlanPhase::None) return 0;
+        const TransferPlan& t = p->Plan();
+        out->phase = static_cast<int>(t.phase);
+        out->timeToArrival = t.arrivalTime - Self(c)->m_physicsTime;
+        for (int k = 0; k < 3; ++k) out->dv[k] = t.dv[k];
+        out->dvMagnitude = std::sqrt(t.dv[0] * t.dv[0] + t.dv[1] * t.dv[1] + t.dv[2] * t.dv[2]);
+        out->arrivalDvMagnitude = std::sqrt(t.arrivalDv[0] * t.arrivalDv[0] + t.arrivalDv[1] * t.arrivalDv[1] + t.arrivalDv[2] * t.arrivalDv[2]);
+        return 1;
+    }
+
+    int ScriptSystem::HMakePlan(void* c)
+    {
+        ScriptSystem* s = Self(c);
+        return s->m_pilot && s->m_scene && s->m_pilot->MakePlan(*s->m_scene, s->m_physicsTime) ? 1 : 0;
+    }
+    void ScriptSystem::HClearPlan(void* c) { if (Self(c)->m_pilot) Self(c)->m_pilot->ClearPlan(); }
+
+    NebulaDVec3 ScriptSystem::HGetPositionD(void* c, NebulaEntity id)
+    {
+        const Entity* e = Self(c)->Resolve(id);
+        if (!e) return { 0.0, 0.0, 0.0 };
+        return { e->transform.position.x, e->transform.position.y, e->transform.position.z };
+    }
+    void ScriptSystem::HSetPositionD(void* c, NebulaEntity id, NebulaDVec3 v)
+    {
+        if (Entity* e = Self(c)->Resolve(id)) e->transform.position = Geometry::DVec3{ v.x, v.y, v.z };
+    }
     int ScriptSystem::HGetCameraFree(void* c) { return Self(c)->m_gameplay && Self(c)->m_gameplay->State().cameraFree ? 1 : 0; }
     void ScriptSystem::HSetCameraFree(void* c, int free) { if (Self(c)->m_gameplay) Self(c)->m_gameplay->SetCameraFree(free != 0); }
 

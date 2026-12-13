@@ -74,6 +74,16 @@ namespace Nebula
             return true;
         }
 
+        void Apsides(double mu, const double r[3], const double v[3], double& periapsis, double& apoapsis, double& eccentricity)
+        {
+            const double h[3] = { r[1] * v[2] - r[2] * v[1], r[2] * v[0] - r[0] * v[2], r[0] * v[1] - r[1] * v[0] };
+            const double h2 = Dot(h, h), rn = std::sqrt(Dot(r, r));
+            const double energy = 0.5 * Dot(v, v) - mu / rn;
+            eccentricity = std::sqrt(std::fmax(0.0, 1.0 + 2.0 * energy * h2 / (mu * mu)));
+            periapsis = h2 / (mu * (1.0 + eccentricity));
+            apoapsis = eccentricity < 1.0 ? h2 / (mu * (1.0 - eccentricity)) : HUGE_VAL;
+        }
+
         double EccentricAnomaly(double M, double e)
         {
             double E = e < 0.8 ? M : Pi;

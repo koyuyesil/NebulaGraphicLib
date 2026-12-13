@@ -24,50 +24,8 @@ namespace Nebula
 
         const Entity* FindCenter(const Scene& scene)
         {
-            const std::string& name = scene.environment.gravityFrame;
-            if (name.empty()) return nullptr;
-            for (const Entity& e : scene.Entities())
-                if (e.active && e.name == name && e.rigidBody && e.rigidBody->mutualGravity && e.rigidBody->mass > 0.0) return &e;
-            return nullptr;
-        }
-
-        // Merkez cismin arazisinin üst sınırı (m): kabartma haritası 16 bitlik olduğundan reliefBase + 65535·reliefScale;
-        // haritasızsa küre yarıçapı.
-        double SurfaceBound(const Entity& center)
-        {
-            if (!center.collider) return 0.0;
-            const ColliderComponent& c = *center.collider;
-            const Geometry::Vec3& s = center.transform.scale;
-            const double scale = std::max({ std::fabs(s.x), std::fabs(s.y), std::fabs(s.z) });
-            if (!c.reliefMap.empty()) return std::max(c.reliefBase + 65535.0 * c.reliefScale, double(c.radius) * scale);
-            return double(c.radius) * scale;
-        }
-
-        // Çerçevenin eylemsiz (J2000) eksenlere dönüşümü ve açısal hızı jd anında.
-        struct FrameState
-        {
-            double toLocal[9] = { 1, 0, 0, 0, 1, 0, 0, 0, 1 };
-            double omega[3] = { 0, 0, 0 };
-        };
-
-        FrameState FrameAt(const SceneEnvironment& env, double jd)
-        {
-            FrameState f;
-            if (!env.celestialFrame) return f;
-            const CelestialFrame::Site site = CelestialFrame::MoonSite(jd, env.siteLatitudeDeg, env.siteLongitudeDeg);
-            std::copy(site.toLocal, site.toLocal + 9, f.toLocal);
-            double omegaDot[3];
-            CelestialFrame::MoonSiteRotation(jd, env.siteLatitudeDeg, env.siteLongitudeDeg, f.omega, omegaDot);
-            return f;
-        }
-
-        void ToInertial(const double m[9], const double v[3], double out[3])   // mᵀ v
-        {
-            for (int k = 0; k < 3; ++k) out[k] = m[k] * v[0] + m[3 + k] * v[1] + m[6 + k] * v[2];
-        }
-        void ToLocal(const double m[9], const double v[3], double out[3])      // m v
-        {
-            for (int k = 0; k < 3; ++k) out[k] = m[k * 3] * v[0] + m[k * 3 + 1] * v[1] + m[k * 3 + 2] * v[2];
+            const Entity* c = CelestialFrame::FindCenter(scene);
+            return c && c->rigidBody->mutualGravity ? c : nullptr;
         }
 
         bool Landed(const PhysicsWorld& physics, const Entity& e)
@@ -115,7 +73,7 @@ namespace Nebula
         const bool rotating = env.frameOmega[0] != 0.0 || env.frameOmega[1] != 0.0 || env.frameOmega[2] != 0.0;
         if (rotating && !env.celestialFrame) return fail("dönme modeli olmayan dönen çerçeve");
         const double mu = Scene::GravitationalConstant * center->rigidBody->mass;
-        const double minRadius = SurfaceBound(*center) + minAltitude;
+        const double minRadius = CelestialFrame::SurfaceBound(*center) + minAltitude;
         // Etki alanı (Laplace): r_SOI = a (m/M)^(2/5); gök çerçevesinde Ay–Dünya, yoksa sınırsız.
         double soi = 1e300;
         if (env.celestialFrame)
@@ -163,7 +121,7 @@ namespace Nebula
         if (!center) return false;
         const double mu = Scene::GravitationalConstant * center->rigidBody->mass;
         const double jd0 = CelestialFrame::JulianDate(env, physics.GetDiagnostics().time);
-        const FrameState f0 = FrameAt(env, jd0), f1 = FrameAt(env, jd0 + seconds / 86400.0);
+        const CelestialFrame::FrameState f0 = CelestialFrame::FrameAt(env, jd0), f1 = CelestialFrame::FrameAt(env, jd0 + seconds / 86400.0);
         const Geometry::DVec3 c = center->transform.position;
         for (Entity& e : scene.Entities())
         {
@@ -171,24 +129,18 @@ namespace Nebula
             RigidBodyComponent& rb = *e.rigidBody;
             if (rb.kinematic || Landed(physics, e)) continue;   // gök cisimleri: CelestialFrame; yüzeydekiler yerinde
             const double r[3] = { e.transform.position.x - c.x, e.transform.position.y - c.y, e.transform.position.z - c.z };
-            double wr[3], v[3];
-            Cross(f0.omega, r, wr);
-            for (int k = 0; k < 3; ++k) v[k] = rb.velocity[k] + wr[k];
             Kepler::State s0, s1;
-            ToInertial(f0.toLocal, r, s0.r);
-            ToInertial(f0.toLocal, v, s0.v);
+            CelestialFrame::LocalToInertial(f0, r, rb.velocity, s0.r, s0.v);
             if (!Kepler::Propagate(mu, s0, seconds, s1)) return false;
-            double r1[3], v1[3], w1[3];
-            ToLocal(f1.toLocal, s1.r, r1);
-            ToLocal(f1.toLocal, s1.v, v1);
-            Cross(f1.omega, r1, w1);
+            double r1[3], v1[3];
+            CelestialFrame::InertialToLocal(f1, s1.r, s1.v, r1, v1);
             const Geometry::DVec3 p{ c.x + r1[0], c.y + r1[1], c.z + r1[2] };
             e.transform.position = p;
             rb.writtenPosition = p;
             for (int k = 0; k < 3; ++k)
             {
                 rb.simPosition[k] = r1[k] + (k == 0 ? c.x : k == 1 ? c.y : c.z);
-                rb.velocity[k] = v1[k] - w1[k];
+                rb.velocity[k] = v1[k];
                 rb.writtenVelocity[k] = rb.velocity[k];
             }
         }
