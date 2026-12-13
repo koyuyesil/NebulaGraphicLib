@@ -167,7 +167,24 @@ Ay formülünün (boylam ~0,3°) sonlu farkından alındığından birkaç m/s h
 doğrulandı (yukarıdaki satırlar). Ölçütün anlamlı olması için başlangıç durumu ve karşılaştırma JPL Horizons vektörleriyle
 yapılmalı (çevrim dışı dosya; ileride `Ephemeris` için isteğe bağlı kaynak).
 
-**Kalan (4b):** `TimeWarp` (fiziksel ve ray kademeleri, HUD, `,` `.` tuşları).
+**4b (bitti): `TimeWarp`** (`Engine/Physics/TimeWarp`). Kademeler 1, 2, 5, 10, 50, 100 (fiziksel) ve 1000, 10 000, 100 000 (ray).
+Ray kademesi itkisiz araçları gravityFrame cismi etrafında Kepler yörüngesiyle ilerletir. Dönen gök çerçevesinde durum IAU dönme
+modelinin tam dönüşümüyle eylemsiz eksenlere çevrilir. Yüzeyde duran araç yerinde kalır. Ray süresince üçüncü cisim gelgiti
+ihmal edilir: bu yaklaşık yöntemdir, HUD'da "ray: Kepler, yaklaşık" yazar. Kurallar: itki, düzgün alan, hava direnci,
+yeriberisi arazi üst sınırı + 10 km'nin altında kalan uçuştaki araç ya da etki alanını (Laplace) aşan yörünge ray kademesini
+reddeder veya kapatır; bu durumda kademe 100×'e iner ve nedeni HUD'da yazar. Fiziksel kademede kare başına 40 ms hesap
+bütçesi vardır; aşılırsa gerçekleşen hız ayrıca gösterilir, yörünge değişmez. Tuşlar `,` ve `.`; klavye düzenindeki karakterle
+eşlenir, TR-Q'da da çalışır.
+
+| Ölçüm (4b) | Sonuç | Sınır |
+|---|---|---|
+| Ray (1000×, 72 kare) − hız-Verlet, dönen çerçevede 100 km yörünge, 2 saat | 4,0 mm; hız 4,5·10⁻⁶ m/s | 1 m |
+| Fiziksel 100×, 60 kare − 1×'te aynı 24 000 adım | bit bit aynı | — |
+| 5 km yörünge / SOI'yi aşan yörünge / itki | reddedildi, nedeni doğru | — |
+| Rayda itki başlayınca | 100×'e iniş, neden bildirildi | — |
+| Yüzeyde duran araç, 100 000× ile 100 000 s | konum değişmedi (0 m) | 0 |
+
+Not: Betik ve yapay zekâ erişimi (zaman hızlandırma eylemi) Aşama 5'teki `ControlChannel` ile eklenecek.
 
 ## Aşama 5: Kontrol ve otonomi arayüzü, yapay zekâ köprüsü
 - **`ControlChannel`:** Araca giden tek eylem vektörü `VehicleCommand` (gaz, yönelim hızları ya da hedef yönelim, öteleme, araç değiştir…) ve gözlem `VehicleObservation`.

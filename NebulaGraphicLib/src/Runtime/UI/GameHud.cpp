@@ -97,4 +97,32 @@ namespace NebulaApp
         }
         return bounds;
     }
+
+    void DrawTimeWarpHud(ImDrawList* list, ImVec2 origin, ImVec2 size, const Nebula::TimeWarp& warp, float dpiScale)
+    {
+        if (warp.Level() == 0 && warp.Notice().empty()) return;
+        std::vector<std::pair<std::string, ImU32>> lines;
+        char text[128];
+        std::snprintf(text, sizeof(text), "Zaman ×%.0f  %s", warp.Rate(), warp.OnRails() ? "(ray: Kepler, yaklaşık)" : "(fiziksel)");
+        lines.emplace_back(text, warp.OnRails() ? IM_COL32(120, 200, 255, 255) : IM_COL32(255, 220, 90, 255));
+        if (!warp.OnRails() && warp.Level() > 0 && warp.EffectiveRate() < 0.95 * warp.Rate())
+        {
+            std::snprintf(text, sizeof(text), "gerçekleşen ×%.1f (hesap süresi sınırı)", warp.EffectiveRate());
+            lines.emplace_back(text, IM_COL32(200, 200, 200, 230));
+        }
+        if (!warp.Notice().empty()) lines.emplace_back(warp.Notice(), IM_COL32(255, 150, 110, 255));
+        lines.emplace_back(", yavaşlat   . hızlandır", IM_COL32(170, 180, 195, 220));
+        const float pad = 8.0f * dpiScale, lineHeight = ImGui::GetTextLineHeightWithSpacing(), rounding = 6.0f * dpiScale;
+        float width = 0.0f;
+        for (const auto& l : lines) width = std::max(width, ImGui::CalcTextSize(l.first.c_str()).x);
+        const float w = width + 2.0f * pad;
+        const ImVec2 a(origin.x + 0.5f * (size.x - w), origin.y + 10.0f * dpiScale);
+        const ImVec2 b(a.x + w, a.y + lines.size() * lineHeight + 2.0f * pad);
+        list->AddRectFilled(a, b, IM_COL32(0, 0, 0, 150), rounding);
+        for (size_t i = 0; i < lines.size(); ++i)
+        {
+            const float lw = ImGui::CalcTextSize(lines[i].first.c_str()).x;
+            list->AddText(ImVec2(a.x + 0.5f * (w - lw), a.y + pad + i * lineHeight), lines[i].second, lines[i].first.c_str());
+        }
+    }
 }

@@ -1,6 +1,7 @@
 #include "PhysicsWorld.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstddef>
 #include <unordered_map>
@@ -132,16 +133,21 @@ namespace Nebula
         m_resting.clear();
     }
 
-    int PhysicsWorld::Update(Scene& scene, double frameSeconds)
+    int PhysicsWorld::Update(Scene& scene, double frameSeconds, double rate, double wallBudget)
     {
         const SceneEnvironment& env = scene.environment;
         const double h = env.fixedTimeStep > 1e-6 ? env.fixedTimeStep : 1e-6;
-        m_accumulator += frameSeconds * (env.timeScale > 0.0 ? env.timeScale : 0.0);
+        rate = rate > 0.0 ? rate : 0.0;
+        m_accumulator += frameSeconds * (env.timeScale > 0.0 ? env.timeScale : 0.0) * rate;
         m_contacts.clear();
         int steps = 0;
-        const int maxSteps = env.maxSubSteps > 0 ? env.maxSubSteps : 1;
+        const int maxSteps = (env.maxSubSteps > 0 ? env.maxSubSteps : 1) * static_cast<int>(std::ceil(std::max(rate, 1.0)));
+        const auto start = std::chrono::steady_clock::now();
         while (m_accumulator >= h && steps < maxSteps)
         {
+            if (wallBudget > 0.0 && steps > 0 && (steps & 7) == 0 &&
+                std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count() > wallBudget)
+                break;
             Step(scene);
             m_accumulator -= h;
             ++steps;
@@ -151,6 +157,21 @@ namespace Nebula
         m_diagnostics.fellBehind = m_accumulator >= h;
         if (m_diagnostics.fellBehind) m_accumulator = 0.0;
         return steps;
+    }
+
+    void PhysicsWorld::AdvanceClock(double seconds)
+    {
+        m_diagnostics.time += seconds;
+        m_accumulator = 0.0;
+        m_contacts.clear();
+        m_baselineDirty = true;
+    }
+
+    bool PhysicsWorld::IsResting(EntityId id) const
+    {
+        for (const RestingContact& c : m_resting)
+            if (c.a == id || c.b == id) return true;
+        return false;
     }
 
     void PhysicsWorld::Gather(Scene& scene)

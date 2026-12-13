@@ -721,6 +721,7 @@ int main(int argc, char** argv)
 						HasCelestialMarkers(editorScene) && !skyMap.open ? "Esc: düzenlemeye dön   M: gök haritası" : "Esc: düzenlemeye dön", &scripts.Hud());
 					DrawSceneMarkers(list, origin, size, editorScene, hudFrame, dpiScale, &hudBounds);
 					DrawSkyMap(list, origin, size, editorScene, skyMap, dpiScale);
+					DrawTimeWarpHud(list, origin, size, sceneRuntime.timeWarp, dpiScale);
 				};
 				if (firstRun)
 				{

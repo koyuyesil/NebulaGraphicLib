@@ -524,7 +524,10 @@ Engine/Physics
                           ω, ω̇ tarihten (Ephemeris + IAU dönme modeli); PhysicsWorld dönen çerçeve ivmelerini uygular
                           (Coriolis hız-Verlet içinde örtük ve kapalı biçimde çözülür)
   Ephemeris               JPL düşük duyarlıklı konumlar, IAU WGCCRE dönme modelleri, GM: JPL DE440
-  TimeWarp                fiziksel kademe (alt adım) | ray kademesi (Kepler)
+  TimeWarp                fiziksel kademe 1–100× (aynı h, kare başına çok adım, gerçek süre bütçesi) | ray kademesi
+                          1000–100 000× (gravityFrame etrafında Kepler; dönen çerçevede IAU dönüşümüyle; yaklaşık yöntem:
+                          ray süresince gelgit ihmal). Çıkış: itki, düzgün alan, direnç, yüzeye yakın yeriberi, SOI aşımı.
+                          SceneRuntime sahiplenir; ',' '.' tuşları (klavye düzenindeki karakter), HUD: DrawTimeWarpHud
 Engine/Math/CelestialMath.h   ekvatoral → yerel ufuk dönüşümü (yıldızlar ve gök çerçevesi ortak)
 Engine/Core/ComputeBackend.h   Cpu | Gpu seçimi (Scene ve Physics ortak kullanır)
 Engine/Simulation/GpuGravity   fp64 compute (D3D11 cs_5_0 + GL 4.3); 1/√x Newton–Raphson ile çift duyarlıkta

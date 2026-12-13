@@ -5,11 +5,18 @@
 #include <algorithm>
 #include <cmath>
 
+#if defined(_WIN32)
+#define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
+#include <windows.h>
+#endif
+
 namespace NebulaApp
 {
     void SceneRuntime::Reset()
     {
         physics.Reset();
+        timeWarp.Reset();
         gameplay.Reset();
         clock = 0.0;
         m_lastCollected = 0;
@@ -26,7 +33,18 @@ namespace NebulaApp
         if (scene.environment.celestialFrame)
             Nebula::CelestialFrame::Update(scene, Nebula::CelestialFrame::JulianDate(scene.environment, physics.GetDiagnostics().time));
         if (scripts) scripts->Update(scene, input.keys, clock, dt, &gameplay);
-        physics.Update(scene, dt);
+        // Zaman hızlandırma tuşları: ',' ve '.' karakterlerinin bu klavye düzenindeki sanal tuşu (TR-Q dahil).
+        {
+            int slower = 0xBC, faster = 0xBE;   // VK_OEM_COMMA, VK_OEM_PERIOD (ABD düzeni)
+#if defined(_WIN32)
+            const SHORT c = VkKeyScanW(L','), p = VkKeyScanW(L'.');
+            if (c != -1 && (c & 0xFF00) == 0) slower = c & 0xFF;
+            if (p != -1 && (p & 0xFF00) == 0) faster = p & 0xFF;
+#endif
+            if (input.keys.pressed[slower]) timeWarp.Decrease();
+            if (input.keys.pressed[faster]) timeWarp.Increase(scene, physics);
+        }
+        timeWarp.Advance(scene, physics, dt);
         gameplay.PostPhysics(scene, dt);
         if (scripts) scripts->PostPhysics(scene, physics.Contacts(), gameplay.TriggerEvents(), &gameplay, dt);
 

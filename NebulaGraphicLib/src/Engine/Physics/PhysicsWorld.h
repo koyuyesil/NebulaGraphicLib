@@ -104,7 +104,14 @@ namespace Nebula
     {
     public:
         // Kare süresini biriktirir ve sabit adımlarla ilerler. Atılan adım sayısını döndürür.
-        int Update(Scene& scene, double frameSeconds);
+        // rate: zaman hızlandırma çarpanı (TimeWarp; adım boyu değişmez, kare başına adım sayısı artar; adım sınırı
+        // maxSubSteps × ⌈rate⌉). wallBudget > 0: bu kare için en çok bu kadar gerçek saniye adım atılır (uygulamanın yanıt
+        // vermesi için; adımlar aynı h ile atıldığından yörünge değişmez, yalnız oynatma hızı düşer).
+        int Update(Scene& scene, double frameSeconds, double rate = 1.0, double wallBudget = 0.0);
+        // Ray kademesi (TimeWarp): cisimler dışarıdan analitik ilerletildikten sonra saat ilerler; biriktirici boşalır.
+        void AdvanceClock(double seconds);
+        // Son adımda kalıcı temasta (yüzeyde duran) mı?
+        bool IsResting(EntityId id) const;
         // Tek bir sabit adım (duraklatılmış sahnede adım adım ilerletmek için).
         void Step(Scene& scene);
         // Saat, biriktirici, temaslar ve enerji ölçümü sıfırlanır.

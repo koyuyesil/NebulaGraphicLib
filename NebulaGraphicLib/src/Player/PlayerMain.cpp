@@ -495,6 +495,7 @@ int main(int argc, char** argv)
                         ImDrawList* fg = ImGui::GetForegroundDrawList();
                         DrawSceneMarkers(fg, ImVec2(0.0f, 0.0f), io.DisplaySize, scene, vp.frame, dpiScale, &hudBounds);
                         DrawSkyMap(fg, ImVec2(0.0f, 0.0f), io.DisplaySize, scene, skyMap, dpiScale);
+                        DrawTimeWarpHud(fg, ImVec2(0.0f, 0.0f), io.DisplaySize, runtime.timeWarp, dpiScale);
                         if (HasCelestialMarkers(scene) && !skyMap.open)
                         {
                             const char* hint = "M: gök haritası";

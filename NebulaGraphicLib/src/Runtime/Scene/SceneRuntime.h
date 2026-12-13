@@ -9,6 +9,7 @@
 #include "../../Engine/Audio/GameAudio.h"
 #include "../../Engine/Gameplay/GameplaySystem.h"
 #include "../../Engine/Physics/PhysicsWorld.h"
+#include "../../Engine/Physics/TimeWarp.h"
 #include "../../Engine/Scene/PhysicsMaterialSystem.h"
 #include "../../Engine/Scene/Scene.h"
 #include "../../Engine/Scripting/ScriptSystem.h"
@@ -41,6 +42,7 @@ namespace NebulaApp
         Nebula::IGameAudio* audio = nullptr;
 
         Nebula::PhysicsWorld physics;
+        Nebula::TimeWarp timeWarp;           // ',' yavaşlatır, '.' hızlandırır (klavye düzenindeki karakterle)
         Nebula::GameplaySystem gameplay;
         double clock = 0.0;                  // betiklerin gördüğü oyun süresi
 
