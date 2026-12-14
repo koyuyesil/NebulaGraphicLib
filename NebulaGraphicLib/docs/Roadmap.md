@@ -201,12 +201,14 @@ Aşama 6, 7 ve 9'un bir kısmı öne alındı. Eksikler Aşama 7'de yeniden düz
 - [x] Betik API v5: hedef, yönelim kipi, yönelim denetimi, yörünge/göreli/plan durumu, çift duyarlık konum.
 - [x] Fizik düzeltmesi: arazide tepe noktası temas toleransı içinde kalan sıçrama olay olarak bulunur ve kalıcı temasa
   bağlanır (önceden pistte duran araç adım başına ~10 µm gömülüyordu).
-- [ ] **Orion → ISS ve ISS → Orion** (karar: ICPS benzeri ek itki katı). Altyapı bitti:
+- [x] **Orion → ISS ve ISS → Orion** (karar: ICPS benzeri ek itki katı; 55 t yakıt, oyun varsayımı) — bitti (2026-12-14):
   - [x] Gök çerçevesi Dünya ya da Ay merkezli; dönen ya da dönmeyen eksenler (`frameBody`, `frameRotating`).
   - [x] Çekici listesi ve etki alanı (Laplace); ray kipinde yamalı konikler (yaklaşık yöntem, Curtis §8.5).
   - [x] Yörünge özeti baskın cisme göre (ad, eğim).
   - [x] Dünya merkezli aktarım sahnesi (hazır sahne).
-  - [ ] İki görev betiği (kat ayırma), testler ve bölümler.
+  - [x] İki görev betiği (kat ayırma), testler (`NebulaTests iss`, uçtan uca) ve bölümler (`IssdenAya`, `AydanIss`).
+  - [x] Dünya yüzeyi Ay'la aynı altyapıda: `planet:` öbekli LOD, Blue Marble NG rengi, WGS 84 + GEBCO yüksekliği
+    (`CelestialBodies`, `tools/prepare_earth_maps.py`); dönen cisim arazisi (`CraterTerrain::SetOrientation`).
 - [x] **Ay'ın yüksekten kaybolması düzeltildi:** Gezegen öbeklerinin ufuk ayıklaması yalnız köşe noktalarını sınıyordu. 100 km'de
   kök öbeklerin köşeleri ufkun arkasında kalırken aracın altındaki iç bölge görünürdü; öbek atılıyor, Ay çizilmiyordu.
   Artık önce sınır küresinin tamamı ufuk düzleminin arkasında mı diye bakılıyor (Cozzi & Ring §12.4.3).
@@ -321,4 +323,7 @@ Her iki görev hem insan hem otonom (betik ya da yapay zekâ) denetimiyle tamaml
 - game.json giriş eşlemesi.
 - Render performansı: sıralama anahtarı, instancing, GPU zaman damgaları.
 - IBL, kaskatlı gölge haritaları (CSM), SSAO, TAA.
-- Dünya yüzeyi için de `planet:` LOD (renk ve atmosfer saçılması).
+- Dünya yüzeyi: atmosfer saçılması (Rayleigh/Mie), bulut katmanı, gece ışıkları.
+- **Jeoit (EGM96 / EGM2008):** Dünya yüksekliği şimdilik elipsoide göre; GEBCO deniz seviyesine (jeoide) göredir, aradaki
+  ±~100 m fark eklenmiyor (yaklaşık yöntem, kullanıcı kararı 2026-12-14: şimdilik eklenmeyecek). Dünya'ya iniş görevi
+  eklenince NGA jeoit ızgarası `tools/prepare_earth_maps.py`'de yüksekliğe eklenir.
