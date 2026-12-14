@@ -24,26 +24,127 @@ namespace Nebula
             }
         }
 
-        float Level(const ThrusterComponent& t, const double translate[3], const double rotate[3])
+        void Allocate(const std::vector<const ThrusterComponent*>& thrusters, const double translate[3], const double rotate[3],
+            std::vector<float>& levels)
         {
-            double d[3];
-            Unit(t.direction, d);
-            const double f[3] = { -d[0], -d[1], -d[2] };
-            const double m[3] = { t.mount[0], t.mount[1], t.mount[2] };
-            double tau[3] = { m[1] * f[2] - m[2] * f[1], m[2] * f[0] - m[0] * f[2], m[0] * f[1] - m[1] * f[0] };
-            const double tl = std::sqrt(tau[0] * tau[0] + tau[1] * tau[1] + tau[2] * tau[2]);
-            const double ml = std::sqrt(m[0] * m[0] + m[1] * m[1] + m[2] * m[2]);
-            for (double& x : tau) x = tl > 1e-6 * std::max(ml, 1e-9) ? x / tl : 0.0;
-            double level = 0.0;
-            for (int k = 0; k < 3; ++k) level += f[k] * translate[k] + tau[k] * rotate[k];
-            return float(std::clamp(level, 0.0, 1.0));
+            const size_t n = thrusters.size();
+            levels.assign(n, 0.0f);
+            double command = 0.0;
+            for (int k = 0; k < 3; ++k) command = std::max({ command, std::fabs(translate[k]), std::fabs(rotate[k]) });
+            if (n == 0 || command < 1e-6) return;
+            // Etki matrisinin sütunları (6 × n).
+            std::vector<double> B(6 * n);
+            double arm = 0.0;
+            for (const ThrusterComponent* t : thrusters)
+                arm += std::sqrt(double(t->mount[0]) * t->mount[0] + double(t->mount[1]) * t->mount[1] + double(t->mount[2]) * t->mount[2]);
+            arm = std::max(arm / double(n), 1e-6);
+            for (size_t i = 0; i < n; ++i)
+            {
+                double d[3];
+                Unit(thrusters[i]->direction, d);
+                const double f[3] = { -d[0], -d[1], -d[2] };
+                const double m[3] = { thrusters[i]->mount[0], thrusters[i]->mount[1], thrusters[i]->mount[2] };
+                const double tau[3] = { m[1] * f[2] - m[2] * f[1], m[2] * f[0] - m[0] * f[2], m[0] * f[1] - m[1] * f[0] };
+                for (int k = 0; k < 3; ++k) { B[6 * i + k] = f[k]; B[6 * i + 3 + k] = tau[k] / arm; }
+            }
+            const double w[6] = { translate[0], translate[1], translate[2], rotate[0], rotate[1], rotate[2] };
+            // Karesel program: ½ xᵀ Q x − cᵀ x, Q = BᵀB + λI, c = Bᵀw, x ≥ 0.
+            constexpr double Lambda = 1e-6;
+            std::vector<double> Q(n * n), c(n), x(n, 0.0);
+            for (size_t i = 0; i < n; ++i)
+            {
+                for (size_t j = 0; j < n; ++j)
+                {
+                    double s = 0.0;
+                    for (int k = 0; k < 6; ++k) s += B[6 * i + k] * B[6 * j + k];
+                    Q[i * n + j] = s + (i == j ? Lambda : 0.0);
+                }
+                double s = 0.0;
+                for (int k = 0; k < 6; ++k) s += B[6 * i + k] * w[k];
+                c[i] = s;
+            }
+            // Etkin küme yöntemi (Lawson & Hanson, "Solving Least Squares Problems", 1974, böl. 23, NNLS): serbest küme P
+            // üzerinde Q_P z = c_P kesin çözülür; negatif bileşen çıkarsa x'ten z'ye doğru olurluk sınırına kadar gidilir.
+            std::vector<char> passive(n, 0);
+            auto solvePassive = [&](std::vector<double>& z) {
+                std::vector<size_t> idx;
+                for (size_t i = 0; i < n; ++i) if (passive[i]) idx.push_back(i);
+                const size_t p = idx.size();
+                std::vector<double> M(p * (p + 1));
+                for (size_t a = 0; a < p; ++a)
+                {
+                    for (size_t b = 0; b < p; ++b) M[a * (p + 1) + b] = Q[idx[a] * n + idx[b]];
+                    M[a * (p + 1) + p] = c[idx[a]];
+                }
+                // Gauss yok etmesi (Q simetrik pozitif tanımlı: pivotsuz kararlı; yine de kısmi pivot).
+                for (size_t col = 0; col < p; ++col)
+                {
+                    size_t piv = col;
+                    for (size_t r = col + 1; r < p; ++r) if (std::fabs(M[r * (p + 1) + col]) > std::fabs(M[piv * (p + 1) + col])) piv = r;
+                    if (piv != col) for (size_t k = 0; k <= p; ++k) std::swap(M[col * (p + 1) + k], M[piv * (p + 1) + k]);
+                    for (size_t r = col + 1; r < p; ++r)
+                    {
+                        const double f = M[r * (p + 1) + col] / M[col * (p + 1) + col];
+                        for (size_t k = col; k <= p; ++k) M[r * (p + 1) + k] -= f * M[col * (p + 1) + k];
+                    }
+                }
+                std::vector<double> sol(p);
+                for (size_t r = p; r-- > 0;)
+                {
+                    double s = M[r * (p + 1) + p];
+                    for (size_t k = r + 1; k < p; ++k) s -= M[r * (p + 1) + k] * sol[k];
+                    sol[r] = s / M[r * (p + 1) + r];
+                }
+                z.assign(n, 0.0);
+                for (size_t a = 0; a < p; ++a) z[idx[a]] = sol[a];
+            };
+            for (size_t outer = 0; outer < 3 * n; ++outer)
+            {
+                // Eğim g = c − Q x (amaç fonksiyonunun eksi eğimi); sıfır kümesinde en büyük pozitif bileşen serbestleşir.
+                size_t best = n;
+                double gBest = 1e-12;
+                for (size_t i = 0; i < n; ++i)
+                {
+                    if (passive[i]) continue;
+                    double g = c[i];
+                    for (size_t j = 0; j < n; ++j) g -= Q[i * n + j] * x[j];
+                    if (g > gBest) { gBest = g; best = i; }
+                }
+                if (best == n) break;
+                passive[best] = 1;
+                for (size_t inner = 0; inner < 3 * n; ++inner)
+                {
+                    std::vector<double> z;
+                    solvePassive(z);
+                    bool feasible = true;
+                    for (size_t i = 0; i < n; ++i) if (passive[i] && z[i] <= 0.0) feasible = false;
+                    if (feasible) { x = z; break; }
+                    double alpha = 1.0;
+                    for (size_t i = 0; i < n; ++i)
+                        if (passive[i] && z[i] <= 0.0) alpha = std::min(alpha, x[i] / (x[i] - z[i]));
+                    for (size_t i = 0; i < n; ++i) x[i] += alpha * (z[i] - x[i]);
+                    for (size_t i = 0; i < n; ++i) if (passive[i] && x[i] <= 1e-12) { passive[i] = 0; x[i] = 0.0; }
+                }
+            }
+            double largest = 0.0;
+            for (double v : x) largest = std::max(largest, v);
+            if (largest <= 1e-9) return;
+            for (size_t i = 0; i < n; ++i)
+            {
+                const double level = x[i] / largest * command;
+                levels[i] = level < 1e-6 ? 0.0f : float(std::min(level, 1.0));
+            }
         }
 
         void Select(Scene& scene, const std::string& vehicle, const double translate[3], const double rotate[3])
         {
+            std::vector<const ThrusterComponent*> jets;
+            std::vector<Entity*> owners;
             for (Entity& e : scene.Entities())
-                if (e.thruster && e.thruster->group == 0 && e.thruster->vehicle == vehicle)
-                    e.thruster->level = Level(*e.thruster, translate, rotate);
+                if (e.thruster && e.thruster->group == 0 && e.thruster->vehicle == vehicle) { jets.push_back(&*e.thruster); owners.push_back(&e); }
+            std::vector<float> levels;
+            Allocate(jets, translate, rotate, levels);
+            for (size_t i = 0; i < owners.size(); ++i) owners[i]->thruster->level = levels[i];
         }
 
         void SetGroupLevel(Scene& scene, const std::string& vehicle, int group, float level)

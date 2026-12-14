@@ -7,6 +7,7 @@
 #include <cmath>
 #include <cstdio>
 #include <filesystem>
+#include <vector>
 
 namespace
 {
@@ -31,19 +32,62 @@ namespace
     int Run(int, char**)
     {
         failures = 0;
-        std::printf("[1] Seçici: öteleme ve dönme\n");
+        std::printf("[1] Dağıtım: Ay modülünün 16 RCS iticisi, 12 komut (±öteleme, ±dönme)\n");
         {
-            const double none[3] = { 0, 0, 0 };
-            // +X ötelemesi: egzozu −X'e bakan itici yanar, +X'e bakan yanmaz.
-            const double tx[3] = { 1, 0, 0 };
-            Check(Thrusters::Level(Jet(1, 0, 0, -1, 0, 0), tx, none) == 1.0f && Thrusters::Level(Jet(-1, 0, 0, 1, 0, 0), tx, none) == 0.0f,
-                "+X ötelemesinde yalnız −X egzozlu itici");
-            // +Y etrafında dönme (sapma): (1, 0, 0)'daki itici −Z itkiyle τ = m × f = (1,0,0) × (0,0,−1) = (0, 1, 0).
-            const double ry[3] = { 0, 1, 0 };
-            Check(Thrusters::Level(Jet(1, 0, 0, 0, 0, 1), none, ry) == 1.0f && Thrusters::Level(Jet(1, 0, 0, 0, 0, -1), none, ry) == 0.0f,
-                "+Y dönmesinde tork yönü doğru itici");
-            // Merkezden geçen itki tork vermez: yalnız ötelemeyle yanar.
-            Check(Thrusters::Level(Jet(0, 1, 0, 0, 1, 0), none, ry) == 0.0f, "torksuz itici dönmede yanmaz");
+            // ScenePresets ile aynı yerleşim: dörtlü merkezi (0,9 cos a, 0,72, 0,9 sin a), a = 45° + k·90°; nozullar
+            // yukarı, aşağı ve iki teğet yönde, ağız merkezden 0,20 m.
+            std::vector<ThrusterComponent> jets;
+            for (int k = 0; k < 4; ++k)
+            {
+                const double a = (45.0 + 90.0 * k) * 3.14159265358979323846 / 180.0;
+                const float cx = float(0.9 * std::cos(a)), cz = float(0.9 * std::sin(a)), tx = float(-std::sin(a)), tz = float(std::cos(a));
+                const float dirs[4][3] = { { 0, 1, 0 }, { 0, -1, 0 }, { tx, 0, tz }, { -tx, 0, -tz } };
+                for (const auto& d : dirs) jets.push_back(Jet(cx + 0.2f * d[0], 0.72f + 0.2f * d[1], cz + 0.2f * d[2], d[0], d[1], d[2]));
+            }
+            std::vector<const ThrusterComponent*> ptr;
+            for (const ThrusterComponent& j : jets) ptr.push_back(&j);
+            const char* names[6] = { "öteleme X", "öteleme Y", "öteleme Z", "dönme X (yunuslama)", "dönme Y (sapma)", "dönme Z (yatış)" };
+            double worstCross = 0.0;
+            bool allAligned = true, saturated = true;
+            for (int axis = 0; axis < 6; ++axis)
+                for (double sign : { 1.0, -1.0 })
+                {
+                    double t[3] = { 0, 0, 0 }, r[3] = { 0, 0, 0 };
+                    (axis < 3 ? t : r)[axis % 3] = sign;
+                    std::vector<float> levels;
+                    Thrusters::Allocate(ptr, t, r, levels);
+                    // Gerçek kuvvet ve tork (N, N·m; birim itki).
+                    double F[3] = { 0, 0, 0 }, T[3] = { 0, 0, 0 };
+                    float top = 0.0f;
+                    for (size_t i = 0; i < jets.size(); ++i)
+                    {
+                        const double f[3] = { -jets[i].direction[0], -jets[i].direction[1], -jets[i].direction[2] };
+                        const double mx = jets[i].mount[0], my = jets[i].mount[1], mz = jets[i].mount[2];
+                        for (int k = 0; k < 3; ++k) F[k] += levels[i] * f[k];
+                        T[0] += levels[i] * (my * f[2] - mz * f[1]);
+                        T[1] += levels[i] * (mz * f[0] - mx * f[2]);
+                        T[2] += levels[i] * (mx * f[1] - my * f[0]);
+                        top = std::max(top, levels[i]);
+                    }
+                    const double* want = axis < 3 ? F : T;
+                    const double along = sign * want[axis % 3];
+                    double cross = 0.0;   // istenmeyen eksenlerdeki kuvvet ve tork (istenene oranla)
+                    for (int k = 0; k < 3; ++k)
+                    {
+                        if (!(axis < 3 && k == axis)) cross = std::max(cross, std::fabs(F[k]));
+                        if (!(axis >= 3 && k == axis - 3)) cross = std::max(cross, std::fabs(T[k]));
+                    }
+                    cross /= std::max(along, 1e-12);
+                    int lit = 0;
+                    for (float l : levels) lit += l > 0.0f;
+                    std::printf("    %s %s: %d itici, istenen eksende %.3f, çapraz oran %.2e\n", sign > 0 ? "+" : "−", names[axis], lit, along, cross);
+                    worstCross = std::max(worstCross, cross);
+                    allAligned = allAligned && along > 0.0;
+                    saturated = saturated && std::fabs(top - 1.0f) < 1e-6f;
+                }
+            Check(allAligned, "her komutta istenen yönde kuvvet/tork");
+            Check(worstCross < 1e-3, "istenmeyen eksenlerde kuvvet/tork yok (oran)", worstCross, 1e-3);
+            Check(saturated, "tam komutta en büyük düzey 1");
         }
         std::printf("[2] Yerleşim: 90° döndürülmüş araçta alev ağza oturur, egzoz yönüne bakar\n");
         {
