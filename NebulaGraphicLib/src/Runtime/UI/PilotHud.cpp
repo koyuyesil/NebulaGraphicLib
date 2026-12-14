@@ -921,6 +921,31 @@ namespace NebulaApp
                 }
             }
         }
+        else if (target && pilot.Orbit().bodyRadius > 0.0)
+        {
+            // Yörüngede olmayan hedef (yüzeydeki pist, balistik araç): LVLH yerine cismin yüzeyine göre özet.
+            // Yükseklik farkı hedefin yerel dikeyinde, uzaklık büyük çember boyunca (ortalama yarıçapta) ölçülür.
+            const OrbitSummary& o = pilot.Orbit();
+            const double c[3] = { o.bodyCenter[0], o.bodyCenter[1], o.bodyCenter[2] };
+            const double pv[3] = { vehicle->transform.position.x - c[0], vehicle->transform.position.y - c[1], vehicle->transform.position.z - c[2] };
+            const double pt[3] = { target->transform.position.x - c[0], target->transform.position.y - c[1], target->transform.position.z - c[2] };
+            const double lv = Len(pv), lt = Len(pt);
+            if (lv > 0.0 && lt > 0.0)
+            {
+                const double above = lv - lt;   // küresel: hedefin yarıçapına göre
+                const double angle = std::acos(std::clamp(Dot(pv, pt) / (lv * lt), -1.0, 1.0));
+                const double ground = angle * o.bodyRadius;
+                const ImVec2 a(rightX, rightY), bb(rightX + rightW, rightY + 62.0f * dpi);
+                Panel(list, a, bb, dpi, "HEDEFE GÖRE KONUM  (yüzey hedefi)");
+                char l1[96], l2[96];
+                std::snprintf(l1, sizeof l1, "%s %s", Distance(std::fabs(above)).c_str(), above >= 0 ? "ÜSTTE" : "ALTTA");
+                std::snprintf(l2, sizeof l2, "yüzeyde %s  (%.1f°)", Distance(ground).c_str(), angle * 180.0 / Pi);
+                const float col = (rightW - 20.0f * dpi) / 2.0f;
+                BigText(list, ImVec2(a.x + 10.0f * dpi, a.y + 24.0f * dpi), RBarC, l1, 1.1f);
+                BigText(list, ImVec2(a.x + 10.0f * dpi + col, a.y + 24.0f * dpi), VBarC, l2, 1.1f);
+                rightY = bb.y + 8.0f * dpi;
+            }
+        }
         list->PopClipRect();
     }
 }

@@ -305,6 +305,14 @@ namespace Nebula
             const std::vector<CelestialFrame::Attractor> list = CelestialFrame::Attractors(scene, jd);
             sameBody = CelestialFrame::OrbitStateAt(scene, list, f, m_r, m_vSurface, oc) && CelestialFrame::OrbitStateAt(scene, list, f, rt, vt, ot)
                 && oc.index == ot.index;
+            // Buluşma yalnız yörüngedeki hedefle anlamlıdır: hedefin oskülatör yörüngesi yüzeye değmemeli (yerberi > yarıçap).
+            // Yüzeydeki bir pist ya da balistik bir araç için LVLH ve yörünge karşılaştırması anlamsızdır.
+            if (sameBody)
+            {
+                double rp = 0.0, ra = 0.0, e = 0.0;
+                Kepler::Apsides(ot.gm, ot.r, ot.v, rp, ra, e);
+                sameBody = rp > ot.radius;
+            }
         }
         if (sameBody)
         {
@@ -337,7 +345,7 @@ namespace Nebula
             if (!sameBody)
             {
                 StopRendezvous();
-                m_notice = "otonom yaklaşma durdu: hedef yok ya da başka cismin etki alanında";
+                m_notice = "otonom yaklaşma durdu: hedef yok, yörüngede değil ya da başka cismin etki alanında";
             }
             else
             {
