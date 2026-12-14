@@ -18,7 +18,8 @@ namespace Nebula
     {
         Opaque,
         Alpha,
-        Additive
+        Additive,
+        Multiply    // hedef × kaynak rengi (geçirgenlik: arkadaki ışığı süzer); hedef alfası korunur
     };
 
     // Arka yüz ayıklama. Ön yüz: ekranda saat yönünün tersine (CCW) dizilen üçgen (her iki API'de aynı kural).
@@ -72,8 +73,12 @@ namespace Nebula
         static constexpr size_t VectorCount = 64;
         std::array<float, VectorCount * 4> data{};
         std::shared_ptr<RenderTarget> shadowMap; // Depth32F hedef; yoksa bağlanmaz
+        // Atmosfer geçirgenlik tablosu: HLSL Texture2D t9 (örnekleyici s0, doğrusal + kenara sıkıştırma);
+        // GLSL sampler2D u_AtmoLut (birim 9). Yoksa bağlanmaz.
+        std::shared_ptr<Texture> atmosphere;
     };
     constexpr uint32_t ShadowMapSlot = 8;
+    constexpr uint32_t AtmosphereSlot = 9;
 
     // Buffer bağlama düzeni (her iki API'de aynı):
     //   HLSL: okunan buffer'lar StructuredBuffer t0..t3, yazılanlar RWStructuredBuffer u0..u3, sabitler cbuffer b0.
@@ -111,6 +116,7 @@ namespace Nebula
         static constexpr size_t MaxInputs = 2;
         std::shared_ptr<Shader> shader;
         std::array<std::shared_ptr<RenderTarget>, MaxInputs> inputs{};
+        std::shared_ptr<Texture> texture;   // isteğe bağlı doku (ör. arama tablosu): HLSL t2, GLSL u_Tex2
         DrawConstants constants{};
         BlendMode blend = BlendMode::Opaque;
     };

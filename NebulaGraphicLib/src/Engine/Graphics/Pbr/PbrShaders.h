@@ -18,6 +18,8 @@
 //  - UV'siz mesh'ler: üç düzlemli izdüşüm (Geiss, GPU Gems 3 böl. 1), normal haritası için "whiteout" karışımı
 //    (Golus 2017). Nesne uzayında yapılır: nesne hareket edince doku kaymaz.
 //  - Sis: üstel sis f = e^(−ρ d) (Real-Time Rendering 4. bs. §14.4).
+//  - Atmosfer (f[40].w = 1): güneş ışığı yüzeye inerken atmosferden geçer (T_güneş; gezegen keserse 0) ve kameraya
+//    gelirken havadan perspektif L·T + L_in uygulanır (AtmosphereShaders.h; Nishita 1993, O'Neil 2005).
 //
 // YAKLAŞIK YÖNTEM (kullanıcı onaylı): dolaylı (ortam) ışık, gökyüzü ve zemin renkleri arasında yarıküre ortam ışığıyla
 // verilir (Real-Time Rendering 4. bs. §10.3 "Hemisphere lighting"); ortam aynasal terimi için önceden integrali
@@ -45,6 +47,7 @@
 //          t4 yayılım (sRGB); t8 gölge haritası.
 
 #include "../RenderCore/Resources.h"
+#include "AtmosphereShaders.h"
 
 #include <string>
 
@@ -266,9 +269,12 @@ float4 PSMain(VSOutput input) : SV_TARGET
     float3 F0 = lerp(float3(0.04f, 0.04f, 0.04f), base.rgb, metallic);
     float3 color = 0.0f;
 
-    // Yönlü ışık (güneş) + gölge
+    // Yönlü ışık (güneş) + gölge; atmosfer varsa güneş ışığı yüzeye inerken süzülür
     float3 L = normalize(f[9].xyz);
-    color += Brdf(N, V, L, base.rgb, metallic, a, F0) * f[10].rgb * ShadowFactor(input.World, Ng, L);
+    Atmo atmo = AtmoLoad(f[40], f[41], f[42], f[43], f[44], L, f[10].rgb);
+    float3 sunLight = f[10].rgb;
+    if (atmo.on > 0.5f) sunLight *= AtmoSunTransmittance(atmo, input.World);
+    color += Brdf(N, V, L, base.rgb, metallic, a, F0) * sunLight * ShadowFactor(input.World, Ng, L);
 
     // Nokta ışıklar
     int count = (int)(f[10].w + 0.5f);
@@ -298,12 +304,21 @@ float4 PSMain(VSOutput input) : SV_TARGET
         float vis = exp(-f[14].w * length(f[8].xyz - input.World));
         color = lerp(f[14].rgb, color, vis);
     }
+    // Havadan perspektif: kameradan bu noktaya atmosfer
+    if (atmo.on > 0.5f)
+    {
+        float3 toP = input.World - f[8].xyz;
+        float dist = length(toP);
+        float3 atmoT;
+        float3 atmoIn = AtmoScatter(atmo, f[8].xyz, toP / max(dist, 1e-6f), dist, atmoT);
+        color = color * atmoT + atmoIn;
+    }
     return float4(color, base.a);
 }
 )hlsl";
 
         const std::string define = lodChunk ? "#define OBJECT_NORMALS 1\n#define GEOMORPH 1\n" : "#define OBJECT_NORMALS 0\n#define GEOMORPH 0\n";
-        return { ShaderLanguage::HLSL, define + vertex, define + pixel,
+        return { ShaderLanguage::HLSL, define + vertex, define + AtmosphereHlslLut() + AtmosphereLibrarySource() + pixel,
             lodChunk ? "PBR Surface Shader, LOD chunk (HLSL)" : "PBR Surface Shader (HLSL)" };
     }
 
@@ -513,7 +528,10 @@ void main()
     vec3 color = vec3(0.0);
 
     vec3 L = normalize(u_Frame[9].xyz);
-    color += Brdf(N, V, L, base.rgb, metallic, a, F0) * u_Frame[10].rgb * ShadowFactor(v_World, Ng, L);
+    Atmo atmo = AtmoLoad(u_Frame[40], u_Frame[41], u_Frame[42], u_Frame[43], u_Frame[44], L, u_Frame[10].rgb);
+    vec3 sunLight = u_Frame[10].rgb;
+    if (atmo.on > 0.5) sunLight *= AtmoSunTransmittance(atmo, v_World);
+    color += Brdf(N, V, L, base.rgb, metallic, a, F0) * sunLight * ShadowFactor(v_World, Ng, L);
 
     int count = int(u_Frame[10].w + 0.5);
     for (int i = 0; i < 8; ++i)
@@ -541,6 +559,14 @@ void main()
         float vis = exp(-u_Frame[14].w * length(u_Frame[8].xyz - v_World));
         color = mix(u_Frame[14].rgb, color, vis);
     }
+    if (atmo.on > 0.5)
+    {
+        vec3 toP = v_World - u_Frame[8].xyz;
+        float dist = length(toP);
+        vec3 atmoT;
+        vec3 atmoIn = AtmoScatter(atmo, u_Frame[8].xyz, toP / max(dist, 1e-6), dist, atmoT);
+        color = color * atmoT + atmoIn;
+    }
     FragColor = vec4(color, base.a);
 }
 )glsl";
@@ -551,7 +577,10 @@ void main()
             const size_t eol = s.find('\n') + 1;
             return s.insert(eol, lodChunk ? "#define OBJECT_NORMALS 1\n#define GEOMORPH 1\n" : "#define OBJECT_NORMALS 0\n#define GEOMORPH 0\n");
         };
-        return { ShaderLanguage::GLSL, withDefine(vertex), withDefine(fragment),
+        // Parça shader'ı: atmosfer kütüphanesi #version'dan sonra (HLSL tür adları makroyla).
+        std::string fragmentSource = fragment;
+        fragmentSource.insert(fragmentSource.find('\n') + 1, std::string(AtmosphereGlslPrelude()) + AtmosphereGlslLut() + AtmosphereLibrarySource());
+        return { ShaderLanguage::GLSL, withDefine(vertex), withDefine(fragmentSource.c_str()),
             lodChunk ? "PBR Surface Shader, LOD chunk (GLSL)" : "PBR Surface Shader (GLSL)" };
     }
 

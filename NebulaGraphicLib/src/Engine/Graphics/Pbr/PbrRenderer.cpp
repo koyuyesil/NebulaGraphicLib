@@ -2,6 +2,7 @@
 
 #include "PbrShaders.h"
 #include "../../Assets/ImageLoader.h"
+#include "../../Math/Half.h"
 #include "../../Assets/ProceduralTextures.h"
 #include "../Mesh/LitMesh.h"
 
@@ -62,6 +63,32 @@ namespace Nebula::Pbr
             data[index * 4] = x; data[index * 4 + 1] = y; data[index * 4 + 2] = z; data[index * 4 + 3] = w;
         }
 
+        // 4×4 ters matris (çift duyarlık, kısmi pivotlu Gauss–Jordan). Girdi ve çıktı aynı düzende (sütun ana).
+        bool InvertMatrix(const float m[16], double out[16])
+        {
+            double a[4][8];
+            for (int r = 0; r < 4; ++r)
+                for (int c = 0; c < 4; ++c) { a[r][c] = m[c * 4 + r]; a[r][c + 4] = r == c ? 1.0 : 0.0; }
+            for (int col = 0; col < 4; ++col)
+            {
+                int pivot = col;
+                for (int r = col + 1; r < 4; ++r) if (std::fabs(a[r][col]) > std::fabs(a[pivot][col])) pivot = r;
+                if (std::fabs(a[pivot][col]) < 1e-300) return false;
+                if (pivot != col) for (int k = 0; k < 8; ++k) std::swap(a[col][k], a[pivot][k]);
+                const double inv = 1.0 / a[col][col];
+                for (int k = 0; k < 8; ++k) a[col][k] *= inv;
+                for (int r = 0; r < 4; ++r)
+                {
+                    if (r == col) continue;
+                    const double f = a[r][col];
+                    if (f != 0.0) for (int k = 0; k < 8; ++k) a[r][k] -= f * a[col][k];
+                }
+            }
+            for (int r = 0; r < 4; ++r)
+                for (int c = 0; c < 4; ++c) out[c * 4 + r] = a[r][c + 4];
+            return true;
+        }
+
         template <size_t N>
         void SetMatrix(std::array<float, N>& data, size_t index, const float m[16])
         {
@@ -83,6 +110,49 @@ namespace Nebula::Pbr
         out[2] = std::cos(el) * std::cos(az);
     }
 
+    void TransmittanceTexelToRMu(const AtmosphereSettings& s, int i, int j, double& r, double& mu)
+    {
+        // Bruneton 2017 GetRMuFromTransmittanceTextureUv: texel merkezi → birim aralık → (ρ, d) → (r, μ).
+        const double b = s.equatorialRadius, top = s.equatorialRadius + s.height;
+        const double xMu = (i + 0.5 - 0.5) / (AtmosphereLutWidth - 1.0);    // GetUnitRangeFromTextureCoord
+        const double xR = (j + 0.5 - 0.5) / (AtmosphereLutHeight - 1.0);
+        const double H = std::sqrt(s.height * (2.0 * b + s.height));
+        const double rho = H * xR;
+        r = std::sqrt(rho * rho + b * b);
+        const double dMin = top - r, dMax = rho + H;
+        const double d = dMin + xMu * (dMax - dMin);
+        mu = d == 0.0 ? 1.0 : std::clamp((H * H - rho * rho - d * d) / (2.0 * r * d), -1.0, 1.0);
+    }
+
+    void ComputeTransmittanceTable(const AtmosphereSettings& s, std::vector<float>& rgb)
+    {
+        const double b = s.equatorialRadius, top = s.equatorialRadius + s.height;
+        rgb.assign(size_t(AtmosphereLutWidth) * AtmosphereLutHeight * 3, 0.0f);
+        constexpr int Steps = 500;
+        for (int j = 0; j < AtmosphereLutHeight; ++j)
+            for (int i = 0; i < AtmosphereLutWidth; ++i)
+            {
+                double r, mu;
+                TransmittanceTexelToRMu(s, i, j, r, mu);
+                // Üst sınıra uzaklık: d = −rμ + √(r²(μ² − 1) + top²)
+                const double d = std::max(-r * mu + std::sqrt(std::max(r * r * (mu * mu - 1.0) + top * top, 0.0)), 0.0);
+                // ∫ρ ds, yamuk kuralı (Bruneton 2017 ComputeOpticalLengthToTopAtmosphereBoundary)
+                double odR = 0.0, odM = 0.0;
+                const double dx = d / Steps;
+                for (int k = 0; k <= Steps; ++k)
+                {
+                    const double t = k * dx;
+                    const double ri = std::sqrt(t * t + 2.0 * r * mu * t + r * r);
+                    const double h = ri - b;
+                    const double w = (k == 0 || k == Steps) ? 0.5 : 1.0;
+                    odR += w * std::exp(-h / s.rayleighHeight) * dx;
+                    odM += w * std::exp(-h / s.mieHeight) * dx;
+                }
+                float* out = &rgb[(size_t(j) * AtmosphereLutWidth + i) * 3];
+                for (int c = 0; c < 3; ++c) out[c] = float(std::exp(-(s.rayleigh[c] * odR + s.mieExtinction * odM)));
+            }
+    }
+
     void PbrRenderer::Initialize(Renderer& renderer)
     {
         const bool d3d = renderer.GetBackendType() == BackendType::DirectX11;
@@ -98,6 +168,7 @@ namespace Nebula::Pbr
         ShaderDescription chunkShadow = d3d ? CreateShadowShaderHLSL(true) : CreateShadowShaderGLSL(true);
         chunkShadow.inputLayout = { { VertexAttributeSemantic::Position, 0, 0, 3 }, { VertexAttributeSemantic::TexCoord2, 4, 10 * sizeof(float), 3 } };
         m_chunkShadowMaterial = renderer.CreateMaterial(renderer.CreateShader(chunkShadow));
+        m_skyShader = renderer.CreateShader(CreateAtmosphereSkyShader(d3d));
         m_shadowMap.reset();
         m_shadowMapSize = 0;
         m_stars.Initialize(renderer);
@@ -112,6 +183,8 @@ namespace Nebula::Pbr
         m_shadowMaterial.reset();
         m_chunkMaterial.reset();
         m_chunkShadowMaterial.reset();
+        m_skyShader.reset();
+        m_atmosphereTable.reset();
         m_shadowMapSize = 0;
     }
 
@@ -279,11 +352,90 @@ namespace Nebula::Pbr
         }
         frame.shadowMap = m_shadowsRendered ? m_shadowMap : nullptr;
 
+        // Atmosfer sabitleri (40..44): merkez çizim uzayında (çift duyarlıkla çıkarılır).
+        const AtmosphereSettings& atmo = m_frame.atmosphere;
+        float atmoVec[5][4] = {};
+        if (atmo.enabled)
+        {
+            atmoVec[0][0] = float(atmo.center[0] - m_frame.origin[0]);
+            atmoVec[0][1] = float(atmo.center[1] - m_frame.origin[1]);
+            atmoVec[0][2] = float(atmo.center[2] - m_frame.origin[2]);
+            atmoVec[0][3] = 1.0f;
+            atmoVec[1][0] = float(atmo.equatorialRadius);
+            atmoVec[1][1] = float(atmo.polarRadius);
+            atmoVec[1][2] = float(atmo.equatorialRadius + atmo.height);
+            atmoVec[1][3] = atmo.rayleighHeight;
+            atmoVec[2][0] = atmo.mieHeight;
+            atmoVec[2][1] = atmo.mieG;
+            atmoVec[2][2] = atmo.mieScattering;
+            atmoVec[2][3] = atmo.mieExtinction;
+            for (int k = 0; k < 3; ++k) { atmoVec[3][k] = atmo.rayleigh[k]; atmoVec[4][k] = atmo.pole[k]; }
+            for (int i = 0; i < 5; ++i) SetVec4(frame.data, 40 + i, atmoVec[i][0], atmoVec[i][1], atmoVec[i][2], atmoVec[i][3]);
+
+            // Geçirgenlik tablosu: yalnız tabloyu belirleyen parametreler değişince yeniden hesaplanır.
+            const std::array<double, 12> key = { atmo.equatorialRadius, double(atmo.height), double(atmo.rayleigh[0]),
+                double(atmo.rayleigh[1]), double(atmo.rayleigh[2]), double(atmo.rayleighHeight), double(atmo.mieExtinction),
+                double(atmo.mieHeight), 0, 0, 0, 1 };
+            if (!m_atmosphereTable || key != m_atmosphereTableKey)
+            {
+                std::vector<float> rgb;
+                ComputeTransmittanceTable(atmo, rgb);
+                TextureDescription td;
+                td.width = AtmosphereLutWidth;
+                td.height = AtmosphereLutHeight;
+                td.format = TextureFormat::RGBA16F;
+                td.generateMips = false;
+                td.clampToEdge = true;
+                td.debugName = "Atmosphere Transmittance";
+                td.pixels.resize(size_t(td.width) * td.height * 8);
+                for (size_t p = 0; p < size_t(td.width) * td.height; ++p)
+                {
+                    const uint16_t half[4] = { Nebula::FloatToHalf(rgb[p * 3]), Nebula::FloatToHalf(rgb[p * 3 + 1]), Nebula::FloatToHalf(rgb[p * 3 + 2]), Nebula::FloatToHalf(1.0f) };
+                    std::memcpy(td.pixels.data() + p * 8, half, 8);
+                }
+                m_atmosphereTable = renderer.CreateTexture(td);
+                m_atmosphereTableKey = key;
+            }
+            frame.atmosphere = m_atmosphereTable;
+        }
+
         // Gök küresi: yıldızlar sonsuz uzaklıkta; her şeyden önce, derinliksiz ve toplamalı çizilir (StarField.h).
         if (m_frame.stars.enabled)
         {
             m_stars.Draw(renderer, m_frame.stars);
             m_stats.stars = m_stars.Count();
+        }
+
+        // Atmosferin gökyüzü (O'Neil 2005 "SkyFromSpace"): arka plan (yıldızlar) önce geçirgenlikle süzülür, sonra içe
+        // saçılan ışık eklenir. Işın yönleri dört köşe ışınından afin (görüntü düzleminde doğrusal) elde edilir; köşeler
+        // görüş × izdüşüm matrisinin tersiyle çift duyarlıkla bulunur.
+        if (atmo.enabled && m_skyShader)
+        {
+            FullscreenPass pass;
+            pass.shader = m_skyShader;
+            pass.texture = m_atmosphereTable;
+            double inv[16];
+            if (InvertMatrix(m_frame.viewProjection, inv))
+            {
+                const double ndc[4][2] = { { -1, -1 }, { 1, -1 }, { -1, 1 }, { 1, 1 } };
+                for (int c = 0; c < 4; ++c)
+                {
+                    // Kırpma uzayında (x, y, 0, 1) → dünya (sütun ana)
+                    double p[4];
+                    for (int r = 0; r < 4; ++r) p[r] = inv[0 * 4 + r] * ndc[c][0] + inv[1 * 4 + r] * ndc[c][1] + inv[3 * 4 + r];
+                    for (int k = 0; k < 3; ++k) p[k] = p[k] / p[3] - m_frame.cameraPosition[k];
+                    SetVec4(pass.constants.data, c, float(p[0]), float(p[1]), float(p[2]), 0.0f);
+                }
+                for (int i = 0; i < 5; ++i) SetVec4(pass.constants.data, 5 + i, atmoVec[i][0], atmoVec[i][1], atmoVec[i][2], atmoVec[i][3]);
+                SetVec4(pass.constants.data, 10, dir[0], dir[1], dir[2], 0.0f);
+                SetVec4(pass.constants.data, 11, frame.data[40], frame.data[41], frame.data[42], 0.0f);
+                for (int mode = 0; mode < 2; ++mode)
+                {
+                    SetVec4(pass.constants.data, 4, m_frame.cameraPosition[0], m_frame.cameraPosition[1], m_frame.cameraPosition[2], float(mode));
+                    pass.blend = mode == 0 ? BlendMode::Multiply : BlendMode::Additive;
+                    renderer.DrawFullscreen(pass);
+                }
+            }
         }
 
         // Çoklu izdüşüm hacmi ("multi-frustum rendering", Cozzi & Ring, "3D Engine Design for Virtual Globes" §6.4):

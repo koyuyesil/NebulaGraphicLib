@@ -521,6 +521,26 @@ namespace NebulaApp
             if (!keep) e.trail.reset();
         }
 
+        void DrawAtmosphere(Nebula::Entity& e)
+        {
+            bool keep = true;
+            if (ImGui::CollapsingHeader("Atmosfer (Rayleigh + Mie)", &keep, ImGuiTreeNodeFlags_DefaultOpen))
+            {
+                Nebula::AtmosphereComponent& a = *e.atmosphere;
+                ImGui::InputDouble("Ekvator yarıçapı (m)", &a.equatorialRadius, 0.0, 0.0, "%.0f");
+                ImGui::InputDouble("Kutup yarıçapı (m)", &a.polarRadius, 0.0, 0.0, "%.0f");
+                ImGui::DragFloat("Üst sınır (m)", &a.height, 100.0f, 1000.0f, 1.0e6f, "%.0f");
+                ImGui::InputFloat3("Rayleigh βR (1/m)", a.rayleigh, "%.3e");
+                ImGui::DragFloat("Rayleigh ölçek yüksekliği (m)", &a.rayleighHeight, 10.0f, 100.0f, 1.0e5f, "%.0f");
+                ImGui::InputFloat("Mie saçılma (1/m)", &a.mieScattering, 0.0f, 0.0f, "%.3e");
+                ImGui::InputFloat("Mie sönüm (1/m)", &a.mieExtinction, 0.0f, 0.0f, "%.3e");
+                ImGui::DragFloat("Mie ölçek yüksekliği (m)", &a.mieHeight, 10.0f, 10.0f, 1.0e5f, "%.0f");
+                ImGui::SliderFloat("Mie g", &a.mieG, 0.0f, 0.99f);
+                ImGui::TextDisabled("Tek saçılma (Nishita 1993); cismin +Y ekseni kutup");
+            }
+            if (!keep) e.atmosphere.reset();
+        }
+
         void DrawOrbitLine(Nebula::Entity& e)
         {
             bool keep = true;
@@ -858,6 +878,7 @@ namespace NebulaApp
         if (e->rotator) DrawRotator(*e);
         if (e->trail) DrawTrail(*e);
         if (e->orbitLine) DrawOrbitLine(*e);
+        if (e->atmosphere) DrawAtmosphere(*e);
         if (e->cockpit) DrawCockpit(*e);
         if (e->thruster) DrawThruster(*e);
         if (e->marker) DrawMarker(*e);
@@ -878,6 +899,7 @@ namespace NebulaApp
             if (ImGui::MenuItem("Döndürücü (animasyon)", nullptr, false, !e->rotator)) e->rotator = Nebula::RotatorComponent{};
             if (ImGui::MenuItem("İz (yörünge çizgisi)", nullptr, false, !e->trail)) e->trail = Nebula::TrailComponent{};
             if (ImGui::MenuItem("Yörünge çizgisi", nullptr, false, !e->orbitLine)) e->orbitLine = Nebula::OrbitLineComponent{};
+            if (ImGui::MenuItem("Atmosfer", nullptr, false, !e->atmosphere)) e->atmosphere = Nebula::AtmosphereComponent{};
             if (ImGui::MenuItem("Kokpit (araç içi görünüm)", nullptr, false, !e->cockpit)) e->cockpit = Nebula::CockpitComponent{};
             if (ImGui::MenuItem("İtici alevi", nullptr, false, !e->thruster)) e->thruster = Nebula::ThrusterComponent{};
             if (ImGui::MenuItem("Nokta ışık", nullptr, false, !e->light)) e->light = Nebula::LightComponent{};

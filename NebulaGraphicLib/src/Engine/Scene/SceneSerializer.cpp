@@ -164,6 +164,14 @@ namespace Nebula
             o << "  orbitline " << Number(ol.color[0]) << " " << Number(ol.color[1]) << " " << Number(ol.color[2]) << " "
               << Number(ol.color[3]) << " " << ol.segments << "\n";
         }
+        if (e.atmosphere)
+        {
+            const AtmosphereComponent& a = *e.atmosphere;
+            o << "  atmosphere " << Number(a.equatorialRadius) << " " << Number(a.polarRadius) << " " << Number(a.height);
+            for (float x : a.rayleigh) o << " " << Number(x);
+            o << " " << Number(a.rayleighHeight) << " " << Number(a.mieScattering) << " " << Number(a.mieExtinction) << " "
+              << Number(a.mieHeight) << " " << Number(a.mieG) << "\n";
+        }
         if (e.cockpit)
         {
             const CockpitComponent& c = *e.cockpit;
@@ -412,6 +420,13 @@ namespace Nebula
             OrbitLineComponent ol;
             ok = static_cast<bool>(in >> ol.color[0] >> ol.color[1] >> ol.color[2] >> ol.color[3] >> ol.segments);
             e.orbitLine = ol;
+        }
+        else if (key == "atmosphere")
+        {
+            AtmosphereComponent a;
+            ok = static_cast<bool>(in >> a.equatorialRadius >> a.polarRadius >> a.height >> a.rayleigh[0] >> a.rayleigh[1] >> a.rayleigh[2]
+                >> a.rayleighHeight >> a.mieScattering >> a.mieExtinction >> a.mieHeight >> a.mieG);
+            e.atmosphere = a;
         }
         else if (key == "cockpit")
         {

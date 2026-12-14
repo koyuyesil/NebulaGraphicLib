@@ -131,13 +131,14 @@ namespace Nebula
         Microsoft::WRL::ComPtr<ID3D11SamplerState> g_shadowSampler;      // s2: gölge karşılaştırması (donanım 2×2 PCF)
         Microsoft::WRL::ComPtr<ID3D11SamplerState> g_materialClampSampler; // s3: malzeme, kenara sıkıştırma (öbek başına dokular)
         std::shared_ptr<RenderTarget> g_frameShadowMap;                   // t8
+        std::shared_ptr<Texture> g_frameAtmosphere;                       // t9
 
         // [aa][depthBias][cull]
         Microsoft::WRL::ComPtr<ID3D11RasterizerState> g_rasterizerStates[2][2][3];
         // DepthMode sırasıyla: TestWrite, TestOnly, Disabled
         Microsoft::WRL::ComPtr<ID3D11DepthStencilState> g_depthStates[3];
-        // BlendMode sırasıyla: Opaque, Alpha, Additive
-        Microsoft::WRL::ComPtr<ID3D11BlendState> g_blendStates[3];
+        // BlendMode sırasıyla: Opaque, Alpha, Additive, Multiply
+        Microsoft::WRL::ComPtr<ID3D11BlendState> g_blendStates[4];
 
         // Aktif render pass'in hedefi (ImGui gibi katmanlar durumu değiştirse de geri yüklenebilsin diye).
         ID3D11RenderTargetView* g_currentRtv = nullptr;
@@ -186,7 +187,7 @@ namespace Nebula
                     "ID3D11Device::CreateDepthStencilState failed.");
             }
 
-            for (int i = 0; i < 3; ++i)
+            for (int i = 0; i < 4; ++i)
             {
                 D3D11_BLEND_DESC bd{};
                 auto& rt = bd.RenderTarget[0];
@@ -198,6 +199,13 @@ namespace Nebula
                 rt.DestBlendAlpha = D3D11_BLEND_INV_SRC_ALPHA;
                 rt.SrcBlend = D3D11_BLEND_SRC_ALPHA;
                 rt.DestBlend = i == 1 ? D3D11_BLEND_INV_SRC_ALPHA : D3D11_BLEND_ONE;
+                if (i == 3)
+                {
+                    rt.SrcBlend = D3D11_BLEND_ZERO;
+                    rt.DestBlend = D3D11_BLEND_SRC_COLOR;
+                    rt.SrcBlendAlpha = D3D11_BLEND_ZERO;
+                    rt.DestBlendAlpha = D3D11_BLEND_ONE;
+                }
                 ThrowIfFailed(g_device->CreateBlendState(&bd, &g_blendStates[i]),
                     "ID3D11Device::CreateBlendState failed.");
             }
@@ -255,11 +263,11 @@ namespace Nebula
             }
         }
 
-        // Piksel shader'ın tüm doku yuvaları (malzeme t0..t5, gölge t8) çözülür: bir doku aynı anda okunup yazılamaz.
+        // Piksel shader'ın tüm doku yuvaları (malzeme t0..t5, gölge t8, atmosfer t9) çözülür: bir doku aynı anda okunup yazılamaz.
         void UnbindShaderResources()
         {
-            ID3D11ShaderResourceView* nullViews[ShadowMapSlot + 1] = {};
-            g_context->PSSetShaderResources(0, ShadowMapSlot + 1, nullViews);
+            ID3D11ShaderResourceView* nullViews[AtmosphereSlot + 1] = {};
+            g_context->PSSetShaderResources(0, AtmosphereSlot + 1, nullViews);
         }
 
         void BindCurrentTarget()
@@ -620,6 +628,9 @@ namespace Nebula
         g_context->VSSetConstantBuffers(0, 1, g_constantBuffer.GetAddressOf());
         g_context->PSSetConstantBuffers(0, 1, g_constantBuffer.GetAddressOf());
         g_context->PSSetShaderResources(0, FullscreenPass::MaxInputs, views);
+        ID3D11ShaderResourceView* extraView = pass.texture
+            ? std::static_pointer_cast<DirectX11TextureResource>(pass.texture->GetNativeResource())->shaderResourceView.Get() : nullptr;
+        g_context->PSSetShaderResources(FullscreenPass::MaxInputs, 1, &extraView);   // t2
         g_context->PSSetSamplers(0, 1, g_linearClampSampler.GetAddressOf());
         g_context->Draw(3, 0);
 
@@ -893,6 +904,9 @@ namespace Nebula
             if (rt->dsv.Get() != g_currentDsv) shadowView = rt->depthSrv.Get();
         }
         g_context->PSSetShaderResources(ShadowMapSlot, 1, &shadowView);
+        ID3D11ShaderResourceView* atmosphereView = g_frameAtmosphere
+            ? std::static_pointer_cast<DirectX11TextureResource>(g_frameAtmosphere->GetNativeResource())->shaderResourceView.Get() : nullptr;
+        g_context->PSSetShaderResources(AtmosphereSlot, 1, &atmosphereView);
 #endif
         for (const DrawCommand& command : commandBuffer.GetCommands())
         {
@@ -954,6 +968,7 @@ namespace Nebula
             g_context->Unmap(g_frameConstantBuffer.Get(), 0);
         }
         g_frameShadowMap = frame.shadowMap;
+        g_frameAtmosphere = frame.atmosphere;
 #else
         (void)frame;
 #endif
@@ -1022,6 +1037,7 @@ namespace Nebula
         if (g_context) g_context->ClearState();
         for (auto& a : g_rasterizerStates) for (auto& b : a) for (auto& s : b) s.Reset();
         g_frameShadowMap.reset();
+        g_frameAtmosphere.reset();
         g_frameConstantBuffer.Reset();
         g_materialSampler.Reset();
         g_shadowSampler.Reset();

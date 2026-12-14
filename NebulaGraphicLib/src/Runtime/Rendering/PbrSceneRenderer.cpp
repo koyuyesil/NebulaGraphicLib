@@ -173,6 +173,36 @@ namespace NebulaApp
         input.time = frame.time;
         input.lighting = LightingFrom(scene.environment);
 
+        // Atmosfer (AtmosphereComponent): kameraya en yakın atmosferli cisim; kutup cismin +Y ekseni.
+        {
+            const DVec3 eye = frame.origin + DVec3{ frame.cameraPosition.x, frame.cameraPosition.y, frame.cameraPosition.z };
+            double best = HUGE_VAL;
+            for (const Nebula::Entity& e : scene.Entities())
+            {
+                if (!e.active || !e.atmosphere) continue;
+                const Nebula::AtmosphereComponent& a = *e.atmosphere;
+                const DVec3 rel = e.transform.position - eye;
+                const double d = std::sqrt(rel.x * rel.x + rel.y * rel.y + rel.z * rel.z) - a.equatorialRadius;
+                if (d >= best) continue;
+                best = d;
+                Nebula::Pbr::AtmosphereSettings& s = input.atmosphere;
+                s.enabled = true;
+                s.center[0] = e.transform.position.x; s.center[1] = e.transform.position.y; s.center[2] = e.transform.position.z;
+                double R[9];
+                Nebula::RotationMatrix(e.transform, R);
+                for (int k = 0; k < 3; ++k) s.pole[k] = float(R[k * 3 + 1]);
+                s.equatorialRadius = a.equatorialRadius;
+                s.polarRadius = a.polarRadius;
+                s.height = a.height;
+                for (int k = 0; k < 3; ++k) s.rayleigh[k] = a.rayleigh[k];
+                s.rayleighHeight = a.rayleighHeight;
+                s.mieScattering = a.mieScattering;
+                s.mieExtinction = a.mieExtinction;
+                s.mieHeight = a.mieHeight;
+                s.mieG = a.mieG;
+            }
+        }
+
         // Nokta ışıklar: kameraya en yakın 8 tanesi (shader sınırı).
         struct Candidate { float distance2; Nebula::Pbr::PointLight light; };
         std::vector<Candidate> lights;

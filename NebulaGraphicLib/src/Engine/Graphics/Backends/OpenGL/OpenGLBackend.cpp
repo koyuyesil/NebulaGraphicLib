@@ -199,6 +199,7 @@ namespace Nebula
             case BlendMode::Opaque:   glDisable(GL_BLEND); break;
             case BlendMode::Alpha:    glEnable(GL_BLEND); glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA); break;
             case BlendMode::Additive: glEnable(GL_BLEND); glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE, GL_ONE, GL_ONE_MINUS_SRC_ALPHA); break;
+            case BlendMode::Multiply: glEnable(GL_BLEND); glBlendFuncSeparate(GL_ZERO, GL_SRC_COLOR, GL_ZERO, GL_ONE); break;
             }
         }
 #endif
@@ -527,6 +528,9 @@ namespace Nebula
             }
             glBindTexture(GL_TEXTURE_2D, texture);
         }
+        glActiveTexture(GL_TEXTURE0 + static_cast<GLenum>(FullscreenPass::MaxInputs));   // u_Tex2
+        glBindTexture(GL_TEXTURE_2D, pass.texture
+            ? std::static_pointer_cast<OpenGLTextureResource>(pass.texture->GetNativeResource())->texture : 0);
         glActiveTexture(GL_TEXTURE0);
 
         glBindVertexArray(m_emptyVertexArray);
@@ -762,6 +766,9 @@ namespace Nebula
             }
             glActiveTexture(GL_TEXTURE0 + ShadowMapSlot);
             glBindTexture(GL_TEXTURE_2D, shadowTexture);
+            glActiveTexture(GL_TEXTURE0 + AtmosphereSlot);
+            glBindTexture(GL_TEXTURE_2D, m_frame.atmosphere
+                ? std::static_pointer_cast<OpenGLTextureResource>(m_frame.atmosphere->GetNativeResource())->texture : 0);
             glActiveTexture(GL_TEXTURE0);
         }
 #endif
@@ -1010,6 +1017,8 @@ namespace Nebula
         }
         const GLint shadowLocation = glGetUniformLocation(resource->program, "u_ShadowMap");
         if (shadowLocation >= 0) glUniform1i(shadowLocation, static_cast<GLint>(ShadowMapSlot));
+        const GLint atmosphereLocation = glGetUniformLocation(resource->program, "u_AtmoLut");
+        if (atmosphereLocation >= 0) glUniform1i(atmosphereLocation, static_cast<GLint>(AtmosphereSlot));
         resource->frameLocation = glGetUniformLocation(resource->program, "u_Frame");
         glUseProgram(0);
 #endif

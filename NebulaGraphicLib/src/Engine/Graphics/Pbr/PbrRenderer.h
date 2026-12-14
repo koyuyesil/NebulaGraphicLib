@@ -17,6 +17,8 @@
 //   13    gölge: x = 1 / harita boyutu, y = normal ofseti (m), z = derinlik ofseti
 //   14    sis rengi (doğrusal), w = sis yoğunluğu ρ (1/m)
 //   16+2i nokta ışık i: xyz konum, w = menzil;  17+2i: doğrusal rgb × şiddet   (en çok 8)
+//   40..44 atmosfer (AtmosphereShaders.h): merkez + açık, (a, b, üst yarıçap, H_R), (H_M, g, βM saçılma, βM sönüm),
+//          βR, kutup ekseni
 
 #include "../Renderer/Renderer.h"
 #include "StarField.h"
@@ -104,6 +106,19 @@ namespace Nebula::Pbr
         float fogColor[3] = { 0.6f, 0.68f, 0.8f };   // sRGB
     };
 
+    // Gök cisminin atmosferi (Scene AtmosphereComponent'ten; AtmosphereShaders.h).
+    struct AtmosphereSettings
+    {
+        bool enabled = false;
+        double center[3] = { 0, 0, 0 };              // dünya konumu (çizim orijinine göre çevrilir)
+        float pole[3] = { 0, 1, 0 };                 // kutup ekseni (birim)
+        double equatorialRadius = 0.0, polarRadius = 0.0;
+        float height = 100000.0f;
+        float rayleigh[3] = { 0, 0, 0 };
+        float rayleighHeight = 8000.0f;
+        float mieScattering = 0.0f, mieExtinction = 0.0f, mieHeight = 1200.0f, mieG = 0.8f;
+    };
+
     struct FrameInput
     {
         float viewProjection[16] = {};
@@ -116,6 +131,7 @@ namespace Nebula::Pbr
         LightingSettings lighting;
         std::vector<PointLight> pointLights;
         StarSettings stars;                          // gök küresi yıldızları (uzak bölmeden önce çizilir)
+        AtmosphereSettings atmosphere;               // yıldızlardan sonra gökyüzü geçişi + yüzeylerde havadan perspektif
     };
 
     struct FrameStats
@@ -126,6 +142,13 @@ namespace Nebula::Pbr
         size_t stars = 0;
         float shadowRadius = 0.0f;
     };
+
+    // Atmosfer güneş geçirgenliği tablosu T(r, μ) (Bruneton & Neyret 2008; eşleme Bruneton 2017): genişlik μ,
+    // yükseklik r; satır ana, texel başına rgb. Küresel gezegen (alt yarıçap = ekvator yarıçapı a). Çift duyarlıkla,
+    // yamuk kuralıyla 500 adım. Gezegene çarpan ışınlar tabloda yoktur (shader'da ayrıca sınanır).
+    void ComputeTransmittanceTable(const AtmosphereSettings& atmosphere, std::vector<float>& rgb);
+    // Tablo texel'inin (i, j) temsil ettiği yarıçap ve μ (shader'daki eşlemenin tersi; test için).
+    void TransmittanceTexelToRMu(const AtmosphereSettings& atmosphere, int i, int j, double& r, double& mu);
 
     // sRGB → doğrusal (IEC 61966-2-1).
     float SrgbToLinear(float c);
@@ -157,6 +180,9 @@ namespace Nebula::Pbr
         std::shared_ptr<Material> m_shadowMaterial;
         std::shared_ptr<Material> m_chunkMaterial;        // LOD öbeği varyantı (nesne uzayı normal + geomorph)
         std::shared_ptr<Material> m_chunkShadowMaterial;  // gölge geçişi, geomorph
+        std::shared_ptr<Shader> m_skyShader;              // atmosfer gökyüzü geçişi (tam ekran)
+        std::shared_ptr<Texture> m_atmosphereTable;       // güneş geçirgenliği tablosu (parametreler değişince yeniden)
+        std::array<double, 12> m_atmosphereTableKey{};
         std::shared_ptr<RenderTarget> m_shadowMap;
         int m_shadowMapSize = 0;
         FrameInput m_frame;

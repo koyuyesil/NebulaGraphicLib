@@ -195,6 +195,25 @@ namespace Nebula
         int segments = 256;
     };
 
+    // Atmosfer (gök cismine bağlı): tek saçılmalı Rayleigh + Mie (Nishita ve ark. 1993, "Display of the Earth Taking
+    // into Account Atmospheric Scattering", SIGGRAPH; çizim yapısı O'Neil 2005, GPU Gems 2 böl. 16). Yoğunluk yüksekliğe
+    // üstel: ρ(h) = e^(−h/H). Katsayılar deniz seviyesinde (1/m). Varsayılanlar Dünya: Rayleigh βR = (5,802; 13,558;
+    // 33,1)·10⁻⁶ (680, 550, 440 nm), H_R = 8 km; Mie βM = 3,996·10⁻⁶ (sönüm 4,40·10⁻⁶), H_M = 1,2 km, g = 0,8 (Bruneton
+    // 2017, "A Qualitative and Quantitative Evaluation of 8 Clear Sky Models", TVCG; Hillaire 2020, EGSR). Yükseklik
+    // cismin elipsoidine göredir (ekvator ve kutup yarıçapı); cismin +Y ekseni kutuptur.
+    struct AtmosphereComponent
+    {
+        double equatorialRadius = 6378137.0;   // m
+        double polarRadius = 6356752.3;        // m
+        float height = 100000.0f;              // m: atmosferin üst sınırı (yoğunluk orada e⁻¹²)
+        float rayleigh[3] = { 5.802e-6f, 13.558e-6f, 33.1e-6f };
+        float rayleighHeight = 8000.0f;        // m
+        float mieScattering = 3.996e-6f;
+        float mieExtinction = 4.40e-6f;
+        float mieHeight = 1200.0f;             // m
+        float mieG = 0.8f;                     // Cornette–Shanks ileri saçılma
+    };
+
     // Araç içi görünüm (kokpit): gözün gövde eksenlerindeki konumu (m, ölçeksiz) ve bakış/yukarı yönleri (gövde ekseni).
     // Kamera bu noktaya oturur ve araçla birlikte döner; fareyle baş çevrilir (gövdeye göre sapma/yunuslama).
     struct CockpitComponent
@@ -288,6 +307,7 @@ namespace Nebula
         std::optional<ColliderComponent> collider;
         std::optional<TrailComponent> trail;
         std::optional<OrbitLineComponent> orbitLine;
+        std::optional<AtmosphereComponent> atmosphere;
         std::optional<CockpitComponent> cockpit;
         std::optional<ThrusterComponent> thruster;
         std::optional<PlayerControllerComponent> playerController;

@@ -43,6 +43,8 @@ namespace Nebula
                 Entity& e = scene.CreateEntity(info.name);
                 const float r = float(info.radius);
                 e.transform.scale = { r, r * float(info.polarRatio), r };
+                AtmosphereComponent atmosphere;
+                if (AtmosphereOf(body, info.radius, info.radius * info.polarRatio, atmosphere)) e.atmosphere = atmosphere;
                 e.meshRenderer = MeshRendererComponent{};
                 e.meshRenderer->mesh = "model:" + ModelPath(body);
                 e.meshRenderer->castShadows = false;
@@ -65,6 +67,15 @@ namespace Nebula
             }
         }
 
+        bool AtmosphereOf(Ephemeris::Body body, double a, double b, AtmosphereComponent& out)
+        {
+            if (body != Ephemeris::Body::Earth) return false;
+            out = AtmosphereComponent{};   // Dünya katsayıları (Scene.h: Bruneton 2017, Hillaire 2020)
+            out.equatorialRadius = a;
+            out.polarRadius = b;
+            return true;
+        }
+
         size_t AddCenterBody(Scene& scene, Ephemeris::Body body, const ColliderComponent& collider, const Geometry::DVec3& position,
             const std::string& colorMap, float roughness, bool orientFromDate, bool marker)
         {
@@ -78,6 +89,8 @@ namespace Nebula
                 e.rigidBody->useGravity = false;
                 e.rigidBody->mutualGravity = true;
                 e.collider = collider;
+                AtmosphereComponent atmosphere;
+                if (AtmosphereOf(body, collider.radius, collider.radius * info.polarRatio, atmosphere)) e.atmosphere = atmosphere;
                 if (orientFromDate)
                 {
                     e.celestial = CelestialBodyComponent{};

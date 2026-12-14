@@ -557,6 +557,11 @@ Runtime/UI/CelestialHud       gök cismi işaretleri (yakında yüzeyden irtifa)
 Engine/Scene TrailComponent   iz referans cisme göre saklanır; eğrilik uyarlamalı akışlı sadeleştirme (Opheim 1982), canlı baş
 Engine/Scene OrbitLineComponent  baskın çekiciye göre anlık Kepler koniği (SceneView çizer; Orbital/OrbitPath örnekler)
 Engine/Math/CelestialMath.h   ekvatoral → yerel ufuk dönüşümü (yıldızlar ve gök çerçevesi ortak)
+Engine/Scene AtmosphereComponent  gök cisminin atmosferi (elipsoit, Rayleigh/Mie katsayıları); CelestialBodies Dünya'ya ekler
+Engine/Graphics/Pbr/AtmosphereShaders.h  tek saçılma (Nishita 1993) HLSL/GLSL ortak gövde: yüzeyde havadan perspektif ve güneş
+                              geçirgenliği, yıldızlardan sonra tam ekran gökyüzü (Multiply T + Additive L_in; O'Neil 2005).
+                              Güneş geçirgenliği tablosu (Bruneton 2008) PbrRenderer'da CPU'da bir kez hesaplanır, kare dokusu
+                              t9 / u_AtmoLut. PbrSceneRenderer kameraya en yakın atmosferli cismi seçer (kare sabitleri 40..44)
 Engine/Core/ComputeBackend.h   Cpu | Gpu seçimi (Scene ve Physics ortak kullanır)
 Engine/Simulation/GpuGravity   fp64 compute (D3D11 cs_5_0 + GL 4.3); 1/√x Newton–Raphson ile çift duyarlıkta
 Runtime/Scene/GpuComputeBinding  GPU hesaplayıcısını grafik cihazının ömrüne bağlar (oyuncu ve düzenleyici)

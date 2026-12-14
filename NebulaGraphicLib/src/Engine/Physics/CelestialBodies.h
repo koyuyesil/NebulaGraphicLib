@@ -28,6 +28,10 @@ namespace Nebula
         // ColliderComponent::reliefFrame için (satır düzeni; sütunlar model eksenlerinin gövde çerçevesindeki halidir).
         void ModelToBodyFrame(double frame[9]);
 
+        // Atmosferi olan cisimler (şimdilik Dünya; AtmosphereComponent varsayılanları): a ekvator, b kutup yarıçapı.
+        // Atmosfersiz cisimde false. AddSkyBodies ve AddCenterBody bunu kendileri ekler.
+        bool AtmosphereOf(Ephemeris::Body body, double a, double b, AtmosphereComponent& out);
+
         // Merkez dışındaki bütün cisimler. withCollider: küre çarpıştırıcısı alacak cisimler (yarıçap = ölçek).
         void AddSkyBodies(Scene& scene, Ephemeris::Body center, std::initializer_list<Ephemeris::Body> withCollider = {});
 

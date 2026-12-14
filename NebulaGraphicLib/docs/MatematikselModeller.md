@@ -155,6 +155,12 @@ Sık geçen kaynakların kısaltmaları:
 | Bloom (13 dokunuş aşağı, çadır yukarı, Karis ortalaması) | `Engine/Graphics/PostProcess/PostProcessChain.h/.cpp` | Jimenez 2014, SIGGRAPH | |
 | ACES ton eşleme | `Engine/Graphics/PostProcess/PostProcessChain.cpp` | Narkowicz 2015 | yaklaşık (uydurma eğri) |
 | Reinhard ton eşleme | `Engine/Graphics/PostProcess/PostProcessChain.cpp` | Reinhard ve ark. 2002, denk. 3 | |
+| Atmosfer tek saçılma (Rayleigh + Mie, havadan perspektif, gökyüzü) | `Engine/Graphics/Pbr/AtmosphereShaders.h`, `PbrShaders.h` | Nishita ve ark. 1993; O'Neil 2005, GPU Gems 2 böl. 16 | |
+| Rayleigh ve Cornette–Shanks faz işlevleri | `Engine/Graphics/Pbr/AtmosphereShaders.h` | Rayleigh 1871; Cornette & Shanks 1992 | |
+| Dünya atmosfer katsayıları (βR, βM, H_R, H_M, g) | `Engine/Scene/Scene.h` (AtmosphereComponent) | Bruneton 2017 başvuru uygulaması; Hillaire 2020 | |
+| Güneş geçirgenliği tablosu T(r, μ) | `Engine/Graphics/Pbr/PbrRenderer.cpp` (ComputeTransmittanceTable), `AtmosphereShaders.h` | Bruneton & Neyret 2008; Bruneton 2017 eşlemesi | yaklaşık (onaylı): elipsoit, yüksekliği korunarak ekvator yarıçaplı küreye taşınır |
+| Kararlı ışın–küre kesişimi | `Engine/Graphics/Pbr/AtmosphereShaders.h` | Haines ve ark. 2019, *Ray Tracing Gems* böl. 7 | |
+| Tam ekran ışın yönü (ters görüş × izdüşüm) | `Engine/Graphics/Pbr/PbrRenderer.cpp` | RTR 4. bs. §4.7 | |
 | Yıldız kataloğu | `Engine/Graphics/Pbr/StarField.h` | Yale Bright Star Catalogue 5. bs. (Hoffleit & Warren 1991) | |
 | B−V → sıcaklık | `Engine/Graphics/Pbr/StarField.h` | Ballesteros 2012, EPL 97 | |
 | Planck → CIE XYZ → sRGB | `Engine/Graphics/Pbr/StarField.cpp`, `Engine/Simulation/BlackHoleRenderer.cpp` | Wyman, Sloan & Shirley 2013, JCGT 2(2); IEC 61966-2-1 | |
