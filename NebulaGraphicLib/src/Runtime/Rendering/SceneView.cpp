@@ -252,19 +252,23 @@ namespace NebulaApp
                     toScene(beams, lines);
                     submitLines(lines, BeamColor);
                     // Kesitler uzaklıkla soluklaşır (perspektifte sıklaşan uzak kesitler ekseni kalabalıklaştırmasın): yarı
-                    // genişliğin 20/80 katında üç kademe. Her L iki parça (4 köşe).
+                    // genişliğin 20/80 katında kademeler. Kameranın içinden geçtiği kesitler (köşesi 2w'den yakın) çizilmez,
+                    // 2w–4w arası soluk: yakın L kolları ekranı boydan boya keser, konum bilgisi vermez ("tunnel-in-the-sky"
+                    // göstergelerinde geçilen kapı gösterilmez; Grunwald 1984, J. Guidance 7(3)). Her L iki parça (4 köşe).
                     toScene(marks, lines);
-                    static const float MarkColors[3][4] = { { 1.0f, 0.8f, 0.4f, 0.75f }, { 1.0f, 0.8f, 0.4f, 0.4f }, { 1.0f, 0.8f, 0.4f, 0.18f } };
-                    std::vector<Vec3> bands[3];
+                    static const float MarkColors[4][4] = { { 1.0f, 0.8f, 0.4f, 0.3f }, { 1.0f, 0.8f, 0.4f, 0.75f }, { 1.0f, 0.8f, 0.4f, 0.4f },
+                        { 1.0f, 0.8f, 0.4f, 0.18f } };
+                    std::vector<Vec3> bands[4];
                     const float w = float(ot.halfWidth);
                     for (size_t i = 0; i + 3 < lines.size(); i += 4)
                     {
                         const Vec3& a = lines[i];
                         const float d = std::sqrt(a.x * a.x + a.y * a.y + a.z * a.z);
-                        const int band = d < 20.0f * w ? 0 : (d < 80.0f * w ? 1 : 2);
+                        if (d < 2.0f * w) continue;
+                        const int band = d < 4.0f * w ? 0 : (d < 20.0f * w ? 1 : (d < 80.0f * w ? 2 : 3));
                         bands[band].insert(bands[band].end(), lines.begin() + std::ptrdiff_t(i), lines.begin() + std::ptrdiff_t(i + 4));
                     }
-                    for (int b = 0; b < 3; ++b) submitLines(bands[b], MarkColors[b]);
+                    for (int b = 0; b < 4; ++b) submitLines(bands[b], MarkColors[b]);
                 }
             }
             if (plan.frames.size() > 1 && plan.tubeHalfWidth > 0.0)
