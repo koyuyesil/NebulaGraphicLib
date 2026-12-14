@@ -171,6 +171,10 @@ namespace Nebula
         m_host.setCockpitView = &HSetCockpitView;
         m_host.selectThrusters = &HSelectThrusters;
         m_host.setThrusterGroup = &HSetThrusterGroup;
+        m_host.setVehicleLimits = &HSetVehicleLimits;
+        m_host.setManeuverAssist = &HSetManeuverAssist;
+        m_host.getManeuverAssist = &HGetManeuverAssist;
+        m_host.tunnelScore = &HTunnelScore;
     }
 
     bool ScriptSystem::LoadModule(const std::string& dllPath, std::string* error)
@@ -607,6 +611,31 @@ namespace Nebula
         return s->m_pilot && s->m_scene && s->m_pilot->MakePlan(*s->m_scene, s->m_physicsTime) ? 1 : 0;
     }
     void ScriptSystem::HClearPlan(void* c) { if (Self(c)->m_pilot) Self(c)->m_pilot->ClearPlan(); }
+    void ScriptSystem::HSetVehicleLimits(void* c, double rcsAccel, double mainAccel, double deltaV, double maxRate)
+    {
+        if (PilotAssist* p = Self(c)->m_pilot)
+        {
+            p->limits.rcsAccel = rcsAccel; p->limits.mainAccel = mainAccel; p->limits.deltaV = deltaV; p->limits.maxRate = maxRate;
+        }
+    }
+    void ScriptSystem::HSetManeuverAssist(void* c, int on)
+    {
+        PilotAssist* p = Self(c)->m_pilot;
+        if (!p) return;
+        p->assist = on != 0;
+        if (!p->assist) p->ClearPlan();
+    }
+    int ScriptSystem::HGetManeuverAssist(void* c) { return Self(c)->m_pilot && Self(c)->m_pilot->assist ? 1 : 0; }
+    void ScriptSystem::HTunnelScore(void* c, NebulaTunnelScore* out)
+    {
+        *out = NebulaTunnelScore{};
+        const PilotAssist* p = Self(c)->m_pilot;
+        if (!p) return;
+        const TunnelScore& s = p->Score();
+        out->seconds = s.seconds; out->insideSeconds = s.insideSeconds; out->points = s.points;
+        out->rmsRatio = s.insideSeconds > 0.0 ? std::sqrt(s.sumSquares / s.insideSeconds) : 0.0;
+        out->offset = s.offset; out->inside = s.inside ? 1 : 0; out->tunnel = s.tunnel;
+    }
 
     int ScriptSystem::HRendezvousStart(void* c)
     {

@@ -145,7 +145,7 @@ int Run(int, char**)
                 Check(in == q.predictedInside.size() && worst < 1.0, "Δv uygulanınca sapma yolu tünelle çakışır (m)", worst, 1.0);
             }
             const int steps = int(tof * 60.0);
-            double minDist = 1e30, tMin = 0;
+            double minDist = 1e30, tMin = 0, atArrival = 0.0;
             for (int i = 0; i < steps + 600; ++i)
             {
                 if (i % 60 == 0) CelestialFrame::Update(sc, CelestialFrame::JulianDate(env, world.GetDiagnostics().time));
@@ -160,12 +160,85 @@ int Run(int, char**)
                 const Entity* a = sc.Find(craftId); const Entity* b = sc.Find(orionId);
                 const double d[3] = { a->transform.position.x-b->transform.position.x, a->transform.position.y-b->transform.position.y, a->transform.position.z-b->transform.position.z };
                 if (Len(d) < minDist) { minDist = Len(d); tMin = world.GetDiagnostics().time; }
+                if (i == steps) atArrival = Len(d);
             }
-            std::printf("    en yakın %.2f m, t = %.0f s (plan varışı %.0f s)\n", minDist, tMin, tof);
-            Check(minDist < 50.0, "planlı aktarım hedefe 50 m'den yakın geçer (yalnız Ay: iki cisim modeli fizikle aynı)", minDist, 50);
-            Check(std::fabs(tMin - tof) < 30.0, "en yakın an plan varışında (s)", std::fabs(tMin - tof), 30);
+            // Giriş noktası hedefin bekleme uzaklığı kadar gerisidir (aynı yörüngede, RendezvousSettings::holdDistance).
+            const double hold = pilot.RendezvousConfig().holdDistance;
+            std::printf("    varışta hedefe %.2f m (giriş noktası %.0f m geride), en yakın %.2f m, t = %.0f s (plan varışı %.0f s)\n",
+                atArrival, hold, minDist, tMin, tof);
+            Check(std::fabs(atArrival - hold) < 50.0, "varışta araç giriş noktasında: hedefin bekleme uzaklığı kadar gerisi (m)",
+                std::fabs(atArrival - hold), 50);
         }
     }
+    std::printf("[4] Araç sınırları, hedef yörünge tüneli ve tünel puanı\n");
+    {
+        Scene sc;
+        Entity& moon = sc.CreateEntity("Ay");
+        moon.transform.position = Geometry::DVec3{ 0.0, -R, 0.0 };
+        moon.rigidBody = RigidBodyComponent{}; moon.rigidBody->mass = mu / Scene::GravitationalConstant; moon.rigidBody->kinematic = true; moon.rigidBody->useGravity = false;
+        moon.collider = ColliderComponent{}; moon.collider->radius = float(R);
+        SceneEnvironment& env = sc.environment;
+        env.gravity[0] = env.gravity[1] = env.gravity[2] = 0; env.mutualGravity = true; env.gravityFrame = "Ay";
+        env.fixedTimeStep = 1.0 / 60.0; env.celestialFrame = true; env.epochJd = Epoch; env.siteLatitudeDeg = Lat; env.siteLongitudeDeg = Lon;
+        CelestialFrame::Update(sc, Epoch);
+        const double* w = env.frameOmega;
+        auto place = [&](Entity& e, double phase, double altitude) {
+            const double r = R + altitude, vc = std::sqrt(mu / r);
+            const double rv[3] = { 0.0, r * std::cos(phase), r * std::sin(phase) };
+            const double vv[3] = { 0.0, vc * std::sin(phase), -vc * std::cos(phase) };
+            double wr[3] = { w[1]*rv[2]-w[2]*rv[1], w[2]*rv[0]-w[0]*rv[2], w[0]*rv[1]-w[1]*rv[0] };
+            e.transform.position = Geometry::DVec3{ rv[0], rv[1] - R, rv[2] };
+            e.rigidBody = RigidBodyComponent{}; e.rigidBody->mass = 1000; e.rigidBody->useGravity = false;
+            for (int k=0;k<3;++k) e.rigidBody->velocity[k] = vv[k] - wr[k];
+        };
+        Entity& orion = sc.CreateEntity("Orion"); place(orion, 0.0, 100e3); orion.marker = MarkerComponent{};
+        // Araç 20 km alçakta ve 60 km geride: evreleme gerekir.
+        const EntityId orionId = orion.id;   // CreateEntity sonrası başvurular geçersizleşebilir: kimlikler saklanır
+        Entity& craft = sc.CreateEntity("Araç"); place(craft, 60000.0 / (R + 100e3), 80e3);
+        PilotAssist pilot; pilot.vehicle = craft.id;
+        pilot.Update(sc, 0.0);
+        pilot.target = orionId;
+        pilot.Update(sc, 0.0);
+        const OrbitTunnel::Tunnel& ot = pilot.TargetOrbit();
+        Check(ot.valid && std::fabs(ot.a - (R + 100e3)) < 1.0, "hedef yörünge tüneli kuruldu (a = R + 100 km)", ot.valid ? ot.a - R : 0.0, 100e3);
+        // Sınırsız plan Δv'si; sonra bütçe bunun yarısı: plan reddedilmeli.
+        Check(pilot.MakePlan(sc, 0.0), "sınırsız plan");
+        const double free = Len(pilot.Plan().dv) + Len(pilot.Plan().arrivalDv);
+        pilot.limits.rcsAccel = 0.6; pilot.limits.mainAccel = 2.5; pilot.limits.maxRate = 0.35;
+        pilot.limits.deltaV = 0.5 * free;
+        Check(!pilot.MakePlan(sc, 0.0), ("bütçe yetmezse plan yok: " + pilot.Notice()).c_str(), free, 0.5 * free);
+        pilot.limits.deltaV = 500.0;
+        const bool ok = pilot.MakePlan(sc, 0.0);
+        Check(ok, "sınırlar içinde plan");
+        if (ok)
+        {
+            const TransferPlan& p = pilot.Plan();
+            const double total = Len(p.dv) + Len(p.arrivalDv), tof = p.arrivalTime - p.departureTime;
+            std::printf("    Δv %.2f + %.2f m/s, %s, kalkış %.1f s sonra, itki %.1f s, uçuş %.0f s\n", Len(p.dv), Len(p.arrivalDv),
+                p.mainEngine ? "ana motor" : "RCS", p.departureTime, p.burnSeconds, tof);
+            Check(total <= 0.9 * 500.0, "toplam Δv bütçenin %90'ı içinde", total, 450);
+            const double accel = p.mainEngine ? 2.5 : 0.6;
+            Check(std::fabs(p.burnSeconds - Len(p.dv) / accel) < 0.05 * p.burnSeconds + 0.1 && p.burnSeconds <= 0.1 * tof,
+                "itki süresi = Δv / ivme ve uçuşun onda birinden kısa (s)", p.burnSeconds, 0.1 * tof);
+            Check(p.departureTime >= 0.5 * p.burnSeconds, "kalkış en erken itkinin yarı süresi sonra (dönme ve hazırlık)", p.departureTime, 0.5 * p.burnSeconds);
+        }
+        // Puan: Orion'un yörüngesinde 3 km geride uçan ikinci araç tünelin içinde (sapma ~0) → puan ≈ süre.
+        Entity& follower = sc.CreateEntity("İzleyici"); place(follower, 3000.0 / (R + 100e3), 100e3);
+        PilotAssist q; q.vehicle = follower.id;
+        q.Update(sc, 0.0);
+        q.target = orionId;
+        PhysicsWorld world;
+        for (int i = 0; i <= 1800; ++i)
+        {
+            if (i % 60 == 0) CelestialFrame::Update(sc, CelestialFrame::JulianDate(env, world.GetDiagnostics().time));
+            if (i % 30 == 0) q.Update(sc, world.GetDiagnostics().time);
+            world.Step(sc);
+        }
+        const TunnelScore& sc2 = q.Score();
+        std::printf("    izleyici: %.1f s ölçüldü, %.1f s içeride, puan %.2f, sapma %.3f m\n", sc2.seconds, sc2.insideSeconds, sc2.points, sc2.offset);
+        Check(sc2.tunnel == 2 && sc2.inside && std::fabs(sc2.points - 30.0) < 0.05, "yörünge tünelinde kusursuz geçiş: puan = süre", sc2.points, 30.0);
+    }
+
     std::printf("\nSonuç: %s (%d hata)\n", g_fail == 0 ? "TAMAM" : "BAŞARISIZ", g_fail);
     return g_fail ? 1 : 0;
 }

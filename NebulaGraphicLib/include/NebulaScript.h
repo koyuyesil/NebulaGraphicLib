@@ -92,6 +92,15 @@ extern "C"
         char message[96];                          // UTF-8
     };
 
+    // Tünel geçiş puanı (PilotAssist::TunnelScore; eğitim/ödül, arayüzde gösterilmez).
+    struct NebulaTunnelScore
+    {
+        double seconds, insideSeconds, points;   // ölçülen süre, tünel içinde geçen süre, puan (içeride dt·(1 − (d/w)²))
+        double rmsRatio;                         // içerideyken √(Σ dt (d/w)² / içeride süre)
+        double offset;                           // m: en yakın tünelin eksenine uzaklık
+        int inside, tunnel;                      // tunnel: 0 yok, 1 giriş rotası, 2 hedef yörüngesi
+    };
+
     // Otomatik yönelim girdisi: gövde → dünya dönüşü (satır düzeni), gövde açısal hızı, asal eylemsizlik, eksen başına en
     // büyük tork, gövdede itki ekseni. Çıkış: eksen başına tork komutu [−1, 1].
     struct NebulaAttitudeInput
@@ -211,6 +220,11 @@ extern "C"
         // komutundan (−1…1); grup düzeyi doğrudan (ör. 1: ana motor = gaz). Yalnız görsel.
         void (*selectThrusters)(void* context, NebulaEntity vehicle, NebulaVec3 translate, NebulaVec3 rotate);
         void (*setThrusterGroup)(void* context, NebulaEntity vehicle, int group, float level);
+        // Manevra yardımı (sürüm 5 eki): araç sınırları (0: sınırsız), dinamik manevra yardımı (oyuncu tuşu P), tünel puanı.
+        void (*setVehicleLimits)(void* context, double rcsAccel, double mainAccel, double deltaV, double maxRate);
+        void (*setManeuverAssist)(void* context, int on);
+        int (*getManeuverAssist)(void* context);
+        void (*tunnelScore)(void* context, NebulaTunnelScore* out);
     };
 }
 
@@ -390,6 +404,13 @@ namespace Nebula::Scripting
         void SetCockpitView(bool on) const { m_host->setCockpitView(m_host->context, on ? 1 : 0); }
         void SelectThrusters(const Vec3& translate, const Vec3& rotate) const { m_host->selectThrusters(m_host->context, Self().Id(), translate, rotate); }
         void SetThrusterGroup(int group, float level) const { m_host->setThrusterGroup(m_host->context, Self().Id(), group, level); }
+        void SetVehicleLimits(double rcsAccel, double mainAccel, double deltaV, double maxRate) const
+        {
+            m_host->setVehicleLimits(m_host->context, rcsAccel, mainAccel, deltaV, maxRate);
+        }
+        void SetManeuverAssist(bool on) const { m_host->setManeuverAssist(m_host->context, on ? 1 : 0); }
+        bool ManeuverAssist() const { return m_host->getManeuverAssist(m_host->context) != 0; }
+        NebulaTunnelScore TunnelScore() const { NebulaTunnelScore s{}; m_host->tunnelScore(m_host->context, &s); return s; }
         bool MakePlan() const { return m_host->makePlan(m_host->context) != 0; }
         void ClearPlan() const { m_host->clearPlan(m_host->context); }
         NebulaDVec3 PositionD() const { return Self().PositionD(); }

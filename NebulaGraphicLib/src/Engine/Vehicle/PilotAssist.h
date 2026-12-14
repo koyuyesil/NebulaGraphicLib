@@ -24,6 +24,7 @@
 #include "../Scripting/ScriptSystem.h"
 #include "RendezvousGuidance.h"
 #include "../Orbital/RouteTube.h"
+#include "../Orbital/OrbitTunnel.h"
 #include "../Orbital/RelativeMotion.h"
 
 #include <string>
@@ -97,9 +98,39 @@ namespace Nebula
         std::vector<RouteTube::Frame> frames;    // önerilen yolun dönmesi en az çerçeveleri (u: radyal, v: yanal)
         double tubeHalfWidth = 0.0;              // m (plan anında: başlangıç–varış uzaklığından, RouteTube::Settings)
         RouteTube::Offset vehicleOffset;         // aracın tünel eksenine göre sapması
-        double idealEpoch = 0.0;
+        double idealEpoch = 0.0;                 // = kalkış (birinci itki) anı
+        double planEpoch = 0.0;                  // planın kurulduğu an (kalkışa dek itkisiz yol)
+        double departureTime = 0.0;              // birinci itkinin ortası (fizik saati); öncesi dönme ve hazırlık
+        double coastR[3] = { 0, 0, 0 }, coastV[3] = { 0, 0, 0 };   // plan anındaki eylemsiz durum
+        double trailSeconds = 0.0;               // giriş noktası hedefin bu kadar saniye gerisi (aynı yörüngede)
+        double burnSeconds = 0.0;                // birinci itkinin süresi (sınırlardaki ivmeyle)
+        bool mainEngine = false;                 // birinci itki ana motorla mı (değilse RCS ötelemesi)
         double idealR[3] = { 0, 0, 0 }, idealV[3] = { 0, 0, 0 };   // merkez cisme göre eylemsiz (m, m/s)
         Geometry::DVec3 arrivalPoint{ 0, 0, 0 };
+    };
+
+    // Aracın manevra sınırları (betik her karede verir; 0: sınırsız / bilinmiyor). Plan bu sınırların dışındaki manevrayı
+    // önermez: toplam Δv ≤ deltaV, itki süresi = Δv / ivme, ana motor itkisinden önce itki ekseni Δv yönüne döndürülür.
+    struct VehicleLimits
+    {
+        double rcsAccel = 0.0;      // m/s²: öteleme iticileriyle (her yönde)
+        double mainAccel = 0.0;     // m/s²: ana motorla (gövde +Y)
+        double deltaV = 0.0;        // m/s: kalan yakıtın Δv'si
+        double maxRate = 0.0;       // rad/s: en büyük dönme hızı
+        double rcsBurnLimit = 60.0; // s: RCS ile bundan uzun itki yapılmaz (ana motora geçilir)
+    };
+
+    // Tünel geçiş puanı (eğitim ve ödül için; arayüzde gösterilmez). Her güncellemede araç giriş rotası tünelinin ya da
+    // hedef yörünge tünelinin içindeyse puan dt·(1 − (d/w)²) artar (d: tünel eksenine uzaklık, w: yarı genişlik).
+    struct TunnelScore
+    {
+        double seconds = 0.0;        // ölçülen süre (hedef ve tünel varken)
+        double insideSeconds = 0.0;
+        double points = 0.0;
+        double sumSquares = 0.0;     // Σ dt·(d/w)² (içerideyken)
+        bool inside = false;
+        double offset = 0.0;         // m: son ölçülen uzaklık (en yakın tünele)
+        int tunnel = 0;              // 0: yok, 1: giriş rotası, 2: hedef yörüngesi
     };
 
     struct AttitudeControlInput
@@ -164,12 +195,25 @@ namespace Nebula
         RendezvousSettings& RendezvousConfig() { return m_guidance.settings; }
         const RendezvousSettings& RendezvousConfig() const { return m_guidance.settings; }
         RouteTube::Settings tube;            // rota tüneli genişliği ve kesit aralığı
+        OrbitTunnel::Settings orbitTube;     // hedef yörünge tüneli
+        VehicleLimits limits;
+        // Dinamik manevra yardımı (P): plan yoksa ya da araç giriş tünelinden çıktıysa sınırlar içinde yeniden üretilir.
+        bool assist = false;
+        const OrbitTunnel::Tunnel& TargetOrbit() const { return m_targetOrbit; }
+        const TunnelScore& Score() const { return m_score; }
+        void ResetScore() { m_score = TunnelScore{}; m_scoreTime = -1.0; }
         // Kazanılacak hız (sahne eksenleri, m/s); otonom yaklaşma kapalıysa ya da itme gerekmiyorsa false.
         bool RendezvousCommand(double velocityToGain[3]) const;
 
     private:
         bool VehicleState(const Scene& scene, double jd, double r[3], double v[3]) const;
         void UpdatePlan(const Scene& scene, double time);
+        void UpdateTunnelsAndScore(const Scene& scene, double time);
+        OrbitTunnel::Tunnel m_targetOrbit;
+        EntityId m_targetOrbitOf = InvalidEntity;
+        TunnelScore m_score;
+        double m_scoreTime = -1.0;
+        double m_nextAssist = 0.0;
 
         RelativeState m_relative;
         OrbitSummary m_orbit;

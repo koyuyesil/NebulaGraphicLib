@@ -129,6 +129,11 @@ Sık geçen kaynakların kısaltmaları:
 | Geometrik ufuk çemberi: merkez C + (R²/d²)(E−C), ρ = R√(1−R²/d²) | `Runtime/UI/CelestialHud.cpp` | Cozzi & Ring §12.4.3 (ufuk konisi) | |
 | Rota tüneli: dönmesi en az çerçeve (çift yansıma) | `Engine/Orbital/RouteTube.h/.cpp` | Bishop 1975, Amer. Math. Monthly 82(3); Wang, Jüttler, Zheng & Liu 2008, ACM TOG 27(1), Alg. 1 | |
 | Tünel sapması: noktanın çoklu çizgiye izdüşümü | `Engine/Orbital/RouteTube.cpp` | Ericson §5.1.2 | |
+| Yörünge tüneli: elipse en yakın nokta, f(E) = (r(E) − q)·r′(E) = 0 için Newton | `Engine/Orbital/OrbitTunnel.cpp` | Eberly 2013, *Distance from a Point to an Ellipse* (Geometric Tools); Curtis §2.9, §3.4 | |
+| Yörünge tüneli çerçevesi: düzlemsel eğride dönmesi en az çerçeve = (n = t × W, W) | `Engine/Orbital/OrbitTunnel.cpp` | Bishop 1975, Amer. Math. Monthly 82(3) (düzlemsel eğride burulma sıfır) | |
+| Kameraya uyarlanmış eğri örnekleme: sehim s²/(8ρ) ≤ ε·d, d parçanın kameraya en yakın uzaklığı | `Engine/Orbital/OrbitTunnel.cpp`, yörünge çizgileri `Runtime/Rendering/SceneView.cpp` | Akenine-Möller ve ark., *Real-Time Rendering* 4. bas., §17.7 (ekran uzayı hatası); çember sehimi s²/(8ρ) | |
+| Sınırlı giriş manevrası: Lambert ızgarası + araç sınırları (Δv bütçesi %90, itki ≤ uçuşun %10'u, dönme süresi θ/ω) | `Engine/Vehicle/PilotAssist.cpp` (`MakePlan`) | Curtis §5.3 (Lambert), §6.2 (anlık itki varsayımı); Wie §7.3 (hız sınırlı dönüş) | |
+| Tünel geçiş puanı: Σ dt·(1 − (d/w)²) (içerideyken) | `Engine/Vehicle/PilotAssist.cpp` (`UpdateTunnelsAndScore`) | ikinci dereceden takip maliyeti; Bryson & Ho 1975, *Applied Optimal Control* §5 | eğitim ödülü |
 | Akışlı iz sadeleştirme (eğrilik uyarlamalı) | `Engine/Scene/Scene.h/.cpp` | Opheim 1982; Reumann & Witkam 1974 | |
 | Bloom (13 dokunuş aşağı, çadır yukarı, Karis ortalaması) | `Engine/Graphics/PostProcess/PostProcessChain.h/.cpp` | Jimenez 2014, SIGGRAPH | |
 | ACES ton eşleme | `Engine/Graphics/PostProcess/PostProcessChain.cpp` | Narkowicz 2015 | yaklaşık (uydurma eğri) |

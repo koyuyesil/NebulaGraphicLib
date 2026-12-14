@@ -176,6 +176,10 @@ namespace Nebula
         static void HSetCockpitView(void*, int);
         static void HSelectThrusters(void*, NebulaEntity, NebulaVec3, NebulaVec3);
         static void HSetThrusterGroup(void*, NebulaEntity, int, float);
+        static void HSetVehicleLimits(void*, double, double, double, double);
+        static void HSetManeuverAssist(void*, int);
+        static int HGetManeuverAssist(void*);
+        static void HTunnelScore(void*, NebulaTunnelScore*);
         ScriptHudItem& HudItem(const char* label);
         Entity* Resolve(NebulaEntity id) const;
 

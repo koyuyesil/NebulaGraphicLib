@@ -629,6 +629,17 @@ Engine/Orbital
 - Rota tüneli yarı genişliği, plan anındaki başlangıç–varış doğru uzaklığının oranıdır (`RouteTube::Settings`); yol boyu
   kullanılmaz, çünkü evreleme aktarımlarında yol çok uzun, hedeflenen sapma küçüktür.
 
+- `Engine/Orbital/OrbitTunnel`: hedefin yörüngesi için eylemsiz uzayda sabit, bir turluk tünel (kare kesit, köşe ışınları,
+  L işaretleri). En yakın nokta Newton ile, çerçeve düzlemsel dönmesi en az çerçeve. Kesitler E'de 2'nin kuvveti adımlarla
+  nicemlenir, böylece kamera kıpırdayınca kaymaz. Aynı modülün kameraya uyarlanmış eğri örneklemesi bütün yörünge çizgilerinde
+  kullanılır; çizgi cismin konumundan başlar ve cismin içinden geçer. Tünel bir tur sonra ya da hedef değişince yeniden kurulur.
+- Dinamik manevra yardımı (`PilotAssist::assist`, P / Shift+P, betikte `SetManeuverAssist`): giriş noktası hedefin bekleme
+  uzaklığı kadar gerisidir. Plan aracın sınırlarıyla (`VehicleLimits`: RCS ve ana motor ivmesi, kalan Δv, dönme hızı) kurulur.
+  Bütçeyi aşan ya da itkisi uçuşa göre uzun manevra önerilmez; ana motor gerekiyorsa kalkış dönme süresi kadar ertelenir.
+  Araç tünelden çıkarsa yeni durumdan yeniden planlanır. Sınırları betik bildirir (`SetVehicleLimits`).
+- Tünel puanı (`PilotAssist::Score`, betikte `TunnelScore`): en yakın tünele (giriş rotası ya da hedef yörüngesi) göre
+  içeride geçen süre ve Σ dt·(1 − (d/w)²). Eğitim ve ödül içindir, arayüzde gösterilmez.
+
 ## 26b) Kokpit görünümü ve arazi tesviyesi
 
 - `CockpitComponent` (Scene.h): gövde çerçevesinde göz noktası, bakış ve yukarı yönü, görüş açısı. `V` tuşu ya da betikten

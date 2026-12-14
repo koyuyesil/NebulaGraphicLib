@@ -171,8 +171,9 @@ namespace Nebula
         }
         if (keys.pressed[KeyP])
         {
-            if (shift) ClearPlan();
-            else MakePlan(scene, time);
+            // P: dinamik manevra yardımı açılır ve plan hemen kurulur; Shift+P: yardım kapanır, plan silinir.
+            if (shift) { assist = false; ClearPlan(); }
+            else { assist = true; MakePlan(scene, time); m_nextAssist = time + 5.0; }
         }
     }
 
@@ -293,6 +294,23 @@ namespace Nebula
         }
         else target = InvalidEntity;
         UpdatePlan(scene, time);
+        UpdateTunnelsAndScore(scene, time);
+        // Dinamik manevra yardımı: plan yoksa ya da kalkıştan sonra araç giriş tünelinden çıktıysa, aracın şimdiki durumundan
+        // ve sınırlarından yeni manevra üretilir (en sık 5 s'de bir; hedefe yakınken yanaşma evresi sürer).
+        if (assist && target != InvalidEntity && time >= m_nextAssist)
+        {
+            bool need = false;
+            if (m_plan.phase == PlanPhase::None)
+                need = !(m_relative.valid && m_relative.distance < ApproachDistance) && !m_guidance.Active();
+            else if (m_plan.phase == PlanPhase::Transfer && time > m_plan.departureTime + 0.5 * m_plan.burnSeconds + 10.0
+                     && m_plan.vehicleOffset.valid && !RouteTube::Inside(m_plan.vehicleOffset, m_plan.tubeHalfWidth))
+                need = true;
+            if (need)
+            {
+                MakePlan(scene, time);
+                m_nextAssist = time + 5.0;
+            }
+        }
 
         // Buluşma geometrisi ve otonom yaklaşma: araç ve hedef aynı baskın çekiciye göre (eylemsiz hız, sahne eksenleri)
         m_geometry = RendezvousGeometry{};
@@ -402,6 +420,72 @@ namespace Nebula
         }
     }
 
+    void PilotAssist::UpdateTunnelsAndScore(const Scene& scene, double time)
+    {
+        const Entity* center = CelestialFrame::FindCenter(scene);
+        const Entity* t = target != InvalidEntity ? scene.Find(target) : nullptr;
+        const double jd = CelestialFrame::JulianDate(scene.environment, time);
+        const CelestialFrame::FrameState f = CelestialFrame::FrameAt(scene.environment, jd);
+        // Hedef yörünge tüneli: bir tur için dondurulur; tur bitince ya da hedef değişince yeniden kurulur.
+        if (!t || !t->active || !center || !center->rigidBody)
+        {
+            m_targetOrbit = OrbitTunnel::Tunnel{};
+            m_targetOrbitOf = InvalidEntity;
+        }
+        else if (!m_targetOrbit.valid || m_targetOrbitOf != target || time < m_targetOrbit.epoch
+                 || time - m_targetOrbit.epoch >= m_targetOrbit.period || m_targetOrbit.halfWidth != orbitTube.halfWidth)
+        {
+            double rt[3], vt[3], ri[3], vi[3];
+            m_targetOrbit = OrbitTunnel::Tunnel{};
+            m_targetOrbitOf = target;
+            if (CelestialFrame::LocalState(scene, *t, jd, rt, vt))
+            {
+                CelestialFrame::LocalToInertial(f, rt, vt, ri, vi);
+                OrbitTunnel::Tunnel tunnel;
+                // Yalnız yüzeye değmeyen kapalı yörünge (yerberi arazinin üstünde).
+                if (OrbitTunnel::Build(Mu(*center), ri, vi, time, orbitTube.halfWidth, tunnel)
+                    && tunnel.a * (1.0 - tunnel.e) > CelestialFrame::SurfaceBound(*center))
+                    m_targetOrbit = tunnel;
+            }
+        }
+        // Puan: aracın en yakın tünele (giriş rotası ya da hedef yörüngesi; yarı genişliğe oranla) uzaklığı.
+        double dt = m_scoreTime >= 0.0 ? time - m_scoreTime : 0.0;
+        m_scoreTime = time;
+        if (dt < 0.0 || dt > 1.0) dt = 0.0;
+        m_score.tunnel = 0;
+        m_score.inside = false;
+        double ratio = HUGE_VAL;
+        if (m_plan.phase == PlanPhase::Transfer && m_plan.vehicleOffset.valid && !m_plan.vehicleOffset.beyondEnd && m_plan.tubeHalfWidth > 0.0)
+        {
+            ratio = m_plan.vehicleOffset.distance / m_plan.tubeHalfWidth;
+            m_score.tunnel = 1;
+            m_score.offset = m_plan.vehicleOffset.distance;
+            m_score.inside = RouteTube::Inside(m_plan.vehicleOffset, m_plan.tubeHalfWidth);
+        }
+        if (m_targetOrbit.valid && m_stateValid)
+        {
+            double ri[3], vi[3];
+            CelestialFrame::LocalToInertial(f, m_r, m_vSurface, ri, vi);
+            const OrbitTunnel::Offset o = OrbitTunnel::Project(m_targetOrbit, ri);
+            if (o.valid && o.distance / m_targetOrbit.halfWidth < ratio)
+            {
+                ratio = o.distance / m_targetOrbit.halfWidth;
+                m_score.tunnel = 2;
+                m_score.offset = o.distance;
+                m_score.inside = OrbitTunnel::Inside(o, m_targetOrbit.halfWidth);
+            }
+        }
+        if (m_score.tunnel == 0) return;
+        m_score.seconds += dt;
+        if (m_score.inside)
+        {
+            const double q = std::min(ratio * ratio, 1.0);
+            m_score.insideSeconds += dt;
+            m_score.points += dt * (1.0 - q);
+            m_score.sumSquares += dt * q;
+        }
+    }
+
     void PilotAssist::ClearPlan()
     {
         m_plan = TransferPlan{};
@@ -432,36 +516,103 @@ namespace Nebula
         Cross(c.r, c.v, normal);
         if (Len(normal) < 1e-6) Cross(s.r, s.v, normal);
 
-        double bestCost = HUGE_VAL, bestTof = 0.0;
+        // Giriş noktası: hedefin yörüngesinde, bekleme uzaklığı kadar gerisi (varışta hedefin trail saniye önceki yeri).
+        const double targetSpeed = Len(s.v);
+        const double trail = targetSpeed > 0.0 ? m_guidance.settings.holdDistance / targetSpeed : 0.0;
+        // İtki ekseni (gövde +Y) eylemsiz eksenlerde: ana motor itkisinden önce bu eksen Δv yönüne döndürülür.
+        double thrustAxis[3] = { 0.0, 0.0, 0.0 };
+        if (const Entity* self = scene.Find(vehicle))
+        {
+            double M[9];
+            RotationMatrix(self->transform, M);
+            const double yLocal[3] = { M[1], M[4], M[7] };
+            for (int k = 0; k < 3; ++k) thrustAxis[k] = f.toLocal[k] * yLocal[0] + f.toLocal[3 + k] * yLocal[1] + f.toLocal[6 + k] * yLocal[2];
+        }
+        // Birinci itkinin yürütülmesi: RCS (her yöne, dönmeden) ya da ana motor (önce dönme). Dönüş: hazırlık süresi
+        // (itkinin ortasına dek), itki süresi; olanaksızsa false.
+        auto execution = [&](const double dv[3], double& lead, double& burn, bool& main) {
+            const double m = Len(dv);
+            const VehicleLimits& L = limits;
+            main = false; lead = 0.0; burn = 0.0;
+            if (L.rcsAccel <= 0.0 && L.mainAccel <= 0.0) return true;   // sınır verilmemiş: anlık itki
+            if (L.rcsAccel > 0.0 && m / L.rcsAccel <= L.rcsBurnLimit) { burn = m / L.rcsAccel; lead = 0.5 * burn + 2.0; return true; }
+            if (L.mainAccel <= 0.0) return false;
+            main = true;
+            burn = m / L.mainAccel;
+            double angle = 0.0;
+            const double al = Len(thrustAxis);
+            if (al > 0.0 && m > 0.0) angle = std::acos(std::clamp(Dot(thrustAxis, dv) / (al * m), -1.0, 1.0));
+            const double slew = L.maxRate > 0.0 ? angle / L.maxRate * 1.5 + 5.0 : 0.0;   // hızlanma/yavaşlama payı ×1,5
+            lead = slew + 0.5 * burn;
+            return true;
+        };
+
+        double bestCost = HUGE_VAL, bestTof = 0.0, bestLead = 0.0, bestBurn = 0.0;
+        bool bestMain = false, anyGeometric = false;
         for (int i = 1; i <= 200; ++i)
         {
             const double tof = period * (0.005 * i);
             Kepler::State arrive;
-            if (!Kepler::Propagate(mu, s, tof, arrive)) continue;
+            if (!Kepler::Propagate(mu, s, tof - trail, arrive)) continue;
+            // İki geçiş: önce anlık itkiyle yön ve büyüklük, sonra hazırlık süresi kadar ileriden yeniden (yön az değişir).
+            double lead = 0.0, burn = 0.0;
+            bool main = false, ok = true;
+            Kepler::State c0 = c;
             double v1[3], v2[3];
-            if (!Lambert::Solve(mu, c.r, arrive.r, tof, normal, v1, v2)) continue;
-            // Yol boyunca yüzeye çarpma denetimi
+            for (int pass = 0; pass < 2 && ok; ++pass)
+            {
+                if (lead >= tof) { ok = false; break; }
+                if (lead > 0.0 && !Kepler::Propagate(mu, c, lead, c0)) { ok = false; break; }
+                double n0[3];
+                Cross(c0.r, c0.v, n0);
+                if (Len(n0) < 1e-6) for (int k = 0; k < 3; ++k) n0[k] = normal[k];
+                if (!Lambert::Solve(mu, c0.r, arrive.r, tof - lead, n0, v1, v2)) { ok = false; break; }
+                double d1[3];
+                for (int m = 0; m < 3; ++m) d1[m] = v1[m] - c0.v[m];
+                if (!execution(d1, lead, burn, main)) { ok = false; break; }
+            }
+            if (!ok) continue;
+            // Yol boyunca yüzeye çarpma denetimi (kalkışa dek itkisiz yol da)
             bool clear = true;
             Kepler::State k0;
-            for (int m = 0; m < 3; ++m) { k0.r[m] = c.r[m]; k0.v[m] = v1[m]; }
+            for (int m = 0; m < 3; ++m) { k0.r[m] = c0.r[m]; k0.v[m] = v1[m]; }
             for (int j = 1; j < 32 && clear; ++j)
             {
                 Kepler::State p;
-                if (!Kepler::Propagate(mu, k0, tof * j / 32.0, p) || Len(p.r) < minRadius) clear = false;
+                if (!Kepler::Propagate(mu, k0, (tof - lead) * j / 32.0, p) || Len(p.r) < minRadius) clear = false;
             }
             if (!clear) continue;
+            anyGeometric = true;
             double d1[3], d2[3];
-            for (int m = 0; m < 3; ++m) { d1[m] = v1[m] - c.v[m]; d2[m] = arrive.v[m] - v2[m]; }
+            for (int m = 0; m < 3; ++m) { d1[m] = v1[m] - c0.v[m]; d2[m] = arrive.v[m] - v2[m]; }
             const double cost = Len(d1) + Len(d2);
-            if (cost < bestCost) { bestCost = cost; bestTof = tof; }
+            // Aracın sınırları: toplam Δv bütçenin %90'ı içinde; itki, uçuşun onda birinden kısa (anlık itki varsayımı).
+            if (limits.deltaV > 0.0 && cost > 0.9 * limits.deltaV) continue;
+            if (burn > 0.1 * (tof - lead)) continue;
+            if (cost < bestCost) { bestCost = cost; bestTof = tof; bestLead = lead; bestBurn = burn; bestMain = main; }
         }
-        if (bestTof <= 0.0) { m_notice = "Uygun aktarım bulunamadı (yüzeye çarpıyor ya da tek turda erişilemiyor)."; return false; }
+        if (bestTof <= 0.0)
         {
-            Kepler::State arrive;
+            m_notice = anyGeometric ? "Aracın sınırları içinde manevra yok (Δv bütçesi ya da itki süresi)."
+                                    : "Uygun aktarım bulunamadı (yüzeye çarpıyor ya da tek turda erişilemiyor).";
+            return false;
+        }
+        {
+            Kepler::State arrive, c0 = c;
             double v1[3], v2[3];
-            if (!Kepler::Propagate(mu, s, bestTof, arrive) || !Lambert::Solve(mu, c.r, arrive.r, bestTof, normal, v1, v2)) return false;
-            m_plan.idealEpoch = time;
-            for (int k = 0; k < 3; ++k) { m_plan.idealR[k] = c.r[k]; m_plan.idealV[k] = v1[k]; }
+            if (bestLead > 0.0 && !Kepler::Propagate(mu, c, bestLead, c0)) return false;
+            double n0[3];
+            Cross(c0.r, c0.v, n0);
+            if (Len(n0) < 1e-6) for (int k = 0; k < 3; ++k) n0[k] = normal[k];
+            if (!Kepler::Propagate(mu, s, bestTof - trail, arrive) || !Lambert::Solve(mu, c0.r, arrive.r, bestTof - bestLead, n0, v1, v2)) return false;
+            m_plan.planEpoch = time;
+            for (int k = 0; k < 3; ++k) { m_plan.coastR[k] = c.r[k]; m_plan.coastV[k] = c.v[k]; }
+            m_plan.departureTime = time + bestLead;
+            m_plan.idealEpoch = m_plan.departureTime;
+            for (int k = 0; k < 3; ++k) { m_plan.idealR[k] = c0.r[k]; m_plan.idealV[k] = v1[k]; }
+            m_plan.trailSeconds = trail;
+            m_plan.burnSeconds = bestBurn;
+            m_plan.mainEngine = bestMain;
             // Tünel genişliği problemin ölçeğinden: başlangıç ile varış noktası arasındaki doğru uzaklık (yol boyu değil;
             // bir turluk evreleme aktarımında yol çok uzundur ama hedeflenen sapma küçüktür).
             const double chord[3] = { arrive.r[0] - c.r[0], arrive.r[1] - c.r[1], arrive.r[2] - c.r[2] };
@@ -503,14 +654,18 @@ namespace Nebula
         Kepler::State c, s, arrive;
         CelestialFrame::LocalToInertial(f, m_r, m_vSurface, c.r, c.v);
         CelestialFrame::LocalToInertial(f, rt, vt, s.r, s.v);
-        if (!Kepler::Propagate(mu, s, remaining, arrive)) return;
+        if (!Kepler::Propagate(mu, s, remaining - m_plan.trailSeconds, arrive)) return;
+        // Kalkıştan önce: itkisiz yolda kalkış anındaki durumdan; sonra: şimdiki durumdan düzeltme (Lambert güdümü).
+        const double lead = std::max(0.0, m_plan.departureTime - time);
+        Kepler::State c0 = c;
+        if (lead > 0.0 && !Kepler::Propagate(mu, c, lead, c0)) return;
         double normal[3], v1[3], v2[3];
-        Cross(c.r, c.v, normal);
+        Cross(c0.r, c0.v, normal);
         if (Len(normal) < 1e-6) Cross(s.r, s.v, normal);
-        if (!Lambert::Solve(mu, c.r, arrive.r, remaining, normal, v1, v2)) return;   // önceki Δv kalır
+        if (!Lambert::Solve(mu, c0.r, arrive.r, remaining - lead, normal, v1, v2)) return;   // önceki Δv kalır
         double dvi[3], dva[3];
-        for (int k = 0; k < 3; ++k) { dvi[k] = v1[k] - c.v[k]; dva[k] = arrive.v[k] - v2[k]; }
-        CelestialMath::Apply(f.toLocal, dvi, m_plan.dv);
+        for (int k = 0; k < 3; ++k) { dvi[k] = v1[k] - c0.v[k]; dva[k] = arrive.v[k] - v2[k]; }
+        CelestialMath::Apply(CelestialFrame::OrientationAt(env, jd + lead / 86400.0).toLocal, dvi, m_plan.dv);
         const double jdArrive = jd + remaining / 86400.0;
         const CelestialFrame::FrameState fa = CelestialFrame::OrientationAt(env, jdArrive);
         CelestialMath::Apply(fa.toLocal, dva, m_plan.arrivalDv);
@@ -522,16 +677,21 @@ namespace Nebula
         m_plan.route.clear();
         m_plan.predicted.clear();
         m_plan.predictedInside.clear();
-        Kepler::State ideal0;
-        for (int k = 0; k < 3; ++k) { ideal0.r[k] = m_plan.idealR[k]; ideal0.v[k] = m_plan.idealV[k]; }
-        const double span = m_plan.arrivalTime - m_plan.idealEpoch;
+        Kepler::State ideal0, coast0;
+        for (int k = 0; k < 3; ++k)
+        {
+            ideal0.r[k] = m_plan.idealR[k]; ideal0.v[k] = m_plan.idealV[k];
+            coast0.r[k] = m_plan.coastR[k]; coast0.v[k] = m_plan.coastV[k];
+        }
+        const double span = m_plan.arrivalTime - m_plan.planEpoch;
         for (int j = 0; j <= Samples; ++j)
         {
             double l[3];
-            const double ti = span * j / Samples;   // plan anından
+            const double T = m_plan.planEpoch + span * j / Samples;   // plan anından varışa
             Kepler::State p;
-            if (!Kepler::Propagate(mu, ideal0, ti, p)) break;
-            const CelestialFrame::FrameState fi = CelestialFrame::OrientationAt(env, jd + (m_plan.idealEpoch + ti - time) / 86400.0);
+            const bool coasting = T < m_plan.departureTime;
+            if (!Kepler::Propagate(mu, coasting ? coast0 : ideal0, coasting ? T - m_plan.planEpoch : T - m_plan.idealEpoch, p)) break;
+            const CelestialFrame::FrameState fi = CelestialFrame::OrientationAt(env, jd + (T - time) / 86400.0);
             CelestialMath::Apply(fi.toLocal, p.r, l);
             m_plan.route.push_back(Geometry::DVec3{ cp.x + l[0], cp.y + l[1], cp.z + l[2] });
             const double dt = remaining * j / Samples;   // şimdiden

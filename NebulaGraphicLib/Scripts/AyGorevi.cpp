@@ -224,6 +224,12 @@ public:
         m_throttle = throttle;
         m_translate = translate;
         m_rcsLoad = rcsLoad;
+        // Manevra yardımına aracın sınırları: öteleme ve ana motor ivmesi, kalan Δv (Ciolkovski), en büyük dönme hızı.
+        {
+            const double mass = m_a.dryMass + m_fuel;
+            const double dvLeft = DeveloperMode() ? 0.0 : m_a.isp * G0 * std::log(mass / m_a.dryMass);
+            SetVehicleLimits(TranslateThrust / mass, m_a.maxThrust / mass, DeveloperMode() ? 0.0 : std::max(dvLeft, 1e-3), 0.35);
+        }
         // Alevler (motor modülü Engine/Vehicle/Thrusters): ana motor gazla, RCS öteleme ve dönme komutundan seçilir.
         SetThrusterGroup(1, m_done ? 0.0f : throttle);
         SelectThrusters(m_done ? Vec3{ 0, 0, 0 } : translate, m_done ? Vec3{ 0, 0, 0 } : Vec3{ u[0], u[1], u[2] });

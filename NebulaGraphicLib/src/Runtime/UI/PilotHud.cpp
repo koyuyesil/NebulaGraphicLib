@@ -432,10 +432,15 @@ namespace NebulaApp
             list->AddLine(ImVec2(pl.a.x + 4, cy), ImVec2(pl.b.x - 4, cy), Fade(VBarC, 0.5f), 1.0f);
             list->AddLine(ImVec2(cx, pl.a.y + 16 * dpi), ImVec2(cx, pl.b.y - 4), Fade(vertCol, 0.5f), 1.0f);
             SmallText(list, ImVec2(pl.b.x - 46.0f * dpi, cy + 2.0f), VBarC, "ileri");
-            SmallText(list, ImVec2(cx + 4.0f, pl.a.y + 16.0f * dpi), vertCol, pl.verticalAxis == 0 ? "yukarı" : "normal");
+            SmallText(list, ImVec2(cx + 4.0f, pl.a.y + 16.0f * dpi), vertCol, pl.verticalAxis == 0 ? "yukarı" : "yan (yörünge normali)");
             char sb[40];
             std::snprintf(sb, sizeof sb, "◯ %s", Distance(pl.scale).c_str());
             SmallText(list, ImVec2(pl.a.x + 6.0f * dpi, pl.b.y - 18.0f * dpi), Muted, sb);
+            // Gösterge: hedef merkezde sabit; sarı nokta araç (çizgi: 60 s sonraki yeri), açık mavi eğri itkisiz kalınırsa
+            // bir turluk göreli yol, yeşil koni yaklaşma koridoru.
+            SmallText(list, ImVec2(pl.a.x + 6.0f * dpi, pl.a.y + 16.0f * dpi), Muted, "merkez: hedef");
+            SmallText(list, ImVec2(pl.a.x + 6.0f * dpi, pl.a.y + 30.0f * dpi), IM_COL32(255, 210, 60, 255), "\xE2\x97\x8F sen");
+            SmallText(list, ImVec2(pl.a.x + 6.0f * dpi, pl.a.y + 44.0f * dpi), Fade(Prograde, 0.85f), "itkisiz yolun");
 
             // Yaklaşma koridoru: −V-bar boyunca ±10° (yan görünümde) ve bekleme noktası
             if (pl.verticalAxis == 0 || pl.verticalAxis == 2)
@@ -760,7 +765,14 @@ namespace NebulaApp
                 const TransferPlan& p = pilot.Plan();
                 if (p.phase == PlanPhase::Transfer)
                 {
-                    std::snprintf(b, sizeof b, "PLAN  Δv %.1f m/s   varış %s   varışta %.1f m/s", Len(p.dv), Clock(p.arrivalTime - physicsTime).c_str(), Len(p.arrivalDv));
+                    const double toBurn = p.departureTime - physicsTime;
+                    const char* engine = p.mainEngine ? "ana motor" : "RCS öteleme";
+                    if (toBurn > 0.0)
+                        std::snprintf(b, sizeof b, "%sMANEVRA  %s sonra %s ile Δv %.1f m/s (%.0f s)   varış %s", pilot.assist ? "YARDIM · " : "",
+                            Clock(toBurn).c_str(), engine, Len(p.dv), p.burnSeconds, Clock(p.arrivalTime - physicsTime).c_str());
+                    else
+                        std::snprintf(b, sizeof b, "%sPLAN  düzeltme Δv %.1f m/s (%s)   varış %s   varışta %.1f m/s", pilot.assist ? "YARDIM · " : "",
+                            Len(p.dv), engine, Clock(p.arrivalTime - physicsTime).c_str(), Len(p.arrivalDv));
                     lines.emplace_back(b, ManeuverC);
                     if (p.vehicleOffset.valid && p.tubeHalfWidth > 0.0)
                     {
@@ -787,7 +799,7 @@ namespace NebulaApp
                     std::snprintf(b, sizeof b, "ara noktaya %s   v_g %.2f m/s   (O: durdur)", Clock(rv.timeToWaypoint).c_str(), Len(rv.velocityToGain));
                     lines.emplace_back(b, Muted);
                 }
-                else lines.emplace_back("P plan  ·  O otonom yaklaşma ve kenetlenme", Muted);
+                else lines.emplace_back("P manevra yardımı (Shift+P kapat)  ·  O otonom yaklaşma ve kenetlenme", Muted);
             }
             else lines.emplace_back("Tab: hedef seç", Muted);
             if (!pilot.Notice().empty()) lines.emplace_back(pilot.Notice(), Warn);
@@ -833,10 +845,10 @@ namespace NebulaApp
             const float ph = std::min(0.24f * size.y, rightW * 0.62f);
             const Nebula::RendezvousSettings& cfg = pilot.RendezvousConfig();
             LvlhPlot side{ ImVec2(rightX, rightY), ImVec2(rightX + rightW, rightY + ph), scale, 0 };
-            DrawLvlhPlot(list, side, geo, rv, gainL, haveGain, cfg, "YAN GÖRÜNÜM  (V-bar · R-bar)", dpi);
+            DrawLvlhPlot(list, side, geo, rv, gainL, haveGain, cfg, "HEDEFE GÖRE KONUM: YANDAN", dpi);
             rightY += ph + 6.0f * dpi;
             LvlhPlot topv{ ImVec2(rightX, rightY), ImVec2(rightX + rightW, rightY + ph), scale, 2 };
-            DrawLvlhPlot(list, topv, geo, rv, gainL, haveGain, cfg, "ÜST GÖRÜNÜM  (V-bar · H-bar)", dpi);
+            DrawLvlhPlot(list, topv, geo, rv, gainL, haveGain, cfg, "HEDEFE GÖRE KONUM: ÜSTTEN", dpi);
             rightY += ph + 6.0f * dpi;
 
             // ================= Sol alt: yörünge parametre eşleştirme =================

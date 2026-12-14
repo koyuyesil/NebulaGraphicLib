@@ -1063,14 +1063,7 @@ namespace NebulaApp
                 body.rigidBody->mutualGravity = true;
                 body.collider = Nebula::ColliderComponent{};
                 body.collider->radius = BodyRadius;
-                // İz Ay'a göre saklanır (gök çerçevesi Ay'la döndüğü için yüzeye göre yol: her yörüngede Ay'ın dönmesi
-                // kadar kayarak uzar). Eğrilik uyarlamalı örnekleme ε = 5·10⁻⁶·r: alçak yörüngede ~9 m sapma, tur başına
-                // ~1000 nokta; 8000 nokta ≈ 8 tur (UpdateTrails).
-                body.trail = Nebula::TrailComponent{};
-                body.trail->maxPoints = 8000;
-                body.trail->minSpacing = 0.5f;
-                body.trail->curveTolerance = 5e-6f;
-                body.trail->reference = "Ay";
+                // İz yok: geçmiş yol yerine yörünge çizgisi (gelecek) ve hedef yörünge tüneli gösterilir.
                 body.orbitLine = Nebula::OrbitLineComponent{};
                 body.orbitLine->color[0] = 0.4f; body.orbitLine->color[1] = 1.0f; body.orbitLine->color[2] = 0.6f; body.orbitLine->color[3] = 0.55f;
                 // Kokpit: ön pencerelerin (y 0,55–0,85, ön yüz −Z) hemen önünde; bakış öne ve 15° aşağı (iniş görüşü).

@@ -3,6 +3,7 @@
 #include "../Core/Paths.h"
 #include "../../Engine/Orbital/OrbitPath.h"
 #include "../../Engine/Orbital/RouteTube.h"
+#include "../../Engine/Orbital/OrbitTunnel.h"
 #include "../../Engine/Vehicle/PilotAssist.h"
 #include "../../Engine/Physics/CelestialFrame.h"
 
@@ -179,17 +180,38 @@ namespace NebulaApp
                     double r[3], v[3];
                     CF::OrbitState s;
                     if (!CF::LocalState(scene, e, jd, r, v) || !CF::OrbitStateAt(scene, list, f, r, v, s)) continue;
-                    // Etki alanı dışına taşan kol çizilmez (yamalı konik: orada başka cisim baskın).
-                    const double soi = s.soi > 0.0 ? s.soi : 0.0;
-                    if (!Nebula::OrbitPath::SampleConic(s.gm, s.r, s.v, std::max(e.orbitLine->segments, 8), soi, conic)) continue;
+                    // Hedefin yörüngesi tünel olarak çizilir (aşağıda): çizgi tekrarlanmaz.
+                    if (p.pilot && e.id == p.pilot->target && p.pilot->TargetOrbit().valid) continue;
                     const DVec3 origin = DVec3{ s.attractorPosition[0], s.attractorPosition[1], s.attractorPosition[2] } - eye;
                     std::vector<Vec3> segments;
-                    segments.reserve(conic.size() * 2);
-                    for (size_t i = 1; i < conic.size(); ++i)
+                    // Elips: kameraya uyarlanmış örnekleme (OrbitTunnel::AdaptivePolyline), cismin kendi konumundan başlar; yakında
+                    // sehim < 4·10⁻⁴ × uzaklık, çizgi cismin içinden geçer. Kaçış yörüngesi: eşit aralıklı, etki alanına dek.
+                    Nebula::OrbitTunnel::Tunnel ellipse;
+                    if (Nebula::OrbitTunnel::Build(s.gm, s.r, s.v, 0.0, 0.0, ellipse))
                     {
-                        segments.push_back(ToFloat(DVec3{ conic[i - 1].x, conic[i - 1].y, conic[i - 1].z } + origin));
-                        segments.push_back(ToFloat(DVec3{ conic[i].x, conic[i].y, conic[i].z } + origin));
+                        const double cameraRel[3] = { -origin.x, -origin.y, -origin.z };
+                        std::vector<double> pts;
+                        Nebula::OrbitTunnel::AdaptivePolyline(ellipse, Nebula::OrbitTunnel::Project(ellipse, s.r).E, cameraRel, 4e-4, pts);
+                        segments.reserve(pts.size() * 2 / 3);
+                        for (size_t i = 3; i + 2 < pts.size(); i += 3)
+                        {
+                            segments.push_back(ToFloat(DVec3{ pts[i - 3], pts[i - 2], pts[i - 1] } + origin));
+                            segments.push_back(ToFloat(DVec3{ pts[i], pts[i + 1], pts[i + 2] } + origin));
+                        }
                     }
+                    else
+                    {
+                        // Etki alanı dışına taşan kol çizilmez (yamalı konik: orada başka cisim baskın).
+                        const double soi = s.soi > 0.0 ? s.soi : 0.0;
+                        if (!Nebula::OrbitPath::SampleConic(s.gm, s.r, s.v, std::max(e.orbitLine->segments, 8), soi, conic)) continue;
+                        segments.reserve(conic.size() * 2);
+                        for (size_t i = 1; i < conic.size(); ++i)
+                        {
+                            segments.push_back(ToFloat(DVec3{ conic[i - 1].x, conic[i - 1].y, conic[i - 1].z } + origin));
+                            segments.push_back(ToFloat(DVec3{ conic[i].x, conic[i].y, conic[i].z } + origin));
+                        }
+                    }
+                    if (segments.empty()) continue;
                     auto mesh = renderer.CreateMesh(BuildLineMesh(segments));
                     DrawParams d;
                     d.colorA = e.orbitLine->color;
@@ -212,6 +234,51 @@ namespace NebulaApp
                 d.alpha = color[3];
                 renderer.Submit(mesh, m_material, BuildConstants(p.frame, d), { Nebula::DepthMode::TestOnly, Nebula::BlendMode::Alpha, false });
             };
+            // Hedef yörünge tüneli (Orbital/OrbitTunnel.h): eylemsiz uzayda sabit, bir tur; köşelerde hafif ışınlar, kesitlerde
+            // L işaretleri. Merkez cismin bu anki yönelimiyle sahneye taşınır.
+            if (const Nebula::OrbitTunnel::Tunnel& ot = p.pilot->TargetOrbit(); ot.valid && scene.environment.celestialFrame)
+            {
+                if (const Nebula::Entity* center = Nebula::CelestialFrame::FindCenter(scene))
+                {
+                    namespace CF = Nebula::CelestialFrame;
+                    const CF::FrameState f = CF::FrameAt(scene.environment, CF::JulianDate(scene.environment, p.simulationTime));
+                    const double* R = f.toLocal;
+                    const DVec3 c = center->transform.position;
+                    const DVec3 rel = eye - c;
+                    const double cameraInertial[3] = { R[0] * rel.x + R[3] * rel.y + R[6] * rel.z, R[1] * rel.x + R[4] * rel.y + R[7] * rel.z,
+                        R[2] * rel.x + R[5] * rel.y + R[8] * rel.z };
+                    std::vector<double> beams, marks;
+                    Nebula::OrbitTunnel::Geometry(ot, p.pilot->orbitTube, cameraInertial, beams, marks);
+                    auto toScene = [&](const std::vector<double>& in, std::vector<Vec3>& out) {
+                        out.clear();
+                        out.reserve(in.size() / 3);
+                        for (size_t i = 0; i + 2 < in.size(); i += 3)
+                        {
+                            const double x = in[i], y = in[i + 1], z = in[i + 2];
+                            const DVec3 w{ c.x + R[0] * x + R[1] * y + R[2] * z, c.y + R[3] * x + R[4] * y + R[5] * z, c.z + R[6] * x + R[7] * y + R[8] * z };
+                            out.push_back(ToFloat(w - eye));
+                        }
+                    };
+                    static const float BeamColor[4] = { 1.0f, 0.78f, 0.35f, 0.16f };
+                    std::vector<Vec3> lines;
+                    toScene(beams, lines);
+                    submitLines(lines, BeamColor);
+                    // Kesitler uzaklıkla soluklaşır (perspektifte sıklaşan uzak kesitler ekseni kalabalıklaştırmasın): yarı
+                    // genişliğin 20/80 katında üç kademe. Her L iki parça (4 köşe).
+                    toScene(marks, lines);
+                    static const float MarkColors[3][4] = { { 1.0f, 0.8f, 0.4f, 0.75f }, { 1.0f, 0.8f, 0.4f, 0.4f }, { 1.0f, 0.8f, 0.4f, 0.18f } };
+                    std::vector<Vec3> bands[3];
+                    const float w = float(ot.halfWidth);
+                    for (size_t i = 0; i + 3 < lines.size(); i += 4)
+                    {
+                        const Vec3& a = lines[i];
+                        const float d = std::sqrt(a.x * a.x + a.y * a.y + a.z * a.z);
+                        const int band = d < 20.0f * w ? 0 : (d < 80.0f * w ? 1 : 2);
+                        bands[band].insert(bands[band].end(), lines.begin() + std::ptrdiff_t(i), lines.begin() + std::ptrdiff_t(i + 4));
+                    }
+                    for (int b = 0; b < 3; ++b) submitLines(bands[b], MarkColors[b]);
+                }
+            }
             if (plan.frames.size() > 1 && plan.tubeHalfWidth > 0.0)
             {
                 static const float TubeColor[4] = { 0.35f, 0.85f, 1.0f, 0.75f };
