@@ -207,6 +207,10 @@ extern "C"
         // Araç içi görünüm (sürüm 5 eki): kamera hedefinin kokpitine geç (CockpitComponent). Oyuncu tuşu: V.
         int (*getCockpitView)(void* context);
         void (*setCockpitView)(void* context, int on);
+        // İtici alevleri (sürüm 5 eki; Engine/Vehicle/Thrusters.h): RCS seçimi gövde eksenindeki öteleme ve dönme
+        // komutundan (−1…1); grup düzeyi doğrudan (ör. 1: ana motor = gaz). Yalnız görsel.
+        void (*selectThrusters)(void* context, NebulaEntity vehicle, NebulaVec3 translate, NebulaVec3 rotate);
+        void (*setThrusterGroup)(void* context, NebulaEntity vehicle, int group, float level);
     };
 }
 
@@ -384,6 +388,8 @@ namespace Nebula::Scripting
         NebulaRendezvousState RendezvousState() const { NebulaRendezvousState s{}; m_host->rendezvousState(m_host->context, &s); return s; }
         bool CockpitView() const { return m_host->getCockpitView(m_host->context) != 0; }
         void SetCockpitView(bool on) const { m_host->setCockpitView(m_host->context, on ? 1 : 0); }
+        void SelectThrusters(const Vec3& translate, const Vec3& rotate) const { m_host->selectThrusters(m_host->context, Self().Id(), translate, rotate); }
+        void SetThrusterGroup(int group, float level) const { m_host->setThrusterGroup(m_host->context, Self().Id(), group, level); }
         bool MakePlan() const { return m_host->makePlan(m_host->context) != 0; }
         void ClearPlan() const { m_host->clearPlan(m_host->context); }
         NebulaDVec3 PositionD() const { return Self().PositionD(); }

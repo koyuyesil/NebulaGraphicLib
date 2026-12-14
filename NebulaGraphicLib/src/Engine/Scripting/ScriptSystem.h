@@ -174,6 +174,8 @@ namespace Nebula
         static int HRendezvousState(void*, NebulaRendezvousState*);
         static int HGetCockpitView(void*);
         static void HSetCockpitView(void*, int);
+        static void HSelectThrusters(void*, NebulaEntity, NebulaVec3, NebulaVec3);
+        static void HSetThrusterGroup(void*, NebulaEntity, int, float);
         ScriptHudItem& HudItem(const char* label);
         Entity* Resolve(NebulaEntity id) const;
 

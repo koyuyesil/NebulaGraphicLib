@@ -4,6 +4,7 @@
 #include "../Gameplay/GameplaySystem.h"
 #include "../Physics/PhysicsWorld.h"
 #include "../Vehicle/PilotAssist.h"
+#include "../Vehicle/Thrusters.h"
 
 #include <algorithm>
 #include <cmath>
@@ -168,6 +169,8 @@ namespace Nebula
         m_host.rendezvousState = &HRendezvousState;
         m_host.getCockpitView = &HGetCockpitView;
         m_host.setCockpitView = &HSetCockpitView;
+        m_host.selectThrusters = &HSelectThrusters;
+        m_host.setThrusterGroup = &HSetThrusterGroup;
     }
 
     bool ScriptSystem::LoadModule(const std::string& dllPath, std::string* error)
@@ -645,6 +648,18 @@ namespace Nebula
     }
     int ScriptSystem::HGetCameraFree(void* c) { return Self(c)->m_gameplay && Self(c)->m_gameplay->State().cameraFree ? 1 : 0; }
     void ScriptSystem::HSetCameraFree(void* c, int free) { if (Self(c)->m_gameplay) Self(c)->m_gameplay->SetCameraFree(free != 0); }
+    void ScriptSystem::HSelectThrusters(void* c, NebulaEntity vehicle, NebulaVec3 t, NebulaVec3 r)
+    {
+        const Entity* e = Self(c)->Resolve(vehicle);
+        if (!e || !Self(c)->m_scene) return;
+        const double tr[3] = { t.x, t.y, t.z }, ro[3] = { r.x, r.y, r.z };
+        Thrusters::Select(*Self(c)->m_scene, e->name, tr, ro);
+    }
+    void ScriptSystem::HSetThrusterGroup(void* c, NebulaEntity vehicle, int group, float level)
+    {
+        const Entity* e = Self(c)->Resolve(vehicle);
+        if (e && Self(c)->m_scene) Thrusters::SetGroupLevel(*Self(c)->m_scene, e->name, group, level);
+    }
     int ScriptSystem::HGetCockpitView(void* c) { return Self(c)->m_gameplay && Self(c)->m_gameplay->State().cockpitView ? 1 : 0; }
     void ScriptSystem::HSetCockpitView(void* c, int on) { if (Self(c)->m_gameplay) Self(c)->m_gameplay->SetCockpitView(on != 0); }
 

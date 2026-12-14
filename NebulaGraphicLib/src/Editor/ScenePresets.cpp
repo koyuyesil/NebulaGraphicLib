@@ -1111,7 +1111,46 @@ namespace NebulaApp
                 flame.meshRenderer->material.emissive[1] = 0.55f;
                 flame.meshRenderer->material.emissive[2] = 0.15f;
                 flame.meshRenderer->material.emissiveStrength = 6.0f;
-                flame.meshRenderer->castShadows = false;   // betik OnCreate'te gizler (Find yalnız etkin nesneleri bulur)
+                flame.meshRenderer->castShadows = false;
+                flame.meshRenderer->visible = false;
+                // Ana motor: ağız gövdenin 1,22 m altında; boy gazla 0,8 → 3,6 m (Engine/Vehicle/Thrusters, grup 1).
+                flame.thruster = Nebula::ThrusterComponent{};
+                flame.thruster->vehicle = "Ay modülü";
+                flame.thruster->mount[1] = -1.22f;
+                flame.thruster->radius = 0.42f;
+                flame.thruster->length = 3.6f;
+                flame.thruster->minLength = 0.8f;
+                flame.thruster->group = 1;
+            }
+            // RCS: çıkış katının köşegenlerindeki dört dörtlü (modelle aynı yerleşim, tools/generate_moon_assets.py):
+            // dörtlü merkezi (0,9 cos a, 0,72, 0,9 sin a), a = 45° + k·90°; nozullar yukarı, aşağı ve iki teğet yönde,
+            // ağız merkezden 0,20 m. Düzeyleri betiğin öteleme/dönme komutundan seçilir (grup 0).
+            for (int k = 0; k < 4; ++k)
+            {
+                const double a = (45.0 + 90.0 * k) * 3.14159265358979323846 / 180.0;
+                const float cx = float(0.9 * std::cos(a)), cz = float(0.9 * std::sin(a));
+                const float tx = float(-std::sin(a)), tz = float(std::cos(a));
+                const float dirs[4][3] = { { 0.0f, 1.0f, 0.0f }, { 0.0f, -1.0f, 0.0f }, { tx, 0.0f, tz }, { -tx, 0.0f, -tz } };
+                for (const auto& d : dirs)
+                {
+                    Nebula::Entity& jet = meshEntity("Ay modülü/RCS", "Cone", { 0.0f, StartHeight, 0.0f }, { 0.05f, 0.3f, 0.05f });
+                    material(jet, 1.0f, 0.9f, 0.75f, 1.0f, 0.0f);
+                    jet.meshRenderer->material.emissive[0] = 1.0f;
+                    jet.meshRenderer->material.emissive[1] = 0.85f;
+                    jet.meshRenderer->material.emissive[2] = 0.6f;
+                    jet.meshRenderer->material.emissiveStrength = 4.0f;
+                    jet.meshRenderer->castShadows = false;
+                    jet.meshRenderer->visible = false;
+                    jet.thruster = Nebula::ThrusterComponent{};
+                    jet.thruster->vehicle = "Ay modülü";
+                    jet.thruster->mount[0] = cx + 0.2f * d[0];
+                    jet.thruster->mount[1] = 0.72f + 0.2f * d[1];
+                    jet.thruster->mount[2] = cz + 0.2f * d[2];
+                    for (int i = 0; i < 3; ++i) jet.thruster->direction[i] = d[i];
+                    jet.thruster->radius = 0.06f;
+                    jet.thruster->length = 0.7f;
+                    jet.thruster->minLength = 0.2f;
+                }
             }
             break;
         }

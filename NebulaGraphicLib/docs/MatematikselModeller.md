@@ -95,6 +95,7 @@ Sık geçen kaynakların kısaltmaları:
 | Bekleme noktasına CW aktarımı | `Engine/Vehicle/RendezvousGuidance.h/.cpp` | Curtis §7.5, denk. 7.56 | |
 | Kayma eğimi ρ̇ = aρ + ρ̇_T | `Engine/Vehicle/RendezvousGuidance.h/.cpp` | Hablani, Tapper & Dana-Bashian 2002, JGCD 25(4) §III | |
 | Euler açıları M = Rz(γ)Ry(β)Rx(α) | `Engine/Scene/Scene.h`, `Runtime/UI/PilotHud.cpp` | Diebel 2006, "Representing Attitude" | |
+| RCS itici seçimi (işaret tabanlı, f̂·t + τ̂·r) | `Engine/Vehicle/Thrusters.h/.cpp` | Wie, *Space Vehicle Dynamics and Control* (2. bs.) §7.1, §7.5 | yalnız görsel düzey |
 | Kokpit kamerası: gövde → dünya dönmesi, baş dönüşü (eksen–açı, Rodrigues) | `Runtime/Scene/SceneRuntime.cpp`, `Runtime/Camera/OrbitCamera.h` | Diebel 2006 §5; Goldstein §4.8 (Rodrigues dönme formülü) | |
 
 ## Çizim (`Engine/Graphics`, `Runtime/Rendering`)

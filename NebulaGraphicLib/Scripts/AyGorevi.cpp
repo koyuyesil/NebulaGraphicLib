@@ -98,10 +98,8 @@ public:
 
     void OnCreate() override
     {
-        m_flame = Find("Ay modülü/alev");
         m_moon = Find("Ay");
         m_pad = Find("İniş pisti");
-        if (m_flame) m_flame.SetActive(false);
         SetMass(m_a.dryMass + m_fuel);
         SetPilotVehicle(Self());
         SetCameraTarget(Self());
@@ -226,6 +224,9 @@ public:
         m_throttle = throttle;
         m_translate = translate;
         m_rcsLoad = rcsLoad;
+        // Alevler (motor modülü Engine/Vehicle/Thrusters): ana motor gazla, RCS öteleme ve dönme komutundan seçilir.
+        SetThrusterGroup(1, m_done ? 0.0f : throttle);
+        SelectThrusters(m_done ? Vec3{ 0, 0, 0 } : translate, m_done ? Vec3{ 0, 0, 0 } : Vec3{ u[0], u[1], u[2] });
         m_lastVelocity = Velocity();
 
         const float fraction = m_fuel / m_a.fuelStart;
@@ -255,26 +256,6 @@ public:
     {
         double R[3][3];
         ToMatrix(m_q, R);
-        if (m_flame)
-        {
-            const bool on = m_throttle > 0.02f && !m_done;
-            m_flame.SetActive(on);
-            if (on)
-            {
-                // Alev boyu itkiyle; hafif titreşim (görsel). Koni tepesi aşağıda: gövde dönüşü × Rx(180°).
-                const float flicker = 0.9f + 0.1f * std::sin(static_cast<float>(Time()) * 40.0f);
-                const float length = (0.4f + 1.4f * m_throttle) * flicker;
-                const double F[3][3] = { { R[0][0], -R[0][1], -R[0][2] }, { R[1][0], -R[1][1], -R[1][2] }, { R[2][0], -R[2][1], -R[2][2] } };
-                m_flame.SetRotation(EulerZYX(F));
-                m_flame.SetScale({ 0.42f, length, 0.42f });
-                // Çift duyarlık konum: yörüngede koordinatlar 10⁶ m mertebesinde (float adımı ~0,1 m).
-                const NebulaDVec3 p = PositionD();
-                const double d = -1.22 - length;
-                m_flame.SetPositionD({ p.x + R[0][1] * d, p.y + R[1][1] * d, p.z + R[2][1] * d });
-                m_flame.SetEmissive(1.0f, 0.55f, 0.15f, 3.0f + 5.0f * m_throttle);
-            }
-        }
-
         // ---- HUD: araç ----
         const NebulaOrbitState orbit = OrbitState();
         const Vec3 up = LocalUp();
@@ -447,7 +428,7 @@ protected:
     static constexpr double RendezvousSpeed = 0.5;       // m/s
 
     AracAyarlari m_a;
-    EntityRef m_flame, m_moon, m_pad, m_orion;
+    EntityRef m_moon, m_pad, m_orion;
     float m_fuel;
     bool m_done = false;
     Vec3 m_lastVelocity;

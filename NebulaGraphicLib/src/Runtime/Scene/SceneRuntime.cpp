@@ -1,6 +1,7 @@
 #include "SceneRuntime.h"
 
 #include "../../Engine/Physics/CelestialFrame.h"
+#include "../../Engine/Vehicle/Thrusters.h"
 
 #include <algorithm>
 #include <cmath>
@@ -59,6 +60,8 @@ namespace NebulaApp
         timeWarp.Advance(scene, physics, dt);
         gameplay.PostPhysics(scene, dt);
         if (scripts) scripts->PostPhysics(scene, physics.Contacts(), gameplay.TriggerEvents(), &gameplay, dt);
+        // İtici alevleri: aracın bu adımdaki son konum ve yönelimine (fizik ve betiklerden sonra).
+        Nebula::Thrusters::Update(scene, clock);
 
         const Nebula::GameplayState& g = gameplay.State();
         if (audio)

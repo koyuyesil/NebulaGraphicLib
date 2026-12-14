@@ -549,6 +549,26 @@ namespace NebulaApp
             if (!keep) e.cockpit.reset();
         }
 
+        void DrawThruster(Nebula::Entity& e)
+        {
+            bool keep = true;
+            if (ImGui::CollapsingHeader("İtici alevi", &keep, ImGuiTreeNodeFlags_DefaultOpen))
+            {
+                Nebula::ThrusterComponent& t = *e.thruster;
+                char name[128];
+                strncpy_s(name, t.vehicle.c_str(), _TRUNCATE);
+                if (ImGui::InputText("Araç (nesne adı)", name, sizeof name)) t.vehicle = name;
+                ImGui::DragFloat3("Ağız (gövde, m)", t.mount, 0.01f);
+                ImGui::DragFloat3("Egzoz yönü (gövde)", t.direction, 0.01f, -1.0f, 1.0f);
+                ImGui::DragFloat("Taban yarıçapı (m)", &t.radius, 0.005f, 0.001f, 20.0f);
+                ImGui::DragFloat("Tam düzey boyu (m)", &t.length, 0.01f, 0.0f, 200.0f);
+                ImGui::DragFloat("En küçük boy (m)", &t.minLength, 0.01f, 0.0f, 200.0f);
+                ImGui::SliderInt("Grup (0: RCS, 1: ana motor)", &t.group, 0, 7);
+                ImGui::TextDisabled("Mesh: koni (tepe +Y). Düzey betikten ya da RCS seçicisinden gelir.");
+            }
+            if (!keep) e.thruster.reset();
+        }
+
         void DrawMarker(Nebula::Entity& e)
         {
             bool keep = true;
@@ -838,6 +858,7 @@ namespace NebulaApp
         if (e->trail) DrawTrail(*e);
         if (e->orbitLine) DrawOrbitLine(*e);
         if (e->cockpit) DrawCockpit(*e);
+        if (e->thruster) DrawThruster(*e);
         if (e->marker) DrawMarker(*e);
         if (e->playerController) DrawPlayerController(*e);
         if (e->pickup) DrawPickup(*e);
@@ -857,6 +878,7 @@ namespace NebulaApp
             if (ImGui::MenuItem("İz (yörünge çizgisi)", nullptr, false, !e->trail)) e->trail = Nebula::TrailComponent{};
             if (ImGui::MenuItem("Yörünge çizgisi", nullptr, false, !e->orbitLine)) e->orbitLine = Nebula::OrbitLineComponent{};
             if (ImGui::MenuItem("Kokpit (araç içi görünüm)", nullptr, false, !e->cockpit)) e->cockpit = Nebula::CockpitComponent{};
+            if (ImGui::MenuItem("İtici alevi", nullptr, false, !e->thruster)) e->thruster = Nebula::ThrusterComponent{};
             if (ImGui::MenuItem("Nokta ışık", nullptr, false, !e->light)) e->light = Nebula::LightComponent{};
             if (ImGui::MenuItem("HUD işareti (▼)", nullptr, false, !e->marker)) e->marker = Nebula::MarkerComponent{};
             ImGui::SeparatorText("Oyun mantığı");

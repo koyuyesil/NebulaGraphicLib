@@ -205,6 +205,21 @@ namespace Nebula
         float fovDeg = 70.0f;
     };
 
+    // İtici (motor ya da tepki denetim iticisi) alevi: bu varlığın mesh'i (koni, tepe +Y) `vehicle` adlı aracın gövdesine
+    // bağlanır; ağız gövdede `mount`, egzoz yönü `direction` (gövde ekseni). Düzey 0…1: grup 0 (RCS) Vehicle/Thrusters
+    // seçicisinden, diğer gruplar doğrudan ayarlanır. Yalnız görseldir; itkinin kendisini araç dinamiği uygular.
+    struct ThrusterComponent
+    {
+        std::string vehicle;
+        float mount[3] = { 0.0f, 0.0f, 0.0f };
+        float direction[3] = { 0.0f, -1.0f, 0.0f };
+        float radius = 0.05f;       // alev tabanı yarıçapı (m)
+        float length = 0.5f;        // tam düzeyde alev boyu (m)
+        float minLength = 0.1f;     // düzey 0'a yaklaşırken alev boyu (m)
+        int group = 0;              // 0: RCS (komuttan seçilir), 1: ana motor, 2+: serbest
+        float level = 0.0f;         // çalışma anı düzeyi (kaydedilmez)
+    };
+
     // Oyun mantığı bileşenleri (davranışı GameplaySystem çalıştırır; yalnızca Oynat sırasında).
     // Oyuncu: girdi yönünde yatay itme kuvveti uygular, yerdeyken zıplama dürtüsü verir, düşerse başlangıca döner.
     // RigidBodyComponent gerektirir; zemin tespiti için ColliderComponent (küre) önerilir.
@@ -272,6 +287,7 @@ namespace Nebula
         std::optional<TrailComponent> trail;
         std::optional<OrbitLineComponent> orbitLine;
         std::optional<CockpitComponent> cockpit;
+        std::optional<ThrusterComponent> thruster;
         std::optional<PlayerControllerComponent> playerController;
         std::optional<PickupComponent> pickup;
         std::optional<TriggerComponent> trigger;

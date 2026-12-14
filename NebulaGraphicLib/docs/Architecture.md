@@ -638,6 +638,11 @@ Engine/Orbital
 - `TerrainPad` (Scene.h, CraterTerrain): arazi küresinde tesviye edilmiş bölge (pist, üs zemini). İçeride yükseklik sabit,
   geçişte C¹; fizik, ışın, gezegen ve arazi ağları aynı yükseklik fonksiyonunu kullanır. Sahne dosyasında `pad` satırı.
 
+- `ThrusterComponent` + `Engine/Vehicle/Thrusters`: araca bağlı itici alevleri (koni mesh'i). Ana motor gibi gruplar
+  doğrudan düzeyle (`SetThrusterGroup`), RCS iticileri gövde eksenindeki öteleme/dönme komutundan seçilir
+  (`SelectThrusters`). Yerleşim fizik ve betiklerden sonra `SceneRuntime::Update` içinde yapılır; itki dinamiği araç
+  modelinde kalır, bu modül yalnız görseldir. Yeni bir araç için yalnız sahnede itici varlıkları tanımlanır.
+
 ## 27) Testler
 
 - `tests/TestRegistry.h`: her dosya `NEBULA_TEST(ad, açıklama, işlev, yavaş)` ile kaydolur; işlev bir program girişi gibidir

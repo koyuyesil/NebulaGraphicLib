@@ -173,6 +173,14 @@ namespace Nebula
             for (float x : c.up) o << " " << Number(x);
             o << " " << Number(c.fovDeg) << "\n";
         }
+        if (e.thruster)
+        {
+            const ThrusterComponent& th = *e.thruster;
+            o << "  thruster " << Quote(th.vehicle);
+            for (float x : th.mount) o << " " << Number(x);
+            for (float x : th.direction) o << " " << Number(x);
+            o << " " << Number(th.radius) << " " << Number(th.length) << " " << Number(th.minLength) << " " << th.group << "\n";
+        }
         if (e.playerController)
         {
             const PlayerControllerComponent& pc = *e.playerController;
@@ -409,6 +417,13 @@ namespace Nebula
             ok = static_cast<bool>(in >> c.eye[0] >> c.eye[1] >> c.eye[2] >> c.forward[0] >> c.forward[1] >> c.forward[2]
                 >> c.up[0] >> c.up[1] >> c.up[2] >> c.fovDeg);
             e.cockpit = c;
+        }
+        else if (key == "thruster")
+        {
+            ThrusterComponent t;
+            ok = ReadQuoted(in, t.vehicle) && static_cast<bool>(in >> t.mount[0] >> t.mount[1] >> t.mount[2] >> t.direction[0]
+                >> t.direction[1] >> t.direction[2] >> t.radius >> t.length >> t.minLength >> t.group);
+            e.thruster = t;
         }
         return ok;
     }
