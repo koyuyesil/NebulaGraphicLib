@@ -183,32 +183,18 @@ namespace NebulaApp
                     // Hedefin yörüngesi de çizgi olarak çizilir (uzaktan görünür); yakında üstüne tünel eklenir (aşağıda).
                     const DVec3 origin = DVec3{ s.attractorPosition[0], s.attractorPosition[1], s.attractorPosition[2] } - eye;
                     std::vector<Vec3> segments;
-                    // Elips: kameraya uyarlanmış örnekleme (OrbitTunnel::AdaptivePolyline), cismin kendi konumundan başlar; yakında
-                    // sehim < 4·10⁻⁴ × uzaklık, çizgi cismin içinden geçer. Kaçış yörüngesi: eşit aralıklı, etki alanına dek.
-                    Nebula::OrbitTunnel::Tunnel ellipse;
-                    if (Nebula::OrbitTunnel::Build(s.gm, s.r, s.v, 0.0, 0.0, ellipse))
+                    // Bütün yörünge çizgileri tek modelle (OrbitPath::AdaptiveConic): düzleme sabit açı ızgarası, kameraya
+                    // uyarlanmış ikiye bölme (sehim < 4·10⁻⁴ × uzaklık). Köşeler yörüngede sabit kalır: araç ve kamera
+                    // hareket ettikçe çizgi titremez. Açık kol etki alanında kesilir (yamalı konik: dışında başka cisim baskın).
+                    const double cameraRel[3] = { -origin.x, -origin.y, -origin.z };
+                    const double soi = s.soi > 0.0 && std::isfinite(s.soi) ? s.soi : 0.0;
+                    if (!Nebula::OrbitPath::AdaptiveConic(s.gm, s.r, s.v, std::max(e.orbitLine->segments, 8), soi, cameraRel, 4e-4, conic))
+                        continue;
+                    segments.reserve(conic.size() * 2);
+                    for (size_t i = 1; i < conic.size(); ++i)
                     {
-                        const double cameraRel[3] = { -origin.x, -origin.y, -origin.z };
-                        std::vector<double> pts;
-                        Nebula::OrbitTunnel::AdaptivePolyline(ellipse, Nebula::OrbitTunnel::Project(ellipse, s.r).E, cameraRel, 4e-4, pts);
-                        segments.reserve(pts.size() * 2 / 3);
-                        for (size_t i = 3; i + 2 < pts.size(); i += 3)
-                        {
-                            segments.push_back(ToFloat(DVec3{ pts[i - 3], pts[i - 2], pts[i - 1] } + origin));
-                            segments.push_back(ToFloat(DVec3{ pts[i], pts[i + 1], pts[i + 2] } + origin));
-                        }
-                    }
-                    else
-                    {
-                        // Etki alanı dışına taşan kol çizilmez (yamalı konik: orada başka cisim baskın).
-                        const double soi = s.soi > 0.0 ? s.soi : 0.0;
-                        if (!Nebula::OrbitPath::SampleConic(s.gm, s.r, s.v, std::max(e.orbitLine->segments, 8), soi, conic)) continue;
-                        segments.reserve(conic.size() * 2);
-                        for (size_t i = 1; i < conic.size(); ++i)
-                        {
-                            segments.push_back(ToFloat(DVec3{ conic[i - 1].x, conic[i - 1].y, conic[i - 1].z } + origin));
-                            segments.push_back(ToFloat(DVec3{ conic[i].x, conic[i].y, conic[i].z } + origin));
-                        }
+                        segments.push_back(ToFloat(DVec3{ conic[i - 1].x, conic[i - 1].y, conic[i - 1].z } + origin));
+                        segments.push_back(ToFloat(DVec3{ conic[i].x, conic[i].y, conic[i].z } + origin));
                     }
                     if (segments.empty()) continue;
                     auto mesh = renderer.CreateMesh(BuildLineMesh(segments));

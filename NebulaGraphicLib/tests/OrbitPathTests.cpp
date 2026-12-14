@@ -120,6 +120,58 @@ int Run(int, char**)
         const double shift = std::hypot(h.x - f.x, h.y - f.y, h.z - f.z), shiftExpected = rr * w * 3 * T;
         Check(std::fabs(shift - shiftExpected) / shiftExpected < 0.02, "iz: dönen çerçevede 3 turda kayma r·ω·3T", shift, shiftExpected);
     }
+    // [A] Uyarlamalı, yörüngeye sabitlenmiş örnekleme (AdaptiveConic): tek model, titremez
+    {
+        const double muE = 3.986004418e14, Re = 6378137.0, rc = Re + 420e3, vc = std::sqrt(muE / rc);
+        // Aynı yörüngede iki farklı cisim konumu (θ = 0 ve θ = 37°), aynı kamera: köşeler aynı olmalı.
+        const double th = 37.0 * 3.14159265358979 / 180.0;
+        const double r1[3] = { rc, 0, 0 }, v1[3] = { 0, 0, -vc };
+        const double r2[3] = { rc * std::cos(th), 0, -rc * std::sin(th) }, v2[3] = { -vc * std::sin(th), 0, -vc * std::cos(th) };
+        const double cam[3] = { rc + 15.0, 3.0, -8.0 };   // aracın 18 m yakınında
+        std::vector<OrbitPath::Point> a, b;
+        OrbitPath::AdaptiveConic(muE, r1, v1, 256, 0.0, cam, 4e-4, a);
+        OrbitPath::AdaptiveConic(muE, r2, v2, 256, 0.0, cam, 4e-4, b);
+        double diff = a.size() == b.size() ? 0.0 : 1e9;
+        for (size_t i = 0; i < a.size() && i < b.size(); ++i) diff = std::max(diff, std::hypot(a[i].x - b[i].x, a[i].y - b[i].y, a[i].z - b[i].z));
+        std::printf("    %zu nokta\n", a.size());
+        Check(diff < 1e-6, "cisim yörüngede ilerleyince köşeler yerinde (m)", diff, 0);
+        // Kamera 1 m kayınca: eski köşelerin hepsi yeni çizgide de var (yalnız sıklık değişir).
+        const double cam2[3] = { cam[0] + 1.0, cam[1], cam[2] };
+        OrbitPath::AdaptiveConic(muE, r1, v1, 256, 0.0, cam2, 4e-4, b);
+        size_t shared = 0, j = 0;
+        for (const auto& p : a)
+        {
+            while (j < b.size() && std::hypot(b[j].x - p.x, b[j].y - p.y, b[j].z - p.z) > 1e-6 && j < b.size()) ++j;
+            if (j < b.size()) { ++shared; } else j = 0;
+        }
+        Check(shared >= a.size() * 9 / 10, "kamera kayınca köşelerin çoğu ortak (oran)", double(shared) / a.size(), 0.9);
+        // Sehim ölçütü: her parçanın orta noktası kirişten ≤ ε·d (konik üzerindeki gerçek orta nokta).
+        double worst = 0.0;
+        for (size_t i = 1; i < a.size(); ++i)
+        {
+            const double ta = std::atan2(-a[i - 1].z, a[i - 1].x), tb = std::atan2(-a[i].z, a[i].x);
+            double dt = tb - ta;
+            while (dt < -3.2) dt += 2 * 3.14159265358979;
+            const double tm = ta + 0.5 * dt;
+            const double m[3] = { rc * std::cos(tm), 0, -rc * std::sin(tm) };
+            const double mid[3] = { 0.5 * (a[i - 1].x + a[i].x), 0.5 * (a[i - 1].y + a[i].y), 0.5 * (a[i - 1].z + a[i].z) };
+            const double sag = std::hypot(m[0] - mid[0], m[1] - mid[1], m[2] - mid[2]);
+            // kirişin kameraya en yakın uzaklığı
+            const double sg[3] = { a[i].x - a[i - 1].x, a[i].y - a[i - 1].y, a[i].z - a[i - 1].z };
+            const double cc[3] = { cam[0] - a[i - 1].x, cam[1] - a[i - 1].y, cam[2] - a[i - 1].z };
+            const double sl = sg[0] * sg[0] + sg[1] * sg[1] + sg[2] * sg[2];
+            const double u = std::clamp((cc[0] * sg[0] + cc[1] * sg[1] + cc[2] * sg[2]) / sl, 0.0, 1.0);
+            const double d = std::hypot(cc[0] - u * sg[0], cc[1] - u * sg[1], cc[2] - u * sg[2]);
+            worst = std::max(worst, sag / d);
+        }
+        Check(worst <= 4.4e-4, "sehim / kameraya uzaklık ≤ 4·10⁻⁴ (+%10)", worst, 4e-4);
+        // Hiperbol etki alanında kesilir: uçlar tam sınırda.
+        const double rh[3] = { rc, 0, 0 }, vh[3] = { 0, 0, -1.2 * std::sqrt(2 * muE / rc) };
+        OrbitPath::AdaptiveConic(muE, rh, vh, 256, 9.25e8, cam, 4e-4, a);
+        const double r0 = std::hypot(a.front().x, a.front().y, a.front().z), rN = std::hypot(a.back().x, a.back().y, a.back().z);
+        Check(a.size() > 10 && std::fabs(r0 - 9.25e8) < 1.0 && std::fabs(rN - 9.25e8) < 1.0, "hiperbol uçları etki alanı sınırında (m)",
+            std::max(std::fabs(r0 - 9.25e8), std::fabs(rN - 9.25e8)), 0);
+    }
     std::printf("Sonuç: %s (%d hata)\n", fails ? "BAŞARISIZ" : "TAMAM", fails);
     return fails;
 }
