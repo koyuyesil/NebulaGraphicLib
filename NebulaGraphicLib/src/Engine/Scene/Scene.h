@@ -20,7 +20,8 @@ namespace Nebula
     using EntityId = uint32_t;
     constexpr EntityId InvalidEntity = 0;
 
-    // Konum (m), Euler açıları (derece, uygulama sırası Z·Y·X) ve ölçek.
+    // Konum (m), Euler açıları (derece) ve ölçek. Dönme M = Rz(γ)·Ry(β)·Rx(α), rotationDeg = (α, β, γ): sabit eksenlerde
+    // önce X, sonra Y, sonra Z etrafında; gövde eksenlerinde ters sıra Z, Y′, X″ (Diebel 2006, "Representing Attitude", §5).
     struct TransformComponent
     {
         Geometry::DVec3 position{ 0, 0, 0 };          // dünya konumu, double (bkz. Math::DVec3)

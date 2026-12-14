@@ -12,7 +12,7 @@ hile/kestirme kullanılmaz.
   CPU yalnızca veri hazırlar (geometri üretimi, sabitler, komut listesi).
 - Kestirme/yaklaşık bir yöntem gerçekten gerekiyorsa (donanım kısıtı vb.) önce kullanıcıya sorulur, onay alınırsa
   kodda yorumla "yaklaşık yöntem" olarak işaretlenir ve panelde de öyle adlandırılır.
-- Yeni bir teknik eklenirken hangi kaynağa/yönteme dayandığı kısa bir yorumla belirtilir.
+- Yeni bir teknik eklenirken hangi kaynağa/yönteme dayandığı kısa bir yorumla belirtilir ve `NebulaGraphicLib/docs/MatematikselModeller.md` tablosuna (hesaplama, dosya, kaynak) bir satır eklenir.
 
 ## Yeniden kullanılabilirlik: içerik dışındaki her şey motora
 

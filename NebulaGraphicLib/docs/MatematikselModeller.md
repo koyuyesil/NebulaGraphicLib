@@ -1,0 +1,170 @@
+# Matematiksel modeller ve kaynakları
+
+Motordaki her hesaplama, uygulandığı dosya ve dayandığı kaynak. Yeni bir yöntem eklenince buraya bir satır eklenir
+(CLAUDE.md). "Yaklaşık" sütunu, kullanıcı onayıyla kullanılan ve kodda "yaklaşık yöntem" diye işaretlenen hesapları
+gösterir. Yollar `src/` altına göredir.
+
+Sık geçen kaynakların kısaltmaları:
+
+| Kısaltma | Kaynak |
+| --- | --- |
+| Curtis | H. D. Curtis, *Orbital Mechanics for Engineering Students*, 3. bs., Butterworth-Heinemann, 2014 |
+| Battin | R. H. Battin, *An Introduction to the Mathematics and Methods of Astrodynamics*, rev. bs., AIAA, 1999 |
+| BMW | Bate, Mueller & White, *Fundamentals of Astrodynamics*, Dover, 1971 |
+| Wie | B. Wie, *Space Vehicle Dynamics and Control*, 2. bs., AIAA, 2008 |
+| Meeus | J. Meeus, *Astronomical Algorithms*, 2. bs., Willmann-Bell, 1998 |
+| Goldstein | Goldstein, Poole & Safko, *Classical Mechanics*, 3. bs., 2002 |
+| Ericson | C. Ericson, *Real-Time Collision Detection*, Morgan Kaufmann, 2005 |
+| RTR | Akenine-Möller ve ark., *Real-Time Rendering*, 4. bs., 2018 |
+| Cozzi & Ring | P. Cozzi, K. Ring, *3D Engine Design for Virtual Globes*, CRC, 2011 |
+| Ulrich | T. Ulrich, "Rendering Massive Terrains using Chunked Level of Detail Control", SIGGRAPH 2002 kursu |
+| B&T | J. Binney, S. Tremaine, *Galactic Dynamics*, 2. bs., Princeton, 2008 |
+| Gregory | J. Gregory, *Game Engine Architecture*, 3. bs., CRC, 2018 |
+
+## Yörünge mekaniği (`Engine/Orbital`)
+
+| Hesaplama | Dosya | Kaynak | Yaklaşık |
+| --- | --- | --- | --- |
+| Stumpff fonksiyonları C(z), S(z), z≈0 seri açılımı | `Engine/Orbital/Kepler.h/.cpp` | Curtis denk. 3.52–3.53 | |
+| Evrensel Kepler denklemi, Newton yinelemesi | `Engine/Orbital/Kepler.cpp` | Curtis §3.7, denk. 3.46, Alg. 3.3 | |
+| Lagrange f, g katsayıları ile durum ilerletme | `Engine/Orbital/Kepler.cpp` | Curtis denk. 3.69, Alg. 3.4 | |
+| Kepler denklemi M = E − e sin E | `Engine/Orbital/Kepler.h`, `Engine/Physics/Ephemeris.cpp` | Curtis Alg. 3.1 | |
+| Yeriberi/yeröte, dışmerkezlik (r_p = h²/μ(1+e)) | `Engine/Orbital/Kepler.h` | Curtis §2.6 | |
+| Yörünge öğelerinden durum (perifokal → referans, R3 R1 R3) | `Engine/Orbital/Kepler.cpp` | Curtis §4.6, denk. 4.49 | |
+| Durumdan yörünge öğeleri (a, e, i, …) | `Engine/Orbital/RelativeMotion.cpp`, `Engine/Vehicle/PilotAssist.cpp` | Curtis Alg. 4.2 | |
+| Lambert problemi (evrensel değişkenler, tek tur) | `Engine/Orbital/Lambert.h/.cpp` | Curtis §5.3, Alg. 5.2, denk. 5.35 | |
+| Oskülatör konik örnekleme (yörünge çizgisi) r(ν) = p/(1+e cos ν) | `Engine/Orbital/OrbitPath.h/.cpp` | Curtis §2.6 denk. 2.45, §4.4 | |
+| LVLH çerçevesi (R-bar, V-bar, H-bar) | `Engine/Orbital/RelativeMotion.h/.cpp` | Curtis §7.2 | |
+| Clohessy–Wiltshire durum geçiş matrisi | `Engine/Orbital/RelativeMotion.cpp` | Curtis §7.4–7.5, denk. 7.36, 7.53 | yaklaşık (doğrusallaştırma, dairesel hedef) |
+| CW iki itkili hedefleme | `Engine/Orbital/RelativeMotion.cpp` | Curtis §7.5, denk. 7.56 | |
+| CW ikinci derece hata sınırı ½·3n²(\|δr\|²/r)t² + \|δr\|²/(2r) | test (`test_cw`) | Curtis §7.4 (doğrusallaştırmanın kalan terimi) | |
+| Düzlem değişimi Δv = 2v sin(Δi/2) | `Engine/Orbital/RelativeMotion.h` | Curtis denk. 6.21 | |
+| Sinodik süre ve faz açısı değişimi | `Engine/Orbital/RelativeMotion.cpp` | Curtis §6.10 | |
+| Kepler yörüngesi bileşeni (ray üzerinde cisim) | `Engine/Scene/Scene.h` | Curtis §2.6–2.10, Alg. 4.2 | |
+
+## Gök mekaniği ve çerçeveler (`Engine/Physics`, `Engine/Math`)
+
+| Hesaplama | Dosya | Kaynak | Yaklaşık |
+| --- | --- | --- | --- |
+| Gezegen konumları (Kepler öğeleri, 1800–2050) | `Engine/Physics/Ephemeris.h/.cpp` | E. M. Standish (JPL), "Keplerian Elements for Approximate Positions of the Major Planets", Tablo 1 | düşük duyarlıklı efemeris |
+| Ay konumu, presesyon | `Engine/Physics/Ephemeris.h/.cpp` | Meeus böl. 21 ve 47 | düşük duyarlıklı |
+| Kütleçekim parametreleri GM | `Engine/Physics/Ephemeris.h` | JPL DE440 (Park ve ark. 2021, AJ 161, 105) | |
+| Dönme modelleri (kutup α0, δ0, asal meridyen W) | `Engine/Physics/Ephemeris.h/.cpp` | IAU WGCCRE 2009 (Archinal ve ark. 2011, CMDA 109, 101) | |
+| Astronomik birim | `Engine/Physics/Ephemeris.h` | IAU 2012 B2 | |
+| Gövde sabit çerçeve, yerel ufuk sistemi | `Engine/Math/CelestialMath.h` | Meeus §13; IAU WGCCRE | |
+| Dönen çerçevede eylemsizlik ivmeleri a_rel = a − ω̇×r − 2ω×v − ω×(ω×r) | `Engine/Physics/PhysicsWorld.cpp`, `Engine/Physics/CelestialFrame.h` | Goldstein §4.10 | |
+| Serbest düşen çerçevede gelgit (üçüncü cisim) ivmesi | `Engine/Scene/Scene.h`, `Engine/Physics/PhysicsWorld.cpp` | Curtis §10.10; Montenbruck & Gill, *Satellite Orbits* §3.2 | |
+| Etki alanı (SOI) ve yamalı konikler | `Engine/Physics/CelestialFrame.h`, `Engine/Physics/TimeWarp.cpp` | Curtis §8.5; BMW §7.4 | yaklaşık (yamalı konik) |
+| Zaman hızlandırma: Kepler rayı | `Engine/Physics/TimeWarp.h/.cpp` | Curtis §3.7 | yaklaşık (ray süresince itki/temas yok) |
+| Dönen çerçevede iz kayması Δλ = −ωT | `Engine/Scene/Scene.cpp` | Goldstein §4.10 (döner çerçeve kinematiği) | |
+| Newton kütleçekim sabiti G | `Engine/Scene/Scene.h` | CODATA 2018 (Tiesinga ve ark. 2021) | |
+| Standart yerçekimi g_n | `Engine/Scene/Scene.h` | 3. CGPM, 1901 | |
+
+## Fizik motoru (`Engine/Physics`)
+
+| Hesaplama | Dosya | Kaynak | Yaklaşık |
+| --- | --- | --- | --- |
+| Sabit adımlı benzetim, biriktirici | `Engine/Physics/PhysicsWorld.h` | G. Fiedler, "Fix Your Timestep!", 2004 | |
+| Hız-Verlet integratörü (simplektik) | `Engine/Physics/PhysicsWorld.cpp`, `Engine/Physics/NBodyGravity.h` | Verlet 1967; Swope ve ark. 1982; Hairer, Lubich & Wanner 2003 | |
+| Hıza bağlı kuvvette örtük Verlet | `Engine/Physics/PhysicsWorld.cpp` | Spreiter & Walter 1999, J. Comput. Phys. 152 | |
+| N-cisim doğrudan toplama | `Engine/Physics/NBodyGravity.h` | Newton, *Principia* III; Aarseth 2003 §1.2 | |
+| Toplu rota yayılımı (kısıtlı N-cisim) | `Engine/Physics/NBodyGravity.h` | Curtis §2.12 | |
+| Olay güdümlü çarpışma, kesin temas zamanı | `Engine/Physics/PhysicsWorld.h/.cpp` | Alder & Wainwright 1959; Rapaport böl. 14; Press ve ark., *Numerical Recipes* §9.1, §9.5 | |
+| Çarpışma enerji kaybı ΔK = ½μ(1−e²)v_n² | `Engine/Physics/PhysicsWorld.h` | Goldsmith, *Impact*, 1960 | |
+| Temas kuvvetleri, Signorini LCP | `Engine/Physics/PhysicsWorld.cpp` | Baraff 1994 | |
+| Kısıt kayması düzeltmesi | `Engine/Physics/PhysicsWorld.cpp` | Cline & Pai 2003; Ascher ve ark. 1995 | |
+| Korunumlu ilerleme (uzaklık alanı) | `Engine/Physics/PhysicsWorld.h` | Mirtich 1996 (tez §2.3) | |
+| Oyun modu ardışık itki çözücüsü | `Engine/Physics/PhysicsWorld.cpp`, `Engine/Scene/Scene.h` | Catto 2006, GDC; Box2D | yaklaşık (oyun modu) |
+| Işın–küre, ışın–düzlem, küre–AABB, nokta–doğru parçası | `Engine/Physics/PhysicsWorld.cpp`, `Engine/Gameplay/GameplaySystem.cpp`, `Engine/Scene/Scene.cpp` | Ericson §5.3.2, §5.3.1, §5.2.5, §5.1.2 | |
+| Krater şekli oranları | `Engine/Physics/CraterTerrain.h` | Pike 1977, Proc. Lunar Sci. Conf. 8 | |
+| Fırlatılmış örtü kalınlığı ∝ x⁻³ | `Engine/Physics/CraterTerrain.h` | McGetchin, Settle & Head 1973, EPSL 20 | |
+| Yüzeye en yakın nokta (Newton) | `Engine/Physics/CraterTerrain.h/.cpp` | Nocedal & Wright, *Numerical Optimization* §3.3, §10.3 | |
+| Yüzeye ışın (küre izleme) | `Engine/Physics/CraterTerrain.h` | Hart 1996, The Visual Computer 12 | |
+| Yükseklik haritası bikübik örnekleme | `Engine/Physics/ReliefMap.h` | Catmull & Rom 1974; Keys 1981 | |
+| Çokyüzlü kütle, ağırlık merkezi, eylemsizlik | `Engine/Geometry/MeshProcessing.cpp`, `Engine/Scene/PhysicsMaterialSystem.h` | Mirtich 1996; Eberly 2002 | |
+| GPU yolunda 1/√x (fp64 Newton–Raphson) | `Engine/Simulation/GpuGravity.h/.cpp` | Muller ve ark., *Handbook of Floating-Point Arithmetic* §5.3 | |
+
+## Araç, güdüm ve denetim (`Engine/Vehicle`)
+
+| Hesaplama | Dosya | Kaynak | Yaklaşık |
+| --- | --- | --- | --- |
+| Öz-eksen yönelim denetimi, hız sınırlı | `Engine/Vehicle/PilotAssist.h/.cpp` | Wie §7.3; Wie, Weiss & Arapostathis 1989, JGCD 12(3) | |
+| İki itkili transfer planı (Lambert ızgarası) | `Engine/Vehicle/PilotAssist.h/.cpp` | Curtis §5.3 | |
+| Lambert güdümü, kazanılacak hız v_g | `Engine/Vehicle/PilotAssist.h`, `Engine/Vehicle/RendezvousGuidance.h` | Battin §14 (§14.6) | |
+| Bekleme noktasına CW aktarımı | `Engine/Vehicle/RendezvousGuidance.h/.cpp` | Curtis §7.5, denk. 7.56 | |
+| Kayma eğimi ρ̇ = aρ + ρ̇_T | `Engine/Vehicle/RendezvousGuidance.h/.cpp` | Hablani, Tapper & Dana-Bashian 2002, JGCD 25(4) §III | |
+| Euler açıları M = Rz(γ)Ry(β)Rx(α) | `Engine/Scene/Scene.h`, `Runtime/UI/PilotHud.cpp` | Diebel 2006, "Representing Attitude" | |
+
+## Çizim (`Engine/Graphics`, `Runtime/Rendering`)
+
+| Hesaplama | Dosya | Kaynak | Yaklaşık |
+| --- | --- | --- | --- |
+| Cook–Torrance aynasal BRDF | `Engine/Graphics/Pbr/PbrShaders.h` | Cook & Torrance 1982 | |
+| GGX dağılımı, α = pürüzlülük² | `Engine/Graphics/Pbr/PbrShaders.h` | Walter ve ark. 2007; Burley 2012 | |
+| Yükseklik bağıntılı Smith görünürlüğü | `Engine/Graphics/Pbr/PbrShaders.h` | Heitz 2014 | |
+| Schlick Fresnel | `Engine/Graphics/Pbr/PbrShaders.h` | Schlick 1994; glTF 2.0 Ek B | |
+| Metal-pürüzlülük malzemesi | `Engine/Assets/SurfaceMaterial.h` | Khronos glTF 2.0 §3.9 | |
+| Metal F0 değerleri | `Engine/Assets/PhysicalMaterial.h` | RTR Tablo 9.2 | |
+| Nokta ışık zayıflaması | `Engine/Graphics/Pbr/PbrShaders.h` | Karis 2013 | |
+| Ortam aynasal BRDF | `Engine/Graphics/Pbr/PbrShaders.h` | Karis 2014 | yaklaşık (analitik uydurma) |
+| Yarıküre ortam ışığı | `Engine/Graphics/Pbr/PbrShaders.h` | RTR §10.3 | |
+| Gölge haritası + PCF | `Engine/Graphics/Pbr/PbrShaders.h` | Williams 1978; Reeves ve ark. 1987; RTR §7.5 | |
+| Gölge texel sabitleme, normal ofseti | `Engine/Graphics/Pbr/PbrRenderer.cpp` | RTR §7.4.2; Holbert 2011 | |
+| Türevlerden kotanjant çerçevesi | `Engine/Graphics/Pbr/PbrShaders.h` | Schüler 2006, ShaderX5 | |
+| Üç düzlemli izdüşüm, whiteout karışımı | `Engine/Graphics/Pbr/PbrShaders.h` | Geiss, GPU Gems 3 böl. 1; Golus 2017 | |
+| Normal dağılımı süzme (vMF / Toksvig) | `Engine/Graphics/Pbr/PbrShaders.h` | Han ve ark. 2007; Neubelt & Pettineo 2013; RTR §9.13.1 | |
+| Üstel sis | `Engine/Graphics/Pbr/PbrShaders.h` | RTR §14.4 | |
+| Normal matrisi | `Engine/Graphics/Pbr/PbrRenderer.cpp` | RTR §4.1.7 | |
+| Köşe normalleri (açı ağırlıklı) | `Engine/Geometry/MeshProcessing.h`, `Engine/Graphics/Mesh/LitMesh.h` | Thürmer & Wüthrich 1998; RTR §16.3 | |
+| Mip ve yönsüz süzgeç | `Engine/Graphics/RenderCore/Resources.h` | RTR §6.2.2 | |
+| Kameraya göreli çizim (RTE) | `Engine/Math/Vector.h`, `Runtime/Camera/OrbitCamera.h`, `Runtime/Rendering/ViewerRendering.h` | Cozzi & Ring §5.4 | |
+| Göreli merkez (RTC) | `Runtime/Rendering/PlanetRenderer.h` | Cozzi & Ring §5.3 | |
+| Çoklu izdüşüm hacmi | `Engine/Graphics/Pbr/PbrRenderer.h/.cpp`, `Runtime/Rendering/PbrSceneRenderer.cpp` | Cozzi & Ring §6.4 | |
+| Öbekli LOD, etekler, geomorph | `Runtime/Rendering/PlanetRenderer.h/.cpp`, `Engine/Graphics/Pbr/PbrShaders.h` | Ulrich §4–5; Cozzi & Ring böl. 12–14 | |
+| Görüş hacmi düzlemleri | `Runtime/Rendering/PlanetRenderer.h` | Gribb & Hartmann 2001 | |
+| Ufuk ayıklaması | `Runtime/Rendering/PlanetRenderer.cpp` | Cozzi & Ring §12.4.3; Ring 2013 | |
+| Geometrik ufuk çemberi: merkez C + (R²/d²)(E−C), ρ = R√(1−R²/d²) | `Runtime/UI/CelestialHud.cpp` | Cozzi & Ring §12.4.3 (ufuk konisi) | |
+| Akışlı iz sadeleştirme (eğrilik uyarlamalı) | `Engine/Scene/Scene.h/.cpp` | Opheim 1982; Reumann & Witkam 1974 | |
+| Bloom (13 dokunuş aşağı, çadır yukarı, Karis ortalaması) | `Engine/Graphics/PostProcess/PostProcessChain.h/.cpp` | Jimenez 2014, SIGGRAPH | |
+| ACES ton eşleme | `Engine/Graphics/PostProcess/PostProcessChain.cpp` | Narkowicz 2015 | yaklaşık (uydurma eğri) |
+| Reinhard ton eşleme | `Engine/Graphics/PostProcess/PostProcessChain.cpp` | Reinhard ve ark. 2002, denk. 3 | |
+| Yıldız kataloğu | `Engine/Graphics/Pbr/StarField.h` | Yale Bright Star Catalogue 5. bs. (Hoffleit & Warren 1991) | |
+| B−V → sıcaklık | `Engine/Graphics/Pbr/StarField.h` | Ballesteros 2012, EPL 97 | |
+| Planck → CIE XYZ → sRGB | `Engine/Graphics/Pbr/StarField.cpp`, `Engine/Simulation/BlackHoleRenderer.cpp` | Wyman, Sloan & Shirley 2013, JCGT 2(2); IEC 61966-2-1 | |
+| Değer gürültüsü, fBm | `Engine/Assets/ProceduralTextures.h/.cpp` | Perlin 1985, 2002; Ebert ve ark., *Texturing & Modeling* böl. 2 | |
+| Işın–üçgen kesişimi (seçim) | `Editor/ScenePicking.h` | Möller & Trumbore 1997; RTR §22.8 | |
+| Ekran uzayı hatası ile LOD | `Engine/Geometry/PrimitiveFactory.cpp` | Cozzi & Ring §12 | |
+
+## Bilimsel benzetimler (`Engine/Simulation`)
+
+| Hesaplama | Dosya | Kaynak | Yaklaşık |
+| --- | --- | --- | --- |
+| Karolu doğrudan toplama (GPU N-cisim) | `Engine/Simulation/NBodySimulation.h/.cpp` | Nyland, Harris & Prins, GPU Gems 3 böl. 31 | |
+| Plummer yumuşatması | `Engine/Simulation/NBodySimulation.h` | Aarseth 1963; GPU Gems 3 denk. 31-4 | yaklaşık (yumuşatma) |
+| Leapfrog (kick-drift-kick) | `Engine/Simulation/NBodySimulation.h` | B&T §3.4.1; Springel 2005 | |
+| Galaksi kurulumu (disk, bulge, halo) | `Engine/Simulation/NBodySimulation.h/.cpp` | Hernquist 1990, 1993; Freeman 1970; Toomre 1964; Spitzer 1942; B&T 2.165, 3.100, 4.215, 4.228, 6.71 | |
+| Yutak parçacıkları, kara delik birleşmesi | `Engine/Simulation/NBodySimulation.h/.cpp` | Bate, Bonnell & Price 1995; Springel, Di Matteo & Hernquist 2005 | |
+| Kayıp konisi J < 4GM/c | `Engine/Simulation/NBodySimulation.h/.cpp` | Shapiro & Teukolsky 1983 §12.4; MTW §25.5 | |
+| Yerel Küme başlangıç koşulları | `Engine/Simulation/NBodySimulation.h/.cpp` | van der Marel ve ark. 2012, ApJ 753, 9 | |
+| Virial aşırı yoğunluk Δ_vir | `Engine/Simulation/NBodySimulation.cpp` | Bryan & Norman 1998; Klypin ve ark. 2011 | |
+| Galaksi merkezi (daralan küre) | `Engine/Simulation/NBodySimulation.h/.cpp` | Power ve ark. 2003 §2.5 | |
+| Karşılaşma geometrisi | `Engine/Simulation/NBodySimulation.h` | Toomre & Toomre 1972 | |
+| Kerr boş jeodezikleri, ZAMO kamera | `Engine/Simulation/BlackHoleRenderer.h/.cpp` | Carter 1968; James ve ark. 2015 (A.9–A.15); Bardeen, Press & Teukolsky 1972 | |
+| ISCO yarıçapı | `Engine/Simulation/BlackHoleRenderer.cpp` | Bardeen, Press & Teukolsky 1972, denk. 2.21 | |
+| İnce disk akısı | `Engine/Simulation/BlackHoleRenderer.h/.cpp` | Page & Thorne 1974; Luminet 1979 | |
+| Adım boyu denetimi | `Engine/Simulation/BlackHoleRenderer.cpp` | Chan, Psaltis & Özel 2013 §3 | |
+| Doğrusallaştırılmış Einstein denklemleri, dalga denklemi | `Engine/Simulation/GravitationalWaves.h/.cpp` | Carroll 2004 §7.1–7.4; Maggiore 2008 §1.1–1.3, §3.1 | |
+| Newton alanının gerilmesi | `Engine/Simulation/GravitationalWaves.h/.cpp` | Landau & Lifshitz §96 | |
+| Sarmal yörünge, kuadrupol ışınım tepkisi | `Engine/Simulation/GravitationalWaves.h/.cpp` | Peters 1964, Phys. Rev. 136 | |
+| TT izdüşümü | `Engine/Simulation/GravitationalWaves.cpp` | Maggiore 2008 denk. 1.39; Schutz 2009 §9.1 | |
+
+## Oyun motoru düzeni
+
+| Konu | Dosya | Kaynak |
+| --- | --- | --- |
+| Bileşen tabanlı nesne modeli | `Engine/Scene/Scene.h` | Gregory §16.2 |
+| Güncelleme sırası | `Runtime/Scene/SceneRuntime.h`, `Engine/Gameplay/GameplaySystem.h` | Gregory §16.6 |
+| Nesne dosyası (prefab) | `Engine/Scene/ObjectAsset.h` | Gregory §16.3 |
+| Geri al / yinele (memento) | `Editor/EditorHistory.h` | Gamma ve ark., *Design Patterns*, 1994 |
+| Yarım duyarlık çevirisi | `Engine/Math/Half.h` | IEEE 754-2008 |
+| MIDI iletileri | `Runtime/Audio/MidiAudio.cpp` | MIDI 1.0 Detailed Specification, 1996 |

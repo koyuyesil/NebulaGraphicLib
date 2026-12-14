@@ -4,6 +4,8 @@ Bu doküman, mevcut küçük render-centric iskeleti; uzun vadede sürdürülebi
 
 > Kapsam: Tasarım + refactor planı. Kod tabanını tek seferde kırmadan, katmanlı ve aşamalı geçiş önerilir.
 
+> Hesaplamaların kaynakları (hesaplama → dosya → kaynak): [MatematikselModeller.md](MatematikselModeller.md).
+
 ---
 
 ## 1) Yeni Engine Mimarisi
