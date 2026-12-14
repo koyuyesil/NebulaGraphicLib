@@ -116,6 +116,10 @@ namespace Nebula
             for (const CraterFeature& k : c.craters)
                 o << "  crater " << Number(k.direction[0]) << " " << Number(k.direction[1]) << " " << Number(k.direction[2]) << " "
                   << Number(k.radius) << "\n";
+            // Tesviye bölgeleri: merkez yönü, düz yarıçap, geçiş genişliği, yükseklik (m).
+            for (const TerrainPad& p : c.pads)
+                o << "  pad " << Number(p.direction[0]) << " " << Number(p.direction[1]) << " " << Number(p.direction[2]) << " "
+                  << Number(p.radius) << " " << Number(p.blend) << " " << Number(p.height) << "\n";
             // Topoğrafya: yol (boşluksuz), taban, ölçek ve 3×3 gövde çerçevesi.
             if (!c.reliefMap.empty())
             {
@@ -159,6 +163,15 @@ namespace Nebula
             const OrbitLineComponent& ol = *e.orbitLine;
             o << "  orbitline " << Number(ol.color[0]) << " " << Number(ol.color[1]) << " " << Number(ol.color[2]) << " "
               << Number(ol.color[3]) << " " << ol.segments << "\n";
+        }
+        if (e.cockpit)
+        {
+            const CockpitComponent& c = *e.cockpit;
+            o << "  cockpit";
+            for (float x : c.eye) o << " " << Number(x);
+            for (float x : c.forward) o << " " << Number(x);
+            for (float x : c.up) o << " " << Number(x);
+            o << " " << Number(c.fovDeg) << "\n";
         }
         if (e.playerController)
         {
@@ -315,6 +328,17 @@ namespace Nebula
             c.shape = shape == "Plane" ? ColliderShape::Plane : ColliderShape::Sphere;
             e.collider = c;
         }
+        else if (key == "pad")
+        {
+            TerrainPad p;
+            ok = static_cast<bool>(in >> p.direction[0] >> p.direction[1] >> p.direction[2] >> p.radius >> p.blend >> p.height) && e.collider.has_value();
+            if (ok)
+            {
+                const double l = std::sqrt(p.direction[0] * p.direction[0] + p.direction[1] * p.direction[1] + p.direction[2] * p.direction[2]);
+                ok = l > 0.0 && p.radius >= 0.0 && p.blend >= 0.0;
+                if (ok) { for (double& v : p.direction) v /= l; e.collider->pads.push_back(p); }
+            }
+        }
         else if (key == "crater")
         {
             CraterFeature k;
@@ -378,6 +402,13 @@ namespace Nebula
             OrbitLineComponent ol;
             ok = static_cast<bool>(in >> ol.color[0] >> ol.color[1] >> ol.color[2] >> ol.color[3] >> ol.segments);
             e.orbitLine = ol;
+        }
+        else if (key == "cockpit")
+        {
+            CockpitComponent c;
+            ok = static_cast<bool>(in >> c.eye[0] >> c.eye[1] >> c.eye[2] >> c.forward[0] >> c.forward[1] >> c.forward[2]
+                >> c.up[0] >> c.up[1] >> c.up[2] >> c.fovDeg);
+            e.cockpit = c;
         }
         return ok;
     }

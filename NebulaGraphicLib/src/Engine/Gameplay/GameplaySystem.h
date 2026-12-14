@@ -51,6 +51,7 @@ namespace Nebula
         // Betiğin istediği kamera görünümü (bir kez uygulanır).
         bool cameraViewPending = false;
         bool cameraFree = false;               // oyuncu kamerayı fareyle döndürdü: betik yön/eğim isteği uygulanmaz
+        bool cockpitView = false;              // kamera hedefin kokpitinde (CockpitComponent; V tuşu ya da betik)
         float cameraDistance = 0.0f, cameraYawDeg = 0.0f, cameraPitchDeg = 0.0f;
     };
 
@@ -85,6 +86,7 @@ namespace Nebula
         void FinishLevel(bool success, const std::string& message);
         void SetCameraTarget(EntityId id) { m_state.cameraTarget = id; }
         void SetCameraFree(bool free) { m_state.cameraFree = free; }
+        void SetCockpitView(bool on) { m_state.cockpitView = on; }
         // Aynı karedeki istekler birleşir: verilmeyen alan (uzaklık ≤ 0, NaN açı) önceki bekleyen değeri korur.
         void RequestCameraView(float distance, float yawDeg, float pitchDeg)
         {

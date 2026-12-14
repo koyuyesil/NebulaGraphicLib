@@ -296,7 +296,7 @@ public:
         HudBar("Yakıt", m_fuel / m_a.fuelStart);
         MissionHud();
         if (DeveloperMode()) Hud("Geliştirici modu", "sonsuz yakıt");
-        Hud("Kamera", "%s", CameraFree() ? "serbest (C: takip)" : "takip (fare: serbest)");
+        Hud("Kamera", "%s", CockpitView() ? "kokpit (fare: baş, V: dış görünüm)" : (CameraFree() ? "serbest (C: takip, V: kokpit)" : "takip (fare: serbest, V: kokpit)"));
         Hud("Motor", "Shift/Ctrl gaz  Boşluk tam  Z/X tam/kes");
         Hud("Öteleme", "WASD  R/F yukarı/aşağı  ↑↓ pitch  ←→ roll  Q E yaw");
     }

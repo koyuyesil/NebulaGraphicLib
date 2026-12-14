@@ -204,6 +204,9 @@ extern "C"
         int (*rendezvousStart)(void* context);
         void (*rendezvousStop)(void* context);
         int (*rendezvousState)(void* context, NebulaRendezvousState* out);   // 0: kapalı
+        // Araç içi görünüm (sürüm 5 eki): kamera hedefinin kokpitine geç (CockpitComponent). Oyuncu tuşu: V.
+        int (*getCockpitView)(void* context);
+        void (*setCockpitView)(void* context, int on);
     };
 }
 
@@ -379,6 +382,8 @@ namespace Nebula::Scripting
         bool StartRendezvous() const { return m_host->rendezvousStart(m_host->context) != 0; }
         void StopRendezvous() const { m_host->rendezvousStop(m_host->context); }
         NebulaRendezvousState RendezvousState() const { NebulaRendezvousState s{}; m_host->rendezvousState(m_host->context, &s); return s; }
+        bool CockpitView() const { return m_host->getCockpitView(m_host->context) != 0; }
+        void SetCockpitView(bool on) const { m_host->setCockpitView(m_host->context, on ? 1 : 0); }
         bool MakePlan() const { return m_host->makePlan(m_host->context) != 0; }
         void ClearPlan() const { m_host->clearPlan(m_host->context); }
         NebulaDVec3 PositionD() const { return Self().PositionD(); }

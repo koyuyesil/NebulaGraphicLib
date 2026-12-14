@@ -80,6 +80,7 @@ Sık geçen kaynakların kısaltmaları:
 | Fırlatılmış örtü kalınlığı ∝ x⁻³ | `Engine/Physics/CraterTerrain.h` | McGetchin, Settle & Head 1973, EPSL 20 | |
 | Yüzeye en yakın nokta (Newton) | `Engine/Physics/CraterTerrain.h/.cpp` | Nocedal & Wright, *Numerical Optimization* §3.3, §10.3 | |
 | Yüzeye ışın (küre izleme) | `Engine/Physics/CraterTerrain.h` | Hart 1996, The Visual Computer 12 | |
+| Tesviye bölgesi: C¹ kübik Hermite (smoothstep) geçiş | `Engine/Physics/CraterTerrain.h/.cpp` | Ebert, Musgrave, Peachey, Perlin & Worley, *Texturing and Modeling* (3. bs.) §2 | |
 | Yükseklik haritası bikübik örnekleme | `Engine/Physics/ReliefMap.h` | Catmull & Rom 1974; Keys 1981 | |
 | Çokyüzlü kütle, ağırlık merkezi, eylemsizlik | `Engine/Geometry/MeshProcessing.cpp`, `Engine/Scene/PhysicsMaterialSystem.h` | Mirtich 1996; Eberly 2002 | |
 | GPU yolunda 1/√x (fp64 Newton–Raphson) | `Engine/Simulation/GpuGravity.h/.cpp` | Muller ve ark., *Handbook of Floating-Point Arithmetic* §5.3 | |
@@ -94,6 +95,7 @@ Sık geçen kaynakların kısaltmaları:
 | Bekleme noktasına CW aktarımı | `Engine/Vehicle/RendezvousGuidance.h/.cpp` | Curtis §7.5, denk. 7.56 | |
 | Kayma eğimi ρ̇ = aρ + ρ̇_T | `Engine/Vehicle/RendezvousGuidance.h/.cpp` | Hablani, Tapper & Dana-Bashian 2002, JGCD 25(4) §III | |
 | Euler açıları M = Rz(γ)Ry(β)Rx(α) | `Engine/Scene/Scene.h`, `Runtime/UI/PilotHud.cpp` | Diebel 2006, "Representing Attitude" | |
+| Kokpit kamerası: gövde → dünya dönmesi, baş dönüşü (eksen–açı, Rodrigues) | `Runtime/Scene/SceneRuntime.cpp`, `Runtime/Camera/OrbitCamera.h` | Diebel 2006 §5; Goldstein §4.8 (Rodrigues dönme formülü) | |
 
 ## Çizim (`Engine/Graphics`, `Runtime/Rendering`)
 
@@ -124,6 +126,8 @@ Sık geçen kaynakların kısaltmaları:
 | Görüş hacmi düzlemleri | `Runtime/Rendering/PlanetRenderer.h` | Gribb & Hartmann 2001 | |
 | Ufuk ayıklaması | `Runtime/Rendering/PlanetRenderer.cpp` | Cozzi & Ring §12.4.3; Ring 2013 | |
 | Geometrik ufuk çemberi: merkez C + (R²/d²)(E−C), ρ = R√(1−R²/d²) | `Runtime/UI/CelestialHud.cpp` | Cozzi & Ring §12.4.3 (ufuk konisi) | |
+| Rota tüneli: dönmesi en az çerçeve (çift yansıma) | `Engine/Orbital/RouteTube.h/.cpp` | Bishop 1975, Amer. Math. Monthly 82(3); Wang, Jüttler, Zheng & Liu 2008, ACM TOG 27(1), Alg. 1 | |
+| Tünel sapması: noktanın çoklu çizgiye izdüşümü | `Engine/Orbital/RouteTube.cpp` | Ericson §5.1.2 | |
 | Akışlı iz sadeleştirme (eğrilik uyarlamalı) | `Engine/Scene/Scene.h/.cpp` | Opheim 1982; Reumann & Witkam 1974 | |
 | Bloom (13 dokunuş aşağı, çadır yukarı, Karis ortalaması) | `Engine/Graphics/PostProcess/PostProcessChain.h/.cpp` | Jimenez 2014, SIGGRAPH | |
 | ACES ton eşleme | `Engine/Graphics/PostProcess/PostProcessChain.cpp` | Narkowicz 2015 | yaklaşık (uydurma eğri) |

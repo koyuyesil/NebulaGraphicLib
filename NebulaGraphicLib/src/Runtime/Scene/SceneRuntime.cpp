@@ -43,6 +43,8 @@ namespace NebulaApp
             if (scripts) scripts->SetPilotAssist(&pilot, t);
         }
         if (scripts) scripts->Update(scene, input.keys, clock, dt, &gameplay);
+        // V: araç içi görünüm (kamera hedefinin CockpitComponent'i varsa) ↔ takip kamerası.
+        if (input.keys.pressed['V']) gameplay.SetCockpitView(!gameplay.State().cockpitView);
         // Zaman hızlandırma tuşları: ',' ve '.' karakterlerinin bu klavye düzenindeki sanal tuşu (TR-Q dahil).
         {
             int slower = 0xBC, faster = 0xBE;   // VK_OEM_COMMA, VK_OEM_PERIOD (ABD düzeni)
@@ -76,6 +78,54 @@ namespace NebulaApp
     void SceneRuntime::FollowCamera(const Nebula::Scene& scene, OrbitCamera& camera, float dt, Nebula::GameplaySystem* gameplay)
     {
         float distance = 0.0f, yaw = 0.0f, pitch = 0.0f;
+        const Nebula::Entity* followedForCockpit = gameplay ? scene.Find(gameplay->State().cameraTarget) : nullptr;
+        if (!followedForCockpit || !followedForCockpit->active) followedForCockpit = scene.Find(Nebula::GameplaySystem::CameraTarget(scene));
+        const bool cockpit = gameplay && gameplay->State().cockpitView && followedForCockpit && followedForCockpit->cockpit;
+        if (cockpit)
+        {
+            // Araç içi görünüm: göz gövdeye bağlı; fare başı çevirir (yawDeg/pitchDeg gövdeye göre). Betiğin takip
+            // kamerası istekleri bu kipte uygulanmaz.
+            gameplay->TakeCameraView(distance, yaw, pitch);
+            if (!camera.firstPerson)
+            {
+                camera.savedYawDeg = camera.yawDeg; camera.savedPitchDeg = camera.pitchDeg;
+                camera.savedFovDeg = camera.fovDeg; camera.savedDistance = camera.distance;
+                camera.yawDeg = 0.0f; camera.pitchDeg = 0.0f;
+                camera.firstPerson = true;
+            }
+            const Nebula::Entity& v = *followedForCockpit;
+            const Nebula::CockpitComponent& c = *v.cockpit;
+            double R[9];
+            Nebula::RotationMatrix(v.transform, R);
+            auto unit = [](Vec3 a) { const float l = Length(a); return l > 0.0f ? a * (1.0f / l) : Vec3{ 0, 0, -1 }; };
+            const Vec3 f = unit(Vec3{ c.forward[0], c.forward[1], c.forward[2] });
+            Vec3 u{ c.up[0], c.up[1], c.up[2] };
+            u = unit(u - f * Dot(u, f));
+            // Baş: önce gövde yukarı ekseni etrafında sapma, sonra yeni sağ eksen etrafında yunuslama (Rodrigues).
+            const float ya = camera.yawDeg * OrbitCamera::DegToRad, pa = camera.pitchDeg * OrbitCamera::DegToRad;
+            const Vec3 f1 = f * std::cos(ya) + Cross(u, f) * std::sin(ya);
+            const Vec3 f2 = f1 * std::cos(pa) + u * std::sin(pa);
+            const Vec3 u2 = u * std::cos(pa) - f1 * std::sin(pa);
+            auto toWorld = [&](const Vec3& a) {
+                return Vec3{ float(R[0] * a.x + R[1] * a.y + R[2] * a.z), float(R[3] * a.x + R[4] * a.y + R[5] * a.z), float(R[6] * a.x + R[7] * a.y + R[8] * a.z) };
+            };
+            const Vec3 eyeBody{ c.eye[0], c.eye[1], c.eye[2] };
+            const Vec3 eyeOffset = toWorld(eyeBody);
+            camera.firstForward = unit(toWorld(f2));
+            camera.firstUp = unit(toWorld(u2));
+            camera.fovDeg = c.fovDeg;
+            camera.distance = 10.0f;
+            camera.followId = v.id;
+            camera.followOffset = Vec3{ 0, 0, 0 };
+            camera.target = v.transform.position + DVec3(eyeOffset) + DVec3(camera.firstForward * camera.distance);
+            return;
+        }
+        if (camera.firstPerson)
+        {
+            camera.firstPerson = false;
+            camera.yawDeg = camera.savedYawDeg; camera.pitchDeg = camera.savedPitchDeg;
+            camera.fovDeg = camera.savedFovDeg; camera.distance = camera.savedDistance;
+        }
         if (gameplay && gameplay->TakeCameraView(distance, yaw, pitch))
         {
             if (distance > 0.0f) camera.distance = distance;

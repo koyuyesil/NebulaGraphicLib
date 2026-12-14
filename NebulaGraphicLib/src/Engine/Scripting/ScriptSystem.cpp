@@ -166,6 +166,8 @@ namespace Nebula
         m_host.rendezvousStart = &HRendezvousStart;
         m_host.rendezvousStop = &HRendezvousStop;
         m_host.rendezvousState = &HRendezvousState;
+        m_host.getCockpitView = &HGetCockpitView;
+        m_host.setCockpitView = &HSetCockpitView;
     }
 
     bool ScriptSystem::LoadModule(const std::string& dllPath, std::string* error)
@@ -643,6 +645,8 @@ namespace Nebula
     }
     int ScriptSystem::HGetCameraFree(void* c) { return Self(c)->m_gameplay && Self(c)->m_gameplay->State().cameraFree ? 1 : 0; }
     void ScriptSystem::HSetCameraFree(void* c, int free) { if (Self(c)->m_gameplay) Self(c)->m_gameplay->SetCameraFree(free != 0); }
+    int ScriptSystem::HGetCockpitView(void* c) { return Self(c)->m_gameplay && Self(c)->m_gameplay->State().cockpitView ? 1 : 0; }
+    void ScriptSystem::HSetCockpitView(void* c, int on) { if (Self(c)->m_gameplay) Self(c)->m_gameplay->SetCockpitView(on != 0); }
 
     void ScriptSystem::HCameraView(void* c, float distance, float yawDeg, float pitchDeg)
     {

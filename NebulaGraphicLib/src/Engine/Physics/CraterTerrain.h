@@ -18,6 +18,8 @@
 // En yakın nokta Newton yöntemiyle bulunur (Nocedal & Wright, "Numerical Optimization", 2. bs., §3.3 ve §10.3): teğet
 // açılarında min |q(u) − p|²; eğim Jᵀr analitik, Hessiyen eğimin merkezi farkı; başlangıç radyal izdüşüm, geri izlemeli adım. Yüzey kürenin R + hmax yarıçaplı sınır küresinin
 // içindedir: uzaktaki noktalar için |p| − (R + hmax) alt sınırı kullanılır (çarpışma anı ve ışın için güvenli).
+// TESVİYE: bölge içinde h = hp (sabit), geçişte h ← h + w (hp − h), w = 1 − (3t² − 2t³), t = (s − r) / b; ağırlık C¹
+// olduğundan yüzey C¹ kalır (eğim: (1 − w) ∇h + (hp − h) w′ ŝ). hp mevcut aralıkta seçilirse hmin/hmax sınırları korunur.
 // IŞIN: küre izleme (sphere tracing; Hart 1996, "Sphere tracing", The Visual Computer 12, 527): uzaklık alanı
 // 1-Lipschitz olduğundan t += D(o + t d) adımı yüzeyi atlamaz.
 
@@ -44,6 +46,7 @@ namespace Nebula
         struct Shape
         {
             const std::vector<CraterFeature>* craters = nullptr;
+            const std::vector<TerrainPad>* pads = nullptr;   // tesviye bölgeleri (Height'in son adımı)
             double radius = 0.0;       // küre yarıçapı R (m)
             double maxHeight = 0.0;    // hmax ≥ 0 (m)
             double minHeight = 0.0;    // hmin ≤ 0 (m)

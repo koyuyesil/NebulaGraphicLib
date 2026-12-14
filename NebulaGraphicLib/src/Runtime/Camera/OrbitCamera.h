@@ -29,10 +29,17 @@ namespace NebulaApp
         // fark üstel olarak sönümlenir. Sabit hızda gecikme yoktur (eski alçak geçiren takip v/8 kadar geride kalıyordu).
         uint32_t followId = 0;
         Vec3 followOffset{ 0, 0, 0 };
+        // Kokpit (birinci şahıs, SceneRuntime::FollowCamera): göz = target − firstForward·distance; bakış ve yukarı yönü
+        // araçtan gelir (yuvarlanma dahil). yawDeg/pitchDeg bu kipte başın gövdeye göre dönüşüdür.
+        bool firstPerson = false;
+        Vec3 firstForward{ 0, 0, -1 };
+        Vec3 firstUp{ 0, 1, 0 };
+        float savedYawDeg = 0.0f, savedPitchDeg = 0.0f, savedFovDeg = 50.0f, savedDistance = 4.5f;   // kokpitten dönüş için
 
         // Gözün hedefe göre konumu (göz − hedef).
         Vec3 Offset() const
         {
+            if (firstPerson) return firstForward * -distance;
             const float yaw = yawDeg * DegToRad;
             const float pitch = pitchDeg * DegToRad;
             const Vec3 offset{ std::cos(pitch) * std::sin(yaw), std::sin(pitch), std::cos(pitch) * std::cos(yaw) };
@@ -47,9 +54,9 @@ namespace NebulaApp
         // Dünya uzayı görüşü (float; büyük koordinatlarda duyarlık kaybeder).
         Mat4 View() const { return Mat4::LookAt(Eye(), ToFloat(target), { 0, 1, 0 }); }
         // Kameraya göreli görüş: göz orijinde, yalnız dönme. Model matrisleri (konum − EyeWorld()) ile kurulur.
-        Mat4 RelativeView() const { return Mat4::LookAt(Vec3{ 0, 0, 0 }, Offset() * -1.0f, { 0, 1, 0 }); }
+        Mat4 RelativeView() const { return Mat4::LookAt(Vec3{ 0, 0, 0 }, Offset() * -1.0f, firstPerson ? firstUp : Vec3{ 0, 1, 0 }); }
 
-        float NearPlane() const { return std::max(0.01f, distance * 0.01f); }
+        float NearPlane() const { return firstPerson ? 0.05f : std::max(0.01f, distance * 0.01f); }
         float FarPlane(float sceneRadius) const { return distance + sceneRadius * 4.0f + 50.0f; }
 
         Mat4 Projection(float aspect, float sceneRadius) const

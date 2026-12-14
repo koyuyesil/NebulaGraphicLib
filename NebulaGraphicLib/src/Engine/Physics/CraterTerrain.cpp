@@ -91,6 +91,15 @@ namespace Nebula
         Shape MakeShape(const ColliderComponent& collider, double radius, std::string* error)
         {
             Shape shape = MakeShape(collider.craters, radius);
+            if (!collider.pads.empty())
+            {
+                shape.pads = &collider.pads;
+                for (const TerrainPad& p : collider.pads)
+                {
+                    shape.maxHeight = std::max(shape.maxHeight, p.height);
+                    shape.minHeight = std::min(shape.minHeight, p.height);
+                }
+            }
             if (collider.reliefMap.empty() || radius <= 0.0) return shape;
             shape.relief = ReliefMap::Get(collider.reliefMap, collider.reliefBase, collider.reliefScale, error);
             if (!shape.relief) return shape;
@@ -149,6 +158,30 @@ namespace Nebula
                     const double scale = slope / sinTheta;
                     for (int k = 0; k < 3; ++k) grad[k] += scale * (cosTheta * u[k] - cd[k]);
                 }
+            }
+            if (shape.pads)
+            for (const TerrainPad& p : *shape.pads)
+            {
+                const double* pd = p.direction;
+                const double cx = u[1] * pd[2] - u[2] * pd[1], cy = u[2] * pd[0] - u[0] * pd[2], cz = u[0] * pd[1] - u[1] * pd[0];
+                const double sinTheta = std::sqrt(cx * cx + cy * cy + cz * cz);
+                const double cosTheta = Dot(u, pd);
+                const double s = R * std::atan2(sinTheta, cosTheta);
+                if (s >= p.radius + p.blend) continue;
+                double w = 1.0, dw = 0.0;
+                if (s > p.radius && p.blend > 0.0)
+                {
+                    const double t = (s - p.radius) / p.blend;
+                    w = 1.0 - t * t * (3.0 - 2.0 * t);
+                    dw = -6.0 * t * (1.0 - t) / p.blend;
+                }
+                const double diff = p.height - h;
+                if (grad)
+                {
+                    const double scale = sinTheta > 1e-300 ? diff * dw / sinTheta : 0.0;
+                    for (int k = 0; k < 3; ++k) grad[k] = (1.0 - w) * grad[k] + scale * (cosTheta * u[k] - pd[k]);
+                }
+                h += w * diff;
             }
             return h;
         }

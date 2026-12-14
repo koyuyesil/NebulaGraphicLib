@@ -498,6 +498,7 @@ Uygulama sırası ve kabul ölçütleri: [Roadmap.md](Roadmap.md).
 | NebulaEngine (static lib) | `src/Engine/**`, `src/Runtime/**` | Motor: matematik, sahne, fizik, yörünge, oyun mantığı, betik sistemi, grafik (RenderCore/Backends/Pbr), çalışma zamanı (kamera, sahne döngüsü, çizim köprüleri, HUD, menü, AI köprüsü) |
 | NebulaEditor (exe) | `src/Editor/**` | Düzenleyici arayüzü, hazır sahneler (yalnız içerik), dışa aktarma |
 | NebulaPlayer (exe) | `src/Player/**` | Oyuncu programı; `--headless --ai-port` ile pencerisiz eğitim sunucusu |
+| NebulaTests (konsol exe) | `tests/*.cpp` | Motor testleri: `NebulaTests` (hızlılar), `all`, `list`, `<ad>`; bkz. §27 |
 | Betikler | `Scripts/*.cpp` → DLL | Yalnız göreve özgü kurallar ve metinler |
 | Araçlar | `tools/*.py` | Varlık üretimi/dönüştürme, `tools/nebula_gym/` (Python Gymnasium ortamı) |
 
@@ -614,7 +615,36 @@ Engine/Orbital
 
 ## 26) Rota tüneli ve HUD
 
-- `Runtime/Rendering/RouteRenderer`: ideal rota kare kesitli tünel olarak çizilir; yalnız köşe L işaretleri görünür. Sapma rotası çizgi olarak çizilir.
-  - Çerçeveler paralel taşımayla belirlenir (Bishop 1975).
-  - Köşe işaretleri, örnek başına bir instance ile köşe gölgelendiricisinde üretilir.
-- HUD öğeleri (`Runtime/UI`) motordadır ve görevden bağımsızdır: ▼ işaretler, gök haritası, araç paneli, zaman hızlandırma göstergesi, rota sapması göstergesi.
+- `Engine/Orbital/RouteTube`: yol boyunca dönmesi en az çerçeveler (Bishop 1975; çift yansıma, Wang ve ark. 2008), sapma
+  ölçümü (u radyal, v yanal) ve kare kesitli tünelin köşe L işaretleri. Motor modülüdür: HUD, sahne çizimi ve testler kullanır.
+- `PilotAssist` transfer planı (P): önerilen yol plan anında dondurulur (ilk itkiden sonraki eylemsiz durum); her kare
+  şimdiden varışa örneklenir. Sapma yolu aracın o anki durumundan itkisiz Kepler öngörüsüdür. Örnekler kendi anlarındaki
+  sahne eksenlerindedir (dönen çerçevede aracın izleyeceği yol). Tünel yarı genişliği `PilotAssist::tube` ayarından.
+- `SceneView`: tünel ve sapma yolu izlerle aynı çizgi yolundan çizilir (geometri CPU'da üretilir; iki arka uçta da çalışır).
+  Sapma yolu tünel içinde yeşil, dışında turuncu. HUD plan satırında tünel durumu: içinde/dışında, radyal ve yanal sapma,
+  öngörünün tünelde kalan oranı.
+- HUD öğeleri (`Runtime/UI`) motordadır ve görevden bağımsızdır: ▼ işaretler, gök haritası, araç paneli, zaman hızlandırma
+  göstergesi, seyir küresi, LVLH çizimleri, yörünge eşleştirme, kenetlenme göstergesi.
+
+- Rota tüneli yarı genişliği, plan anındaki başlangıç–varış doğru uzaklığının oranıdır (`RouteTube::Settings`); yol boyu
+  kullanılmaz, çünkü evreleme aktarımlarında yol çok uzun, hedeflenen sapma küçüktür.
+
+## 26b) Kokpit görünümü ve arazi tesviyesi
+
+- `CockpitComponent` (Scene.h): gövde çerçevesinde göz noktası, bakış ve yukarı yönü, görüş açısı. `V` tuşu ya da betikten
+  `SetCockpitView` ile kamera hedefinin kokpitine geçilir; `SceneRuntime::FollowCamera` gözü `RotationMatrix` ile dünyaya
+  taşır, `OrbitCamera` birinci şahıs kipinde (yakın düzlem 5 cm) çizer. Fare başı çevirir, dış görünüme dönünce eski
+  kamera açıları geri gelir. İnsan, betik ve dış yapay zekâ aynı oyun durumu (`GameplayState::cockpitView`) üzerinden kullanır.
+- `TerrainPad` (Scene.h, CraterTerrain): arazi küresinde tesviye edilmiş bölge (pist, üs zemini). İçeride yükseklik sabit,
+  geçişte C¹; fizik, ışın, gezegen ve arazi ağları aynı yükseklik fonksiyonunu kullanır. Sahne dosyasında `pad` satırı.
+
+## 27) Testler
+
+- `tests/TestRegistry.h`: her dosya `NEBULA_TEST(ad, açıklama, işlev, yavaş)` ile kaydolur; işlev bir program girişi gibidir
+  (`argv[1]` içerik kökü, sonrası ek bağımsız değişkenler), 0 döndürürse başarılıdır. Çalışma klasörü içerik köküdür.
+- `NebulaTests` hızlı testleri, `NebulaTests all` hepsini çalıştırır; çıkış kodu başarısız test sayısıdır. `--root` içerik kökünü verir
+  (varsayılan: exe'nin iki üst klasörü).
+- Doğrulama ilkesi: her sayısal yöntem bağımsız bir çözümle ya da türetilmiş bir hata sınırıyla karşılaştırılır (ör. CW ↔ Kepler
+  ikinci derece sınırı, CPU ↔ GPU bit eşitliği, iz sadeleştirme ↔ ε). Kaynaklar: `docs/MatematikselModeller.md`.
+- Sahne üretimi: `NebulaTests moon --generate` hazır sahnelerden `Scenes/*.nscene` dosyalarını yeniden yazar.
+- Derleme: kendi kodumuz `/W4` ve uyarı = hata (`Nebula.props`); dış kütüphaneler `/W3`.

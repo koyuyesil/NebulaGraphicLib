@@ -27,6 +27,13 @@ namespace NebulaApp
                 mix(c.direction, sizeof c.direction);
                 mix(&c.radius, sizeof c.radius);
             }
+            for (const Nebula::TerrainPad& p : collider.pads)
+            {
+                mix(p.direction, sizeof p.direction);
+                mix(&p.radius, sizeof p.radius);
+                mix(&p.blend, sizeof p.blend);
+                mix(&p.height, sizeof p.height);
+            }
             return h;
         }
 

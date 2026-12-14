@@ -534,6 +534,21 @@ namespace NebulaApp
             if (!keep) e.orbitLine.reset();
         }
 
+        void DrawCockpit(Nebula::Entity& e)
+        {
+            bool keep = true;
+            if (ImGui::CollapsingHeader("Kokpit (araç içi görünüm)", &keep, ImGuiTreeNodeFlags_DefaultOpen))
+            {
+                Nebula::CockpitComponent& c = *e.cockpit;
+                ImGui::DragFloat3("Göz (gövde, m)", c.eye, 0.01f);
+                ImGui::DragFloat3("Bakış yönü", c.forward, 0.01f, -1.0f, 1.0f);
+                ImGui::DragFloat3("Yukarı yönü", c.up, 0.01f, -1.0f, 1.0f);
+                ImGui::SliderFloat("Görüş açısı (°)", &c.fovDeg, 30.0f, 110.0f);
+                ImGui::TextDisabled("Oynat'ta V: kokpit / takip kamerası");
+            }
+            if (!keep) e.cockpit.reset();
+        }
+
         void DrawMarker(Nebula::Entity& e)
         {
             bool keep = true;
@@ -822,6 +837,7 @@ namespace NebulaApp
         if (e->rotator) DrawRotator(*e);
         if (e->trail) DrawTrail(*e);
         if (e->orbitLine) DrawOrbitLine(*e);
+        if (e->cockpit) DrawCockpit(*e);
         if (e->marker) DrawMarker(*e);
         if (e->playerController) DrawPlayerController(*e);
         if (e->pickup) DrawPickup(*e);
@@ -840,6 +856,7 @@ namespace NebulaApp
             if (ImGui::MenuItem("Döndürücü (animasyon)", nullptr, false, !e->rotator)) e->rotator = Nebula::RotatorComponent{};
             if (ImGui::MenuItem("İz (yörünge çizgisi)", nullptr, false, !e->trail)) e->trail = Nebula::TrailComponent{};
             if (ImGui::MenuItem("Yörünge çizgisi", nullptr, false, !e->orbitLine)) e->orbitLine = Nebula::OrbitLineComponent{};
+            if (ImGui::MenuItem("Kokpit (araç içi görünüm)", nullptr, false, !e->cockpit)) e->cockpit = Nebula::CockpitComponent{};
             if (ImGui::MenuItem("Nokta ışık", nullptr, false, !e->light)) e->light = Nebula::LightComponent{};
             if (ImGui::MenuItem("HUD işareti (▼)", nullptr, false, !e->marker)) e->marker = Nebula::MarkerComponent{};
             ImGui::SeparatorText("Oyun mantığı");

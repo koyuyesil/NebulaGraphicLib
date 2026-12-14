@@ -831,11 +831,24 @@ namespace NebulaApp
                 ++placedCraters;
             }
             moonCollider.craters = craterList;
-            const Nebula::CraterTerrain::Shape relief = Nebula::CraterTerrain::MakeShape(moonCollider, R);
+            Nebula::CraterTerrain::Shape relief = Nebula::CraterTerrain::MakeShape(moonCollider, R);
             {
                 const double up[3] = { 0.0, 1.0, 0.0 };
                 siteHeight = Nebula::CraterTerrain::Height(relief, up);
                 Rs = R + siteHeight;   // krater yönleri cm farkla önceki Rs'ye göre: etkisi ihmal edilebilir (~10⁻⁸ rad)
+            }
+            // Pist tesviyesi: sekizgen pistin (r 7,7 m) altı 8 m yarıçapta düz (yükseklik pist merkezindeki arazi), 12 m'de
+            // araziye geçer. Tesviyesiz LOLA eğimi (~0,2°) sürtünmesiz temasta (fizik kipi) duran aracı kaydırır.
+            {
+                const double y = -(PadX * PadX + PadZ * PadZ) / (Rs + std::sqrt(Rs * Rs - PadX * PadX - PadZ * PadZ));
+                Nebula::TerrainPad pad;
+                const double l = std::sqrt(PadX * PadX + (Rs + y) * (Rs + y) + PadZ * PadZ);
+                pad.direction[0] = PadX / l; pad.direction[1] = (Rs + y) / l; pad.direction[2] = PadZ / l;
+                pad.radius = 8.0;
+                pad.blend = 12.0;
+                pad.height = Nebula::CraterTerrain::Height(relief, pad.direction);
+                moonCollider.pads.push_back(pad);
+                relief = Nebula::CraterTerrain::MakeShape(moonCollider, R);
             }
 
             // Ay: topoğrafyalı küre çarpıştırıcısı + kütle (görünmez) ve bütün kürenin yüzeyi (öbekli LOD, LROC renkleri)
@@ -1060,6 +1073,11 @@ namespace NebulaApp
                 body.trail->reference = "Ay";
                 body.orbitLine = Nebula::OrbitLineComponent{};
                 body.orbitLine->color[0] = 0.4f; body.orbitLine->color[1] = 1.0f; body.orbitLine->color[2] = 0.6f; body.orbitLine->color[3] = 0.55f;
+                // Kokpit: ön pencerelerin (y 0,55–0,85, ön yüz −Z) hemen önünde; bakış öne ve 15° aşağı (iniş görüşü).
+                body.cockpit = Nebula::CockpitComponent{};
+                body.cockpit->eye[0] = 0.0f; body.cockpit->eye[1] = 0.72f; body.cockpit->eye[2] = -0.72f;
+                body.cockpit->forward[0] = 0.0f; body.cockpit->forward[1] = -0.259f; body.cockpit->forward[2] = -0.966f;
+                body.cockpit->fovDeg = 75.0f;
                 switch (scenario)
                 {
                 case ScenePreset::MoonAscentToOrion:

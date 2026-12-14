@@ -108,6 +108,16 @@ namespace Nebula
         }
     }
 
+    void RotationMatrix(const TransformComponent& t, double m[9])
+    {
+        constexpr double DegToRad = 3.14159265358979323846 / 180.0;
+        const double a = t.rotationDeg.x * DegToRad, b = t.rotationDeg.y * DegToRad, g = t.rotationDeg.z * DegToRad;
+        const double ca = std::cos(a), sa = std::sin(a), cb = std::cos(b), sb = std::sin(b), cg = std::cos(g), sg = std::sin(g);
+        m[0] = cg * cb; m[1] = cg * sb * sa - sg * ca; m[2] = cg * sb * ca + sg * sa;
+        m[3] = sg * cb; m[4] = sg * sb * sa + cg * ca; m[5] = sg * sb * ca - cg * sa;
+        m[6] = -sb;     m[7] = cb * sa;                m[8] = cb * ca;
+    }
+
     Geometry::DVec3 TrailReferencePosition(const Scene& scene, const TrailComponent& trail)
     {
         if (trail.reference.empty()) return Geometry::DVec3{ 0.0, 0.0, 0.0 };

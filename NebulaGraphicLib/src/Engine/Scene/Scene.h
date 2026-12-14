@@ -108,6 +108,16 @@ namespace Nebula
         double radius = 10.0;
     };
 
+    // Tesviye edilmiş bölge (iniş pisti, üs zemini): merkez yönü çevresinde radius yay uzaklığına kadar yükseklik sabit
+    // `height` (küre yarıçapına göre, m); radius ile radius + blend arasında arazi yüksekliğine C¹ geçiş (smoothstep).
+    struct TerrainPad
+    {
+        double direction[3] = { 0.0, 1.0, 0.0 };
+        double radius = 10.0;   // m
+        double blend = 10.0;    // m
+        double height = 0.0;    // m
+    };
+
     struct ColliderComponent
     {
         ColliderShape shape = ColliderShape::Sphere;
@@ -115,6 +125,8 @@ namespace Nebula
         // Yalnız küre: yüzeye oyulmuş kraterler (gök cismi arazisi). Boşsa düz küre. Fizik (çarpışma anı, temas, ışın)
         // ve "terrain:<nesne adı>" yüzey ağı aynı yükseklik fonksiyonunu kullanır.
         std::vector<CraterFeature> craters;
+        // Yalnız arazi küresi: tesviye bölgeleri; kraterler ve topoğrafyadan sonra, sırayla uygulanır.
+        std::vector<TerrainPad> pads;
         // Yalnız küre: gerçek topoğrafya (Physics/ReliefMap.h, eşdikdörtgen 16 bit yükseklik haritası, içerik köküne göreli
         // yol). Haritanın yarıçapı = reliefBase + reliefScale × değer; yükseklik h = bu yarıçap − küre yarıçapı (kraterler
         // üstüne eklenir). reliefFrame: nesnenin yerel ekseninden cismin gövde çerçevesine (x asal meridyen, z kuzey kutbu)
@@ -183,6 +195,16 @@ namespace Nebula
         int segments = 256;
     };
 
+    // Araç içi görünüm (kokpit): gözün gövde eksenlerindeki konumu (m, ölçeksiz) ve bakış/yukarı yönleri (gövde ekseni).
+    // Kamera bu noktaya oturur ve araçla birlikte döner; fareyle baş çevrilir (gövdeye göre sapma/yunuslama).
+    struct CockpitComponent
+    {
+        float eye[3] = { 0.0f, 1.0f, 0.0f };
+        float forward[3] = { 0.0f, 0.0f, -1.0f };
+        float up[3] = { 0.0f, 1.0f, 0.0f };
+        float fovDeg = 70.0f;
+    };
+
     // Oyun mantığı bileşenleri (davranışı GameplaySystem çalıştırır; yalnızca Oynat sırasında).
     // Oyuncu: girdi yönünde yatay itme kuvveti uygular, yerdeyken zıplama dürtüsü verir, düşerse başlangıca döner.
     // RigidBodyComponent gerektirir; zemin tespiti için ColliderComponent (küre) önerilir.
@@ -249,6 +271,7 @@ namespace Nebula
         std::optional<ColliderComponent> collider;
         std::optional<TrailComponent> trail;
         std::optional<OrbitLineComponent> orbitLine;
+        std::optional<CockpitComponent> cockpit;
         std::optional<PlayerControllerComponent> playerController;
         std::optional<PickupComponent> pickup;
         std::optional<TriggerComponent> trigger;
@@ -378,4 +401,6 @@ namespace Nebula
     void ClearTrails(Scene& scene);
     // İzin referans nesnesinin konumu (iz noktaları buna göre saklanır; referans yoksa orijin).
     Geometry::DVec3 TrailReferencePosition(const Scene& scene, const TrailComponent& trail);
+    // Dönüşümün dönme matrisi (satır düzeni, gövde → dünya): M = Rz(γ)·Ry(β)·Rx(α), rotationDeg = (α, β, γ).
+    void RotationMatrix(const TransformComponent& transform, double m[9]);
 }
