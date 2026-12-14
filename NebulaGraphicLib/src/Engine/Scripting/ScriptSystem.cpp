@@ -163,6 +163,9 @@ namespace Nebula
         m_host.clearPlan = &HClearPlan;
         m_host.getPositionD = &HGetPositionD;
         m_host.setPositionD = &HSetPositionD;
+        m_host.rendezvousStart = &HRendezvousStart;
+        m_host.rendezvousStop = &HRendezvousStop;
+        m_host.rendezvousState = &HRendezvousState;
     }
 
     bool ScriptSystem::LoadModule(const std::string& dllPath, std::string* error)
@@ -599,6 +602,34 @@ namespace Nebula
         return s->m_pilot && s->m_scene && s->m_pilot->MakePlan(*s->m_scene, s->m_physicsTime) ? 1 : 0;
     }
     void ScriptSystem::HClearPlan(void* c) { if (Self(c)->m_pilot) Self(c)->m_pilot->ClearPlan(); }
+
+    int ScriptSystem::HRendezvousStart(void* c)
+    {
+        ScriptSystem* s = Self(c);
+        return s->m_pilot && s->m_pilot->StartRendezvous(s->m_physicsTime) ? 1 : 0;
+    }
+    void ScriptSystem::HRendezvousStop(void* c) { if (Self(c)->m_pilot) Self(c)->m_pilot->StopRendezvous(); }
+    int ScriptSystem::HRendezvousState(void* c, NebulaRendezvousState* out)
+    {
+        if (!out) return 0;
+        *out = NebulaRendezvousState{};
+        const PilotAssist* p = Self(c)->m_pilot;
+        if (!p || p->Rendezvous().phase == RendezvousPhase::Off) return 0;
+        const RendezvousStatus& r = p->Rendezvous();
+        out->phase = static_cast<int>(r.phase);
+        for (int k = 0; k < 3; ++k)
+        {
+            out->velocityToGain[k] = r.velocityToGain[k];
+            out->relative[k] = r.relative[k];
+            out->relativeVelocity[k] = r.relativeVelocity[k];
+            out->waypoint[k] = r.waypoint[k];
+        }
+        out->timeToWaypoint = r.timeToWaypoint;
+        out->range = r.range;
+        out->rangeRate = r.rangeRate;
+        std::snprintf(out->message, sizeof(out->message), "%s", r.message.c_str());
+        return 1;
+    }
 
     NebulaDVec3 ScriptSystem::HGetPositionD(void* c, NebulaEntity id)
     {

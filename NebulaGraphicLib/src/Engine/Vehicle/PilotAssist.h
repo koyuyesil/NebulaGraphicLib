@@ -17,9 +17,13 @@
 //     kalır. Hedefe 2 km'den yakında ya da varışta yanaşma evresine geçilir: Δv = göreli hızı sıfırlama.
 //     Plan iki cisim modelindedir (merkez cisim; gelgit ve hedefin itkisi yok): gerçek yol fizikle (N-cisim) ilerler,
 //     sapma düzeltme Δv'sinde görünür. Tam modelde atış yöntemiyle iyileştirme Aşama 7'de.
+//  4. OTONOM YAKLAŞMA (O): RendezvousGuidance (CW aktarımı → kayma eğimi → son yaklaşma → kenetlenme). Yönelim "hedefe"
+//     kipine geçer; öteleme komutu kazanılacak hız v_g (RendezvousCommand). Araç (betik) v_g'yi öteleme iticileriyle uygular.
 
 #include "../Scene/Scene.h"
 #include "../Scripting/ScriptSystem.h"
+#include "RendezvousGuidance.h"
+#include "../Orbital/RelativeMotion.h"
 
 #include <string>
 #include <vector>
@@ -59,6 +63,20 @@ namespace Nebula
         std::string body;                    // yörüngesi hesaplanan cisim (etki alanının sahibi)
         double inclinationDeg = 0.0;         // cismin ekvatoruna göre eğim (IAU kutbu; gök çerçevesi yoksa sahne +Y'ye göre)
         EntityId bodyEntity = InvalidEntity;
+        double bodyCenter[3] = { 0, 0, 0 }; // cismin sahnedeki merkezi (ufuk çizgisi, irtifa)
+        double bodyRadius = 0.0;             // m: ortalama yarıçap
+    };
+
+    // Hedefe göre buluşma geometrisi (araç ve hedef aynı baskın çekicinin etrafındaysa): LVLH durumu, yörünge karşılaştırması.
+    struct RendezvousGeometry
+    {
+        bool valid = false;
+        RelativeMotion::State lvlh;          // takipçinin hedefe göre LVLH konumu ve hızı (x radyal, y V-bar, z H-bar)
+        RelativeMotion::Comparison compare;  // parametre eşleştirme
+        double axes[9] = { 1, 0, 0, 0, 1, 0, 0, 0, 1 };   // LVLH eksenleri sahne eksenlerinde (satırlar: x̂, ŷ, ẑ)
+        double meanMotion = 0.0;             // rad/s (hedefin yörüngesi; CW öngörüsü)
+        double targetPeriapsisAltitude = 0.0, targetApoapsisAltitude = 0.0, targetInclinationDeg = 0.0;
+        double targetSemiMajorAxis = 0.0, semiMajorAxis = 0.0;
     };
 
     enum class PlanPhase : uint8_t { None, Transfer, Approach };
@@ -110,6 +128,7 @@ namespace Nebula
         void Update(const Scene& scene, double time);
 
         const RelativeState& Relative() const { return m_relative; }
+        const RendezvousGeometry& Geometry() const { return m_geometry; }
         const OrbitSummary& Orbit() const { return m_orbit; }
         const TransferPlan& Plan() const { return m_plan; }
         const std::string& Notice() const { return m_notice; }
@@ -117,9 +136,23 @@ namespace Nebula
         bool ReferenceDirection(const Scene& scene, double time, double dir[3]) const;
         // Pro/retro işaretleri için aracın seçili çerçevedeki hız yönü.
         bool VelocityDirection(double dir[3]) const;
+        // Baskın cisme göre konum ve eylemsiz hız (sahne eksenleri): seyir küresinde normal/radyal işaretleri.
+        bool OrbitVectors(double r[3], double v[3]) const
+        {
+            for (int k = 0; k < 3; ++k) { r[k] = m_rOrbit[k]; v[k] = m_vInertialLocal[k]; }
+            return m_orbit.valid;
+        }
 
         bool MakePlan(const Scene& scene, double time);
         void ClearPlan();
+
+        // Otonom yaklaşma (hedef gerekir). Başlatınca yönelim "hedefe" kipine geçer.
+        bool StartRendezvous(double time);
+        void StopRendezvous();
+        const RendezvousStatus& Rendezvous() const { return m_guidance.Status(); }
+        RendezvousSettings& RendezvousConfig() { return m_guidance.settings; }
+        // Kazanılacak hız (sahne eksenleri, m/s); otonom yaklaşma kapalıysa ya da itme gerekmiyorsa false.
+        bool RendezvousCommand(double velocityToGain[3]) const;
 
     private:
         bool VehicleState(const Scene& scene, double jd, double r[3], double v[3]) const;
@@ -133,5 +166,7 @@ namespace Nebula
         // Etkin cisme (etki alanı) göreli konum ve eylemsiz hız (sahne eksenlerinde): yörünge özeti ve yönelim kipleri.
         double m_rOrbit[3] = { 0, 0, 0 }, m_vInertialLocal[3] = { 0, 0, 0 };
         bool m_stateValid = false;
+        RendezvousGuidance m_guidance;
+        RendezvousGeometry m_geometry;
     };
 }

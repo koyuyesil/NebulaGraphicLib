@@ -31,7 +31,7 @@ namespace Nebula
         }
 
         // Klavye (Windows sanal tuş kodları)
-        constexpr int KeyTab = 0x09, KeyShift = 0x10, KeyP = 0x50, KeyT = 0x54;
+        constexpr int KeyTab = 0x09, KeyShift = 0x10, KeyP = 0x50, KeyT = 0x54, KeyO = 0x4F;
         constexpr AttitudeMode DigitModes[10] = {   // '0'..'9'
             AttitudeMode::Maneuver, AttitudeMode::Prograde, AttitudeMode::Retrograde, AttitudeMode::Normal, AttitudeMode::AntiNormal,
             AttitudeMode::RadialOut, AttitudeMode::RadialIn, AttitudeMode::Target, AttitudeMode::AntiTarget, AttitudeMode::KillRelative };
@@ -120,6 +120,30 @@ namespace Nebula
         m_plan = TransferPlan{};
         m_notice.clear();
         m_stateValid = false;
+        m_guidance.Stop();
+    }
+
+    bool PilotAssist::StartRendezvous(double time)
+    {
+        if (target == InvalidEntity) { m_notice = "otonom yaklaşma: önce hedef seçin (Tab)"; return false; }
+        if (m_plan.phase != PlanPhase::None) ClearPlan();
+        m_guidance.Start(time);
+        mode = AttitudeMode::Target;
+        m_notice.clear();
+        return true;
+    }
+
+    void PilotAssist::StopRendezvous()
+    {
+        if (m_guidance.Active()) mode = AttitudeMode::Hold;
+        m_guidance.Stop();
+    }
+
+    bool PilotAssist::RendezvousCommand(double out[3]) const
+    {
+        const RendezvousStatus& s = m_guidance.Status();
+        for (int k = 0; k < 3; ++k) out[k] = s.velocityToGain[k];
+        return m_guidance.Active() && (out[0] != 0.0 || out[1] != 0.0 || out[2] != 0.0);
     }
 
     void PilotAssist::SetMode(AttitudeMode m)
@@ -140,6 +164,11 @@ namespace Nebula
         if (keys.pressed[KeyT]) SetMode(mode == AttitudeMode::Manual ? AttitudeMode::Hold : AttitudeMode::Manual);
         for (int d = 0; d < 10; ++d)
             if (keys.pressed[0x30 + d]) SetMode(mode == DigitModes[d] ? AttitudeMode::Hold : DigitModes[d]);
+        if (keys.pressed[KeyO])
+        {
+            if (m_guidance.Active()) StopRendezvous();
+            else StartRendezvous(time);
+        }
         if (keys.pressed[KeyP])
         {
             if (shift) ClearPlan();
@@ -172,6 +201,7 @@ namespace Nebula
         const int next = ((current + direction) % n + n) % n;
         target = next == n - 1 ? InvalidEntity : list[static_cast<size_t>(next)].id;
         if (m_plan.phase != PlanPhase::None) ClearPlan();
+        if (m_guidance.Active()) StopRendezvous();
         m_notice.clear();
     }
 
@@ -187,10 +217,12 @@ namespace Nebula
         m_stateValid = VehicleState(scene, jd, m_r, m_vSurface);
         m_orbit = OrbitSummary{};
         m_relative = RelativeState{};
+        m_geometry = RendezvousGeometry{};
         const Entity* center = CelestialFrame::FindCenter(scene);
         if (!m_stateValid || !center) { if (m_plan.phase != PlanPhase::None) ClearPlan(); return; }
         const CelestialFrame::FrameState f = CelestialFrame::FrameAt(scene.environment, jd);
 
+        double orbitPole[3] = { 0.0, 1.0, 0.0 };   // baskın cismin dönme kutbu (sahne eksenleri)
         // Yörünge özeti: etki alanının sahibi etrafında iki cisim (yamalı konik; Dünya merkezli sahnede Ay'a yakınken Ay)
         {
             const std::vector<CelestialFrame::Attractor> list = CelestialFrame::Attractors(scene, jd);
@@ -211,9 +243,12 @@ namespace Nebula
             m_orbit.body = a.entity ? a.entity->name : std::string();
             m_orbit.bodyEntity = a.entity ? a.entity->id : InvalidEntity;
             m_orbit.altitude = Len(m_rOrbit) - radius;
+            for (int k = 0; k < 3; ++k) m_orbit.bodyCenter[k] = os.attractorPosition[k];
+            m_orbit.bodyRadius = radius;
             {
                 // Eğim: açısal momentum ile cismin dönme kutbu arasındaki açı (Curtis Alg. 4.2, i = acos(h_K / |h|)).
-                double h[3], pole[3] = { 0.0, 1.0, 0.0 };
+                double h[3];
+                double* pole = orbitPole;
                 Cross(m_rOrbit, m_vInertialLocal, h);
                 if (scene.environment.celestialFrame && a.body >= 0)
                 {
@@ -258,6 +293,62 @@ namespace Nebula
         }
         else target = InvalidEntity;
         UpdatePlan(scene, time);
+
+        // Buluşma geometrisi ve otonom yaklaşma: araç ve hedef aynı baskın çekiciye göre (eylemsiz hız, sahne eksenleri)
+        m_geometry = RendezvousGeometry{};
+        const Entity* tgt = target != InvalidEntity ? scene.Find(target) : nullptr;
+        double rt[3], vt[3];
+        CelestialFrame::OrbitState oc, ot;
+        bool sameBody = false;
+        if (tgt && tgt->active && CelestialFrame::LocalState(scene, *tgt, jd, rt, vt))
+        {
+            const std::vector<CelestialFrame::Attractor> list = CelestialFrame::Attractors(scene, jd);
+            sameBody = CelestialFrame::OrbitStateAt(scene, list, f, m_r, m_vSurface, oc) && CelestialFrame::OrbitStateAt(scene, list, f, rt, vt, ot)
+                && oc.index == ot.index;
+        }
+        if (sameBody)
+        {
+            RendezvousGeometry& g = m_geometry;
+            RelativeMotion::Frame lf;
+            if (RelativeMotion::Relative(ot.r, ot.v, oc.r, oc.v, g.lvlh) && RelativeMotion::LvlhFrame(ot.r, ot.v, lf)
+                && RelativeMotion::Compare(oc.gm, ot.r, ot.v, oc.r, oc.v, g.compare))
+            {
+                g.valid = true;
+                for (int k = 0; k < 9; ++k) g.axes[k] = lf.Q[k];
+                g.meanMotion = lf.omega;
+                double rp = 0.0, ra = 0.0, e = 0.0;
+                Kepler::Apsides(oc.gm, ot.r, ot.v, rp, ra, e);
+                g.targetPeriapsisAltitude = rp - oc.radius;
+                g.targetApoapsisAltitude = ra == HUGE_VAL ? HUGE_VAL : ra - oc.radius;
+                double h[3];
+                Cross(ot.r, ot.v, h);
+                const double hl = Len(h);
+                g.targetInclinationDeg = hl > 0.0 ? std::acos(std::clamp(Dot(h, orbitPole) / hl, -1.0, 1.0)) * 180.0 / Pi : 0.0;
+                auto sma = [&](const double r[3], const double v[3]) {
+                    const double energy = Dot(v, v) / 2.0 - oc.gm / Len(r);
+                    return energy < 0.0 ? -oc.gm / (2.0 * energy) : HUGE_VAL;
+                };
+                g.targetSemiMajorAxis = sma(ot.r, ot.v);
+                g.semiMajorAxis = sma(oc.r, oc.v);
+            }
+        }
+        if (m_guidance.Active())
+        {
+            if (!sameBody)
+            {
+                StopRendezvous();
+                m_notice = "otonom yaklaşma durdu: hedef yok ya da başka cismin etki alanında";
+            }
+            else
+            {
+                const RendezvousStatus& s = m_guidance.Update(oc.gm, ot.r, ot.v, oc.r, oc.v, time);
+                if (s.phase == RendezvousPhase::Docked || s.phase == RendezvousPhase::Failed)
+                {
+                    m_notice = std::string("otonom yaklaşma: ") + s.message;
+                    if (s.phase == RendezvousPhase::Docked) mode = AttitudeMode::Hold;
+                }
+            }
+        }
     }
 
     bool PilotAssist::VelocityDirection(double dir[3]) const

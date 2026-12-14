@@ -169,6 +169,9 @@ namespace Nebula
         static void HClearPlan(void*);
         static NebulaDVec3 HGetPositionD(void*, NebulaEntity);
         static void HSetPositionD(void*, NebulaEntity, NebulaDVec3);
+        static int HRendezvousStart(void*);
+        static void HRendezvousStop(void*);
+        static int HRendezvousState(void*, NebulaRendezvousState*);
         ScriptHudItem& HudItem(const char* label);
         Entity* Resolve(NebulaEntity id) const;
 

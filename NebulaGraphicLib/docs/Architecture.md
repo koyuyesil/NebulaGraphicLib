@@ -538,7 +538,15 @@ Engine/Vehicle
                           planı (uçuş süresi taraması, en az Δv1+Δv2, yüzey açıklığı denetimi; her kare sabit varış noktasına
                           yeniden çözülür, yakında göreli hızı sıfırlama). Plan modeli iki cisimdir; N-cisim atışı Aşama 7.
                           SceneRuntime sahiplenir; betik API v5 (hedef, yönelim, yörünge, plan, çift duyarlık konum)
-Runtime/UI/PilotHud           rota çizgisi, varış işareti, hedef çerçevesi, ileri/geri ve manevra işaretleri, pilot paneli
+  RendezvousGuidance      otonom yaklaşma ve kenetlenme (O): CW aktarımı bekleme noktasına (kapalı döngü, sabit varış),
+                          kayma eğimi (Hablani, Tapper & Dana-Bashian 2002), son yaklaşma; çıkış kazanılacak hız v_g (Battin
+                          §14). PilotAssist sahiplenir; betik API: StartRendezvous / StopRendezvous / RendezvousState
+Runtime/UI/PilotHud           seyir küresi (yerel ufka göre gök/yer, yunuslama basamakları, pusula; ileri/geri, normal, radyal,
+                              hedef, manevra, güdüm işaretleri), irtifa ve dikey hız bantları, dönme hızı çubukları; uçuş/
+                              yörünge paneli; hedefe göre konum (üstte/altta, ileride/geride, normal), LVLH yan ve üst
+                              görünüm (CW itkisiz öngörü, otopilot planı, koridor), yörünge eşleştirme tablosu, kenetlenme
+                              artı işareti; 3B'de LVLH basamak çizgileri, Lambert rotası
+Runtime/UI/CelestialHud       gök cismi işaretleri (yakında yüzeyden irtifa), her cismin geometrik ufuk çemberi
 Engine/Scene TrailComponent   iz referans cisme göre saklanır; eğrilik uyarlamalı akışlı sadeleştirme (Opheim 1982), canlı baş
 Engine/Scene OrbitLineComponent  baskın çekiciye göre anlık Kepler koniği (SceneView çizer; Orbital/OrbitPath örnekler)
 Engine/Math/CelestialMath.h   ekvatoral → yerel ufuk dönüşümü (yıldızlar ve gök çerçevesi ortak)
@@ -547,6 +555,8 @@ Engine/Simulation/GpuGravity   fp64 compute (D3D11 cs_5_0 + GL 4.3); 1/√x Newt
 Runtime/Scene/GpuComputeBinding  GPU hesaplayıcısını grafik cihazının ömrüne bağlar (oyuncu ve düzenleyici)
 Engine/Orbital
   Kepler                  evrensel değişkenlerle yayılım (Curtis §3.7, Alg. 3.3–3.4), öğeler → durum (Alg. 4.5)
+  RelativeMotion          hedefin LVLH çerçevesi, Clohessy–Wiltshire durum geçişi ve iki itkili hedefleme (Curtis §7.2–7.5),
+                          yörünge parametre karşılaştırması (göreli eğim, faz, Δa, düğüm, düzlem Δv)
   OrbitPath               anlık koninin örnekleri (elips: eksantrik anomali; hiperbol: etki alanına kadar; Curtis §2.6)
   OrbitalElements         (planlı) durum → yörünge öğeleri (Curtis Alg. 4.2)
   Lambert                 evrensel değişkenlerle tek turlu Lambert (Curtis Alg. 5.2; z ikiye bölmeyle, 180° üstü aktarım

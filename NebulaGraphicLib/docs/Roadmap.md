@@ -212,6 +212,25 @@ Aşama 6, 7 ve 9'un bir kısmı öne alındı. Eksikler Aşama 7'de yeniden düz
   Artık önce sınır küresinin tamamı ufuk düzleminin arkasında mı diye bakılıyor (Cozzi & Ring §12.4.3).
 - [x] **İz (gidilen rota) ve yörünge çizgileri:** aşağıdaki "İz ve dönen çerçeve" bölümüne bakın.
 
+- [x] **Otonom yaklaşma ve kenetlenme (O tuşu; betik API'si de var):** Evreler CW aktarımı → kayma eğimi → son yaklaşma.
+  Model ile fiziğin uyuşması ölçüldü:
+  - Açık döngü CW, 5 km'de 1500 s sonra gerçek N-cisim fiziğinden 12 m sapıyor. Türetilmiş ikinci derece sınırı
+    `½·3n²(|δr|²/r)t²` 48 m.
+  - Kapalı döngü (gerçek sahne, 5 km geriden): bekleme noktası ıskası 0,29 m. Temasta kapanma hızı 0,088 m/s, yanal sapma
+    0,000 m. Toplam Δv 6,55 m/s, süre 2505 s.
+- [x] **Yeni HUD:**
+  - Seyir küresi (jiroskop), irtifa ve dikey hız bantları, dönme hızı çubukları.
+  - Hedefe göre konum (üstte/altta, ileride/geride, normal).
+  - LVLH yan ve üst görünüm: itkisiz CW öngörüsü (sapma rotası), otopilot planı, koridor.
+  - Yörünge eşleştirme tablosu ve kenetlenme göstergesi.
+  - Gök cismi irtifası ve her cismin ufuk çemberi.
+  - 3B'de LVLH basamak çizgileri.
+- [ ] Kullanıcı istekleri (sırada):
+  - Rota tüneli (Aşama 8 öne alınır).
+  - Araç içi görünüm.
+  - Ay modülüne RCS iticileri ve alev animasyonu.
+  - HUD'daki yanlış simgelerin ayrıntısı kullanıcıdan bekleniyor.
+
 ### İz ve dönen çerçeve (matematik)
 - **Saklama:** İz noktaları referans cisme göre tutulur: `p = r − r_ref`. Çizimde referansın güncel konumu eklenir. Gök
   çerçevesi cisme bağlı dönüyorsa sahne koordinatı zaten cismin gövde çerçevesidir: `r_B(t) = R(t) (r_I(t) − r_C(t))`.

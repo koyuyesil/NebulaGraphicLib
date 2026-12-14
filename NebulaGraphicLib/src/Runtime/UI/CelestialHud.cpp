@@ -135,7 +135,49 @@ namespace NebulaApp
             for (int r = 0; r < 3; ++r) c[r] = frame.view.At(r, 0) * d[0] + frame.view.At(r, 1) * d[1] + frame.view.At(r, 2) * d[2];
             const float* col = e.marker->color;
             std::string text = LabelOf(e);
-            if (e.marker->showDistance) text += "  " + FormatDistance(distance);
+            // Gök cisminde (yarıçapı bilinen) yakındayken yüzeyden irtifa, uzakta merkez uzaklığı.
+            const double bodyRadius = e.marker->bodyRadius;
+            if (e.marker->showDistance)
+            {
+                if (bodyRadius > 0.0 && distance < 200.0 * bodyRadius) text += "  irtifa " + FormatDistance(std::max(0.0, distance - bodyRadius));
+                else text += "  " + FormatDistance(distance);
+            }
+            // Ufuk çemberi (geometrik): gözden cisme teğet koninin değme çemberi. Merkez C + (R²/d²)(E − C), yarıçap
+            // ρ = R √(1 − R²/d²), düzlemi (E − C)'ye dik. Kameraya göreli çift duyarlıkla örneklenir, ekrana izdüşürülür.
+            if (bodyRadius > 0.0 && distance > bodyRadius * 1.000001 && distance < 50.0 * bodyRadius)
+            {
+                const double u[3] = { -d[0] / distance, -d[1] / distance, -d[2] / distance };   // cisimden göze
+                const double k = bodyRadius * bodyRadius / distance;                             // merkezden çember düzlemine
+                const double rho = bodyRadius * std::sqrt(1.0 - (bodyRadius / distance) * (bodyRadius / distance));
+                double a[3] = { 0, 1, 0 };
+                if (std::fabs(u[1]) > 0.9) { a[0] = 1; a[1] = 0; }
+                double e1[3] = { a[1] * u[2] - a[2] * u[1], a[2] * u[0] - a[0] * u[2], a[0] * u[1] - a[1] * u[0] };
+                const double l1 = std::sqrt(e1[0] * e1[0] + e1[1] * e1[1] + e1[2] * e1[2]);
+                for (double& v : e1) v /= l1;
+                const double e2[3] = { u[1] * e1[2] - u[2] * e1[1], u[2] * e1[0] - u[0] * e1[2], u[0] * e1[1] - u[1] * e1[0] };
+                const int segments = 160;
+                ImVec2 prev{};
+                bool havePrev = false;
+                const ImU32 hc = Color(col, 0.55f);
+                for (int i = 0; i <= segments; ++i)
+                {
+                    const double t = 2.0 * 3.14159265358979323846 * i / segments, ct = std::cos(t) * rho, st = std::sin(t) * rho;
+                    double q[3];   // göze göre
+                    for (int j = 0; j < 3; ++j) q[j] = d[j] + u[j] * k + e1[j] * ct + e2[j] * st;
+                    double cq[3];
+                    for (int r = 0; r < 3; ++r) cq[r] = frame.view.At(r, 0) * q[0] + frame.view.At(r, 1) * q[1] + frame.view.At(r, 2) * q[2];
+                    const bool ok = cq[2] < -1e-6;
+                    ImVec2 s{};
+                    if (ok)
+                    {
+                        const double qx = cq[0] / (-cq[2]) / tanX, qy = cq[1] / (-cq[2]) / tanY;
+                        s = ImVec2(origin.x + float(0.5 + 0.5 * qx) * size.x, origin.y + float(0.5 - 0.5 * qy) * size.y);
+                    }
+                    if (ok && havePrev) list->AddLine(prev, s, hc, 1.5f * dpi);
+                    prev = s;
+                    havePrev = ok;
+                }
+            }
             const ImVec2 textSize = ImGui::CalcTextSize(text.c_str());
             const bool front = c[2] < 0.0;
             const double sx = front ? c[0] / (-c[2]) / tanX : 0.0, sy = front ? c[1] / (-c[2]) / tanY : 0.0;

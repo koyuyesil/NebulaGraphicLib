@@ -135,6 +135,24 @@ public:
         translate.z = (IsKeyDown(Key::S) ? 1.0f : 0.0f) - (IsKeyDown(Key::W) ? 1.0f : 0.0f);
         if (pad) { translate.x += GamepadAxis(Pad::LeftX); translate.z -= GamepadAxis(Pad::LeftY); }
         if (translate.Length() > 1.0f) translate = translate.Normalized();
+        // Otonom yaklaşma (motor, O tuşu): kazanılacak hız v_g gövde eksenine çevrilir; elle öteleme girdisi önceliklidir.
+        // Komut = m v_g / (τ T_öteleme), τ = 1 s (hız hatasını ~1 s'de kapatan oransal denetim), [−1, 1]'e kırpılır.
+        if (translate.Length() < 0.05f && m_fuel > 0.0f)
+        {
+            const NebulaRendezvousState rv = RendezvousState();
+            if (rv.phase >= 1 && rv.phase <= 3)
+            {
+                double Rb[3][3];
+                ToMatrix(m_q, Rb);
+                const double* g = rv.velocityToGain;
+                const double scale = (m_a.dryMass + m_fuel) / (1.0 * TranslateThrust);
+                // gövde = Rᵀ dünya (R: gövde → dünya)
+                const double bx = Rb[0][0] * g[0] + Rb[1][0] * g[1] + Rb[2][0] * g[2];
+                const double by = Rb[0][1] * g[0] + Rb[1][1] * g[1] + Rb[2][1] * g[2];
+                const double bz = Rb[0][2] * g[0] + Rb[1][2] * g[1] + Rb[2][2] * g[2];
+                translate = Vec3{ float(Clamp1(float(bx * scale))), float(Clamp1(float(by * scale))), float(Clamp1(float(bz * scale))) };
+            }
+        }
 
         // Elle dönme komutu (gövde ekseni, [-1, 1]): x pitch, y yaw, z roll
         float u[3] = { 0.0f, 0.0f, 0.0f };

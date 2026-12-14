@@ -80,6 +80,18 @@ extern "C"
         double arrivalDvMagnitude;                 // varışta hız eşleme Δv'si
     };
 
+    // Otonom yaklaşma (Engine/Vehicle/RendezvousGuidance): phase 0 kapalı, 1 aktarım (CW), 2 kayma eğimi, 3 son yaklaşma,
+    // 4 kenetlendi, 5 başarısız. Konum ve hızlar hedefin LVLH çerçevesinde (x radyal +dışa, y V-bar +ileri, z H-bar).
+    struct NebulaRendezvousState
+    {
+        int phase;
+        double velocityToGain[3];                  // dünya (sahne) eksenlerinde kazanılacak hız (m/s); öteleme iticileriyle
+        double relative[3], relativeVelocity[3];   // takipçinin hedefe göre LVLH konumu (m) ve hızı (m/s)
+        double waypoint[3];                        // etkin ara nokta (LVLH)
+        double timeToWaypoint, range, rangeRate;   // s, m, m/s (rangeRate < 0: yaklaşıyor)
+        char message[96];                          // UTF-8
+    };
+
     // Otomatik yönelim girdisi: gövde → dünya dönüşü (satır düzeni), gövde açısal hızı, asal eylemsizlik, eksen başına en
     // büyük tork, gövdede itki ekseni. Çıkış: eksen başına tork komutu [−1, 1].
     struct NebulaAttitudeInput
@@ -188,6 +200,10 @@ extern "C"
         void (*clearPlan)(void* context);
         NebulaDVec3 (*getPositionD)(void* context, NebulaEntity entity);
         void (*setPositionD)(void* context, NebulaEntity entity, NebulaDVec3 value);
+        // Otonom yaklaşma (sürüm 5 eki; tablonun sonunda, eski betikler etkilenmez). Oyuncu tuşu: O.
+        int (*rendezvousStart)(void* context);
+        void (*rendezvousStop)(void* context);
+        int (*rendezvousState)(void* context, NebulaRendezvousState* out);   // 0: kapalı
     };
 }
 
@@ -360,6 +376,9 @@ namespace Nebula::Scripting
         NebulaTargetState TargetState() const { NebulaTargetState s{}; m_host->targetState(m_host->context, &s); return s; }
         NebulaOrbitState OrbitState() const { NebulaOrbitState s{}; m_host->orbitState(m_host->context, &s); return s; }
         NebulaPlanState PlanState() const { NebulaPlanState s{}; m_host->planState(m_host->context, &s); return s; }
+        bool StartRendezvous() const { return m_host->rendezvousStart(m_host->context) != 0; }
+        void StopRendezvous() const { m_host->rendezvousStop(m_host->context); }
+        NebulaRendezvousState RendezvousState() const { NebulaRendezvousState s{}; m_host->rendezvousState(m_host->context, &s); return s; }
         bool MakePlan() const { return m_host->makePlan(m_host->context) != 0; }
         void ClearPlan() const { m_host->clearPlan(m_host->context); }
         NebulaDVec3 PositionD() const { return Self().PositionD(); }
