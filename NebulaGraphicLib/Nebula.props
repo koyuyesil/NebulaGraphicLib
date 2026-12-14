@@ -10,9 +10,11 @@
     <OutDir>$(NebulaRoot)$(Platform)\$(Configuration)\</OutDir>
     <IntDir>$(NebulaRoot)obj\$(MSBuildProjectName)\$(Platform)\$(Configuration)\</IntDir>
   </PropertyGroup>
+  <!-- Kendi kodumuz /W4 ve uyarı = hata; dış kütüphaneler (vendor) proje dosyasında /W3. -->
   <ItemDefinitionGroup>
     <ClCompile>
-      <WarningLevel>Level3</WarningLevel>
+      <WarningLevel>Level4</WarningLevel>
+      <TreatWarningAsError>true</TreatWarningAsError>
       <SDLCheck>true</SDLCheck>
       <ConformanceMode>true</ConformanceMode>
       <LanguageStandard>stdcpp17</LanguageStandard>

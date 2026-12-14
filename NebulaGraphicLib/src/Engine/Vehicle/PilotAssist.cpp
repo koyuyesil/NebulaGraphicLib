@@ -252,10 +252,10 @@ namespace Nebula
                 Cross(m_rOrbit, m_vInertialLocal, h);
                 if (scene.environment.celestialFrame && a.body >= 0)
                 {
-                    double ra = 0.0, dec = 0.0, w = 0.0;
-                    Ephemeris::Orientation(static_cast<Ephemeris::Body>(a.body), jd, ra, dec, w);
+                    double poleRa = 0.0, dec = 0.0, w = 0.0;
+                    Ephemeris::Orientation(static_cast<Ephemeris::Body>(a.body), jd, poleRa, dec, w);
                     const double d2r = Pi / 180.0;
-                    const double pe[3] = { std::cos(dec * d2r) * std::cos(ra * d2r), std::cos(dec * d2r) * std::sin(ra * d2r), std::sin(dec * d2r) };
+                    const double pe[3] = { std::cos(dec * d2r) * std::cos(poleRa * d2r), std::cos(dec * d2r) * std::sin(poleRa * d2r), std::sin(dec * d2r) };
                     for (int k = 0; k < 3; ++k) pole[k] = f.toLocal[k * 3] * pe[0] + f.toLocal[k * 3 + 1] * pe[1] + f.toLocal[k * 3 + 2] * pe[2];
                 }
                 const double hl = Len(h);

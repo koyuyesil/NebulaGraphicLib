@@ -151,6 +151,7 @@ namespace Nebula
         void StopRendezvous();
         const RendezvousStatus& Rendezvous() const { return m_guidance.Status(); }
         RendezvousSettings& RendezvousConfig() { return m_guidance.settings; }
+        const RendezvousSettings& RendezvousConfig() const { return m_guidance.settings; }
         // Kazanılacak hız (sahne eksenleri, m/s); otonom yaklaşma kapalıysa ya da itme gerekmiyorsa false.
         bool RendezvousCommand(double velocityToGain[3]) const;
 

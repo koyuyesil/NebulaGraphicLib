@@ -171,9 +171,9 @@ namespace Nebula
         if (e.pickup) o << "  pickup " << e.pickup->value << " " << Number(e.pickup->radius) << "\n";
         if (e.trigger)
         {
-            const TriggerComponent& t = *e.trigger;
-            o << "  trigger " << Number(t.halfExtents[0]) << " " << Number(t.halfExtents[1]) << " " << Number(t.halfExtents[2]) << " "
-              << static_cast<int>(t.action) << " " << t.once << " " << Quote(t.target) << " " << Quote(t.message) << "\n";
+            const TriggerComponent& tr = *e.trigger;
+            o << "  trigger " << Number(tr.halfExtents[0]) << " " << Number(tr.halfExtents[1]) << " " << Number(tr.halfExtents[2]) << " "
+              << static_cast<int>(tr.action) << " " << tr.once << " " << Quote(tr.target) << " " << Quote(tr.message) << "\n";
         }
         o << "end\n";
     }

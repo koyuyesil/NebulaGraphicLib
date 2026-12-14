@@ -829,7 +829,7 @@ namespace NebulaApp
                 }
             const double scale = NiceCeil(extent * 1.15);
             const float ph = std::min(0.24f * size.y, rightW * 0.62f);
-            Nebula::RendezvousSettings cfg;
+            const Nebula::RendezvousSettings& cfg = pilot.RendezvousConfig();
             LvlhPlot side{ ImVec2(rightX, rightY), ImVec2(rightX + rightW, rightY + ph), scale, 0 };
             DrawLvlhPlot(list, side, geo, rv, gainL, haveGain, cfg, "YAN GÖRÜNÜM  (V-bar · R-bar)", dpi);
             rightY += ph + 6.0f * dpi;
@@ -887,7 +887,6 @@ namespace NebulaApp
                     const double lat = NiceCeil(std::max({ 1.0, std::fabs(d[0]), std::fabs(d[2]) }) * 1.2);
                     list->AddLine(ImVec2(c.x - half, c.y), ImVec2(c.x + half, c.y), Fade(HBarC, 0.6f), 1.0f);
                     list->AddLine(ImVec2(c.x, c.y - half), ImVec2(c.x, c.y + half), Fade(RBarC, 0.6f), 1.0f);
-                    Nebula::RendezvousSettings cfg;
                     const float tol = float(cfg.dockLateralLimit / lat) * half;
                     list->AddCircle(c, tol, Good, 32, 1.5f * dpi);
                     list->AddCircle(c, half, AccentDim, 48, 1.0f);

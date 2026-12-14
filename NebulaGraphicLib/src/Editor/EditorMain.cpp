@@ -284,7 +284,6 @@ int main(int argc, char** argv)
 		ModelLibrary models;                          // içe aktarılan 3B modeller (OBJ, glTF)
 		std::vector<std::string> recentScenes = LoadRecentScenes();
 		KeyboardPoller keyboard;                      // betik girdisi (sanal tuş kodları; basılma kenarı için önceki kare)
-		double& scriptClock = sceneRuntime.clock;     // betiklerin gördüğü oyun süresi (Oynat'ta sıfırlanır)
 		EditorViewportState viewportUi;
 		OrbitCamera camera;
 		Nebula::PostProcessSettings postSettings;

@@ -65,7 +65,9 @@
   </PropertyGroup>
   <ItemGroup>
     <ClCompile Include="src\Editor\**\*.cpp" />
-    <ClCompile Include="vendor\imguizmo\ImGuizmo.cpp" />
+    <ClCompile Include="vendor\imguizmo\ImGuizmo.cpp">
+      <WarningLevel>Level3</WarningLevel>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="src\Editor\**\*.h" />
