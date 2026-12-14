@@ -179,7 +179,9 @@ namespace Nebula
             o << "  thruster " << Quote(th.vehicle);
             for (float x : th.mount) o << " " << Number(x);
             for (float x : th.direction) o << " " << Number(x);
-            o << " " << Number(th.radius) << " " << Number(th.length) << " " << Number(th.minLength) << " " << th.group << "\n";
+            o << " " << Number(th.radius) << " " << Number(th.length) << " " << Number(th.minLength) << " " << th.group;
+            for (float x : th.pivot) o << " " << Number(x);
+            o << "\n";
         }
         if (e.playerController)
         {
@@ -423,6 +425,9 @@ namespace Nebula
             ThrusterComponent t;
             ok = ReadQuoted(in, t.vehicle) && static_cast<bool>(in >> t.mount[0] >> t.mount[1] >> t.mount[2] >> t.direction[0]
                 >> t.direction[1] >> t.direction[2] >> t.radius >> t.length >> t.minLength >> t.group);
+            // Kütle merkezi sonradan eklendi: eski sahnelerde yoksa (0, 0, 0).
+            float pv[3];
+            if (ok && in >> pv[0] >> pv[1] >> pv[2]) for (int k = 0; k < 3; ++k) t.pivot[k] = pv[k];
             e.thruster = t;
         }
         return ok;

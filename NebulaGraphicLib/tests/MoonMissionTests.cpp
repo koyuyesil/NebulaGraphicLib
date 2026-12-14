@@ -858,6 +858,50 @@ int Run([[maybe_unused]] int argc, [[maybe_unused]] char** argv)
                 "dönme durdu, diğer eksenler sabit", yawEnd - yawLate, 0.0);
             scripts.StopAll(&s);
         }
+        // RCS alevleri: yörüngede (OrionRendezvous) W / S / A / D / R / F basılıyken yanan alevlerin egzoz yönleri. Kuvvet
+        // −egzoz; toplamı komut edilen öteleme yönünde olmalı (gövde ekseninde: x sağ, y burun, z geri).
+        for (const auto& [key, want] : std::vector<std::pair<int, std::array<double, 3>>>{ { 'W', { 0, 0, -1 } }, { 'S', { 0, 0, 1 } },
+                 { 'A', { -1, 0, 0 } }, { 'D', { 1, 0, 0 } }, { 'R', { 0, 1, 0 } }, { 'F', { 0, -1, 0 } } })
+        {
+            Scene s;
+            NebulaApp::BuildScenePreset(s, NebulaApp::ScenePreset::OrionRendezvous);
+            NebulaApp::SceneRuntime rt;
+            rt.Reset();
+            EntityId lander = InvalidEntity;
+            for (auto& e : s.Entities()) if (e.name == "Ay modülü") lander = e.id;
+            for (int i = 0; i < 90; ++i)
+            {
+                NebulaApp::FrameInput in;
+                if (i >= 30) in.keys.down[key] = true;
+                rt.Update(s, in, 1.0f / 60.0f, &scripts);
+            }
+            double Rb[9];
+            RotationMatrix(s.Find(lander)->transform, Rb);
+            double force[3] = { 0, 0, 0 };
+            int lit = 0, vertical = 0;
+            for (const Entity& e : s.Entities())
+            {
+                if (!e.thruster || e.thruster->vehicle != "Ay modülü" || e.thruster->group != 0 || !e.meshRenderer || !e.meshRenderer->visible) continue;
+                double Rj[9];
+                RotationMatrix(e.transform, Rj);
+                const double exhaust[3] = { Rj[1], Rj[4], Rj[7] };   // koninin +Y ekseni = egzoz
+                // gövdeye: Rbᵀ
+                const double bx = Rb[0] * exhaust[0] + Rb[3] * exhaust[1] + Rb[6] * exhaust[2];
+                const double by = Rb[1] * exhaust[0] + Rb[4] * exhaust[1] + Rb[7] * exhaust[2];
+                const double bz = Rb[2] * exhaust[0] + Rb[5] * exhaust[1] + Rb[8] * exhaust[2];
+                force[0] -= bx; force[1] -= by; force[2] -= bz;
+                ++lit;
+                if (std::fabs(by) > 0.9) ++vertical;
+            }
+            const double fl = std::sqrt(force[0] * force[0] + force[1] * force[1] + force[2] * force[2]);
+            const double cosine = fl > 0 ? (force[0] * want[0] + force[1] * want[1] + force[2] * want[2]) / fl : -1.0;
+            std::printf("    %c: %d alev (%d dikey), gövdede kuvvet yönü (%.2f, %.2f, %.2f)\n", char(key), lit, vertical,
+                fl > 0 ? force[0] / fl : 0.0, fl > 0 ? force[1] / fl : 0.0, fl > 0 ? force[2] / fl : 0.0);
+            Check(lit > 0 && cosine > 0.999, (std::string("RCS ") + char(key) + ": alevlerin kuvveti komut yönünde (cos)").c_str(), cosine, 0.999);
+            // Yatay öteleme (W/S/A/D) yalnız teğet nozullarla: dikey jet yanmaz (tork referansı itici düzleminde).
+            if (key != 'R' && key != 'F') Check(vertical == 0, (std::string("RCS ") + char(key) + ": dikey jet yanmaz").c_str(), vertical, 0);
+            scripts.StopAll(&s);
+        }
         // Kamera: takip modunda betik yönü uygular; oyuncu fareyle döndürünce (serbest) yön/eğim korunur; C takibe döndürür.
         {
             Scene s;

@@ -122,6 +122,14 @@ public:
         m_moon = Find("Ay");
         m_pad = Find("İniş pisti");
         if (m_stageAttached) m_stageRef = Find(m_stage.entity);
+        // Başlangıç yönelimi sahnedeki dönüşten: M = Rz(γ) Ry(β) Rx(α) → q = q_z(γ) q_y(β) q_x(α).
+        {
+            constexpr double Rad = 3.14159265358979323846 / 360.0;   // yarım açı
+            const Vec3 e = Rotation();
+            const Q qx{ std::cos(e.x * Rad), std::sin(e.x * Rad), 0, 0 }, qy{ std::cos(e.y * Rad), 0, std::sin(e.y * Rad), 0 },
+                qz{ std::cos(e.z * Rad), 0, 0, std::sin(e.z * Rad) };
+            m_q = Mul(Mul(qz, qy), qx);
+        }
         SetMass(TotalMass());
         SetPilotVehicle(Self());
         SetCameraTarget(Self());

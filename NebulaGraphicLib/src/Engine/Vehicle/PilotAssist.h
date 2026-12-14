@@ -225,6 +225,8 @@ namespace Nebula
         // Bir gök cismine (Ay) giderken kurulacak daire yörüngenin irtifası (m, ortalama yarıçapın üstünde).
         double captureAltitude = 100e3;
         const OrbitTunnel::Tunnel& TargetOrbit() const { return m_targetOrbit; }
+        // Tünelin çekicisi (Ephemeris::Body sırası): hedefin baskın cismi; tünel bu cismin merkezine göredir.
+        int TargetOrbitBody() const { return m_targetOrbitBody; }
         const TunnelScore& Score() const { return m_score; }
         void ResetScore() { m_score = TunnelScore{}; m_scoreTime = -1.0; }
         // Kazanılacak hız (sahne eksenleri, m/s); otonom yaklaşma kapalıysa ya da itme gerekmiyorsa false.
@@ -243,6 +245,7 @@ namespace Nebula
         void ThrustAxisInertial(const Scene& scene, const double toLocal[9], double axis[3]) const;
         OrbitTunnel::Tunnel m_targetOrbit;
         EntityId m_targetOrbitOf = InvalidEntity;
+        int m_targetOrbitBody = -1;
         TunnelScore m_score;
         double m_scoreTime = -1.0;
         double m_nextAssist = 0.0;

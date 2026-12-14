@@ -213,6 +213,8 @@ namespace Nebula
         std::string vehicle;
         float mount[3] = { 0.0f, 0.0f, 0.0f };
         float direction[3] = { 0.0f, -1.0f, 0.0f };
+        // RCS dağıtımında torkun referans noktası: aracın kütle merkezi (gövde, m). Moment kolu = mount − pivot.
+        float pivot[3] = { 0.0f, 0.0f, 0.0f };
         float radius = 0.05f;       // alev tabanı yarıçapı (m)
         float length = 0.5f;        // tam düzeyde alev boyu (m)
         float minLength = 0.1f;     // düzey 0'a yaklaşırken alev boyu (m)

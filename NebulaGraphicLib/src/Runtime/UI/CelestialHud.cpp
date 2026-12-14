@@ -1,5 +1,8 @@
 #include "CelestialHud.h"
 
+#include "../../Engine/Gameplay/GameplaySystem.h"
+#include "../../Engine/Physics/CelestialFrame.h"
+
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -249,7 +252,28 @@ namespace NebulaApp
             x = h[0] * e1[0] + h[1] * e1[1] + h[2] * e1[2];
             y = h[0] * e2[0] + h[1] * e2[1] + h[2] * e2[2];
         };
-        const double you[3] = { 0.0, 0.0, 0.0 };
+        // "Sen": kamera hedefi (araç); yoksa sahne orijini. Etiketteki cisim baskın çekicidir: konumu içeren en küçük etki
+        // alanının sahibi (yamalı konik; CelestialFrame::Attractors). Etki alanı yarıçapları yavaş değişir: başlangıç anı.
+        double you[3] = { 0.0, 0.0, 0.0 };
+        std::string youBody = scene.environment.gravityFrame;
+        {
+            const Nebula::EntityId target = Nebula::GameplaySystem::CameraTarget(scene);
+            if (const Nebula::Entity* t = target != Nebula::InvalidEntity ? scene.Find(target) : nullptr) Position(*t, you);
+            if (scene.environment.celestialFrame && Nebula::CelestialFrame::FindCenter(scene))
+            {
+                namespace CF = Nebula::CelestialFrame;
+                double best = HUGE_VAL;
+                for (const CF::Attractor& at : CF::Attractors(scene, CF::JulianDate(scene.environment, 0.0)))
+                {
+                    if (!at.entity) continue;
+                    double c[3];
+                    Position(*at.entity, c);
+                    const double d = std::sqrt((you[0] - c[0]) * (you[0] - c[0]) + (you[1] - c[1]) * (you[1] - c[1]) + (you[2] - c[2]) * (you[2] - c[2]));
+                    if (d < at.soi && at.soi < best) { best = at.soi; youBody = at.entity->name; }
+                }
+            }
+        }
+        const std::string youText = youBody.empty() ? std::string("Sen") : "Sen (" + youBody + ")";
         double toYou[3] = { you[0] - sun.p[0], you[1] - sun.p[1], you[2] - sun.p[2] };
         const double along = toYou[0] * n[0] + toYou[1] * n[1] + toYou[2] * n[2];
         double e2[3] = { -(toYou[0] - along * n[0]), -(toYou[1] - along * n[1]), -(toYou[2] - along * n[2]) };
@@ -314,7 +338,7 @@ namespace NebulaApp
         }
         // "Sen" (sahne orijini: iniş bölgesi) etiketi gezegenlerden önce yerleşir.
         ImVec2 youAt, youLabel;
-        const ImVec2 youSize = ImGui::CalcTextSize("Sen (Ay)");
+        const ImVec2 youSize = ImGui::CalcTextSize(youText.c_str());
         {
             double x, y;
             project(you, x, y, e1, e2);
@@ -373,7 +397,7 @@ namespace NebulaApp
             const float s = 5.0f * dpi;
             const ImVec2 quad[4] = { ImVec2(p.x, p.y - s), ImVec2(p.x + s, p.y), ImVec2(p.x, p.y + s), ImVec2(p.x - s, p.y) };
             list->AddConvexPolyFilled(quad, 4, IM_COL32(80, 230, 255, 230));
-            ShadowText(list, youLabel, IM_COL32(80, 230, 255, 230), "Sen (Ay)");
+            ShadowText(list, youLabel, IM_COL32(80, 230, 255, 230), youText.c_str());
         }
         list->PopClipRect();
 

@@ -95,7 +95,9 @@ Sık geçen kaynakların kısaltmaları:
 | Bekleme noktasına CW aktarımı | `Engine/Vehicle/RendezvousGuidance.h/.cpp` | Curtis §7.5, denk. 7.56 | |
 | Kayma eğimi ρ̇ = aρ + ρ̇_T | `Engine/Vehicle/RendezvousGuidance.h/.cpp` | Hablani, Tapper & Dana-Bashian 2002, JGCD 25(4) §III | |
 | Euler açıları M = Rz(γ)Ry(β)Rx(α) | `Engine/Scene/Scene.h`, `Runtime/UI/PilotHud.cpp` | Diebel 2006, "Representing Attitude" | |
-| RCS denetim dağıtımı: min ‖Bx − w‖² + λ‖x‖², x ≥ 0 (etkin küme, NNLS) | `Engine/Vehicle/Thrusters.h/.cpp` | Lawson & Hanson 1974, *Solving Least Squares Problems* böl. 23; Bodson 2002, JGCD 25(4) | yalnız görsel düzey |
+| RCS denetim dağıtımı: min ‖Bx − w‖² + λ‖x‖², x ≥ 0 (etkin küme, NNLS); moment kolu kütle merkezine göre (mount − pivot) | `Engine/Vehicle/Thrusters.h/.cpp` | Lawson & Hanson 1974, *Solving Least Squares Problems* böl. 23; Bodson 2002, JGCD 25(4) | yalnız görsel düzey |
+| Hedef yörünge tüneli ve harita "sen" etiketi: baskın çekici (konumu içeren en küçük etki alanı, yamalı konik) | `Engine/Vehicle/PilotAssist.cpp`, `Runtime/UI/CelestialHud.cpp` | Curtis, *Orbital Mechanics for Engineering Students* §8.2 (etki alanı) | — |
+| Başlangıç yönelimi yerel yatay çerçevede (LVLH): burun hızın yataya izdüşümü, −Z yerel düşey | `Editor/ScenePresets.cpp` | Wertz, *Spacecraft Attitude Determination and Control* §2.2 | — |
 | Kokpit kamerası: gövde → dünya dönmesi, baş dönüşü (eksen–açı, Rodrigues) | `Runtime/Scene/SceneRuntime.cpp`, `Runtime/Camera/OrbitCamera.h` | Diebel 2006 §5; Goldstein §4.8 (Rodrigues dönme formülü) | |
 
 ## Çizim (`Engine/Graphics`, `Runtime/Rendering`)

@@ -180,8 +180,7 @@ namespace NebulaApp
                     double r[3], v[3];
                     CF::OrbitState s;
                     if (!CF::LocalState(scene, e, jd, r, v) || !CF::OrbitStateAt(scene, list, f, r, v, s)) continue;
-                    // Hedefin yörüngesi tünel olarak çizilir (aşağıda): çizgi tekrarlanmaz.
-                    if (p.pilot && e.id == p.pilot->target && p.pilot->TargetOrbit().valid) continue;
+                    // Hedefin yörüngesi de çizgi olarak çizilir (uzaktan görünür); yakında üstüne tünel eklenir (aşağıda).
                     const DVec3 origin = DVec3{ s.attractorPosition[0], s.attractorPosition[1], s.attractorPosition[2] } - eye;
                     std::vector<Vec3> segments;
                     // Elips: kameraya uyarlanmış örnekleme (OrbitTunnel::AdaptivePolyline), cismin kendi konumundan başlar; yakında
@@ -243,7 +242,10 @@ namespace NebulaApp
                     namespace CF = Nebula::CelestialFrame;
                     const CF::FrameState f = CF::FrameAt(scene.environment, CF::JulianDate(scene.environment, p.simulationTime));
                     const double* R = f.toLocal;
-                    const DVec3 c = center->transform.position;
+                    // Tünel hedefin baskın çekicisine göredir (PilotAssist::TargetOrbitBody): o cismin bu anki konumu.
+                    DVec3 c = center->transform.position;
+                    for (const CF::Attractor& a : CF::Attractors(scene, CF::JulianDate(scene.environment, p.simulationTime)))
+                        if (a.body == p.pilot->TargetOrbitBody()) c = c + DVec3{ a.r[0], a.r[1], a.r[2] };
                     const DVec3 rel = eye - c;
                     const double cameraInertial[3] = { R[0] * rel.x + R[3] * rel.y + R[6] * rel.z, R[1] * rel.x + R[4] * rel.y + R[7] * rel.z,
                         R[2] * rel.x + R[5] * rel.y + R[8] * rel.z };

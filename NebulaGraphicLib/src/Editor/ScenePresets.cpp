@@ -285,7 +285,7 @@ namespace NebulaApp
                 iss.marker = Nebula::MarkerComponent{};
                 iss.marker->label = "ISS";
                 iss.orbitLine = Nebula::OrbitLineComponent{};
-                iss.orbitLine->color[0] = 0.75f; iss.orbitLine->color[1] = 0.85f; iss.orbitLine->color[2] = 1.0f; iss.orbitLine->color[3] = 0.45f;
+                iss.orbitLine->color[0] = 0.45f; iss.orbitLine->color[1] = 0.75f; iss.orbitLine->color[2] = 1.0f; iss.orbitLine->color[3] = 0.55f;   // Orion çizgisiyle aynı belirginlikte, mavi
                 iss.marker->color[0] = 0.85f; iss.marker->color[1] = 0.9f; iss.marker->color[2] = 1.0f;
             }
 
@@ -373,6 +373,23 @@ namespace NebulaApp
             // Araç: Orion (burun +Y) ve altında itki katı (ayrı cisim; betik ayırana dek araca bağlı tutar)
             Nebula::Entity& orion = meshEntity("Orion", "model:Assets/Models/Araclar/orion_artemis.glb", 1.0);
             orion.transform.position = Nebula::Geometry::DVec3{ center.x + rl[0], center.y + rl[1], center.z + rl[2] };
+            // Yörünge yönelimi (yerel yatay çerçeve, LVLH): burun (+Y) gidiş yönünde (hızın yerel yataya izdüşümü), −Z
+            // yerel düşey (merkezden dışa), X = Y × Z. Betik başlangıç yönelimini bu dönüşten alır.
+            double bodyY[3] = { 0.0, 1.0, 0.0 };
+            {
+                const double rn = std::sqrt(rl[0] * rl[0] + rl[1] * rl[1] + rl[2] * rl[2]);
+                const double up[3] = { rl[0] / rn, rl[1] / rn, rl[2] / rn };
+                const double vr = vl[0] * up[0] + vl[1] * up[1] + vl[2] * up[2];
+                double y[3] = { vl[0] - vr * up[0], vl[1] - vr * up[1], vl[2] - vr * up[2] };
+                const double yn = std::sqrt(y[0] * y[0] + y[1] * y[1] + y[2] * y[2]);
+                if (yn > 1e-9)
+                {
+                    for (int k = 0; k < 3; ++k) { y[k] /= yn; bodyY[k] = y[k]; }
+                    const double z[3] = { -up[0], -up[1], -up[2] };
+                    const double x[3] = { y[1] * z[2] - y[2] * z[1], y[2] * z[0] - y[0] * z[2], y[0] * z[1] - y[1] * z[0] };
+                    orion.transform.rotationDeg = Nebula::CelestialFrame::EulerFromColumns(x, y, z);
+                }
+            }
             orion.rigidBody = Nebula::RigidBodyComponent{};
             for (int k = 0; k < 3; ++k) orion.rigidBody->velocity[k] = vl[k];
             orion.rigidBody->mass = 26500.0 + 60500.0;    // betik yeniden yazar
@@ -383,13 +400,17 @@ namespace NebulaApp
             orion.script = Nebula::ScriptComponent{ scriptClass, true };
             // Sonraki CreateEntity çağrıları varlık dizisini yeniden ayırabilir: orion başvurusu bundan sonra kullanılmaz.
             const Nebula::Geometry::DVec3 orionPosition = orion.transform.position;
+            const Nebula::Geometry::Vec3 orionRotation = orion.transform.rotationDeg;
             // İz yok: geçmiş yol yerine yörünge çizgisi (gelecek) ve plan rotası gösterilir.
             orion.orbitLine = Nebula::OrbitLineComponent{};
             orion.orbitLine->color[0] = 1.0f; orion.orbitLine->color[1] = 0.8f; orion.orbitLine->color[2] = 0.4f; orion.orbitLine->color[3] = 0.55f;
             {
                 Nebula::Entity& stage = meshEntity("İtki katı", "Cylinder", 1.0);
                 stage.transform.scale = { 2.5f, 9.5f, 2.5f };   // çap 5 m, boy 19 m (silindir ilkeli: yarıçap 1, boy 2)
-                stage.transform.position = Nebula::Geometry::DVec3{ orionPosition.x, orionPosition.y - 13.85, orionPosition.z };   // betiğin kat konumu (gövde −Y, 13,85 m)
+                // Betiğin kat konumu: gövde −Y yönünde 13,85 m, Orion'la aynı yönelim.
+                stage.transform.position = Nebula::Geometry::DVec3{ orionPosition.x - 13.85 * bodyY[0], orionPosition.y - 13.85 * bodyY[1],
+                    orionPosition.z - 13.85 * bodyY[2] };
+                stage.transform.rotationDeg = orionRotation;
                 stage.meshRenderer->useColor = true;
                 stage.meshRenderer->color[0] = 0.92f; stage.meshRenderer->color[1] = 0.62f; stage.meshRenderer->color[2] = 0.3f;
                 stage.meshRenderer->material.baseColor[0] = 0.92f; stage.meshRenderer->material.baseColor[1] = 0.62f;
@@ -930,7 +951,7 @@ namespace NebulaApp
                 iss.marker = Nebula::MarkerComponent{};
                 iss.marker->label = "ISS";
                 iss.orbitLine = Nebula::OrbitLineComponent{};
-                iss.orbitLine->color[0] = 0.75f; iss.orbitLine->color[1] = 0.85f; iss.orbitLine->color[2] = 1.0f; iss.orbitLine->color[3] = 0.45f;
+                iss.orbitLine->color[0] = 0.45f; iss.orbitLine->color[1] = 0.75f; iss.orbitLine->color[2] = 1.0f; iss.orbitLine->color[3] = 0.55f;   // Orion çizgisiyle aynı belirginlikte, mavi
                 iss.marker->color[0] = 0.85f; iss.marker->color[1] = 0.9f; iss.marker->color[2] = 1.0f;
             }
 
@@ -1153,6 +1174,10 @@ namespace NebulaApp
                     jet.thruster->mount[1] = 0.72f + 0.2f * d[1];
                     jet.thruster->mount[2] = cz + 0.2f * d[2];
                     for (int i = 0; i < 3; ++i) jet.thruster->direction[i] = d[i];
+                    // Tork referansı dörtlülerin düzlemi (0, 0,72, 0): betiğin dinamiği ötelemeyi torksuz uygular (itki
+                    // çizgisi kütle merkezinden geçer); dağıtım da aynı varsayımla öteleme için yalnız o eksendeki
+                    // nozulları yakar, yunuslama dengeleyen dikey jetler gerekmez.
+                    jet.thruster->pivot[1] = 0.72f;
                     jet.thruster->radius = 0.06f;
                     jet.thruster->length = 0.7f;
                     jet.thruster->minLength = 0.2f;

@@ -427,11 +427,18 @@ namespace Nebula
         const Entity* t = target != InvalidEntity ? scene.Find(target) : nullptr;
         const double jd = CelestialFrame::JulianDate(scene.environment, time);
         const CelestialFrame::FrameState f = CelestialFrame::FrameAt(scene.environment, jd);
-        // Hedef yörünge tüneli: bir tur için dondurulur; tur bitince ya da hedef değişince yeniden kurulur.
+        // Hedef yörünge tüneli: hedefin baskın çekicisine (en küçük etki alanı; yamalı konik) göre, eksenleri eylemsiz.
+        // Bir tur için dondurulur; tur bitince ya da hedef değişince yeniden kurulur.
+        const std::vector<CelestialFrame::Attractor> attractors = center ? CelestialFrame::Attractors(scene, jd)
+                                                                         : std::vector<CelestialFrame::Attractor>{};
+        auto toInertialAxes = [&](const double in[3], double out[3]) {
+            for (int k = 0; k < 3; ++k) out[k] = f.toLocal[k] * in[0] + f.toLocal[3 + k] * in[1] + f.toLocal[6 + k] * in[2];
+        };
         if (!t || !t->active || !center || !center->rigidBody)
         {
             m_targetOrbit = OrbitTunnel::Tunnel{};
             m_targetOrbitOf = InvalidEntity;
+            m_targetOrbitBody = -1;
         }
         else if (!m_targetOrbit.valid || m_targetOrbitOf != target || time < m_targetOrbit.epoch
                  || time - m_targetOrbit.epoch >= m_targetOrbit.period || m_targetOrbit.halfWidth != orbitTube.halfWidth)
@@ -439,14 +446,21 @@ namespace Nebula
             double rt[3], vt[3], ri[3], vi[3];
             m_targetOrbit = OrbitTunnel::Tunnel{};
             m_targetOrbitOf = target;
-            if (CelestialFrame::LocalState(scene, *t, jd, rt, vt))
+            m_targetOrbitBody = -1;
+            CelestialFrame::OrbitState s;
+            if (CelestialFrame::LocalState(scene, *t, jd, rt, vt) && CelestialFrame::OrbitStateAt(scene, attractors, f, rt, vt, s))
             {
-                CelestialFrame::LocalToInertial(f, rt, vt, ri, vi);
+                // s.v eylemsiz hız (ω × r eklenmiş), sahne eksenlerinde: yalnız eksen dönüşü.
+                toInertialAxes(s.r, ri);
+                toInertialAxes(s.v, vi);
                 OrbitTunnel::Tunnel tunnel;
                 // Yalnız yüzeye değmeyen kapalı yörünge (yerberi arazinin üstünde).
-                if (OrbitTunnel::Build(Mu(*center), ri, vi, time, orbitTube.halfWidth, tunnel)
-                    && tunnel.a * (1.0 - tunnel.e) > CelestialFrame::SurfaceBound(*center))
+                if (OrbitTunnel::Build(s.gm, ri, vi, time, orbitTube.halfWidth, tunnel)
+                    && tunnel.a * (1.0 - tunnel.e) > attractors[size_t(s.index)].surfaceBound)
+                {
                     m_targetOrbit = tunnel;
+                    m_targetOrbitBody = s.bodyIndex;
+                }
             }
         }
         // Puan: aracın en yakın tünele (giriş rotası ya da hedef yörüngesi; yarı genişliğe oranla) uzaklığı.
@@ -465,8 +479,12 @@ namespace Nebula
         }
         if (m_targetOrbit.valid && m_stateValid)
         {
-            double ri[3], vi[3];
-            CelestialFrame::LocalToInertial(f, m_r, m_vSurface, ri, vi);
+            // Aracın tünelin çekicisine göre konumu (eylemsiz eksenler).
+            double rel[3] = { m_r[0], m_r[1], m_r[2] }, ri[3];
+            for (const CelestialFrame::Attractor& a : attractors)
+                if (a.body == m_targetOrbitBody)
+                    for (int k = 0; k < 3; ++k) rel[k] = m_r[k] - a.r[k];
+            toInertialAxes(rel, ri);
             const OrbitTunnel::Offset o = OrbitTunnel::Project(m_targetOrbit, ri);
             if (o.valid && o.distance / m_targetOrbit.halfWidth < ratio)
             {

@@ -3,7 +3,7 @@
 // İtici alevleri (ThrusterComponent): araca bağlı alev mesh'lerinin konumu, yönü ve boyu; RCS itici seçimi.
 //
 //  - Dağıtım (Allocate, denetim dağıtımı / control allocation): her itici i, birim düzeyde gövdede f̂ᵢ = −dᵢ kuvveti
-//    ve mᵢ × f̂ᵢ torku verir. Etki matrisi B = [f̂ᵢ ; (mᵢ × f̂ᵢ)/L] (L ortalama moment kolu; kuvvet ve tork aynı ölçekte),
+//    ve mᵢ × f̂ᵢ torku verir (mᵢ: ağzın kütle merkezine göre konumu, mount − pivot). Etki matrisi B = [f̂ᵢ ; (mᵢ × f̂ᵢ)/L] (L ortalama moment kolu; kuvvet ve tork aynı ölçekte),
 //    istenen w = [t ; r] (öteleme ve dönme komutu, gövde ekseni, −1…1). Düzeyler x ≥ 0,
 //    min ‖Bx − w‖² + λ‖x‖² (Tikhonov, λ küçük: eşdeğer çözümler arasında en az itkiyi ve simetriyi seçer); dışbükey
 //    karesel programın kesin çözümü etkin küme yöntemiyle (Lawson & Hanson 1974, NNLS; Bodson 2002, "Evaluation of

@@ -35,15 +35,24 @@ namespace Nebula
             // Etki matrisinin sütunları (6 × n).
             std::vector<double> B(6 * n);
             double arm = 0.0;
+            // Moment kolu kütle merkezine göre: mᵢ = mountᵢ − pivotᵢ.
+            auto lever = [](const ThrusterComponent* t, double m[3]) {
+                for (int k = 0; k < 3; ++k) m[k] = double(t->mount[k]) - double(t->pivot[k]);
+            };
             for (const ThrusterComponent* t : thrusters)
-                arm += std::sqrt(double(t->mount[0]) * t->mount[0] + double(t->mount[1]) * t->mount[1] + double(t->mount[2]) * t->mount[2]);
+            {
+                double m[3];
+                lever(t, m);
+                arm += std::sqrt(m[0] * m[0] + m[1] * m[1] + m[2] * m[2]);
+            }
             arm = std::max(arm / double(n), 1e-6);
             for (size_t i = 0; i < n; ++i)
             {
                 double d[3];
                 Unit(thrusters[i]->direction, d);
                 const double f[3] = { -d[0], -d[1], -d[2] };
-                const double m[3] = { thrusters[i]->mount[0], thrusters[i]->mount[1], thrusters[i]->mount[2] };
+                double m[3];
+                lever(thrusters[i], m);
                 const double tau[3] = { m[1] * f[2] - m[2] * f[1], m[2] * f[0] - m[0] * f[2], m[0] * f[1] - m[1] * f[0] };
                 for (int k = 0; k < 3; ++k) { B[6 * i + k] = f[k]; B[6 * i + 3 + k] = tau[k] / arm; }
             }

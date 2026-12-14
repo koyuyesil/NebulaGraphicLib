@@ -560,6 +560,7 @@ namespace NebulaApp
                 if (ImGui::InputText("Araç (nesne adı)", name, sizeof name)) t.vehicle = name;
                 ImGui::DragFloat3("Ağız (gövde, m)", t.mount, 0.01f);
                 ImGui::DragFloat3("Egzoz yönü (gövde)", t.direction, 0.01f, -1.0f, 1.0f);
+                ImGui::DragFloat3("Kütle merkezi (gövde, m)", t.pivot, 0.01f);
                 ImGui::DragFloat("Taban yarıçapı (m)", &t.radius, 0.005f, 0.001f, 20.0f);
                 ImGui::DragFloat("Tam düzey boyu (m)", &t.length, 0.01f, 0.0f, 200.0f);
                 ImGui::DragFloat("En küçük boy (m)", &t.minLength, 0.01f, 0.0f, 200.0f);
