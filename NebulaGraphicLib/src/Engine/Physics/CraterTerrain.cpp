@@ -110,7 +110,35 @@ namespace Nebula
             return shape;
         }
 
+        void SetOrientation(Shape& shape, const double bodyToWorld[9])
+        {
+            bool identity = true;
+            for (int r = 0; r < 3; ++r)
+                for (int c = 0; c < 3; ++c)
+                {
+                    shape.orientation[r * 3 + c] = bodyToWorld[c * 3 + r];   // dünya → yerel = devriği
+                    if (std::fabs(bodyToWorld[r * 3 + c] - (r == c ? 1.0 : 0.0)) > 1e-15) identity = false;
+                }
+            shape.oriented = !identity;
+        }
+
+        double HeightLocal(const Shape& shape, const double u[3], double grad[3]);
+
         double Height(const Shape& shape, const double u[3], double grad[3])
+        {
+            if (!shape.oriented) return HeightLocal(shape, u, grad);
+            // Yerel eksende hesapla, eğimi dünya eksenine geri döndür (dik matris: ters = devrik).
+            const double* M = shape.orientation;
+            const double ul[3] = { M[0] * u[0] + M[1] * u[1] + M[2] * u[2], M[3] * u[0] + M[4] * u[1] + M[5] * u[2],
+                M[6] * u[0] + M[7] * u[1] + M[8] * u[2] };
+            double gl[3];
+            const double h = HeightLocal(shape, ul, grad ? gl : nullptr);
+            if (grad)
+                for (int k = 0; k < 3; ++k) grad[k] = M[k] * gl[0] + M[3 + k] * gl[1] + M[6 + k] * gl[2];
+            return h;
+        }
+
+        double HeightLocal(const Shape& shape, const double u[3], double grad[3])
         {
             if (grad) grad[0] = grad[1] = grad[2] = 0.0;
             if (!shape.Valid()) return 0.0;

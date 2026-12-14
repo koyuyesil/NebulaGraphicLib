@@ -34,7 +34,7 @@ namespace
 
     // Orion + itki katı (Scripts/AyGorevi.cpp IssAraci ile aynı sayılar)
     constexpr double OrionDry = 17900.0, OrionFuel = 8600.0, OrionThrust = 26700.0, OrionIsp = 316.0;
-    constexpr double StageDry = 3490.0, StageFuel = 27220.0, StageThrust = 110000.0, StageIsp = 465.0, Translate = 1960.0;
+    constexpr double StageDry = 5500.0, StageFuel = 55000.0, StageThrust = 220000.0, StageIsp = 465.0, Translate = 1960.0;
 
     EntityId FindId(const Scene& sc, const char* name)
     {
@@ -198,15 +198,17 @@ namespace
         NebulaApp::BuildScenePreset(sc, NebulaApp::ScenePreset::IssToMoon);
         Flight f(sc);
         Check(Prepare(f, "Ay"), "araç ve hedef (Ay)");
+        const double budget = f.DeltaV();
         const bool ok = f.pilot.MakePlan(sc, 0.0);
         const TransferPlan& p = f.pilot.Plan();
         Check(ok && p.kind == PlanKind::ToBody, ("aktarım planı kuruldu " + f.pilot.Notice()).c_str());
         if (!ok) return;
+        if (p.raise) std::printf("    %s\n", f.pilot.Notice().c_str());
         const double tli = Len(p.dv), loi = Len(p.arrivalDv);
         std::printf("    TLI %.0f m/s (%s, %.0f s), kalkışa %.1f h, uçuş %.2f g, yakalama %.0f m/s; toplam %.0f / bütçe %.0f m/s\n", tli,
             p.mainEngine ? "ana motor" : "RCS", p.burnSeconds, p.departureTime / 3600.0, (p.arrivalTime - p.departureTime) / Day, loi, tli + loi,
             f.pilot.limits.deltaV);
-        Check(tli + loi < 4000.0, "Ay yörüngesine toplam Δv (m/s)", tli + loi, 4000.0);
+        Check(p.raise || tli + loi < 4000.0, "Ay yörüngesine toplam Δv (m/s; itki bölündüyse ilk itki yeröte yükseltme)", tli + loi, 4000.0);
         Check(p.route.size() > 10 && p.frames.size() == p.route.size(), "rota ve tünel çerçeveleri");
         bool sawCapture = false;
         auto stop = [&]() {
@@ -227,7 +229,7 @@ namespace
         Check(done && sawCapture, "plan zinciri: aktarım → etki alanı → yakalama → yörünge");
         Check(o.valid && o.body == "Ay" && o.eccentricity < 0.1 && o.periapsisAltitude > 30e3 && o.apoapsisAltitude < 300e3,
             "Ay çevresinde 30–300 km, e < 0,1 yörünge (görev koşulu; e)", o.eccentricity, 0.1);
-        Check(f.used < 4150.0, "fizikte harcanan Δv bütçe içinde (m/s)", f.used, 4150.0);
+        Check(f.used < budget, "fizikte harcanan Δv bütçe içinde (m/s)", f.used, budget);
     }
 
     void FromMoon()
@@ -237,14 +239,15 @@ namespace
         NebulaApp::BuildScenePreset(sc, NebulaApp::ScenePreset::MoonToIss);
         Flight f(sc);
         Check(Prepare(f, "ISS"), "araç ve hedef (ISS)");
+        const double budget = f.DeltaV();
         const bool ok = f.pilot.MakePlan(sc, 0.0);
         const TransferPlan& p = f.pilot.Plan();
         Check(ok && p.kind == PlanKind::Escape, ("kaçış planı kuruldu " + f.pilot.Notice()).c_str());
         if (!ok) return;
         std::printf("    TEI %.0f m/s, kalkışa %.2f h, varış %.2f g; v∞ %.0f m/s %s\n", Len(p.dv), p.departureTime / 3600.0, p.arrivalTime / Day,
             Len(p.vinf), f.pilot.Notice().c_str());
-        bool sawRendezvous = false;
-        double closest = HUGE_VAL;
+        bool sawRendezvous = false, captured = false;
+        double closest = HUGE_VAL, capturedDistance = 0.0, nextTry = 0.0;
         auto stop = [&]() {
             const TransferPlan& q = f.pilot.Plan();
             if (q.kind == PlanKind::Rendezvous && q.phase == PlanPhase::Transfer && !sawRendezvous)
@@ -255,15 +258,33 @@ namespace
             }
             const RelativeState& r = f.pilot.Relative();
             if (r.valid) closest = std::min(closest, r.distance);
-            return sawRendezvous && q.phase == PlanPhase::Approach && r.valid && r.speed < 1.0;
+            if (sawRendezvous && !captured && q.phase == PlanPhase::None)
+            {
+                // Hedefin yörüngesine girildi: yerel buluşma planı (oyuncu P'ye basar ya da yardım kurar)
+                captured = true;
+                capturedDistance = r.distance;
+                std::printf("    t = %.2f g: ISS yörüngesinde, ISS'ye %.1f km; harcanan %.0f m/s, kalan Δv %.0f m/s\n", f.Time() / Day,
+                    r.distance / 1000.0, f.used, f.DeltaV());
+            }
+            // Yerel buluşma: yardım gibi, plan yokken 5 dk'da bir yeniden denenir (evreleme yörüngesinde fark kapanır)
+            if (captured && q.phase == PlanPhase::None && f.Time() >= nextTry)
+            {
+                nextTry = f.Time() + 300.0;
+                f.Limits();
+                if (f.pilot.MakePlan(f.sc, f.Time()))
+                    std::printf("    t = %.2f g: yerel buluşma planı, ISS'ye %.1f km, Δv %.1f + %.1f m/s\n", f.Time() / Day, r.distance / 1000.0,
+                        Len(f.pilot.Plan().dv), Len(f.pilot.Plan().arrivalDv));
+            }
+            return captured && q.phase == PlanPhase::Approach && r.valid && r.distance < 2000.0 && r.speed < 1.0;
         };
-        const bool done = f.Fly(8.0 * Day, stop, true);
+        const bool done = f.Fly(7.5 * Day, stop, true);
         const RelativeState& r = f.pilot.Relative();
         std::printf("    t = %.2f g: ISS'ye %.1f km, göreli hız %.2f m/s (en yakın %.1f km); harcanan %.0f m/s (%d itki), kalan Δv %.0f m/s; %s\n",
             f.Time() / Day, r.distance / 1000.0, r.speed, closest / 1000.0, f.used, f.burns, f.DeltaV(), f.pilot.Notice().c_str());
-        Check(done && sawRendezvous, "plan zinciri: kaçış → etki alanından çıkış → buluşma aktarımı → yanaşma");
-        Check(r.valid && r.distance < 200e3, "yakalama itkisinden sonra ISS'ye uzaklık (m; sonra yerel buluşma planı)", r.distance, 200e3);
-        Check(f.used < 4150.0, "fizikte harcanan Δv bütçe içinde (m/s)", f.used, 4150.0);
+        Check(sawRendezvous && captured, "plan zinciri: kaçış → etki alanından çıkış → aktarım → ISS yörüngesine giriş");
+        Check(captured && capturedDistance < 1000e3, "yörüngeye girişte ISS'ye uzaklık (m)", capturedDistance, 1000e3);
+        Check(done && r.valid && r.distance < 2000.0 && r.speed < 1.0, "yerel buluşma: ISS'ye 2 km içinde, göreli hız < 1 m/s (m)", r.distance, 2000.0);
+        Check(f.used < budget, "fizikte harcanan Δv bütçe içinde (m/s)", f.used, budget);
     }
 
     // RAAN taraması (iss tara): her düğüm boylamında Ay'a gidiş ve dönüş için en küçük Δv (Dünya merkezli Lambert, Ay'da

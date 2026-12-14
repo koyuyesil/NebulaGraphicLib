@@ -192,7 +192,6 @@ entity "Ay yüzeyi" 2
   active 1
   transform 0 0 0 0 0 0 1 1 1
   mesh "planet:Ay" 1
-  color 1 1 1
   material 1 1 1 1 0 0.97000002861022949 0 0 0 0 1 1 1 0 0
   maps "Assets/Moon/ay_renk_8k.jpg" "" "" "" ""
 end

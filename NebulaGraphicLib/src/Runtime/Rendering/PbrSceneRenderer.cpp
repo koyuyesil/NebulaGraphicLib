@@ -247,7 +247,10 @@ namespace NebulaApp
                     item.parentNormalMap = c.parentNormalMap;
                     item.parentQuadrant[0] = float(c.quadrant & 1);
                     item.parentQuadrant[1] = float(c.quadrant >> 1);
-                    const Mat4 model = Mat4::Translation(t);
+                    // Model: öteleme × cismin dönüşü (c.rotation satır düzeninde gövde → dünya)
+                    Mat4 model = Mat4::Translation(t);
+                    for (int row = 0; row < 3; ++row)
+                        for (int col = 0; col < 3; ++col) model.At(row, col) = float(c.rotation[row * 3 + col]);
                     std::memcpy(item.model, model.m, sizeof(item.model));
                     item.boundsCenter[0] = t.x; item.boundsCenter[1] = t.y; item.boundsCenter[2] = t.z;
                     item.boundsRadius = float(c.radius);

@@ -1,0 +1,11 @@
+NASA Earth Observatory, Blue Marble: Next Generation (Reto Stöckli; atıf: "NASA Earth Observatory").
+https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/
+Renk: world.topo.200412 (Aralık 2004, MODIS). Yükseklik: gebco_08_rev_elev (GEBCO, British Oceanographic
+Data Centre; görüntü Jesse Allen, NASA Earth Observatory), 0–6400 m.
+Hazırlayan: tools/prepare_earth_maps.py
+
+dunya_yukseklik_8k.png: 16 bit işaretsiz, yarıçap = 6 352 000 m + 0,5 m × değer (WGS 84 elipsoidi + kara
+  yüksekliği; denizler elipsoit yüzeyinde, geoit farkı eklenmez: yaklaşık yöntem, en çok ~±100 m).
+  Eşdikdörtgen 8192×4096, satırlar JEOSANTRİK enlem: sütun 0 = 180° B, satır 0 = 90° K,
+  piksel merkezi: boylam = −180 + (i + 0,5)·360/8192, enlem = 90 − (j + 0,5)·180/4096 (derece).
+dunya_renk_8k.jpg: sRGB, aynı düzen.

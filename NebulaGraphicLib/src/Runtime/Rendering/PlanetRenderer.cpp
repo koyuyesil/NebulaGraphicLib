@@ -401,7 +401,9 @@ namespace NebulaApp
         const ChunkData& d = *node.data;
 
         // Görüş hacmi yan düzlemleri (Gribb & Hartmann): çizim uzayında sınır küresi.
-        const DVec3 world = center + DVec3(d.center.x, d.center.y, d.center.z);
+        const double* R = m_rotation;   // gövde → dünya
+        const DVec3 world = center + DVec3(R[0] * d.center.x + R[1] * d.center.y + R[2] * d.center.z,
+            R[3] * d.center.x + R[4] * d.center.y + R[5] * d.center.z, R[6] * d.center.x + R[7] * d.center.y + R[8] * d.center.z);
         const DVec3 rel = world - frame.origin;
         const float* m = frame.viewProjection.m;
         for (int p = 0; p < 4; ++p)
@@ -416,8 +418,9 @@ namespace NebulaApp
         // düzleminin arkasındaysa (C·E + r|E| < ro²) ve köşe yönleri en büyük yarıçapta küre gölgesindeyse görünmez.
         // Yalnız örnek noktalarla sınamak büyük öbeklerde güvenli değildir: 100 km'den bakınca kök öbeğin dört köşesi ve
         // merkezi ufkun arkasında kalırken aracın altındaki iç bölge görünür (öbek atılır, hiç bölünmez, Ay kaybolurdu).
-        const DVec3 eyeD = frame.origin - center;
-        const D3 eye{ eyeD.x, eyeD.y, eyeD.z };
+        const DVec3 eyeW = frame.origin - center;   // göz, yerel eksende (ufuk sınaması öbek köşeleriyle aynı eksende)
+        const D3 eye{ R[0] * eyeW.x + R[3] * eyeW.y + R[6] * eyeW.z, R[1] * eyeW.x + R[4] * eyeW.y + R[7] * eyeW.z,
+            R[2] * eyeW.x + R[5] * eyeW.y + R[8] * eyeW.z };
         const double ro = planet.shape.radius + planet.shape.minHeight;
         const D3 sphereCenter{ d.center.x, d.center.y, d.center.z };
         bool hidden = ro > 0.0 && Dot(sphereCenter, eye) + d.radius * std::sqrt(Dot(eye, eye)) < ro * ro;
@@ -472,6 +475,7 @@ namespace NebulaApp
         chunk.normalMap = node.normalMap;
         chunk.center = world;
         chunk.radius = d.radius;
+        std::copy(m_rotation, m_rotation + 9, chunk.rotation);
         if (parent.node)
         {
             chunk.parentNormalMap = parent.node->normalMap;
@@ -553,6 +557,7 @@ namespace NebulaApp
         }
 
         const DVec3 center = body.transform.position;
+        Nebula::RotationMatrix(body.transform, m_rotation);
         const size_t before = out.size();
         for (auto& root : planet.roots) Visit(planet, *root, frame, center, ParentInfo{}, out);
         StartRequests();   // istekler yalnız bu gezegenin düğümlerine işaret eder

@@ -53,6 +53,10 @@ namespace Nebula
             double maxReach = 0.0;     // en büyük etki yarıçapı 3 Rc (m)
             std::shared_ptr<const ReliefMap> relief;   // gerçek topoğrafya (yoksa yalnız kraterler)
             double frame[9] = { 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0 }; // yerel → gövde (satır düzeni)
+            // Cismin sahnedeki dönüşü (dünya → yerel, satır düzeni). Bütün sorgular (Height ve onu kullanan uzaklık, ışın)
+            // dünya eksenindeki yönü önce yerel eksene çevirir: dönen gezegen (dönmeyen çerçevede Dünya) de çalışır.
+            double orientation[9] = { 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0 };
+            bool oriented = false;
             bool Valid() const { return ((craters && !craters->empty()) || relief) && radius > 0.0; }
         };
         // Sınırlar kraterlerden hesaplanır (hmax: sırtların toplamı üst sınırı değil, tek tek en büyüğü × örtüşme payı).
@@ -60,6 +64,8 @@ namespace Nebula
         // Çarpıştırıcıdan: kraterler + (varsa) topoğrafya haritası. Harita yüklenemezse yalnız kraterler (error yazılır).
         // Dönen şekil collider.craters'a işaret eder: çarpıştırıcı yaşadıkça geçerlidir.
         Shape MakeShape(const ColliderComponent& collider, double radius, std::string* error = nullptr);
+        // Cismin dönme matrisi (gövde → dünya, satır düzeni; RotationMatrix). Birim matrisse dönüş kapatılır.
+        void SetOrientation(Shape& shape, const double bodyToWorld[9]);
 
         // u birim yönündeki yükseklik h (m). grad: yüzey üzerinde birim yay uzunluğu başına eğim (u'ya dik vektör).
         double Height(const Shape& shape, const double u[3], double grad[3] = nullptr);

@@ -199,9 +199,10 @@ namespace Nebula
             if (cb.body >= 0 && cb.body < static_cast<int>(Ephemeris::Body::Count))
             {
                 const auto body = static_cast<Ephemeris::Body>(cb.body);
-                if (cb.body == env.frameBody) return false;   // merkez cisim
                 const Ephemeris::BodyInfo& info = Ephemeris::Info(body);
-                Ephemeris::Centric(center, body, jd, eq);
+                // Merkez cisim: konum orijinde (sahnedeki yeri değişmez), yönelim tarihten (dönmeyen çerçevede döner)
+                if (cb.body == env.frameBody) eq[0] = eq[1] = eq[2] = 0.0;
+                else Ephemeris::Centric(center, body, jd, eq);
                 BodyAxes(info.poleRa, info.poleDec, info.w0 + info.wRate * (jd - Ephemeris::JulianDateJ2000), bx, by, bz);
             }
             else

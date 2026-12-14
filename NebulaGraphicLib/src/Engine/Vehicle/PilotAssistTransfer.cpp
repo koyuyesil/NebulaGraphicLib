@@ -178,7 +178,7 @@ namespace Nebula
                 if (tli + loi < best.cost) best = Candidate{ w, tof, tli + loi, tli, loi };
             };
             Candidate best;
-            const double w0 = estLead, w1 = estLead + 16.0 * period;
+            const double w0 = estLead, w1 = estLead + std::min(16.0 * period, 2.0 * Day);
             for (double w = w0; w <= w1; w += 300.0)
                 for (double tof = 2.5 * Day; tof <= 5.5 * Day + 1.0; tof += 0.1 * Day) evaluate(w, tof, best);
             if (best.cost == HUGE_VAL) { m_notice = "Ay'a aktarım bulunamadı."; return 0; }
@@ -193,6 +193,40 @@ namespace Nebula
                 std::snprintf(b, sizeof b, "Aktarım %.0f m/s istiyor, Δv bütçesi %.0f m/s: yetmiyor.", best.cost, limits.deltaV);
                 m_notice = b;
                 return 0;
+            }
+            // İtki bölme (sonlu itki kaybı; Curtis §6.2 anlık itki varsayımı, Robbins 1966 "An analytical study of the
+            // impulsive approximation", AIAA J. 4(8)): yerberide itki yayı θ = v_p t / r_p ~0,5 rad'ı aşacaksa önce o kadarlık
+            // bir yeröte yükseltme itkisi yapılır; kalan aktarım bir sonraki yerberi geçişinde (yeniden planlanır).
+            {
+                const double vp = std::sqrt(mu * (2.0 / rp - 1.0 / a));
+                const double maxBurn = 0.5 * rp / vp;
+                if (limits.mainAccel > 0.0 && best.tli / limits.mainAccel > 1.2 * maxBurn)
+                {
+                    Kepler::State c0;
+                    if (!Kepler::Propagate(mu, c, best.w, c0)) return 0;
+                    const double v0 = Len(c0.v), dvr = limits.mainAccel * maxBurn;
+                    m_plan.raise = true;
+                    m_plan.raiseEnergy = 0.5 * (v0 + dvr) * (v0 + dvr) - mu / Len(c0.r);
+                    const double an = -mu / (2.0 * m_plan.raiseEnergy);
+                    const double newPeriod = an > 0.0 ? 2.0 * Pi * std::sqrt(an * an * an / mu) : period;
+                    m_plan.centerBody = home.entity->id;
+                    m_plan.otherBody = body.entity->id;
+                    m_plan.captureRadius = rc;
+                    m_plan.departureTime = time + best.w;
+                    m_plan.idealEpoch = m_plan.departureTime;
+                    for (int k = 0; k < 3; ++k) { m_plan.idealR[k] = c0.r[k]; m_plan.idealV[k] = c0.v[k] * (v0 + dvr) / v0; }
+                    m_plan.arrivalTime = m_plan.departureTime + newPeriod;   // bir sonraki yerberi
+                    m_plan.burnSeconds = maxBurn;
+                    m_plan.mainEngine = true;
+                    m_plan.tubeHalfWidth = std::max(tube.HalfWidth(an), tube.relativeHalfWidth * an);
+                    m_plan.phase = PlanPhase::Transfer;
+                    char b[200];
+                    std::snprintf(b, sizeof b, "Aktarım itkisi bölündü: önce yeröte yükseltme %.0f m/s (toplam %.0f m/s; kalan bir sonraki yerberide).",
+                        dvr, best.tli);
+                    m_notice = b;
+                    UpdateBodyPlan(scene, time);
+                    return m_plan.phase == PlanPhase::None ? 0 : 1;
+                }
             }
             // Nişan noktası: Ay'ın varıştaki konumundan B-düzleminde Δ = rp √(1 + 2μ/(rp v∞²)) (Curtis denk. 8.58); yörünge
             // Ay'ın Dünya etrafındaki dolanımıyla aynı yönde (açısal momentum Ay'ın yörünge normaline yakın).
@@ -295,6 +329,19 @@ namespace Nebula
                 for (double T = std::max(period, coarse.T - 0.05 * Day); T <= coarse.T + 0.05 * Day; T += 0.005 * Day)
                     for (double tof = coarse.tof - 0.1 * Day; tof <= coarse.tof + 0.1 * Day + 1.0; tof += 0.01 * Day) evaluate(T, tof, best);
             }
+            {
+                // Hedef alçak yörüngedeyse maliyet varış anına hedefin turu ölçeğinde duyarlıdır (ISS ~92 dk): uçuş süresi
+                // 1 dk adımla hedefin bir turu boyunca, kalkış 0,1 saat adımla incelenir.
+                double rpT, raT, eT;
+                Kepler::Apsides(muP, st.r, st.v, rpT, raT, eT);
+                const double aT = 0.5 * (rpT + raT), targetPeriod = eT < 1.0 ? 2.0 * Pi * std::sqrt(aT * aT * aT / muP) : 0.0;
+                if (targetPeriod > 0.0 && targetPeriod < 0.2 * Day)
+                {
+                    const Candidate mid = best;
+                    for (double T = std::max(period, mid.T - 0.005 * Day); T <= mid.T + 0.005 * Day; T += 0.1 * 3600.0)
+                        for (double tof = mid.tof - 0.5 * targetPeriod; tof <= mid.tof + 0.5 * targetPeriod; tof += 60.0) evaluate(T, tof, best);
+                }
+            }
             if (best.cost > budget)
             {
                 char b[160];
@@ -379,7 +426,32 @@ namespace Nebula
         double arrivalR[3] = { 0, 0, 0 };
         const double remaining = m_plan.arrivalTime - time;
         const CelestialFrame::Attractor* drawBody = &home;
-        if (m_plan.kind == PlanKind::ToBody)
+        if (m_plan.kind == PlanKind::ToBody && m_plan.raise)
+        {
+            // Yeröte yükseltme: itki anında (sonra şimdiki durumda) hız yönünde, enerji raiseEnergy'ye (kazanılacak hız).
+            const double r0 = Len(c0.r), v0 = Len(c0.v);
+            const double energy = 0.5 * v0 * v0 - mu / r0;
+            if (lead <= 0.0 && energy >= m_plan.raiseEnergy - 1.0)
+            {
+                if (time > m_plan.departureTime + 0.5 * m_plan.burnSeconds)
+                {
+                    const AttitudeMode keep = mode;
+                    const std::string notice = m_notice;
+                    ClearPlan();
+                    MakePlan(scene, time);   // kalan aktarım (ya da bir yükseltme daha) yeni yörüngeden
+                    if (m_plan.phase != PlanPhase::None) mode = keep;
+                    else if (m_notice.empty()) m_notice = notice;
+                    return;
+                }
+            }
+            else
+            {
+                const double vt = std::sqrt(std::max(0.0, 2.0 * (m_plan.raiseEnergy + mu / r0)));
+                for (int k = 0; k < 3; ++k) dvi[k] = (vt / v0 - 1.0) * c0.v[k];
+            }
+            for (int k = 0; k < 3; ++k) arrivalR[k] = c0.r[k];
+        }
+        else if (m_plan.kind == PlanKind::ToBody)
         {
             const int io = IndexOf(list, m_plan.otherBody);
             if (io < 0) { ClearPlan(); return; }
@@ -477,8 +549,11 @@ namespace Nebula
         CelestialMath::Apply(CelestialFrame::OrientationAt(scene.environment, jd + lead / Day).toLocal, dvi, m_plan.dv);
         CelestialMath::Apply(CelestialFrame::OrientationAt(scene.environment, jd + std::max(0.0, remaining) / Day).toLocal, dva, m_plan.arrivalDv);
 
-        // Önerilen yol (dondurulmuş konik, plan anından) ve sapma yolu (itkisiz, şimdiden): cisme göre eylemsiz, her örnek
-        // kendi anında sahneye taşınır. Kaçışta yol etki alanı sınırına dek çizilir.
+        // Önerilen yol (dondurulmuş konik, plan anından) ve sapma yolu (itkisiz, şimdiden): cisme göre eylemsiz; bütün örnekler
+        // cismin ŞU ANKİ konumu ve çerçevenin şu anki yönelimiyle sahneye taşınır (yamalı konik gösterimi: yol, cismin eylemsiz
+        // çerçevesinde çizilen koniktir; yörünge çizgileri ve hedef yörünge tüneli de böyle çizilir, üst üste oturur). Her
+        // örneği kendi anına taşımak dönen çerçevede yolu büker, cisim merkezliyken de cismin gelecekteki yerine kaydırır.
+        // Kaçışta yol etki alanı sınırına dek çizilir.
         const Geometry::DVec3 cp = center->transform.position;
         double span = m_plan.arrivalTime - m_plan.planEpoch, ahead = std::max(0.0, remaining);
         if (m_plan.kind == PlanKind::Escape)
@@ -515,12 +590,12 @@ namespace Nebula
             Kepler::State p;
             if (!Kepler::Propagate(mu, coasting ? coast0 : ideal0, coasting ? T - m_plan.planEpoch : T - m_plan.idealEpoch, p)) break;
             Geometry::DVec3 w;
-            if (!ScenePoint(scene, *drawBody, cp, jd + (T - time) / Day, p.r, w)) break;
+            if (!ScenePoint(scene, *drawBody, cp, jd, p.r, w)) break;
             m_plan.route.push_back(w);
             const double dt = ahead * j / Samples;
             Kepler::State q;
             if (!Kepler::Propagate(mu, c, dt, q)) break;
-            if (!ScenePoint(scene, *drawBody, cp, jd + dt / Day, q.r, w)) break;
+            if (!ScenePoint(scene, *drawBody, cp, jd, q.r, w)) break;
             m_plan.predicted.push_back(w);
         }
         m_plan.frames.clear();
@@ -534,6 +609,6 @@ namespace Nebula
         for (const Geometry::DVec3& q : m_plan.predicted)
             m_plan.predictedInside.push_back(RouteTube::Inside(RouteTube::Project(m_plan.frames, q), m_plan.tubeHalfWidth) ? 1 : 0);
         m_plan.vehicleOffset = m_plan.predicted.empty() ? RouteTube::Offset{} : RouteTube::Project(m_plan.frames, m_plan.predicted[0]);
-        ScenePoint(scene, *drawBody, cp, jd + std::max(0.0, remaining) / Day, arrivalR, m_plan.arrivalPoint);
+        ScenePoint(scene, *drawBody, cp, jd, arrivalR, m_plan.arrivalPoint);
     }
 }

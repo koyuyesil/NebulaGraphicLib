@@ -104,9 +104,14 @@ int Run(int, char**)
             e.rigidBody = RigidBodyComponent{}; e.rigidBody->mass = 1000; e.rigidBody->useGravity = false;
             for (int k=0;k<3;++k) e.rigidBody->velocity[k] = vv[k] - wr[k];
         };
-        Entity& orion = sc.CreateEntity("Orion"); place(orion, 0.0); orion.marker = MarkerComponent{}; orion.marker->label = "Orion";
+        // CreateEntity önceki başvuruları geçersiz kılabilir (vektör yeniden ayrılır): kimlik hemen kopyalanır.
+        EntityId orionId = InvalidEntity;
+        {
+            Entity& orion = sc.CreateEntity("Orion"); place(orion, 0.0); orion.marker = MarkerComponent{}; orion.marker->label = "Orion";
+            orionId = orion.id;
+        }
         Entity& craft = sc.CreateEntity("Araç"); place(craft, 5000.0 / (R + 100e3));
-        const EntityId craftId = craft.id, orionId = orion.id;
+        const EntityId craftId = craft.id;
         PilotAssist pilot; pilot.vehicle = craftId;
         PhysicsWorld world;
         pilot.Update(sc, 0.0);

@@ -89,7 +89,32 @@ namespace
             Check(d == 0.0, "s = 20,5 m'de fark", d, 0);
             Check(shape.maxHeight >= 0.4 && shape.minHeight <= 0.4, "hmin ≤ hp ≤ hmax");
         }
-        std::printf("[4] Serileştirme gidiş-dönüşü\n");
+        std::printf("[4] Dönen cisim (CraterTerrain::SetOrientation): h(R u) = h₀(u), eğim R ile döner\n");
+        {
+            // Gövde → dünya: z çevresinde 37°, sonra x çevresinde 23° (keyfi dik matris)
+            const double a = 37.0 * 3.14159265358979323846 / 180.0, bb = 23.0 * 3.14159265358979323846 / 180.0;
+            const double Rz[9] = { std::cos(a), -std::sin(a), 0, std::sin(a), std::cos(a), 0, 0, 0, 1 };
+            const double Rx[9] = { 1, 0, 0, 0, std::cos(bb), -std::sin(bb), 0, std::sin(bb), std::cos(bb) };
+            double Rm[9];
+            for (int r = 0; r < 3; ++r)
+                for (int q = 0; q < 3; ++q) Rm[r * 3 + q] = Rx[r * 3] * Rz[q] + Rx[r * 3 + 1] * Rz[3 + q] + Rx[r * 3 + 2] * Rz[6 + q];
+            CraterTerrain::Shape turned = shape;
+            CraterTerrain::SetOrientation(turned, Rm);
+            double worstH = 0.0, worstG = 0.0;
+            for (double s0 : { 0.0, 5.0, 14.0, 20.5, 31.0 })
+            {
+                double u[3], w[3], g0[3], g1[3];
+                Direction(R, s0, u);
+                for (int q = 0; q < 3; ++q) w[q] = Rm[q * 3] * u[0] + Rm[q * 3 + 1] * u[1] + Rm[q * 3 + 2] * u[2];
+                const double h0 = CraterTerrain::Height(shape, u, g0), h1 = CraterTerrain::Height(turned, w, g1);
+                worstH = std::max(worstH, std::fabs(h1 - h0));
+                for (int q = 0; q < 3; ++q)
+                    worstG = std::max(worstG, std::fabs(g1[q] - (Rm[q * 3] * g0[0] + Rm[q * 3 + 1] * g0[1] + Rm[q * 3 + 2] * g0[2])));
+            }
+            Check(turned.oriented && worstH < 1e-9, "yükseklik farkı (m)", worstH, 1e-9);
+            Check(worstG < 1e-10, "eğim farkı (m/m)", worstG, 1e-10);
+        }
+        std::printf("[5] Serileştirme gidiş-dönüşü\n");
         {
             Scene s;
             Entity& e = s.CreateEntity("Arazi");

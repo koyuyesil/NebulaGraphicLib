@@ -667,13 +667,14 @@ public:
 };
 NEBULA_SCRIPT(OriondanAy)
 
-// ---- 5–6. ISS ↔ Ay: Orion + ICPS benzeri itki katı (Dünya merkezli sahne, yamalı konik planlar motorda) ----
+// ---- 5–6. ISS ↔ Ay: Orion + ICPS benzeri, büyütülmüş itki katı (Dünya merkezli sahne, yamalı konik planlar motorda) ----
 // Orion (NASA Orion Reference Guide): toplam 26,5 t, ESM yakıtı 8,6 t, OMS-E 26,7 kN, Isp 316 s; öteleme 4 × 490 N (ESM
-// yardımcı iticileri). İtki katı (NASA SLS Reference Guide, ICPS): kuru 3,49 t, 27,22 t yakıt, RL10B-2 110 kN, Isp 465 s.
-// Δv: kat ≈ 2,95 km/s (Orion bağlı) + ESM ≈ 1,22 km/s. Dönme: eksen başına 4 kN·m, en çok 0,05 rad/s (oyun varsayımı:
-// Orion ve katın tepki denetim sistemleri birlikte). Eylemsizlik modeli dolu silindir (r 2,5 m; Orion 8,7 m + kat 13,7 m).
+// yardımcı iticileri). İtki katı (oyun varsayımı; ICPS'ten büyütülmüş, NASA SLS Reference Guide): kuru 5,5 t, 55 t yakıt,
+// iki RL10B-2 (2 × 110 kN), Isp 465 s, boy 19 m. Δv: kat ≈ 4,56 km/s (Orion bağlı) + ESM ≈ 1,22 km/s. Gerçek ICPS
+// sonlu itki kayıplarıyla Ay'dan ISS'ye dönüşe yetmez (tests/IssMissionTests.cpp). Dönme: eksen başına 4 kN·m, en çok 0,05 rad/s (oyun varsayımı:
+// Orion ve katın tepki denetim sistemleri birlikte). Eylemsizlik modeli dolu silindir (r 2,5 m; Orion 8,7 m + kat 19 m).
 static const AracAyarlari OrionArac = { "Orion", 17900.0f, 8600.0f, 26700.0f, 316.0f, 2.5, 8.7, 1960.0f, 4000.0f, 0.05 };
-static const KatAyarlari IcpsKati = { "İtki katı", 3490.0f, 27220.0f, 110000.0f, 465.0f, 11.2, 13.7 };
+static const KatAyarlari IcpsKati = { "İtki katı", 5500.0f, 55000.0f, 220000.0f, 465.0f, 13.85, 19.0 };
 
 // Dünya atmosferi modellenmez: alçak yörüngede 100 km altına inen araç kaybeder (görev kuralı).
 class IssAraci : public AyAraci

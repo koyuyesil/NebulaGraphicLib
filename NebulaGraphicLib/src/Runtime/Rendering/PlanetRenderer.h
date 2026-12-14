@@ -33,7 +33,8 @@
 //    uzaklığı: eşiği en çok aşılmış, yani en gecikmiş ayrıntı önce; kökler en önde).
 //  - Öbekler arka iş parçacıklarında kurulur (CPU veri hazırlar), GPU'ya ana iş parçacığında yüklenir. Bir öbeğin
 //    dört çocuğu hazır olana kadar kendisi çizilir. Uzun süre kullanılmayan alt ağaçlar silinir.
-// Konum: cisim nesnesinin konumu (dönüşü yok sayılır; kraterler ve topoğrafya yerel eksendedir, fizik de böyle).
+// Konum ve dönüş: cisim nesnesinin konumu ve dönüşü (öbekler yerel eksende kurulur, çizimde model matrisi dönüşü taşır;
+// fizik de CraterTerrain::SetOrientation ile aynı dönüşü kullanır). Dönen gezegen (dönmeyen çerçevede Dünya) böyle çizilir.
 // Mesh nesnesinin kendi dönüşümü kullanılmaz; malzemesi kullanılır (renk haritası eşdikdörtgen UV ile örneklenir).
 
 #include "../../Engine/Graphics/Renderer/Renderer.h"
@@ -71,6 +72,7 @@ namespace NebulaApp
             int quadrant = 0;                             // ebeveyn içindeki çeyrek: bit 0 s yönü, bit 1 t yönü
             DVec3 center;        // dünya
             double radius = 0.0; // sınır küresi
+            double rotation[9] = { 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0 };   // cismin dönüşü (gövde → dünya, satır düzeni)
         };
         struct Stats
         {
@@ -121,5 +123,6 @@ namespace NebulaApp
         size_t m_uploads = 0;
         Stats m_stats;   // bu kare (birikir)
         Stats m_last;    // son tamamlanan kare
+        double m_rotation[9] = { 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0 };   // Select'teki cismin dönüşü
     };
 }

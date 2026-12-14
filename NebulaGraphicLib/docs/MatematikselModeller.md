@@ -137,10 +137,16 @@ Sık geçen kaynakların kısaltmaları:
 | Kaçış/yakalama Δv: √(v∞² + 2μ/r) − √(μ/r) | `Engine/Orbital/PatchedConic.cpp` (`HyperbolicDv`) | Curtis denk. 8.42, 8.59 | |
 | B-düzlemi nişanı: Δ = rp √(1 + 2μ/(rp v∞²)), Δ̂ = v̂∞ × n̂ | `Engine/Orbital/PatchedConic.cpp` (`AimRadius`, `AimOffset`) | Curtis denk. 8.58 | |
 | Kaçış itkisi anı: hiperbol asimptotu θ∞ = arccos(−1/e), e = 1 + r v∞²/μ (tarama + altın oran) | `Engine/Orbital/PatchedConic.cpp` (`PlanEscape`) | Curtis denk. 2.97, §8.7; Press ve ark., *Numerical Recipes* §10.2 | |
-| Bir sonraki taban: Kepler denklemi (eliptik M = E − e sin E, hiperbolik M = e sinh F − F) | `Engine/Orbital/PatchedConic.cpp` (`NextPeriapsis`) | Curtis §3.4, §3.5 | |
+| Bir sonraki taban: süre Kepler denkleminden (eliptik M = E − e sin E, hiperbolik M = e sinh F − F); taban durumu öğelerden (r_p = h²/(μ(1+e)) ê, v_p = \|h\|/r_p ĥ × ê) | `Engine/Orbital/PatchedConic.cpp` (`NextPeriapsis`) | Curtis §2.8, §3.4, §3.5 | |
 | Yakalama: tabana Lambert düzeltmesi + daire yörüngeye kazanılacak hız v_c (ĥ × r̂) − v | `Engine/Vehicle/PilotAssistTransfer.cpp` | Curtis §6.2; Battin §14 | |
 | Uzun varış itkisinin ortalanması (sabit ivmede göreli konum hatası birinci mertebede sıfır) | `Engine/Vehicle/PilotAssist.cpp` (`UpdatePlan`) | Curtis §6.2 (anlık itki varsayımı) | |
 | Katlı roket Δv: Σ Isp g0 ln(m0/m1) | `Scripts/AyGorevi.cpp` (`DeltaVLeft`) | Sutton & Biblarz §4.7 | |
+| Aktarım itkisinin bölünmesi (uzun itkide yerçekimi kaybı: önce yeröte yükseltme, kalan bir sonraki yerberide) | `Engine/Vehicle/PilotAssistTransfer.cpp` (`raise`) | Robbins 1966, "An analytical study of the impulsive approximation", AIAA J. 4(8); Curtis §6.2 | |
+| Yanaşmada hedefin dairesel yörüngesine giriş: kazanılacak hız v_c (n̂ × r̂) − v | `Engine/Vehicle/PilotAssist.cpp` (`UpdatePlan`, Approach) | Battin §14 | |
+| Ay park yörüngesi düzleminin dönüş v∞'si ile hizalanması (Lambert ızgarası, normal = N − (N·v̂∞)v̂∞) | `Editor/ScenePresets.cpp` (`MoonToIss`) | Curtis §8.7 | |
+| Plan yolu çizimi: eylemsiz konik, merkez cismin şu anki konum ve yönelimiyle (yamalı konik gösterimi) | `Engine/Vehicle/PilotAssist.cpp`, `PilotAssistTransfer.cpp` | Curtis §8.5 | |
+| Dönen cisim arazisi: sorgu yönü önce yerel eksene (Rᵀu), eğim geri (R g) | `Engine/Physics/CraterTerrain.cpp` (`SetOrientation`), `Runtime/Rendering/PlanetRenderer.cpp` | dik dönüşüm; Real-Time Rendering 4. bs. §4.1 | |
+| Dünya yüzeyi: WGS 84 elipsoidi r = ab/√((b cos ψ)² + (a sin ψ)²) + kara yüksekliği; jeodezik → jeosantrik enlem tan φ = tan ψ/(1 − f)² | `tools/prepare_earth_maps.py`, `Assets/Earth` | NIMA TR8350.2 (WGS 84); Torge & Müller, *Geodesy* §6.2.1; NASA Blue Marble NG, GEBCO | yaklaşık (geoit farkı ±100 m eklenmez) |
 | Tünel geçiş puanı: Σ dt·(1 − (d/w)²) (içerideyken) | `Engine/Vehicle/PilotAssist.cpp` (`UpdateTunnelsAndScore`) | ikinci dereceden takip maliyeti; Bryson & Ho 1975, *Applied Optimal Control* §5 | eğitim ödülü |
 | Akışlı iz sadeleştirme (eğrilik uyarlamalı) | `Engine/Scene/Scene.h/.cpp` | Opheim 1982; Reumann & Witkam 1974 | |
 | Bloom (13 dokunuş aşağı, çadır yukarı, Karis ortalaması) | `Engine/Graphics/PostProcess/PostProcessChain.h/.cpp` | Jimenez 2014, SIGGRAPH | |

@@ -138,7 +138,16 @@ namespace Nebula
                 const double M = e * std::sinh(F) - F;   // < 0 (yaklaşma kolu)
                 seconds = -M / n;
             }
-            return Kepler::Propagate(mu, s, seconds, at);
+            // Taban durumu öğelerden, yayılımsız (kesin; uzun ve basık yörüngede yayılımın yakınsama sorunu olmaz):
+            // r_p = h²/(μ(1 + e)) ê yönünde, v_p = |h|/r_p ĥ × ê yönünde (Curtis §2.8, denk. 2.50). Dairesel: şimdiki durum.
+            const double hl = Len(h);
+            if (e <= 1e-10) { at = s; return true; }
+            const double rp = hl * hl / (mu * (1.0 + e)), vp = hl / rp;
+            double eh[3], hh[3], t[3];
+            for (int k = 0; k < 3; ++k) { eh[k] = ev[k] / e; hh[k] = h[k] / hl; }
+            Cross(hh, eh, t);
+            for (int k = 0; k < 3; ++k) { at.r[k] = rp * eh[k]; at.v[k] = vp * t[k]; }
+            return std::isfinite(seconds);
         }
     }
 }

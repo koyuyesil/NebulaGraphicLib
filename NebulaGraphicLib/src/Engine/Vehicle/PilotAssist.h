@@ -126,6 +126,10 @@ namespace Nebula
         double vinf[3] = { 0, 0, 0 };            // Escape: istenen kaçış v∞ (ana cisme göre eylemsiz)
         double captureRadius = 0.0;              // m: yakalama yörüngesinin yarıçapı
         bool singleBurn = false;                 // Capture: yalnız tabanda daire yörüngeye giriş
+        // ToBody, itki bölme: aktarım itkisi yerberide ~30°'lik yaydan uzun sürecekse (kütleçekim kaybı) önce yalnız yeröte
+        // yükseltilir (hız yönünde, enerji raiseEnergy'ye); itki bitince plan yeni yörüngeden yeniden kurulur.
+        bool raise = false;
+        double raiseEnergy = 0.0;                // J/kg: hedef özgül yörünge enerjisi
     };
 
     // Aracın manevra sınırları (betik her karede verir; 0: sınırsız / bilinmiyor). Plan bu sınırların dışındaki manevrayı

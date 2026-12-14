@@ -1,6 +1,8 @@
 #include "ScenePresets.h"
 #include "../Engine/Math/CelestialMath.h"
 #include "../Engine/Orbital/Kepler.h"
+#include "../Engine/Physics/CelestialBodies.h"
+#include "../Engine/Orbital/Lambert.h"
 #include "../Engine/Physics/CelestialFrame.h"
 #include "../Engine/Physics/CraterTerrain.h"
 #include "../Engine/Physics/Ephemeris.h"
@@ -200,9 +202,10 @@ namespace NebulaApp
         //  - ISS: 420 km, 51,6° dairesel Kepler yörüngesi. Düğüm boylamı (RAAN) senaryoya göre seçilir (oyun varsayımı; gerçek
         //    ISS'nin o tarihteki düğümü bilinmez): yamalı konik taramasında (tests/IssMissionTests.cpp) bu tarihte Ay'a
         //    gidiş RAAN ≈ 0°'de (~3,9 km/s), dönüş RAAN ≈ 110°'de (~3,95 km/s) en ucuzdur; ikisi aynı düğümde olmaz.
-        //  - Araç: Orion (26,5 t; ESM 8,6 t yakıt, 26,7 kN, Isp 316 s; NASA Orion Reference Guide) + ICPS benzeri itki katı
-        //    (kuru 3,49 t, 27,2 t yakıt, RL10B-2 110 kN, Isp 465 s; NASA SLS Reference Guide). Bu birleşim oyun
-        //    varsayımıdır: Ay dönüşünde Dünya yörüngesine yakalanma için gerçek bir Orion görevi itki katı taşımaz.
+        //  - Araç: Orion (26,5 t; ESM 8,6 t yakıt, 26,7 kN, Isp 316 s; NASA Orion Reference Guide) + ICPS benzeri,
+        //    büyütülmüş itki katı (oyun varsayımı): kuru 5,5 t, 55 t yakıt, iki RL10B-2 (2 × 110 kN, Isp 465 s; NASA SLS
+        //    Reference Guide), çap 5 m, boy 19 m. Gerçek ICPS (27 t yakıt, tek RL10) sonlu itki kayıplarıyla Ay'dan dönüşte
+        //    ISS yörüngesine yakalanmaya yetmez (tests/IssMissionTests.cpp); gerçek bir Orion görevi bunun için kat taşımaz.
         //    Katın günlerce sıvı hidrojen saklaması (buharlaşma) ihmal edilir.
         constexpr double IssRaanToMoon = 0.0, IssRaanFromMoon = 110.0;   // derece
 
@@ -215,7 +218,6 @@ namespace NebulaApp
             const Nebula::Ephemeris::BodyInfo& earthInfo = Nebula::Ephemeris::Info(Body::Earth);
             const Nebula::Ephemeris::BodyInfo& moonInfo = Nebula::Ephemeris::Info(Body::Moon);
             const double Re = earthInfo.radius;
-            const double G = Nebula::Scene::GravitationalConstant;
 
             Nebula::SceneEnvironment& env = scene.environment;
             env.mode = Nebula::SimulationMode::Physics;
@@ -253,55 +255,20 @@ namespace NebulaApp
                 e.transform.scale = { float(radius), float(radius), float(radius) };
                 return e;
             };
-            // Dünya: merkez cisim (yönelimini CelestialFrame IAU modelinden koyar)
+            // Dünya: merkez cisim. Yüzey Ay'la aynı yoldan (CelestialBodies::AddCenterBody, öbekli LOD): WGS 84 elipsoidi +
+            // kara yüksekliği (Assets/Earth, NASA Blue Marble NG + GEBCO; tools/prepare_earth_maps.py) ve Blue Marble rengi.
+            // Çerçeve dönmez: Dünya'nın yönelimini CelestialFrame IAU modelinden koyar, fizik ve çizim bu dönüşü kullanır.
             {
-                Nebula::Entity& earth = meshEntity("Dünya", "model:Assets/Models/GokCisimleri/dunya.glb", Re);
-                earth.transform.scale.y = float(Re * earthInfo.polarRatio);
-                earth.transform.position = center;
-                earth.rigidBody = Nebula::RigidBodyComponent{};
-                earth.rigidBody->mass = earthInfo.gm / G;
-                earth.rigidBody->kinematic = true;
-                earth.rigidBody->useGravity = false;
-                earth.rigidBody->mutualGravity = true;
-                earth.collider = Nebula::ColliderComponent{};
-                earth.collider->radius = 1.0f;          // dünya yarıçapı = 1 × ölçek
-                earth.marker = Nebula::MarkerComponent{};
-                earth.marker->label = earthInfo.name;
-                earth.marker->color[0] = 0.45f; earth.marker->color[1] = 0.72f; earth.marker->color[2] = 1.0f;
-                earth.marker->bodyRadius = Re;
+                Nebula::ColliderComponent earthCollider;
+                earthCollider.radius = float(Re);
+                earthCollider.reliefMap = "Assets/Earth/dunya_yukseklik_8k.png";
+                earthCollider.reliefBase = 6352000.0;   // yarıçap = 6 352 000 m + 0,5 m × değer
+                earthCollider.reliefScale = 0.5;
+                Nebula::CelestialBodies::ModelToBodyFrame(earthCollider.reliefFrame);
+                Nebula::CelestialBodies::AddCenterBody(scene, Body::Earth, earthCollider, center, "Assets/Earth/dunya_renk_8k.jpg", 0.6f, true);
             }
-            // Ay, Güneş ve gezegenler: gök cismi (konum/yönelim tarihten), kinematik kütle
-            {
-                struct SkyBody { Body body; const char* file; float color[3]; bool collider; };
-                const SkyBody bodies[] = {
-                    { Body::Moon, "ay.glb", { 0.85f, 0.85f, 0.8f }, true }, { Body::Sun, "gunes.glb", { 1.0f, 0.85f, 0.40f }, false },
-                    { Body::Mercury, "merkur.glb", { 0.78f, 0.75f, 0.72f }, false }, { Body::Venus, "venus.glb", { 0.98f, 0.90f, 0.62f }, false },
-                    { Body::Mars, "mars.glb", { 1.0f, 0.52f, 0.32f }, false }, { Body::Jupiter, "jupiter.glb", { 0.96f, 0.82f, 0.62f }, false },
-                    { Body::Saturn, "saturn.glb", { 0.96f, 0.86f, 0.56f }, false }, { Body::Uranus, "uranus.glb", { 0.62f, 0.90f, 0.95f }, false },
-                    { Body::Neptune, "neptun.glb", { 0.48f, 0.62f, 1.0f }, false } };
-                for (const SkyBody& sb : bodies)
-                {
-                    const Nebula::Ephemeris::BodyInfo& info = Nebula::Ephemeris::Info(sb.body);
-                    Nebula::Entity& e = meshEntity(info.name, std::string("model:Assets/Models/GokCisimleri/") + sb.file, info.radius);
-                    e.transform.scale.y = float(info.radius * info.polarRatio);
-                    e.celestial = Nebula::CelestialBodyComponent{};
-                    e.celestial->body = static_cast<int>(sb.body);
-                    e.rigidBody = Nebula::RigidBodyComponent{};
-                    e.rigidBody->mass = info.gm / G;
-                    e.rigidBody->kinematic = true;
-                    e.rigidBody->useGravity = false;
-                    e.rigidBody->mutualGravity = true;
-                    if (sb.collider)
-                    {
-                        e.collider = Nebula::ColliderComponent{};
-                        e.collider->radius = 1.0f;
-                    }
-                    e.marker = Nebula::MarkerComponent{};
-                    e.marker->label = info.name;
-                    std::copy(sb.color, sb.color + 3, e.marker->color);
-                    e.marker->bodyRadius = info.radius;
-                }
-            }
+            // Ay, Güneş ve gezegenler (CelestialBodies::AddSkyBodies; Ay çarpıştırıcılı)
+            Nebula::CelestialBodies::AddSkyBodies(scene, Body::Earth, { Body::Moon });
             // ISS (Ay sahnesiyle aynı öğeler)
             Nebula::Kepler::Elements issElements;
             issElements.a = 6378137.0 + 420e3;
@@ -335,8 +302,11 @@ namespace NebulaApp
             }
             else
             {
-                // Ay'ın çevresinde 100 km dairesel yörünge; düzlem Ay'ın Dünya çevresindeki yörünge düzlemi (aynı yönde),
-                // araç Ay'ın Dünya'ya bakan yüzünün üstünde. Ay'ın hızı efemeristen merkezi farkla (±30 s).
+                // Ay'ın çevresinde 100 km dairesel yörünge. Düzlem dönüş kaçışının v∞ yönünü içerir (yoksa kaçış asimptotu
+                // ISS'ye giden yoldan sapar, dönüşte düzeltme Δv'si büyür): v∞, Ay merkezinden ISS'nin varıştaki konumuna Dünya
+                // merkezli Lambert ızgarasından (kalkış 0,1–2 g, uçuş 2,5–5,5 g; maliyet kaçış + varışta ISS hızına eşleme;
+                // PilotAssist kaçış planıyla aynı ölçüt). Normal, Ay'ın yörünge normaline en yakın, v∞'ye dik yön (aynı
+                // dolanım yönü). Ay'ın hızı efemeristen merkezi farkla (±30 s).
                 double m0[3], m1[3], rm[3];
                 constexpr double Delta = 30.0;
                 Nebula::Ephemeris::Centric(Body::Earth, Body::Moon, Epoch, rm);
@@ -347,9 +317,51 @@ namespace NebulaApp
                 const double rmLen = std::sqrt(rm[0] * rm[0] + rm[1] * rm[1] + rm[2] * rm[2]);
                 double n[3] = { rm[1] * vm[2] - rm[2] * vm[1], rm[2] * vm[0] - rm[0] * vm[2], rm[0] * vm[1] - rm[1] * vm[0] };
                 const double nLen = std::sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
-                double u[3];
-                for (int k = 0; k < 3; ++k) { n[k] /= nLen; u[k] = -rm[k] / rmLen; }
+                for (int k = 0; k < 3; ++k) n[k] /= nLen;
                 const double r1 = moonInfo.radius + 100e3, vc = std::sqrt(moonInfo.gm / r1);
+                {
+                    auto moonAt = [&](double jd, double p[3], double w[3]) {
+                        double a0[3], a1[3];
+                        Nebula::Ephemeris::Centric(Body::Earth, Body::Moon, jd, p);
+                        Nebula::Ephemeris::Centric(Body::Earth, Body::Moon, jd - Delta / 86400.0, a0);
+                        Nebula::Ephemeris::Centric(Body::Earth, Body::Moon, jd + Delta / 86400.0, a1);
+                        for (int k = 0; k < 3; ++k) w[k] = (a1[k] - a0[k]) / (2.0 * Delta);
+                    };
+                    const Nebula::Kepler::State iss0 = Nebula::Kepler::FromElements(earthInfo.gm, issElements);
+                    double best = HUGE_VAL, vinf[3] = { 0, 0, 0 };
+                    for (double T = 0.1; T <= 2.0; T += 0.05)
+                        for (double tof = 2.5; tof <= 5.5 + 1e-9; tof += 0.1)
+                        {
+                            double pm[3], wm[3], v1[3], v2[3];
+                            moonAt(Epoch + T, pm, wm);
+                            Nebula::Kepler::State si;
+                            if (!Nebula::Kepler::Propagate(earthInfo.gm, iss0, (T + tof) * 86400.0, si)) continue;
+                            const double hm[3] = { pm[1] * wm[2] - pm[2] * wm[1], pm[2] * wm[0] - pm[0] * wm[2], pm[0] * wm[1] - pm[1] * wm[0] };
+                            if (!Nebula::Lambert::Solve(earthInfo.gm, pm, si.r, tof * 86400.0, hm, v1, v2)) continue;
+                            double vi[3], d2[3];
+                            for (int k = 0; k < 3; ++k) { vi[k] = v1[k] - wm[k]; d2[k] = si.v[k] - v2[k]; }
+                            const double vi2 = vi[0] * vi[0] + vi[1] * vi[1] + vi[2] * vi[2];
+                            const double cost = std::sqrt(vi2 + 2.0 * moonInfo.gm / r1) - vc + std::sqrt(d2[0] * d2[0] + d2[1] * d2[1] + d2[2] * d2[2]);
+                            if (cost < best) { best = cost; for (int k = 0; k < 3; ++k) vinf[k] = vi[k]; }
+                        }
+                    const double vl = std::sqrt(vinf[0] * vinf[0] + vinf[1] * vinf[1] + vinf[2] * vinf[2]);
+                    if (vl > 0.0)
+                    {
+                        const double d = (n[0] * vinf[0] + n[1] * vinf[1] + n[2] * vinf[2]) / vl;
+                        double m[3];
+                        for (int k = 0; k < 3; ++k) m[k] = n[k] - d * vinf[k] / vl;
+                        const double ml = std::sqrt(m[0] * m[0] + m[1] * m[1] + m[2] * m[2]);
+                        if (ml > 1e-6) for (int k = 0; k < 3; ++k) n[k] = m[k] / ml;
+                    }
+                }
+                // Araç Ay'ın Dünya'ya bakan yüzünün üstünde (yörünge düzlemine izdüşüm)
+                double u[3];
+                {
+                    const double d = -(n[0] * rm[0] + n[1] * rm[1] + n[2] * rm[2]) / rmLen;
+                    for (int k = 0; k < 3; ++k) u[k] = -rm[k] / rmLen - d * n[k];
+                    const double ul = std::sqrt(u[0] * u[0] + u[1] * u[1] + u[2] * u[2]);
+                    for (double& x : u) x /= ul;
+                }
                 const double t[3] = { n[1] * u[2] - n[2] * u[1], n[2] * u[0] - n[0] * u[2], n[0] * u[1] - n[1] * u[0] };
                 for (int k = 0; k < 3; ++k) { r[k] = rm[k] + r1 * u[k]; v[k] = vm[k] + vc * t[k]; }
                 scriptClass = "AydanIss";
@@ -363,7 +375,7 @@ namespace NebulaApp
             orion.transform.position = Nebula::Geometry::DVec3{ center.x + rl[0], center.y + rl[1], center.z + rl[2] };
             orion.rigidBody = Nebula::RigidBodyComponent{};
             for (int k = 0; k < 3; ++k) orion.rigidBody->velocity[k] = vl[k];
-            orion.rigidBody->mass = 26500.0 + 30710.0;    // betik yeniden yazar
+            orion.rigidBody->mass = 26500.0 + 60500.0;    // betik yeniden yazar
             orion.rigidBody->useGravity = false;
             orion.rigidBody->mutualGravity = true;
             orion.collider = Nebula::ColliderComponent{};
@@ -376,8 +388,8 @@ namespace NebulaApp
             orion.orbitLine->color[0] = 1.0f; orion.orbitLine->color[1] = 0.8f; orion.orbitLine->color[2] = 0.4f; orion.orbitLine->color[3] = 0.55f;
             {
                 Nebula::Entity& stage = meshEntity("İtki katı", "Cylinder", 1.0);
-                stage.transform.scale = { 2.5f, 6.85f, 2.5f };   // ICPS: çap 5 m, boy 13,7 m (silindir ilkeli: yarıçap 1, boy 2)
-                stage.transform.position = Nebula::Geometry::DVec3{ orionPosition.x, orionPosition.y - 11.2, orionPosition.z };   // betiğin kat konumu (gövde −Y, 11,2 m)
+                stage.transform.scale = { 2.5f, 9.5f, 2.5f };   // çap 5 m, boy 19 m (silindir ilkeli: yarıçap 1, boy 2)
+                stage.transform.position = Nebula::Geometry::DVec3{ orionPosition.x, orionPosition.y - 13.85, orionPosition.z };   // betiğin kat konumu (gövde −Y, 13,85 m)
                 stage.meshRenderer->useColor = true;
                 stage.meshRenderer->color[0] = 0.92f; stage.meshRenderer->color[1] = 0.62f; stage.meshRenderer->color[2] = 0.3f;
                 stage.meshRenderer->material.baseColor[0] = 0.92f; stage.meshRenderer->material.baseColor[1] = 0.62f;
@@ -385,12 +397,12 @@ namespace NebulaApp
                 stage.meshRenderer->material.roughness = 0.6f;
                 stage.rigidBody = Nebula::RigidBodyComponent{};
                 for (int k = 0; k < 3; ++k) stage.rigidBody->velocity[k] = vl[k];
-                stage.rigidBody->mass = 3490.0;
+                stage.rigidBody->mass = 5500.0;
                 stage.rigidBody->useGravity = false;
                 stage.rigidBody->mutualGravity = true;
             }
             // İtici alevleri (Engine/Vehicle/Thrusters): grup 1 ESM ana motoru (çan ağzı gövdenin 5,6 m altında), grup 2 katın
-            // RL10 motoru (katın alt ucu, gövdenin 18,05 m altı), grup 0 RCS: ESM üzerinde dört dörtlü (a = 45° + k·90°).
+            // RL10 motorları, grup 0 RCS: ESM üzerinde dört dörtlü (a = 45° + k·90°).
             auto flameEntity = [&](float r, float g, float b, float strength) -> Nebula::Entity& {
                 Nebula::Entity& e = meshEntity("Orion/alev", "Cone", 1.0);
                 e.transform.position = orionPosition;
@@ -412,12 +424,16 @@ namespace NebulaApp
                 esm.thruster->length = 5.0f;
                 esm.thruster->minLength = 1.0f;
                 esm.thruster->group = 1;
-                Nebula::Entity& rl10 = flameEntity(0.55f, 0.7f, 1.0f, 5.0f);   // hidrojen–oksijen: soluk mavi
-                rl10.thruster->mount[1] = -18.25f;
-                rl10.thruster->radius = 0.95f;
-                rl10.thruster->length = 9.0f;
-                rl10.thruster->minLength = 2.0f;
-                rl10.thruster->group = 2;
+                for (int k = 0; k < 2; ++k)   // iki RL10: katın alt ucunda (gövdenin 23,35 m altı), x = ±1,1 m
+                {
+                    Nebula::Entity& rl10 = flameEntity(0.55f, 0.7f, 1.0f, 5.0f);   // hidrojen–oksijen: soluk mavi
+                    rl10.thruster->mount[0] = k == 0 ? -1.1f : 1.1f;
+                    rl10.thruster->mount[1] = -23.55f;
+                    rl10.thruster->radius = 0.95f;
+                    rl10.thruster->length = 9.0f;
+                    rl10.thruster->minLength = 2.0f;
+                    rl10.thruster->group = 2;
+                }
             }
             for (int k = 0; k < 4; ++k)
             {
@@ -889,55 +905,14 @@ namespace NebulaApp
                 relief = Nebula::CraterTerrain::MakeShape(moonCollider, R);
             }
 
-            // Ay: topoğrafyalı küre çarpıştırıcısı + kütle (görünmez) ve bütün kürenin yüzeyi (öbekli LOD, LROC renkleri)
-            {
-                Nebula::Entity& moon = scene.CreateEntity("Ay");
-                moon.transform.position = Nebula::Geometry::DVec3{ 0.0, -Rs, 0.0 };
-                moon.rigidBody = Nebula::RigidBodyComponent{};
-                moon.rigidBody->mass = GM / Nebula::Scene::GravitationalConstant;
-                moon.rigidBody->kinematic = true;
-                moon.rigidBody->useGravity = false;
-                moon.rigidBody->mutualGravity = true;
-                moon.collider = moonCollider;
-                Nebula::Entity& surface = meshEntity("Ay yüzeyi", "planet:Ay", { 0.0f, 0.0f, 0.0f }, { 1.0f, 1.0f, 1.0f });
-                material(surface, 1.0f, 1.0f, 1.0f, 0.97f, 0.0f);
-                surface.meshRenderer->material.baseColorMap = "Assets/Moon/ay_renk_8k.jpg";   // LROC WAC, eşdikdörtgen
-                surface.meshRenderer->material.uvScale = 1.0f;
-                surface.meshRenderer->castShadows = true;                  // krater içleri kendi gölgesini alır
-            }
+            // Ay: topoğrafyalı küre çarpıştırıcısı + kütle (görünmez) ve bütün kürenin yüzeyi (öbekli LOD, LROC renkleri;
+            // krater içleri kendi gölgesini alır). Çerçeve Ay'la döner: yönelim birim (yükseklik çerçevesi yereldir).
+            Nebula::CelestialBodies::AddCenterBody(scene, Body::Moon, moonCollider, Nebula::Geometry::DVec3{ 0.0, -Rs, 0.0 },
+                "Assets/Moon/ay_renk_8k.jpg", 0.97f, false, false);
 
-            // Gök cisimleri: Güneş, Dünya ve yedi gezegen; gerçek boyut, uzaklık ve yönde (tek ortak ölçek). Modeller
-            // tools/generate_moon_assets.py ile üretilir (Assets/Models/GokCisimleri); model +Y kutup, +X asal meridyen.
-            // Konum ve yönelimi CelestialFrame her karede tarihten koyar (JPL konumu, IAU dönme modeli). Kinematik ve
-            // kütleli (GM/G): Ay merkezli çerçevede gelgit ivmesi verir. HUD işareti ve gök haritası (M): MarkerComponent.
-            {
-                struct SkyBody { Body body; const char* file; float color[3]; };
-                const SkyBody bodies[] = {
-                    { Body::Sun, "gunes.glb", { 1.0f, 0.85f, 0.40f } }, { Body::Mercury, "merkur.glb", { 0.78f, 0.75f, 0.72f } },
-                    { Body::Venus, "venus.glb", { 0.98f, 0.90f, 0.62f } }, { Body::Earth, "dunya.glb", { 0.45f, 0.72f, 1.0f } },
-                    { Body::Mars, "mars.glb", { 1.0f, 0.52f, 0.32f } }, { Body::Jupiter, "jupiter.glb", { 0.96f, 0.82f, 0.62f } },
-                    { Body::Saturn, "saturn.glb", { 0.96f, 0.86f, 0.56f } }, { Body::Uranus, "uranus.glb", { 0.62f, 0.90f, 0.95f } },
-                    { Body::Neptune, "neptun.glb", { 0.48f, 0.62f, 1.0f } } };
-                for (const SkyBody& sb : bodies)
-                {
-                    const Nebula::Ephemeris::BodyInfo& info = Nebula::Ephemeris::Info(sb.body);
-                    const float r = float(info.radius);
-                    Nebula::Entity& e = meshEntity(info.name, "", { 0.0f, 0.0f, 0.0f }, { r, r * float(info.polarRatio), r });
-                    e.meshRenderer->mesh = std::string("model:Assets/Models/GokCisimleri/") + sb.file;
-                    e.meshRenderer->castShadows = false;
-                    e.celestial = Nebula::CelestialBodyComponent{};
-                    e.celestial->body = static_cast<int>(sb.body);
-                    e.rigidBody = Nebula::RigidBodyComponent{};
-                    e.rigidBody->mass = info.gm / Nebula::Scene::GravitationalConstant;
-                    e.rigidBody->kinematic = true;
-                    e.rigidBody->useGravity = false;
-                    e.rigidBody->mutualGravity = true;
-                    e.marker = Nebula::MarkerComponent{};
-                    e.marker->label = info.name;
-                    std::copy(sb.color, sb.color + 3, e.marker->color);
-                    e.marker->bodyRadius = info.radius;
-                }
-            }
+            // Gök cisimleri: Güneş, Dünya ve yedi gezegen; gerçek boyut, uzaklık ve yönde (CelestialBodies::AddSkyBodies).
+            // Kinematik ve kütleli (GM/G): Ay merkezli çerçevede gelgit ivmesi verir. HUD işareti ve gök haritası (M).
+            Nebula::CelestialBodies::AddSkyBodies(scene, Body::Moon);
 
             // Uluslararası Uzay İstasyonu: Dünya yörüngesinde, dairesel 420 km, eğiklik 51,6° (NASA ISS Facts). Düğüm boylamı
             // ve faz temsilîdir (gerçek iki satırlık öğeler değil). Model (Assets/Models/Araclar/ISS.glb, gömülü dokular) kiriş

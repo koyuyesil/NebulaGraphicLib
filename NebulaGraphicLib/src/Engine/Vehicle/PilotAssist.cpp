@@ -663,6 +663,48 @@ namespace Nebula
             // Yanaşma: göreli hızı sıfırla (hedefe doğru yaklaşma hızı oyuncunun elinde).
             m_plan.phase = PlanPhase::Approach;
             for (int k = 0; k < 3; ++k) { m_plan.dv[k] = m_relative.v[k]; m_plan.arrivalDv[k] = 0.0; }
+            // Göreli hız büyükse ve hedef dairesel yörüngedeyse (ör. Ay dönüşünde yakalama): göreli hızı sıfırlamak yerine
+            // hedefin yörüngesine girilir: kazanılacak hız v_c (n̂ × r̂) − v, r̂ aracın konumunun hedef düzlemine izdüşümü
+            // (Battin §14). Uzun itkide göreli hız yönü dönerken sıfırlama verimsizdir; yörüngeye girince kalan evre farkı
+            // yerel buluşma planıyla kapatılır (plan silinir, P ya da yardım yeniden kurar).
+            if (m_relative.speed > 50.0)
+            {
+                const Entity* center = CelestialFrame::FindCenter(scene);
+                const Entity* t = scene.Find(target);
+                double rt[3], vt[3];
+                const double jd = CelestialFrame::JulianDate(scene.environment, time);
+                if (center && t && CelestialFrame::LocalState(scene, *t, jd, rt, vt))
+                {
+                    const double mu = Mu(*center);
+                    const CelestialFrame::FrameState f = CelestialFrame::FrameAt(scene.environment, jd);
+                    Kepler::State c, st;
+                    CelestialFrame::LocalToInertial(f, m_r, m_vSurface, c.r, c.v);
+                    CelestialFrame::LocalToInertial(f, rt, vt, st.r, st.v);
+                    double rp = 0.0, ra = 0.0, e = 0.0, h[3], n[3], rpl[3], dir[3];
+                    Kepler::Apsides(mu, st.r, st.v, rp, ra, e);
+                    Cross(st.r, st.v, h);
+                    if (e < 0.01 && Unit(h, n))
+                    {
+                        const double d = Dot(c.r, n);
+                        for (int k = 0; k < 3; ++k) rpl[k] = c.r[k] - d * n[k];
+                        Cross(n, rpl, dir);
+                        double dirU[3];
+                        if (Unit(dir, dirU))
+                        {
+                            const double vc = std::sqrt(mu / Len(c.r));
+                            double dvi[3];
+                            for (int k = 0; k < 3; ++k) dvi[k] = vc * dirU[k] - c.v[k];
+                            CelestialMath::Apply(f.toLocal, dvi, m_plan.dv);
+                            if (Len(dvi) < 0.5 && m_relative.distance > ApproachDistance)
+                            {
+                                ClearPlan();
+                                m_notice = "Hedefin yörüngesine girildi: P ile buluşma planı.";
+                                return;
+                            }
+                        }
+                    }
+                }
+            }
             m_plan.route.clear();
             m_plan.predicted.clear();
             m_plan.predictedInside.clear();
@@ -712,6 +754,7 @@ namespace Nebula
             coast0.r[k] = m_plan.coastR[k]; coast0.v[k] = m_plan.coastV[k];
         }
         const double span = m_plan.arrivalTime - m_plan.planEpoch;
+        const CelestialFrame::FrameState fNow = CelestialFrame::OrientationAt(env, jd);
         for (int j = 0; j <= Samples; ++j)
         {
             double l[3];
@@ -719,14 +762,13 @@ namespace Nebula
             Kepler::State p;
             const bool coasting = T < m_plan.departureTime;
             if (!Kepler::Propagate(mu, coasting ? coast0 : ideal0, coasting ? T - m_plan.planEpoch : T - m_plan.idealEpoch, p)) break;
-            const CelestialFrame::FrameState fi = CelestialFrame::OrientationAt(env, jd + (T - time) / 86400.0);
-            CelestialMath::Apply(fi.toLocal, p.r, l);
+            // Şu anki yönelimle (PilotAssistTransfer.cpp: yol cismin eylemsiz çerçevesinde; yörünge çizgileriyle aynı)
+            CelestialMath::Apply(fNow.toLocal, p.r, l);
             m_plan.route.push_back(Geometry::DVec3{ cp.x + l[0], cp.y + l[1], cp.z + l[2] });
             const double dt = remaining * j / Samples;   // şimdiden
             Kepler::State q;
             if (!Kepler::Propagate(mu, c, dt, q)) break;
-            const CelestialFrame::FrameState fj = CelestialFrame::OrientationAt(env, jd + dt / 86400.0);
-            CelestialMath::Apply(fj.toLocal, q.r, l);
+            CelestialMath::Apply(fNow.toLocal, q.r, l);
             m_plan.predicted.push_back(Geometry::DVec3{ cp.x + l[0], cp.y + l[1], cp.z + l[2] });
         }
         m_plan.frames.clear();
@@ -739,7 +781,7 @@ namespace Nebula
             m_plan.predictedInside.push_back(RouteTube::Inside(RouteTube::Project(m_plan.frames, q), m_plan.tubeHalfWidth) ? 1 : 0);
         m_plan.vehicleOffset = m_plan.predicted.empty() ? RouteTube::Offset{} : RouteTube::Project(m_plan.frames, m_plan.predicted[0]);
         double la[3];
-        CelestialMath::Apply(fa.toLocal, arrive.r, la);
+        CelestialMath::Apply(fNow.toLocal, arrive.r, la);
         m_plan.arrivalPoint = Geometry::DVec3{ cp.x + la[0], cp.y + la[1], cp.z + la[2] };
     }
 }

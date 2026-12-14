@@ -227,6 +227,9 @@ namespace Nebula
                 if (c.IsTerrain())
                 {
                     b.relief = CraterTerrain::MakeShape(c, b.radius);
+                    double rot[9];
+                    RotationMatrix(e.transform, rot);
+                    CraterTerrain::SetOrientation(b.relief, rot);
                     b.terrain = b.relief.Valid();
                 }
                 if (c.shape == ColliderShape::Plane)
@@ -1125,7 +1128,13 @@ namespace Nebula
             const double m[3] = { origin[0] - c[0], origin[1] - c[1], origin[2] - c[2] };
             double t = -1.0;
             CraterTerrain::Shape terrain;
-            if (e.collider->IsTerrain()) terrain = CraterTerrain::MakeShape(*e.collider, ColliderWorldRadius(e));
+            if (e.collider->IsTerrain())
+            {
+                terrain = CraterTerrain::MakeShape(*e.collider, ColliderWorldRadius(e));
+                double rot[9];
+                RotationMatrix(e.transform, rot);
+                CraterTerrain::SetOrientation(terrain, rot);
+            }
             if (e.collider->shape == ColliderShape::Plane)
             {
                 // n·(o + t d - c) = 0  →  t = -n·m / n·d  (yalnız düzlemin ön yüzünden, n·d < 0)

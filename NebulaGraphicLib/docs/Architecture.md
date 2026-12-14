@@ -529,6 +529,10 @@ Engine/Physics
                           (Coriolis hız-Verlet içinde örtük ve kapalı biçimde çözülür). Çekiciler (Attractors: merkez + kütleli
                           gök cisimleri, Laplace etki alanı), DominantAttractor, OrbitStateAbout (baskın cisme göre r, v)
   Ephemeris               JPL düşük duyarlıklı konumlar, IAU WGCCRE dönme modelleri, GM: JPL DE440
+  CelestialBodies         gök cisimleri kurulumu (Ay ve Dünya merkezli sahneler ortak): AddSkyBodies (merkez dışı efemeris
+                          cisimleri: model, gök bileşeni, kinematik kütle, işaret), AddCenterBody (yükseklik haritalı küre
+                          çarpıştırıcısı + "planet:<ad>" öbekli LOD yüzeyi; dönmeyen çerçevede yönelim tarihten),
+                          ModelToBodyFrame. Arazi ve PlanetRenderer cismin dönüşünü kullanır (CraterTerrain::SetOrientation)
   TimeWarp                fiziksel kademe 1–100× (aynı h, kare başına çok adım, gerçek süre bütçesi) | ray kademesi
                           1000–100 000× (yamalı konikler: alt adımda baskın çekici etrafında Kepler, Curtis §8.5; dönen
                           çerçevede IAU dönüşümüyle; yaklaşık yöntem: ray süresince gelgit ihmal). Çıkış: itki, düzgün alan,
@@ -678,6 +682,12 @@ Engine/Orbital
   değişince plan kendiliğinden bir sonrakine geçer (ToBody → Capture, Escape → Rendezvous). Plan iki cisim modelindedir;
   fizik her zaman N-cisimdir ve güdüm her karede aracın gerçek durumundan yeniden çözülür.
 - Uzun varış itkileri (ör. Ay dönüşünde 3 km/s yakalama) ortası varış anına gelecek biçimde erken başlar.
+- Aktarım itkisi `0,5 rp/vp` saniyeden çok uzunsa bölünür (`TransferPlan::raise`): önce yeröte yükseltme (hedef enerjiye
+  dek), bir sonraki yerberide plan yeniden kurulur. Yanaşmada göreli hız büyükse hedefin dairesel yörüngesine girilir,
+  sonra yerel buluşma planı kurulur.
+- Rota ve sapma çizgileri merkez cismin eylemsiz çerçevesindeki koniklerdir; bütün örnekler cismin ŞU ANKİ konumu ve
+  yönelimiyle sahneye taşınır (yörünge çizgileri ve hedef yörünge tüneliyle üst üste oturur).
+- Dünya merkezli sahnelerde Dünya da Ay gibi `planet:` öbekli LOD ile çizilir (`Assets/Earth`, `tools/prepare_earth_maps.py`).
 - Görevler: `IssToMoon` / `MoonToIss` hazır sahneleri ve `Scripts/AyGorevi.cpp` `IssdenAya` / `AydanIss` (Orion + ayrılabilir
   itki katı; `KatAyarlari`, G ile ayırma). Test: `NebulaTests iss` (plan + fizik uçuşu), `iss tara` (ISS RAAN taraması).
 
