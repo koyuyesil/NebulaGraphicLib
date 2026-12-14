@@ -23,6 +23,7 @@
 #include "../Scene/Scene.h"
 #include "../Scripting/ScriptSystem.h"
 #include "RendezvousGuidance.h"
+#include "../Orbital/RouteTube.h"
 #include "../Orbital/RelativeMotion.h"
 
 #include <string>
@@ -87,7 +88,17 @@ namespace Nebula
         double arrivalTime = 0.0;            // fizik saati (s)
         double dv[3] = { 0, 0, 0 };          // şimdi gereken Δv (sahne eksenleri)
         double arrivalDv[3] = { 0, 0, 0 };   // varışta hızı eşlemek için
-        std::vector<Geometry::DVec3> route; // aracın planlı yolu (dünya konumları, varışa dek)
+        // Önerilen yol: plan anında dondurulur (ilk itkiden sonraki eylemsiz durum idealR/idealV, an idealEpoch) ve her karede
+        // şimdiden varışa örneklenir. Sapma yolu: aracın o anki durumundan itkisiz öngörü, aynı anlarda. İkisi de dünya
+        // konumlarıdır; her örnek kendi anındaki sahne eksenlerinde (dönen çerçevede aracın izleyeceği yol).
+        std::vector<Geometry::DVec3> route;
+        std::vector<Geometry::DVec3> predicted;
+        std::vector<uint8_t> predictedInside;    // öngörü noktası tünelin içinde mi (RouteTube::Inside)
+        std::vector<RouteTube::Frame> frames;    // önerilen yolun dönmesi en az çerçeveleri (u: radyal, v: yanal)
+        double tubeHalfWidth = 0.0;              // m (plan anında: başlangıç–varış uzaklığından, RouteTube::Settings)
+        RouteTube::Offset vehicleOffset;         // aracın tünel eksenine göre sapması
+        double idealEpoch = 0.0;
+        double idealR[3] = { 0, 0, 0 }, idealV[3] = { 0, 0, 0 };   // merkez cisme göre eylemsiz (m, m/s)
         Geometry::DVec3 arrivalPoint{ 0, 0, 0 };
     };
 
@@ -152,6 +163,7 @@ namespace Nebula
         const RendezvousStatus& Rendezvous() const { return m_guidance.Status(); }
         RendezvousSettings& RendezvousConfig() { return m_guidance.settings; }
         const RendezvousSettings& RendezvousConfig() const { return m_guidance.settings; }
+        RouteTube::Settings tube;            // rota tüneli genişliği ve kesit aralığı
         // Kazanılacak hız (sahne eksenleri, m/s); otonom yaklaşma kapalıysa ya da itme gerekmiyorsa false.
         bool RendezvousCommand(double velocityToGain[3]) const;
 

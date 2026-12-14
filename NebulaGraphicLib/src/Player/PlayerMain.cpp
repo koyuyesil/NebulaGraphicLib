@@ -479,6 +479,7 @@ int main(int argc, char** argv)
                     vp.dpiScale = dpiScale;
                     vp.showGrid = false;
                     vp.simulationTime = runtime.physics.GetDiagnostics().time;
+                    vp.pilot = mode == Mode::Playing ? &runtime.pilot : nullptr;
                     view.Prepare(renderer, vp);
                     const float* bg = scene.environment.background;
                     const float clear[4] = { SrgbToLinear(bg[0]), SrgbToLinear(bg[1]), SrgbToLinear(bg[2]), 1.0f };

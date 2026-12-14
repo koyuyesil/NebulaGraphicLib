@@ -456,6 +456,17 @@ namespace Nebula
             if (cost < bestCost) { bestCost = cost; bestTof = tof; }
         }
         if (bestTof <= 0.0) { m_notice = "Uygun aktarım bulunamadı (yüzeye çarpıyor ya da tek turda erişilemiyor)."; return false; }
+        {
+            Kepler::State arrive;
+            double v1[3], v2[3];
+            if (!Kepler::Propagate(mu, s, bestTof, arrive) || !Lambert::Solve(mu, c.r, arrive.r, bestTof, normal, v1, v2)) return false;
+            m_plan.idealEpoch = time;
+            for (int k = 0; k < 3; ++k) { m_plan.idealR[k] = c.r[k]; m_plan.idealV[k] = v1[k]; }
+            // Tünel genişliği problemin ölçeğinden: başlangıç ile varış noktası arasındaki doğru uzaklık (yol boyu değil;
+            // bir turluk evreleme aktarımında yol çok uzundur ama hedeflenen sapma küçüktür).
+            const double chord[3] = { arrive.r[0] - c.r[0], arrive.r[1] - c.r[1], arrive.r[2] - c.r[2] };
+            m_plan.tubeHalfWidth = tube.HalfWidth(Len(chord));
+        }
         m_plan.phase = PlanPhase::Transfer;
         m_plan.arrivalTime = time + bestTof;
         m_notice.clear();
@@ -474,6 +485,10 @@ namespace Nebula
             m_plan.phase = PlanPhase::Approach;
             for (int k = 0; k < 3; ++k) { m_plan.dv[k] = m_relative.v[k]; m_plan.arrivalDv[k] = 0.0; }
             m_plan.route.clear();
+            m_plan.predicted.clear();
+            m_plan.predictedInside.clear();
+            m_plan.frames.clear();
+            m_plan.vehicleOffset = RouteTube::Offset{};
             return;
         }
         const Entity* center = CelestialFrame::FindCenter(scene);
@@ -499,22 +514,42 @@ namespace Nebula
         const double jdArrive = jd + remaining / 86400.0;
         const CelestialFrame::FrameState fa = CelestialFrame::OrientationAt(env, jdArrive);
         CelestialMath::Apply(fa.toLocal, dva, m_plan.arrivalDv);
-        // Planlı yol: (r1, v1) iki cisim yayılımı, her örnek kendi anındaki sahne eksenlerinde.
+        // Önerilen yol: dondurulmuş iki cisim yayı, plan anından varışa (araç yol boyunca hep tünelin içinde kalır; geride
+        // kalan kısım da çizilir). Sapma yolu: şimdiki durumdan itkisiz, şimdiden varışa. Her örnek kendi anındaki sahne
+        // eksenlerinde. Tünel: önerilen yolun dönmesi en az çerçeveleri, u ekseni başlangıçta radyal (yukarı).
         const Geometry::DVec3 cp = center->transform.position;
-        constexpr int Samples = 64;
+        constexpr int Samples = 96;
         m_plan.route.clear();
-        Kepler::State k0;
-        for (int k = 0; k < 3; ++k) { k0.r[k] = c.r[k]; k0.v[k] = v1[k]; }
+        m_plan.predicted.clear();
+        m_plan.predictedInside.clear();
+        Kepler::State ideal0;
+        for (int k = 0; k < 3; ++k) { ideal0.r[k] = m_plan.idealR[k]; ideal0.v[k] = m_plan.idealV[k]; }
+        const double span = m_plan.arrivalTime - m_plan.idealEpoch;
         for (int j = 0; j <= Samples; ++j)
         {
-            const double dt = remaining * j / Samples;
-            Kepler::State p;
-            if (!Kepler::Propagate(mu, k0, dt, p)) break;
-            const CelestialFrame::FrameState fj = CelestialFrame::OrientationAt(env, jd + dt / 86400.0);
             double l[3];
-            CelestialMath::Apply(fj.toLocal, p.r, l);
+            const double ti = span * j / Samples;   // plan anından
+            Kepler::State p;
+            if (!Kepler::Propagate(mu, ideal0, ti, p)) break;
+            const CelestialFrame::FrameState fi = CelestialFrame::OrientationAt(env, jd + (m_plan.idealEpoch + ti - time) / 86400.0);
+            CelestialMath::Apply(fi.toLocal, p.r, l);
             m_plan.route.push_back(Geometry::DVec3{ cp.x + l[0], cp.y + l[1], cp.z + l[2] });
+            const double dt = remaining * j / Samples;   // şimdiden
+            Kepler::State q;
+            if (!Kepler::Propagate(mu, c, dt, q)) break;
+            const CelestialFrame::FrameState fj = CelestialFrame::OrientationAt(env, jd + dt / 86400.0);
+            CelestialMath::Apply(fj.toLocal, q.r, l);
+            m_plan.predicted.push_back(Geometry::DVec3{ cp.x + l[0], cp.y + l[1], cp.z + l[2] });
         }
+        m_plan.frames.clear();
+        if (!m_plan.route.empty())
+        {
+            const Geometry::DVec3 up{ m_plan.route[0].x - cp.x, m_plan.route[0].y - cp.y, m_plan.route[0].z - cp.z };
+            m_plan.frames = RouteTube::Frames(m_plan.route, up);
+        }
+        for (const Geometry::DVec3& q : m_plan.predicted)
+            m_plan.predictedInside.push_back(RouteTube::Inside(RouteTube::Project(m_plan.frames, q), m_plan.tubeHalfWidth) ? 1 : 0);
+        m_plan.vehicleOffset = m_plan.predicted.empty() ? RouteTube::Offset{} : RouteTube::Project(m_plan.frames, m_plan.predicted[0]);
         double la[3];
         CelestialMath::Apply(fa.toLocal, arrive.r, la);
         m_plan.arrivalPoint = Geometry::DVec3{ cp.x + la[0], cp.y + la[1], cp.z + la[2] };

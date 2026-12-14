@@ -2,6 +2,8 @@
 
 #include "../Core/Paths.h"
 #include "../../Engine/Orbital/OrbitPath.h"
+#include "../../Engine/Orbital/RouteTube.h"
+#include "../../Engine/Vehicle/PilotAssist.h"
 #include "../../Engine/Physics/CelestialFrame.h"
 
 #include <algorithm>
@@ -194,6 +196,54 @@ namespace NebulaApp
                     d.alpha = e.orbitLine->color[3];
                     renderer.Submit(mesh, m_material, BuildConstants(p.frame, d), { Nebula::DepthMode::TestOnly, Nebula::BlendMode::Alpha, false });
                 }
+            }
+        }
+
+        // Rota tüneli (Orbital/RouteTube.h): önerilen yolun kare kesitli tüneli yalnız köşe L işaretleriyle; sapma yolu
+        // (itkisiz öngörü) tünel içinde yeşil, dışında turuncu. Geometri CPU'da üretilir, çizim izlerle aynı çizgi yolundan.
+        if (p.pilot)
+        {
+            const Nebula::TransferPlan& plan = p.pilot->Plan();
+            auto submitLines = [&](const std::vector<Vec3>& segments, const float* color) {
+                if (segments.empty()) return;
+                auto mesh = renderer.CreateMesh(BuildLineMesh(segments));
+                DrawParams d;
+                d.colorA = color;
+                d.alpha = color[3];
+                renderer.Submit(mesh, m_material, BuildConstants(p.frame, d), { Nebula::DepthMode::TestOnly, Nebula::BlendMode::Alpha, false });
+            };
+            if (plan.frames.size() > 1 && plan.tubeHalfWidth > 0.0)
+            {
+                static const float TubeColor[4] = { 0.35f, 0.85f, 1.0f, 0.75f };
+                static const float AxisColor[4] = { 0.35f, 0.85f, 1.0f, 0.22f };
+                std::vector<DVec3> marks;
+                const double sections = std::max(2.0, p.pilot->tube.sections);
+                Nebula::RouteTube::CornerMarks(plan.frames, plan.tubeHalfWidth, plan.frames.back().arcLength / sections, p.pilot->tube.arm, marks);
+                std::vector<Vec3> segments;
+                segments.reserve(marks.size());
+                for (const DVec3& m : marks) segments.push_back(ToFloat(m - eye));
+                submitLines(segments, TubeColor);
+                segments.clear();
+                for (size_t i = 1; i < plan.frames.size(); ++i)
+                {
+                    segments.push_back(ToFloat(plan.frames[i - 1].position - eye));
+                    segments.push_back(ToFloat(plan.frames[i].position - eye));
+                }
+                submitLines(segments, AxisColor);
+            }
+            if (plan.predicted.size() > 1 && plan.predictedInside.size() == plan.predicted.size())
+            {
+                static const float InsideColor[4] = { 0.45f, 1.0f, 0.55f, 0.95f };
+                static const float OutsideColor[4] = { 1.0f, 0.55f, 0.2f, 0.95f };
+                std::vector<Vec3> inside, outside;
+                for (size_t i = 1; i < plan.predicted.size(); ++i)
+                {
+                    std::vector<Vec3>& out = plan.predictedInside[i - 1] && plan.predictedInside[i] ? inside : outside;
+                    out.push_back(ToFloat(plan.predicted[i - 1] - eye));
+                    out.push_back(ToFloat(plan.predicted[i] - eye));
+                }
+                submitLines(inside, InsideColor);
+                submitLines(outside, OutsideColor);
             }
         }
     }

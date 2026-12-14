@@ -580,20 +580,10 @@ namespace NebulaApp
             Projector pr{ origin, size, &frame };
             pr.tanY = std::tan(0.5 * frame.fovYRadians);
             pr.tanX = pr.tanY * frame.aspect;
-            // Lambert planı rotası
+            // Plan varış noktası (rota tüneli ve sapma yolu sahnede 3B çizilir: SceneView, Orbital/RouteTube.h)
             const TransferPlan& plan = pilot.Plan();
             if (plan.route.size() > 1)
             {
-                ImVec2 prev;
-                bool havePrev = false;
-                for (const Geometry::DVec3& p : plan.route)
-                {
-                    ImVec2 s;
-                    const bool ok = pr.Point(p, s);
-                    if (ok && havePrev) list->AddLine(prev, s, ManeuverC, 2.0f * dpi);
-                    prev = s;
-                    havePrev = ok;
-                }
                 ImVec2 a;
                 if (pr.Point(plan.arrivalPoint, a)) Symbol(list, a, 8, ManeuverC, 6.0f * dpi, dpi);
             }
@@ -772,6 +762,18 @@ namespace NebulaApp
                 {
                     std::snprintf(b, sizeof b, "PLAN  Δv %.1f m/s   varış %s   varışta %.1f m/s", Len(p.dv), Clock(p.arrivalTime - physicsTime).c_str(), Len(p.arrivalDv));
                     lines.emplace_back(b, ManeuverC);
+                    if (p.vehicleOffset.valid && p.tubeHalfWidth > 0.0)
+                    {
+                        // Tünele göre: u radyal (yukarı +), v yanal; sapma yolunun tünelde kalan oranı.
+                        size_t in = 0;
+                        for (uint8_t f : p.predictedInside) in += f;
+                        const double share = p.predictedInside.empty() ? 0.0 : 100.0 * double(in) / double(p.predictedInside.size());
+                        const bool inside = RouteTube::Inside(p.vehicleOffset, p.tubeHalfWidth);
+                        std::snprintf(b, sizeof b, "TÜNEL  %s  radyal %s %s · yanal %s  (yarı genişlik %s)  öngörü %%%.0f içeride",
+                            inside ? "İÇİNDE" : "DIŞINDA", Distance(std::fabs(p.vehicleOffset.u)).c_str(), p.vehicleOffset.u >= 0 ? "yukarı" : "aşağı",
+                            Distance(p.vehicleOffset.distance).c_str(), Distance(p.tubeHalfWidth).c_str(), share);
+                        lines.emplace_back(b, inside && share > 99.0 ? Good : (inside ? Warn : Bad));
+                    }
                 }
                 else if (p.phase == PlanPhase::Approach)
                 {
@@ -789,7 +791,7 @@ namespace NebulaApp
             }
             else lines.emplace_back("Tab: hedef seç", Muted);
             if (!pilot.Notice().empty()) lines.emplace_back(pilot.Notice(), Warn);
-            lines.emplace_back("T SAS · 1/2 ileri/geri · 3/4 normal · 5/6 radyal · 7/8 hedef · 9 göreli · 0 manevra", Fade(Muted, 0.8f));
+            lines.emplace_back("T SAS · 1/2 ileri/geri · 3/4 normal · 5/6 radyal · 7/8 hedef · 9 göreli · 0 manevra · V kokpit", Fade(Muted, 0.8f));
             const float lh = ImGui::GetTextLineHeight() * 0.9f + 3.0f * dpi;
             const ImVec2 a(rightX, rightY), bb(rightX + rightW, rightY + 20.0f * dpi + lines.size() * lh + 6.0f * dpi);
             Panel(list, a, bb, dpi, "UÇUŞ · YÖRÜNGE");
