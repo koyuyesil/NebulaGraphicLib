@@ -2440,6 +2440,7 @@ int main(int argc, char** argv)
 					viewParams.camera = &camera;
 					viewParams.frame = frame;
 					viewParams.dpiScale = dpiScale;
+					viewParams.simulationTime = sceneRuntime.physics.GetDiagnostics().time;
 					if (meshScene) sceneView.Prepare(renderer, viewParams);
 
 					post.BeginScene(clearLinear);

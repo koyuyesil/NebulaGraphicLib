@@ -50,10 +50,11 @@ namespace Nebula
             }
 
             // Ω = −Ṙ Rᵀ (R: eylemsiz → yerel); ω = (Ω₂₁, Ω₀₂, Ω₁₀).
-            void OmegaAt(double jd, double lat, double lon, double omega[3])
+            void OmegaAt(int body, double jd, double lat, double lon, double omega[3])
             {
                 constexpr double Delta = 60.0;   // s
-                const Site p = MoonSite(jd + Delta / 86400.0, lat, lon), m = MoonSite(jd - Delta / 86400.0, lat, lon), c = MoonSite(jd, lat, lon);
+                const Site p = BodySite(body, jd + Delta / 86400.0, lat, lon), m = BodySite(body, jd - Delta / 86400.0, lat, lon),
+                    c = BodySite(body, jd, lat, lon);
                 double W[9];
                 for (int r = 0; r < 3; ++r)
                     for (int col = 0; col < 3; ++col)
@@ -71,9 +72,14 @@ namespace Nebula
 
         Site MoonSite(double jd, double latitudeDeg, double longitudeDeg)
         {
+            return BodySite(static_cast<int>(Ephemeris::Body::Moon), jd, latitudeDeg, longitudeDeg);
+        }
+
+        Site BodySite(int body, double jd, double latitudeDeg, double longitudeDeg)
+        {
             Site s;
-            Ephemeris::MoonOrientation(jd, s.poleRaDeg, s.poleDecDeg, s.meridianDeg);
-            // Yerel meridyenin Ay ekvator düğümünden açısı = W + λ (doğu boylamı).
+            Ephemeris::Orientation(static_cast<Ephemeris::Body>(body), jd, s.poleRaDeg, s.poleDecDeg, s.meridianDeg);
+            // Yerel meridyenin cisim ekvator düğümünden açısı = W + λ (doğu boylamı).
             s.localAngleDeg = std::fmod(s.meridianDeg + longitudeDeg + 720.0, 360.0);
             CelestialMath::EquatorialToHorizon(s.poleRaDeg, s.poleDecDeg, latitudeDeg, s.localAngleDeg, s.toLocal);
             return s;
@@ -81,12 +87,32 @@ namespace Nebula
 
         void MoonSiteRotation(double jd, double latitudeDeg, double longitudeDeg, double omega[3], double omegaDot[3])
         {
-            OmegaAt(jd, latitudeDeg, longitudeDeg, omega);
-            constexpr double Tau = 3600.0;   // s: ω yavaş değişir (periyodik terimler ≥ 27 gün)
+            BodySiteRotation(static_cast<int>(Ephemeris::Body::Moon), jd, latitudeDeg, longitudeDeg, omega, omegaDot);
+        }
+
+        void BodySiteRotation(int body, double jd, double latitudeDeg, double longitudeDeg, double omega[3], double omegaDot[3])
+        {
+            OmegaAt(body, jd, latitudeDeg, longitudeDeg, omega);
+            constexpr double Tau = 3600.0;   // s: ω yavaş değişir (Ay: periyodik terimler ≥ 27 gün; Dünya: sabit hız)
             double wp[3], wm[3];
-            OmegaAt(jd + Tau / 86400.0, latitudeDeg, longitudeDeg, wp);
-            OmegaAt(jd - Tau / 86400.0, latitudeDeg, longitudeDeg, wm);
+            OmegaAt(body, jd + Tau / 86400.0, latitudeDeg, longitudeDeg, wp);
+            OmegaAt(body, jd - Tau / 86400.0, latitudeDeg, longitudeDeg, wm);
             for (int k = 0; k < 3; ++k) omegaDot[k] = (wp[k] - wm[k]) / (2.0 * Tau);
+        }
+
+        Site FrameSite(const SceneEnvironment& env, double jd)
+        {
+            return BodySite(env.frameBody, env.frameRotating ? jd : env.epochJd, env.siteLatitudeDeg, env.siteLongitudeDeg);
+        }
+
+        void FrameRotation(const SceneEnvironment& env, double jd, double omega[3], double omegaDot[3])
+        {
+            if (!env.frameRotating)
+            {
+                for (int k = 0; k < 3; ++k) omega[k] = omegaDot[k] = 0.0;
+                return;
+            }
+            BodySiteRotation(env.frameBody, jd, env.siteLatitudeDeg, env.siteLongitudeDeg, omega, omegaDot);
         }
 
         Geometry::Vec3 EulerFromColumns(const double cx[3], const double cy[3], const double cz[3])
@@ -129,7 +155,7 @@ namespace Nebula
                 for (int k = 0; k < 3; ++k) f.omega[k] = env.frameOmega[k];
                 return f;
             }
-            const Site site = MoonSite(jd, env.siteLatitudeDeg, env.siteLongitudeDeg);
+            const Site site = FrameSite(env, jd);
             std::copy(site.toLocal, site.toLocal + 9, f.toLocal);
             return f;
         }
@@ -140,7 +166,7 @@ namespace Nebula
             if (env.celestialFrame)
             {
                 double omegaDot[3];
-                MoonSiteRotation(jd, env.siteLatitudeDeg, env.siteLongitudeDeg, f.omega, omegaDot);
+                FrameRotation(env, jd, f.omega, omegaDot);
             }
             return f;
         }
@@ -169,12 +195,13 @@ namespace Nebula
         bool CelestialLocal(const SceneEnvironment& env, const CelestialBodyComponent& cb, double jd, double pos[3], double x[3], double y[3], double z[3])
         {
             double eq[3], bx[3], by[3], bz[3];
+            const auto center = static_cast<Ephemeris::Body>(std::clamp(env.frameBody, 0, static_cast<int>(Ephemeris::Body::Count) - 1));
             if (cb.body >= 0 && cb.body < static_cast<int>(Ephemeris::Body::Count))
             {
                 const auto body = static_cast<Ephemeris::Body>(cb.body);
-                if (body == Ephemeris::Body::Moon) return false;   // merkez cisim
+                if (cb.body == env.frameBody) return false;   // merkez cisim
                 const Ephemeris::BodyInfo& info = Ephemeris::Info(body);
-                Ephemeris::MoonCentric(body, jd, eq);
+                Ephemeris::Centric(center, body, jd, eq);
                 BodyAxes(info.poleRa, info.poleDec, info.w0 + info.wRate * (jd - Ephemeris::JulianDateJ2000), bx, by, bz);
             }
             else
@@ -189,7 +216,7 @@ namespace Nebula
                 Kepler::State s = Kepler::FromElements(mu, el);
                 Kepler::Propagate(mu, s, (jd - env.epochJd) * 86400.0, s);
                 double p[3] = { 0.0, 0.0, 0.0 };
-                if (parent != Ephemeris::Body::Moon) Ephemeris::MoonCentric(parent, jd, p);
+                if (parent != center) Ephemeris::Centric(center, parent, jd, p);
                 for (int k = 0; k < 3; ++k) eq[k] = p[k] + s.r[k];
                 // LVLH: X hız yönü (yörünge düzleminde, radyale dik), Y radyal, Z yörünge normali.
                 for (int k = 0; k < 3; ++k) by[k] = s.r[k];
@@ -227,6 +254,116 @@ namespace Nebula
             return true;
         }
 
+        namespace
+        {
+            int PrimaryOf(int body)
+            {
+                if (body == static_cast<int>(Ephemeris::Body::Sun)) return -1;
+                if (body == static_cast<int>(Ephemeris::Body::Moon)) return static_cast<int>(Ephemeris::Body::Earth);
+                return static_cast<int>(Ephemeris::Body::Sun);
+            }
+
+            double LaplaceRadius(int body, double jd)
+            {
+                const int primary = PrimaryOf(body);
+                if (primary < 0) return HUGE_VAL;
+                double d[3];
+                Ephemeris::Centric(static_cast<Ephemeris::Body>(primary), static_cast<Ephemeris::Body>(body), jd, d);
+                const double ratio = Ephemeris::Info(static_cast<Ephemeris::Body>(body)).gm / Ephemeris::Info(static_cast<Ephemeris::Body>(primary)).gm;
+                return std::sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]) * std::pow(ratio, 0.4);
+            }
+        }
+
+        std::vector<Attractor> Attractors(const Scene& scene, double jd)
+        {
+            std::vector<Attractor> list;
+            const Entity* center = FindCenter(scene);
+            if (!center) return list;
+            const SceneEnvironment& env = scene.environment;
+            Attractor c;
+            c.entity = center;
+            c.body = env.celestialFrame ? env.frameBody : -1;
+            c.gm = Scene::GravitationalConstant * center->rigidBody->mass;
+            c.radius = SurfaceRadius(*center);
+            c.surfaceBound = SurfaceBound(*center);
+            c.soi = c.body >= 0 ? LaplaceRadius(c.body, jd) : HUGE_VAL;
+            list.push_back(c);
+            if (!env.celestialFrame) return list;
+            for (const Entity& e : scene.Entities())
+            {
+                if (!e.active || !e.celestial || !e.rigidBody || e.rigidBody->mass <= 0.0 || &e == center) continue;
+                const int body = e.celestial->body;
+                if (body < 0 || body >= static_cast<int>(Ephemeris::Body::Count)) continue;   // yapay uydular çekmez sayılır
+                Attractor a;
+                a.entity = &e;
+                a.body = body;
+                a.gm = Scene::GravitationalConstant * e.rigidBody->mass;
+                a.radius = a.surfaceBound = Ephemeris::Info(static_cast<Ephemeris::Body>(body)).radius;
+                a.soi = LaplaceRadius(body, jd);
+                if (!AttractorState(scene, a, jd, a.r, a.v)) continue;
+                list.push_back(a);
+            }
+            return list;
+        }
+
+        int DominantAttractor(const std::vector<Attractor>& list, const double r[3])
+        {
+            int best = 0;
+            double bestSoi = HUGE_VAL;
+            for (size_t i = 0; i < list.size(); ++i)
+            {
+                const Attractor& a = list[i];
+                const double d[3] = { r[0] - a.r[0], r[1] - a.r[1], r[2] - a.r[2] };
+                const double dist = std::sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
+                if (dist < a.soi && a.soi < bestSoi) { best = static_cast<int>(i); bestSoi = a.soi; }
+            }
+            return best;
+        }
+
+        bool AttractorState(const Scene& scene, const Attractor& a, double jd, double r[3], double v[3])
+        {
+            if (!a.entity) return false;
+            if (a.entity == FindCenter(scene))
+            {
+                for (int k = 0; k < 3; ++k) r[k] = v[k] = 0.0;
+                return true;
+            }
+            return LocalState(scene, *a.entity, jd, r, v);
+        }
+
+        bool OrbitStateAt(const Scene& scene, const std::vector<Attractor>& list, const FrameState& f, const double r[3],
+            const double v[3], OrbitState& out)
+        {
+            const Entity* center = FindCenter(scene);
+            if (!center || list.empty()) return false;
+            const int index = DominantAttractor(list, r);
+            if (index < 0) return false;
+            const Attractor& a = list[static_cast<size_t>(index)];
+            out.index = index;
+            out.body = a.entity;
+            out.bodyIndex = a.body;
+            out.gm = a.gm;
+            out.radius = a.radius;
+            out.soi = a.soi;
+            for (int k = 0; k < 3; ++k) out.r[k] = r[k] - a.r[k];
+            const double wr[3] = { f.omega[1] * out.r[2] - f.omega[2] * out.r[1], f.omega[2] * out.r[0] - f.omega[0] * out.r[2],
+                f.omega[0] * out.r[1] - f.omega[1] * out.r[0] };
+            for (int k = 0; k < 3; ++k) out.v[k] = v[k] - a.v[k] + wr[k];
+            const Geometry::DVec3& c = center->transform.position;
+            out.attractorPosition[0] = c.x + a.r[0];
+            out.attractorPosition[1] = c.y + a.r[1];
+            out.attractorPosition[2] = c.z + a.r[2];
+            return true;
+        }
+
+        bool OrbitStateAbout(const Scene& scene, const Entity& e, double jd, OrbitState& out)
+        {
+            double r[3], v[3];
+            if (!FindCenter(scene) || !LocalState(scene, e, jd, r, v)) return false;
+            const std::vector<Attractor> list = Attractors(scene, jd);
+            return OrbitStateAt(scene, list, FrameAt(scene.environment, jd), r, v, out);
+        }
+
         void Update(Scene& scene, double jd)
         {
             SceneEnvironment& env = scene.environment;
@@ -235,7 +372,7 @@ namespace Nebula
             for (const Entity& e : scene.Entities()) if (e.name == env.gravityFrame) { center = &e; break; }
             if (!center) return;
             const Geometry::DVec3 c = center->transform.position;
-            const Site site = MoonSite(jd, env.siteLatitudeDeg, env.siteLongitudeDeg);
+            const Site site = FrameSite(env, jd);
             auto local = [&](const double eq[3], double out[3]) { CelestialMath::Apply(site.toLocal, eq, out); };
 
             // Yıldızlar ve gök haritası
@@ -250,13 +387,13 @@ namespace Nebula
             // Güneş yönü: motorun azimutu +Z'den +X'e (PbrRenderer), yükseklik ufuktan.
             {
                 double eq[3], d[3];
-                Ephemeris::MoonCentric(Ephemeris::Body::Sun, jd, eq);
+                Ephemeris::Centric(static_cast<Ephemeris::Body>(env.frameBody), Ephemeris::Body::Sun, jd, eq);
                 local(eq, d);
                 Normalize(d);
                 env.sunAzimuthDeg = float(std::atan2(d[0], d[2]) / Deg);
                 env.sunElevationDeg = float(std::asin(std::clamp(d[1], -1.0, 1.0)) / Deg);
             }
-            MoonSiteRotation(jd, env.siteLatitudeDeg, env.siteLongitudeDeg, env.frameOmega, env.frameOmegaDot);
+            FrameRotation(env, jd, env.frameOmega, env.frameOmegaDot);
 
             for (Entity& e : scene.Entities())
             {
@@ -267,7 +404,14 @@ namespace Nebula
                 e.transform.rotationDeg = EulerFromColumns(xl, yl, zl);
                 if (e.rigidBody && e.rigidBody->kinematic)
                 {
-                    for (double& v : e.rigidBody->velocity) v = 0.0;   // konum her karede efemeristen konur
+                    // Konum her karede efemeristen konur; hız (sahne çerçevesinde, merkezi fark ±30 s) fiziğin kare içinde
+                    // cismi doğrusal ilerletmesi içindir (Dünya merkezli sahnede Ay ~1 km/s: 100×'te kare başına ~1,7 km).
+                    constexpr double Delta = 30.0;   // s
+                    double p0[3], p1[3];
+                    if (CelestialLocal(env, *e.celestial, jd - Delta / 86400.0, p0) && CelestialLocal(env, *e.celestial, jd + Delta / 86400.0, p1))
+                        for (int k = 0; k < 3; ++k) e.rigidBody->velocity[k] = (p1[k] - p0[k]) / (2.0 * Delta);
+                    else
+                        for (double& v : e.rigidBody->velocity) v = 0.0;
                 }
             }
         }

@@ -4,6 +4,7 @@
 #include "../Orbital/Kepler.h"
 #include "../Orbital/Lambert.h"
 #include "../Physics/CelestialFrame.h"
+#include "../Physics/Ephemeris.h"
 
 #include <algorithm>
 #include <cmath>
@@ -189,23 +190,48 @@ namespace Nebula
         const Entity* center = CelestialFrame::FindCenter(scene);
         if (!m_stateValid || !center) { if (m_plan.phase != PlanPhase::None) ClearPlan(); return; }
         const CelestialFrame::FrameState f = CelestialFrame::FrameAt(scene.environment, jd);
-        double wr[3];
-        Cross(f.omega, m_r, wr);
-        for (int k = 0; k < 3; ++k) m_vInertialLocal[k] = m_vSurface[k] + wr[k];
 
-        // Yörünge özeti (merkez cisim etrafında iki cisim)
+        // Yörünge özeti: etki alanının sahibi etrafında iki cisim (yamalı konik; Dünya merkezli sahnede Ay'a yakınken Ay)
         {
-            const double mu = Mu(*center), radius = CelestialFrame::SurfaceRadius(*center);
+            const std::vector<CelestialFrame::Attractor> list = CelestialFrame::Attractors(scene, jd);
+            CelestialFrame::OrbitState os;
+            if (!CelestialFrame::OrbitStateAt(scene, list, f, m_r, m_vSurface, os))
+            {
+                if (m_plan.phase != PlanPhase::None) ClearPlan();
+                m_stateValid = false;
+                return;
+            }
+            const int index = os.index;
+            const CelestialFrame::Attractor& a = list[static_cast<size_t>(index)];
+            for (int k = 0; k < 3; ++k) { m_rOrbit[k] = os.r[k]; m_vInertialLocal[k] = os.v[k]; }
+            const double mu = a.gm, radius = a.radius;
             double rp = 0.0, ra = 0.0, e = 0.0;
-            Kepler::Apsides(mu, m_r, m_vInertialLocal, rp, ra, e);
+            Kepler::Apsides(mu, m_rOrbit, m_vInertialLocal, rp, ra, e);
             m_orbit.valid = true;
-            m_orbit.altitude = Len(m_r) - radius;
+            m_orbit.body = a.entity ? a.entity->name : std::string();
+            m_orbit.bodyEntity = a.entity ? a.entity->id : InvalidEntity;
+            m_orbit.altitude = Len(m_rOrbit) - radius;
+            {
+                // Eğim: açısal momentum ile cismin dönme kutbu arasındaki açı (Curtis Alg. 4.2, i = acos(h_K / |h|)).
+                double h[3], pole[3] = { 0.0, 1.0, 0.0 };
+                Cross(m_rOrbit, m_vInertialLocal, h);
+                if (scene.environment.celestialFrame && a.body >= 0)
+                {
+                    double ra = 0.0, dec = 0.0, w = 0.0;
+                    Ephemeris::Orientation(static_cast<Ephemeris::Body>(a.body), jd, ra, dec, w);
+                    const double d2r = Pi / 180.0;
+                    const double pe[3] = { std::cos(dec * d2r) * std::cos(ra * d2r), std::cos(dec * d2r) * std::sin(ra * d2r), std::sin(dec * d2r) };
+                    for (int k = 0; k < 3; ++k) pole[k] = f.toLocal[k * 3] * pe[0] + f.toLocal[k * 3 + 1] * pe[1] + f.toLocal[k * 3 + 2] * pe[2];
+                }
+                const double hl = Len(h);
+                m_orbit.inclinationDeg = hl > 0.0 ? std::acos(std::clamp(Dot(h, pole) / hl, -1.0, 1.0)) * 180.0 / Pi : 0.0;
+            }
             m_orbit.periapsisAltitude = rp - radius;
             m_orbit.apoapsisAltitude = ra == HUGE_VAL ? HUGE_VAL : ra - radius;
             m_orbit.eccentricity = e;
             m_orbit.orbitalSpeed = Len(m_vInertialLocal);
             m_orbit.surfaceSpeed = Len(m_vSurface);
-            m_orbit.surfaceFrame = m_orbit.altitude < SurfaceFrameAltitude;
+            m_orbit.surfaceFrame = index == 0 && m_orbit.altitude < SurfaceFrameAltitude;   // yüzey hızı yalnız merkezde tanımlı
         }
 
         // Hedefe göre (eylemsiz göreli hız: v_t − v + ω × Δr)
@@ -254,13 +280,13 @@ namespace Nebula
             return true;
         case AttitudeMode::Normal:
         case AttitudeMode::AntiNormal:
-            Cross(m_r, m_vInertialLocal, h);
+            Cross(m_rOrbit, m_vInertialLocal, h);
             if (!Unit(h, dir)) return false;
             if (mode == AttitudeMode::AntiNormal) for (int k = 0; k < 3; ++k) dir[k] = -dir[k];
             return true;
         case AttitudeMode::RadialOut:
         case AttitudeMode::RadialIn:
-            if (!Unit(m_r, dir)) return false;
+            if (!Unit(m_rOrbit, dir)) return false;
             if (mode == AttitudeMode::RadialIn) for (int k = 0; k < 3; ++k) dir[k] = -dir[k];
             return true;
         case AttitudeMode::Target:

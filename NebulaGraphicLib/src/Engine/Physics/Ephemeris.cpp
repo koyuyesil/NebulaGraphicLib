@@ -155,5 +155,24 @@ namespace Nebula
             primeMeridianDeg = std::fmod(primeMeridianDeg, 360.0);
             if (primeMeridianDeg < 0.0) primeMeridianDeg += 360.0;
         }
+
+        void Centric(Body center, Body body, double jd, double out[3])
+        {
+            MoonCentric(body, jd, out);
+            if (center == Body::Moon) return;
+            double c[3];
+            MoonCentric(center, jd, c);
+            for (int k = 0; k < 3; ++k) out[k] -= c[k];
+        }
+
+        void Orientation(Body body, double jd, double& poleRaDeg, double& poleDecDeg, double& primeMeridianDeg)
+        {
+            if (body == Body::Moon) { MoonOrientation(jd, poleRaDeg, poleDecDeg, primeMeridianDeg); return; }
+            const BodyInfo& info = Info(body);
+            poleRaDeg = info.poleRa;
+            poleDecDeg = info.poleDec;
+            primeMeridianDeg = std::fmod(info.w0 + info.wRate * (jd - JulianDateJ2000), 360.0);
+            if (primeMeridianDeg < 0.0) primeMeridianDeg += 360.0;
+        }
     }
 }

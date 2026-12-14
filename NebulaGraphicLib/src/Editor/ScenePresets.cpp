@@ -1,5 +1,6 @@
 #include "ScenePresets.h"
 #include "../Engine/Math/CelestialMath.h"
+#include "../Engine/Orbital/Kepler.h"
 #include "../Engine/Physics/CelestialFrame.h"
 #include "../Engine/Physics/CraterTerrain.h"
 #include "../Engine/Physics/Ephemeris.h"
@@ -30,6 +31,8 @@ namespace NebulaApp
         case ScenePreset::MoonAscentToOrion: return "Görev: Ay'dan kalkış, Orion'la buluşma";
         case ScenePreset::OrionRendezvous: return "Görev: yörüngede Orion'la buluşma";
         case ScenePreset::OrionToMoon: return "Görev: Orion'dan Ay'a iniş";
+        case ScenePreset::IssToMoon: return "Görev: ISS'den Ay yörüngesine (Orion + itki katı)";
+        case ScenePreset::MoonToIss: return "Görev: Ay yörüngesinden ISS yörüngesine (Orion + itki katı)";
         default: return "?";
         }
     }
@@ -38,7 +41,8 @@ namespace NebulaApp
     {
         // Görev sahneleri Oynat'la başlar (iniş modülü düzenlerken düşmesin).
         return preset != ScenePreset::Empty && preset != ScenePreset::Default && preset != ScenePreset::MoonLanding &&
-            preset != ScenePreset::MoonAscentToOrion && preset != ScenePreset::OrionRendezvous && preset != ScenePreset::OrionToMoon;
+            preset != ScenePreset::MoonAscentToOrion && preset != ScenePreset::OrionRendezvous && preset != ScenePreset::OrionToMoon &&
+            preset != ScenePreset::IssToMoon && preset != ScenePreset::MoonToIss;
     }
 
     Nebula::EntityId CreateGroundEntity(Nebula::Scene& scene, float height)
@@ -182,6 +186,220 @@ namespace NebulaApp
             if (!trail) e.trail.reset();
             else e.trail->maxPoints = 600;
             return e;
+        }
+    }
+
+    namespace
+    {
+        // Dünya merkezli aktarım sahnesi (ISS ↔ Ay yörüngesi). Fizik modu (kesin), Dünya merkezli serbest düşen ve
+        // dönmeyen gök çerçevesi (eksenler epochJd anındaki yerel ufukta sabit; ω = 0, Coriolis yok):
+        //  - Dünya: merkez (gravityFrame), GM⊕ = 3,986·10¹⁴ m³/s² (JPL DE440), R = 6371 km küre çarpıştırıcısı. Atmosfer
+        //    modellenmez: 100 km altına inen araç kaybeder (görev kuralı, betikte).
+        //  - Ay: efemeristen (JPL düşük duyarlık — yaklaşık yöntem) gerçek konum ve hızla kinematik kütle; küre çarpıştırıcısı.
+        //    Güneş ve gezegenler gelgit ivmesi verir. Çerçeve Dünya merkezli serbest düşer.
+        //  - ISS: 420 km, 51,6° dairesel Kepler yörüngesi (Ay sahnesiyle aynı öğeler).
+        //  - Araç: Orion (26,5 t; ESM 8,6 t yakıt, 26,7 kN, Isp 316 s; NASA Orion Reference Guide) + ICPS benzeri itki katı
+        //    (kuru 3,49 t, 27,2 t yakıt, RL10B-2 110 kN, Isp 465 s; NASA SLS Reference Guide). Bu birleşim oyun
+        //    varsayımıdır: Ay dönüşünde Dünya yörüngesine yakalanma için gerçek bir Orion görevi itki katı taşımaz.
+        //    Katın günlerce sıvı hidrojen saklaması (buharlaşma) ihmal edilir.
+        void BuildEarthMoonTransfer(Nebula::Scene& scene, ScenePreset scenario)
+        {
+            using Nebula::Ephemeris::Body;
+            namespace CF = Nebula::CelestialFrame;
+            constexpr double Epoch = 2461523.5;                        // Ay sahnesiyle aynı tarih (28 Nisan 2027)
+            constexpr double SiteLatitude = 28.5, SiteLongitude = -80.6; // eksenlerin yönü için (Kennedy Uzay Merkezi)
+            const Nebula::Ephemeris::BodyInfo& earthInfo = Nebula::Ephemeris::Info(Body::Earth);
+            const Nebula::Ephemeris::BodyInfo& moonInfo = Nebula::Ephemeris::Info(Body::Moon);
+            const double Re = earthInfo.radius;
+            const double G = Nebula::Scene::GravitationalConstant;
+
+            Nebula::SceneEnvironment& env = scene.environment;
+            env.mode = Nebula::SimulationMode::Physics;
+            env.gravity[0] = env.gravity[1] = env.gravity[2] = 0.0;
+            env.mutualGravity = true;
+            env.restitution = 0.1;
+            env.fixedTimeStep = 1.0 / 60.0;   // alçak yörüngede adım başına ~130 m; Verlet faz hatası yörünge başına ~10⁻⁹
+            env.showGrid = false;
+            const float black[3] = { 0.0f, 0.0f, 0.0f };
+            std::copy(black, black + 3, env.background);
+            env.sunIntensity = 4.0f;
+            const float sky[3] = { 0.02f, 0.02f, 0.03f }, ground[3] = { 0.05f, 0.06f, 0.08f };
+            std::copy(sky, sky + 3, env.skyColor);
+            std::copy(ground, ground + 3, env.groundColor);
+            env.ambientIntensity = 0.2f;
+            env.shadows = false;
+            env.stars = true;
+            env.starExposureEV = 13.5f;
+            env.gravityFrame = "Dünya";
+            env.celestialFrame = true;
+            env.frameBody = static_cast<int>(Body::Earth);
+            env.frameRotating = false;
+            env.epochJd = Epoch;
+            env.siteLatitudeDeg = SiteLatitude;
+            env.siteLongitudeDeg = SiteLongitude;
+            const CF::Site site = CF::FrameSite(env, Epoch);
+            const Nebula::Geometry::DVec3 center{ 0.0, -Re, 0.0 };
+            auto toScene = [&](const double eq[3], double out[3]) { Nebula::CelestialMath::Apply(site.toLocal, eq, out); };
+
+            auto meshEntity = [&](const std::string& name, const std::string& mesh, double radius) -> Nebula::Entity& {
+                Nebula::Entity& e = scene.CreateEntity(name);
+                e.meshRenderer = Nebula::MeshRendererComponent{};
+                e.meshRenderer->mesh = mesh;
+                e.meshRenderer->castShadows = false;
+                e.transform.scale = { float(radius), float(radius), float(radius) };
+                return e;
+            };
+            // Dünya: merkez cisim (yönelimini CelestialFrame IAU modelinden koyar)
+            {
+                Nebula::Entity& earth = meshEntity("Dünya", "model:Assets/Models/GokCisimleri/dunya.glb", Re);
+                earth.transform.scale.y = float(Re * earthInfo.polarRatio);
+                earth.transform.position = center;
+                earth.rigidBody = Nebula::RigidBodyComponent{};
+                earth.rigidBody->mass = earthInfo.gm / G;
+                earth.rigidBody->kinematic = true;
+                earth.rigidBody->useGravity = false;
+                earth.rigidBody->mutualGravity = true;
+                earth.collider = Nebula::ColliderComponent{};
+                earth.collider->radius = 1.0f;          // dünya yarıçapı = 1 × ölçek
+                earth.marker = Nebula::MarkerComponent{};
+                earth.marker->label = earthInfo.name;
+                earth.marker->color[0] = 0.45f; earth.marker->color[1] = 0.72f; earth.marker->color[2] = 1.0f;
+                earth.marker->bodyRadius = Re;
+            }
+            // Ay, Güneş ve gezegenler: gök cismi (konum/yönelim tarihten), kinematik kütle
+            {
+                struct SkyBody { Body body; const char* file; float color[3]; bool collider; };
+                const SkyBody bodies[] = {
+                    { Body::Moon, "ay.glb", { 0.85f, 0.85f, 0.8f }, true }, { Body::Sun, "gunes.glb", { 1.0f, 0.85f, 0.40f }, false },
+                    { Body::Mercury, "merkur.glb", { 0.78f, 0.75f, 0.72f }, false }, { Body::Venus, "venus.glb", { 0.98f, 0.90f, 0.62f }, false },
+                    { Body::Mars, "mars.glb", { 1.0f, 0.52f, 0.32f }, false }, { Body::Jupiter, "jupiter.glb", { 0.96f, 0.82f, 0.62f }, false },
+                    { Body::Saturn, "saturn.glb", { 0.96f, 0.86f, 0.56f }, false }, { Body::Uranus, "uranus.glb", { 0.62f, 0.90f, 0.95f }, false },
+                    { Body::Neptune, "neptun.glb", { 0.48f, 0.62f, 1.0f }, false } };
+                for (const SkyBody& sb : bodies)
+                {
+                    const Nebula::Ephemeris::BodyInfo& info = Nebula::Ephemeris::Info(sb.body);
+                    Nebula::Entity& e = meshEntity(info.name, std::string("model:Assets/Models/GokCisimleri/") + sb.file, info.radius);
+                    e.transform.scale.y = float(info.radius * info.polarRatio);
+                    e.celestial = Nebula::CelestialBodyComponent{};
+                    e.celestial->body = static_cast<int>(sb.body);
+                    e.rigidBody = Nebula::RigidBodyComponent{};
+                    e.rigidBody->mass = info.gm / G;
+                    e.rigidBody->kinematic = true;
+                    e.rigidBody->useGravity = false;
+                    e.rigidBody->mutualGravity = true;
+                    if (sb.collider)
+                    {
+                        e.collider = Nebula::ColliderComponent{};
+                        e.collider->radius = 1.0f;
+                    }
+                    e.marker = Nebula::MarkerComponent{};
+                    e.marker->label = info.name;
+                    std::copy(sb.color, sb.color + 3, e.marker->color);
+                    e.marker->bodyRadius = info.radius;
+                }
+            }
+            // ISS (Ay sahnesiyle aynı öğeler)
+            Nebula::Kepler::Elements issElements;
+            issElements.a = 6378137.0 + 420e3;
+            issElements.inclinationDeg = 51.6;
+            issElements.raanDeg = 120.0;
+            {
+                Nebula::Entity& iss = meshEntity("ISS", "model:Assets/Models/Araclar/ISS.glb", 1.445);
+                iss.celestial = Nebula::CelestialBodyComponent{};
+                iss.celestial->body = -1;
+                iss.celestial->parent = static_cast<int>(Body::Earth);
+                iss.celestial->semiMajorAxis = issElements.a;
+                iss.celestial->inclinationDeg = issElements.inclinationDeg;
+                iss.celestial->raanDeg = issElements.raanDeg;
+                iss.marker = Nebula::MarkerComponent{};
+                iss.marker->label = "ISS";
+                iss.orbitLine = Nebula::OrbitLineComponent{};
+                iss.orbitLine->color[0] = 0.75f; iss.orbitLine->color[1] = 0.85f; iss.orbitLine->color[2] = 1.0f; iss.orbitLine->color[3] = 0.45f;
+                iss.marker->color[0] = 0.85f; iss.marker->color[1] = 0.9f; iss.marker->color[2] = 1.0f;
+            }
+
+            // Aracın başlangıç durumu (J2000 ekvatoral, Dünya merkezli)
+            double r[3] = { 0, 0, 0 }, v[3] = { 0, 0, 0 };
+            const char* scriptClass = "IssdenAya";
+            if (scenario == ScenePreset::IssToMoon)
+            {
+                // ISS'nin 2 km gerisinde, aynı yörüngede
+                Nebula::Kepler::Elements el = issElements;
+                el.meanAnomalyDeg = -2000.0 / el.a * 180.0 / 3.14159265358979323846;
+                const Nebula::Kepler::State s = Nebula::Kepler::FromElements(earthInfo.gm, el);
+                for (int k = 0; k < 3; ++k) { r[k] = s.r[k]; v[k] = s.v[k]; }
+            }
+            else
+            {
+                // Ay'ın çevresinde 100 km dairesel yörünge; düzlem Ay'ın Dünya çevresindeki yörünge düzlemi (aynı yönde),
+                // araç Ay'ın Dünya'ya bakan yüzünün üstünde. Ay'ın hızı efemeristen merkezi farkla (±30 s).
+                double m0[3], m1[3], rm[3];
+                constexpr double Delta = 30.0;
+                Nebula::Ephemeris::Centric(Body::Earth, Body::Moon, Epoch, rm);
+                Nebula::Ephemeris::Centric(Body::Earth, Body::Moon, Epoch - Delta / 86400.0, m0);
+                Nebula::Ephemeris::Centric(Body::Earth, Body::Moon, Epoch + Delta / 86400.0, m1);
+                double vm[3];
+                for (int k = 0; k < 3; ++k) vm[k] = (m1[k] - m0[k]) / (2.0 * Delta);
+                const double rmLen = std::sqrt(rm[0] * rm[0] + rm[1] * rm[1] + rm[2] * rm[2]);
+                double n[3] = { rm[1] * vm[2] - rm[2] * vm[1], rm[2] * vm[0] - rm[0] * vm[2], rm[0] * vm[1] - rm[1] * vm[0] };
+                const double nLen = std::sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
+                double u[3];
+                for (int k = 0; k < 3; ++k) { n[k] /= nLen; u[k] = -rm[k] / rmLen; }
+                const double r1 = moonInfo.radius + 100e3, vc = std::sqrt(moonInfo.gm / r1);
+                const double t[3] = { n[1] * u[2] - n[2] * u[1], n[2] * u[0] - n[0] * u[2], n[0] * u[1] - n[1] * u[0] };
+                for (int k = 0; k < 3; ++k) { r[k] = rm[k] + r1 * u[k]; v[k] = vm[k] + vc * t[k]; }
+                scriptClass = "AydanIss";
+            }
+            double rl[3], vl[3];
+            toScene(r, rl);
+            toScene(v, vl);
+
+            // Araç: Orion (burun +Y) ve altında itki katı (ayrı cisim; betik ayırana dek araca bağlı tutar)
+            Nebula::Entity& orion = meshEntity("Orion", "model:Assets/Models/Araclar/orion_artemis.glb", 1.0);
+            orion.transform.position = Nebula::Geometry::DVec3{ center.x + rl[0], center.y + rl[1], center.z + rl[2] };
+            orion.rigidBody = Nebula::RigidBodyComponent{};
+            for (int k = 0; k < 3; ++k) orion.rigidBody->velocity[k] = vl[k];
+            orion.rigidBody->mass = 26500.0 + 30710.0;    // betik yeniden yazar
+            orion.rigidBody->useGravity = false;
+            orion.rigidBody->mutualGravity = true;
+            orion.collider = Nebula::ColliderComponent{};
+            orion.collider->radius = 3.0f;
+            orion.script = Nebula::ScriptComponent{ scriptClass, true };
+            // İz Dünya'ya göre (dönmeyen çerçeve: eylemsiz yol). ε = 10⁻⁵·r: alçak yörüngede ~70 m sapma, tur başına ~700 nokta.
+            orion.trail = Nebula::TrailComponent{};
+            orion.trail->maxPoints = 12000;
+            orion.trail->minSpacing = 1.0f;
+            orion.trail->curveTolerance = 1e-5f;
+            orion.trail->reference = "Dünya";
+            orion.orbitLine = Nebula::OrbitLineComponent{};
+            orion.orbitLine->color[0] = 1.0f; orion.orbitLine->color[1] = 0.8f; orion.orbitLine->color[2] = 0.4f; orion.orbitLine->color[3] = 0.55f;
+            {
+                Nebula::Entity& stage = meshEntity("İtki katı", "Cylinder", 1.0);
+                stage.transform.scale = { 2.5f, 6.85f, 2.5f };   // ICPS: çap 5 m, boy 13,7 m (silindir ilkeli: yarıçap 1, boy 2)
+                stage.transform.position = orion.transform.position;
+                stage.meshRenderer->useColor = true;
+                stage.meshRenderer->color[0] = 0.92f; stage.meshRenderer->color[1] = 0.62f; stage.meshRenderer->color[2] = 0.3f;
+                stage.meshRenderer->material.baseColor[0] = 0.92f; stage.meshRenderer->material.baseColor[1] = 0.62f;
+                stage.meshRenderer->material.baseColor[2] = 0.3f;
+                stage.meshRenderer->material.roughness = 0.6f;
+                stage.rigidBody = Nebula::RigidBodyComponent{};
+                for (int k = 0; k < 3; ++k) stage.rigidBody->velocity[k] = vl[k];
+                stage.rigidBody->mass = 3490.0;
+                stage.rigidBody->useGravity = false;
+                stage.rigidBody->mutualGravity = true;
+            }
+            {
+                Nebula::Entity& flame = meshEntity("Orion/alev", "Cone", 1.0);
+                flame.transform.position = orion.transform.position;
+                flame.transform.scale = { 0.6f, 1.0f, 0.6f };
+                flame.meshRenderer->useColor = true;
+                flame.meshRenderer->color[0] = 1.0f; flame.meshRenderer->color[1] = 0.6f; flame.meshRenderer->color[2] = 0.2f;
+                flame.meshRenderer->material.emissive[0] = 1.0f;
+                flame.meshRenderer->material.emissive[1] = 0.55f;
+                flame.meshRenderer->material.emissive[2] = 0.15f;
+                flame.meshRenderer->material.emissiveStrength = 6.0f;
+            }
+            CF::Update(scene, Epoch);
         }
     }
 
@@ -685,6 +903,8 @@ namespace NebulaApp
                 iss.celestial->raanDeg = 120.0;
                 iss.marker = Nebula::MarkerComponent{};
                 iss.marker->label = "ISS";
+                iss.orbitLine = Nebula::OrbitLineComponent{};
+                iss.orbitLine->color[0] = 0.75f; iss.orbitLine->color[1] = 0.85f; iss.orbitLine->color[2] = 1.0f; iss.orbitLine->color[3] = 0.45f;
                 iss.marker->color[0] = 0.85f; iss.marker->color[1] = 0.9f; iss.marker->color[2] = 1.0f;
             }
 
@@ -723,6 +943,8 @@ namespace NebulaApp
                 orion.marker = Nebula::MarkerComponent{};
                 orion.marker->label = "Orion";
                 orion.marker->color[0] = 1.0f; orion.marker->color[1] = 0.8f; orion.marker->color[2] = 0.4f;
+                orion.orbitLine = Nebula::OrbitLineComponent{};
+                orion.orbitLine->color[0] = 1.0f; orion.orbitLine->color[1] = 0.8f; orion.orbitLine->color[2] = 0.4f; orion.orbitLine->color[3] = 0.5f;
             }
             Nebula::CelestialFrame::Update(scene, Epoch);   // gök cisimleri, Güneş, yıldızlar: t = 0
 
@@ -828,9 +1050,16 @@ namespace NebulaApp
                 body.rigidBody->mutualGravity = true;
                 body.collider = Nebula::ColliderComponent{};
                 body.collider->radius = BodyRadius;
+                // İz Ay'a göre saklanır (gök çerçevesi Ay'la döndüğü için yüzeye göre yol: her yörüngede Ay'ın dönmesi
+                // kadar kayarak uzar). Eğrilik uyarlamalı örnekleme ε = 5·10⁻⁶·r: alçak yörüngede ~9 m sapma, tur başına
+                // ~1000 nokta; 8000 nokta ≈ 8 tur (UpdateTrails).
                 body.trail = Nebula::TrailComponent{};
-                body.trail->maxPoints = 2000;
+                body.trail->maxPoints = 8000;
                 body.trail->minSpacing = 0.5f;
+                body.trail->curveTolerance = 5e-6f;
+                body.trail->reference = "Ay";
+                body.orbitLine = Nebula::OrbitLineComponent{};
+                body.orbitLine->color[0] = 0.4f; body.orbitLine->color[1] = 1.0f; body.orbitLine->color[2] = 0.6f; body.orbitLine->color[3] = 0.55f;
                 switch (scenario)
                 {
                 case ScenePreset::MoonAscentToOrion:
@@ -855,11 +1084,6 @@ namespace NebulaApp
                     body.script = Nebula::ScriptComponent{ "AyModulu", true };
                     break;
                 }
-                if (scenario != ScenePreset::MoonLanding)
-                {
-                    body.trail->maxPoints = 4000;
-                    body.trail->minSpacing = 50.0f;               // yörüngede km'lerce yol
-                }
             }
             {
                 Nebula::Entity& flame = meshEntity("Ay modülü/alev", "Cone", { 0.0f, StartHeight - 2.0f, 0.0f }, { 0.42f, 1.0f, 0.42f });
@@ -873,6 +1097,11 @@ namespace NebulaApp
             }
             break;
         }
+
+        case ScenePreset::IssToMoon:
+        case ScenePreset::MoonToIss:
+            BuildEarthMoonTransfer(scene, preset);
+            break;
 
         default:
             break;

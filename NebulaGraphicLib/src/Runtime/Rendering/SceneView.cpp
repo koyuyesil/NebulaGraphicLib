@@ -1,6 +1,8 @@
 #include "SceneView.h"
 
 #include "../Core/Paths.h"
+#include "../../Engine/Orbital/OrbitPath.h"
+#include "../../Engine/Physics/CelestialFrame.h"
 
 #include <algorithm>
 #include <cmath>
@@ -133,19 +135,66 @@ namespace NebulaApp
         // Yörünge izleri (her karede küçük bir çizgi mesh'i olarak yüklenir).
         for (const Nebula::Entity& e : scene.Entities())
         {
-            if (!e.active || !e.trail || e.trail->points.size() < 2) continue;
+            if (!e.active || !e.trail || e.trail->points.empty()) continue;
+            const Nebula::TrailComponent& tr = *e.trail;
+            // Noktalar referans cisme göre saklanır; çizimde referansın güncel konumu eklenir, göz konumu çıkarılır.
+            const DVec3 origin = Nebula::TrailReferencePosition(scene, tr) - eye;
             std::vector<Vec3> segments;
-            segments.reserve(e.trail->points.size() * 2);
-            for (size_t i = 1; i < e.trail->points.size(); ++i)
+            segments.reserve(tr.points.size() * 2 + 2);
+            for (size_t i = 1; i < tr.points.size(); ++i)
             {
-                segments.push_back(ToFloat(e.trail->points[i - 1] - eye));
-                segments.push_back(ToFloat(e.trail->points[i] - eye));
+                segments.push_back(ToFloat(tr.points[i - 1] + origin));
+                segments.push_back(ToFloat(tr.points[i] + origin));
             }
+            if (tr.hasHead)
+            {
+                segments.push_back(ToFloat(tr.points.back() + origin));   // son tutulan nokta → güncel baş
+                segments.push_back(ToFloat(tr.head + origin));
+            }
+            if (segments.empty()) continue;
             auto trailMesh = renderer.CreateMesh(BuildLineMesh(segments));
             DrawParams d;
             d.colorA = e.trail->color;
             d.alpha = e.trail->color[3];
             renderer.Submit(trailMesh, m_material, BuildConstants(p.frame, d), { Nebula::DepthMode::TestOnly, Nebula::BlendMode::Alpha, false });
+        }
+
+        // Yörünge çizgileri: baskın çekiciye göre anlık Kepler koniği (OrbitLineComponent, Orbital/OrbitPath.h).
+        if (scene.environment.celestialFrame)
+        {
+            bool any = false;
+            for (const Nebula::Entity& e : scene.Entities()) any = any || (e.active && e.orbitLine);
+            if (any && Nebula::CelestialFrame::FindCenter(scene))
+            {
+                namespace CF = Nebula::CelestialFrame;
+                const double jd = CF::JulianDate(scene.environment, p.simulationTime);
+                const std::vector<CF::Attractor> list = CF::Attractors(scene, jd);
+                const CF::FrameState f = CF::FrameAt(scene.environment, jd);
+                std::vector<Nebula::OrbitPath::Point> conic;
+                for (const Nebula::Entity& e : scene.Entities())
+                {
+                    if (!e.active || !e.orbitLine) continue;
+                    double r[3], v[3];
+                    CF::OrbitState s;
+                    if (!CF::LocalState(scene, e, jd, r, v) || !CF::OrbitStateAt(scene, list, f, r, v, s)) continue;
+                    // Etki alanı dışına taşan kol çizilmez (yamalı konik: orada başka cisim baskın).
+                    const double soi = s.soi > 0.0 ? s.soi : 0.0;
+                    if (!Nebula::OrbitPath::SampleConic(s.gm, s.r, s.v, std::max(e.orbitLine->segments, 8), soi, conic)) continue;
+                    const DVec3 origin = DVec3{ s.attractorPosition[0], s.attractorPosition[1], s.attractorPosition[2] } - eye;
+                    std::vector<Vec3> segments;
+                    segments.reserve(conic.size() * 2);
+                    for (size_t i = 1; i < conic.size(); ++i)
+                    {
+                        segments.push_back(ToFloat(DVec3{ conic[i - 1].x, conic[i - 1].y, conic[i - 1].z } + origin));
+                        segments.push_back(ToFloat(DVec3{ conic[i].x, conic[i].y, conic[i].z } + origin));
+                    }
+                    auto mesh = renderer.CreateMesh(BuildLineMesh(segments));
+                    DrawParams d;
+                    d.colorA = e.orbitLine->color;
+                    d.alpha = e.orbitLine->color[3];
+                    renderer.Submit(mesh, m_material, BuildConstants(p.frame, d), { Nebula::DepthMode::TestOnly, Nebula::BlendMode::Alpha, false });
+                }
+            }
         }
     }
 }

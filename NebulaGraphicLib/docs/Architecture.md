@@ -520,13 +520,16 @@ Engine/Physics
   PhysicsWorld            sabit adım, hız-Verlet (fizik modu), temas/çarpışma, arazi (CraterTerrain + ReliefMap)
   NBodyGravity            IGravityAccelerator ← CpuGravity | GpuGravity (Engine/Simulation)   (sahne: gravityBackend)
                           IBatchPropagator ← CpuBatchPropagator | GpuBatchPropagator; BuildMassiveTable
-  CelestialFrame          gök çerçevesi: cisme (Ay) bağlı dönen yerel ufuk çerçevesi; gök cisimleri, Güneş, yıldızlar ve
+  CelestialFrame          gök çerçevesi: bir cisme (env.frameBody: Ay ya da Dünya) bağlı yerel ufuk çerçevesi; cisimle
+                          döner ya da eksenleri epochJd'de sabittir (env.frameRotating); gök cisimleri, Güneş, yıldızlar ve
                           ω, ω̇ tarihten (Ephemeris + IAU dönme modeli); PhysicsWorld dönen çerçeve ivmelerini uygular
-                          (Coriolis hız-Verlet içinde örtük ve kapalı biçimde çözülür)
+                          (Coriolis hız-Verlet içinde örtük ve kapalı biçimde çözülür). Çekiciler (Attractors: merkez + kütleli
+                          gök cisimleri, Laplace etki alanı), DominantAttractor, OrbitStateAbout (baskın cisme göre r, v)
   Ephemeris               JPL düşük duyarlıklı konumlar, IAU WGCCRE dönme modelleri, GM: JPL DE440
   TimeWarp                fiziksel kademe 1–100× (aynı h, kare başına çok adım, gerçek süre bütçesi) | ray kademesi
-                          1000–100 000× (gravityFrame etrafında Kepler; dönen çerçevede IAU dönüşümüyle; yaklaşık yöntem:
-                          ray süresince gelgit ihmal). Çıkış: itki, düzgün alan, direnç, yüzeye yakın yeriberi, SOI aşımı.
+                          1000–100 000× (yamalı konikler: alt adımda baskın çekici etrafında Kepler, Curtis §8.5; dönen
+                          çerçevede IAU dönüşümüyle; yaklaşık yöntem: ray süresince gelgit ihmal). Çıkış: itki, düzgün alan,
+                          direnç, baskın cismin yüzeyine yakın yeriberi.
                           SceneRuntime sahiplenir; ',' '.' tuşları (klavye düzenindeki karakter), HUD: DrawTimeWarpHud
 Engine/Vehicle
   PilotAssist             hedef seçimi (Tab, işaretli nesneler uzaklık sırasıyla), otomatik yönelim kipleri (SAS, ileri/geri,
@@ -536,12 +539,15 @@ Engine/Vehicle
                           yeniden çözülür, yakında göreli hızı sıfırlama). Plan modeli iki cisimdir; N-cisim atışı Aşama 7.
                           SceneRuntime sahiplenir; betik API v5 (hedef, yönelim, yörünge, plan, çift duyarlık konum)
 Runtime/UI/PilotHud           rota çizgisi, varış işareti, hedef çerçevesi, ileri/geri ve manevra işaretleri, pilot paneli
+Engine/Scene TrailComponent   iz referans cisme göre saklanır; eğrilik uyarlamalı akışlı sadeleştirme (Opheim 1982), canlı baş
+Engine/Scene OrbitLineComponent  baskın çekiciye göre anlık Kepler koniği (SceneView çizer; Orbital/OrbitPath örnekler)
 Engine/Math/CelestialMath.h   ekvatoral → yerel ufuk dönüşümü (yıldızlar ve gök çerçevesi ortak)
 Engine/Core/ComputeBackend.h   Cpu | Gpu seçimi (Scene ve Physics ortak kullanır)
 Engine/Simulation/GpuGravity   fp64 compute (D3D11 cs_5_0 + GL 4.3); 1/√x Newton–Raphson ile çift duyarlıkta
 Runtime/Scene/GpuComputeBinding  GPU hesaplayıcısını grafik cihazının ömrüne bağlar (oyuncu ve düzenleyici)
 Engine/Orbital
   Kepler                  evrensel değişkenlerle yayılım (Curtis §3.7, Alg. 3.3–3.4), öğeler → durum (Alg. 4.5)
+  OrbitPath               anlık koninin örnekleri (elips: eksantrik anomali; hiperbol: etki alanına kadar; Curtis §2.6)
   OrbitalElements         (planlı) durum → yörünge öğeleri (Curtis Alg. 4.2)
   Lambert                 evrensel değişkenlerle tek turlu Lambert (Curtis Alg. 5.2; z ikiye bölmeyle, 180° üstü aktarım
                           referans normalle); çok turlu Izzo 2015 Aşama 7'de

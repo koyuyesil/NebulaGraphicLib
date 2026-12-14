@@ -412,11 +412,15 @@ namespace NebulaApp
             const double l = std::sqrt(a * a + b * b + c * c);
             if (l > 0.0 && (a * rel.x + b * rel.y + c * rel.z + w) / l < -d.radius) return;
         }
-        // Ufuk: öbeğin köşe yönleri en büyük yarıçapta küre arkasındaysa öbek görünmez.
+        // Ufuk (Cozzi & Ring, "3D Engine Design for Virtual Globes" §12.4.3): öbek ancak sınır küresinin tamamı ufuk
+        // düzleminin arkasındaysa (C·E + r|E| < ro²) ve köşe yönleri en büyük yarıçapta küre gölgesindeyse görünmez.
+        // Yalnız örnek noktalarla sınamak büyük öbeklerde güvenli değildir: 100 km'den bakınca kök öbeğin dört köşesi ve
+        // merkezi ufkun arkasında kalırken aracın altındaki iç bölge görünür (öbek atılır, hiç bölünmez, Ay kaybolurdu).
         const DVec3 eyeD = frame.origin - center;
         const D3 eye{ eyeD.x, eyeD.y, eyeD.z };
         const double ro = planet.shape.radius + planet.shape.minHeight;
-        bool hidden = ro > 0.0;
+        const D3 sphereCenter{ d.center.x, d.center.y, d.center.z };
+        bool hidden = ro > 0.0 && Dot(sphereCenter, eye) + d.radius * std::sqrt(Dot(eye, eye)) < ro * ro;
         for (int k = 0; k < 5 && hidden; ++k) hidden = Occluded(eye, ro, d.corners[k] * d.maxRadius);
         if (hidden) return;
 

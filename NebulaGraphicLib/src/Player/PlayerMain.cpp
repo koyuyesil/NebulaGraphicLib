@@ -478,6 +478,7 @@ int main(int argc, char** argv)
                         static_cast<float>(std::max(1u, height)));
                     vp.dpiScale = dpiScale;
                     vp.showGrid = false;
+                    vp.simulationTime = runtime.physics.GetDiagnostics().time;
                     view.Prepare(renderer, vp);
                     const float* bg = scene.environment.background;
                     const float clear[4] = { SrgbToLinear(bg[0]), SrgbToLinear(bg[1]), SrgbToLinear(bg[2]), 1.0f };

@@ -1,7 +1,8 @@
 #pragma once
 
-// Gök çerçevesi: sahne, bir gök cisminin (bugün Ay) yüzeyindeki noktaya bağlı, cisimle birlikte dönen yerel ufuk
-// çerçevesidir (+X doğu, +Y başucu, +Z güney; orijin yüzey noktası, cismin merkezi gravityFrame varlığı).
+// Gök çerçevesi: sahne, bir gök cisminin (env.frameBody: Ay ya da Dünya) yüzeyindeki noktaya bağlı yerel ufuk
+// çerçevesidir; cisimle birlikte döner (env.frameRotating) ya da eksenleri epochJd anında sabitlenir (dönmeyen, eylemsiz
+// yönelimli; Dünya merkezli aktarım sahneleri) (+X doğu, +Y başucu, +Z güney; orijin yüzey noktası, cismin merkezi gravityFrame varlığı).
 //
 //  - Gök cisimleri (CelestialBodyComponent), Güneş yönü, yıldızlar ve ekliptik düzlemi her karede jd = epochJd + t/86400
 //    anına göre konur: konumlar JPL düşük duyarlıklı efemeristen (Physics/Ephemeris.h), yönelimler IAU WGCCRE dönme
@@ -15,6 +16,8 @@
 
 #include "../Scene/Scene.h"
 
+#include <vector>
+
 namespace Nebula
 {
     namespace CelestialFrame
@@ -26,9 +29,16 @@ namespace Nebula
             double poleRaDeg = 0.0, poleDecDeg = 0.0, meridianDeg = 0.0, localAngleDeg = 0.0;
         };
         Site MoonSite(double jd, double latitudeDeg, double longitudeDeg);
+        // Herhangi bir cismin (Ephemeris::Body sırası) yüzey noktası; IAU dönme modeli Ephemeris::Orientation'dan.
+        Site BodySite(int body, double jd, double latitudeDeg, double longitudeDeg);
+        // Sahnenin çerçevesi (env.frameBody, env.frameRotating): dönmeyen çerçevede yönelim epochJd anında sabittir.
+        Site FrameSite(const SceneEnvironment& env, double jd);
 
         // Yerel çerçevenin açısal hızı (rad/s) ve ivmesi (rad/s²), yerel eksenlerde.
         void MoonSiteRotation(double jd, double latitudeDeg, double longitudeDeg, double omega[3], double omegaDot[3]);
+        void BodySiteRotation(int body, double jd, double latitudeDeg, double longitudeDeg, double omega[3], double omegaDot[3]);
+        // Sahne çerçevesinin ω ve ω̇'sı (dönmeyen çerçevede 0).
+        void FrameRotation(const SceneEnvironment& env, double jd, double omega[3], double omegaDot[3]);
 
         // Gök çerçevesinin güncel Jülyen günü: epochJd + simülasyon süresi.
         inline double JulianDate(const SceneEnvironment& env, double seconds) { return env.epochJd + seconds / 86400.0; }
@@ -64,6 +74,40 @@ namespace Nebula
         // dinamik rijit cisim: konum + hız; gök cismi/yörüngedeki yapay cisim: modelden, hız merkezi farkla (±30 s);
         // diğerleri (sahnede sabit): hız 0. Merkez yoksa false.
         bool LocalState(const Scene& scene, const Entity& e, double jd, double r[3], double v[3]);
+        // ---- Çekici cisimler ve etki alanı (yamalı konikler; Curtis §8.5, Bate–Mueller–White §7.4) ----
+        // Merkez (dizin 0) ve sahnedeki kütleli doğal gök cisimleri. Konum/hız merkeze göreli, sahne eksenlerinde.
+        // Etki alanı Laplace yarıçapı r = d (m/M)^(2/5); ana cisim: Ay → Dünya, Güneş → yok (sınırsız), diğerleri → Güneş.
+        struct Attractor
+        {
+            const Entity* entity = nullptr;
+            int body = -1;                       // Ephemeris::Body sırası
+            double gm = 0.0;                     // m³/s² (sahnedeki kütleden: G·m)
+            double radius = 0.0;                 // m: ortalama yarıçap
+            double surfaceBound = 0.0;           // m: arazinin üst sınırı (merkezde SurfaceBound)
+            double soi = 0.0;                    // m
+            double r[3] = { 0, 0, 0 }, v[3] = { 0, 0, 0 };
+        };
+        std::vector<Attractor> Attractors(const Scene& scene, double jd);
+        // Konumu (merkeze göreli) içeren en küçük etki alanının sahibi; hiçbiri içermiyorsa merkez (0).
+        int DominantAttractor(const std::vector<Attractor>& list, const double r[3]);
+        // Tek bir çekici cismin jd anındaki konumu ve hızı (sahne çerçevesinde, merkeze göreli).
+        bool AttractorState(const Scene& scene, const Attractor& a, double jd, double r[3], double v[3]);
+        // Bir varlığın baskın çekiciye göre yörünge durumu (sahne eksenlerinde): r = konum farkı, v = eylemsiz hız farkı
+        // v_i = v_rel + ω × r (dönen çerçevede; Goldstein §4.10). attractorPosition: çekicinin sahnedeki konumu (çizim için).
+        struct OrbitState
+        {
+            int index = -1;                      // Attractors listesindeki dizin (0: merkez)
+            const Entity* body = nullptr;
+            int bodyIndex = -1;                  // Ephemeris::Body sırası
+            double gm = 0.0, radius = 0.0, soi = 0.0;
+            double r[3] = { 0, 0, 0 }, v[3] = { 0, 0, 0 };
+            double attractorPosition[3] = { 0, 0, 0 };
+        };
+        bool OrbitStateAbout(const Scene& scene, const Entity& e, double jd, OrbitState& out);
+        // Aynısı, sahne konumu ve sahne hızı verilmiş bir nokta için (çekici listesi önceden hesaplanmış).
+        bool OrbitStateAt(const Scene& scene, const std::vector<Attractor>& list, const FrameState& f, const double r[3],
+            const double v[3], OrbitState& out);
+
         // Gök cismi bileşeninin merkeze göreli konumu (sahne eksenleri) ve gövde eksenleri jd anında.
         bool CelestialLocal(const SceneEnvironment& env, const CelestialBodyComponent& c, double jd, double pos[3],
             double x[3] = nullptr, double y[3] = nullptr, double z[3] = nullptr);

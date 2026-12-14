@@ -201,8 +201,37 @@ Aşama 6, 7 ve 9'un bir kısmı öne alındı. Eksikler Aşama 7'de yeniden düz
 - [x] Betik API v5: hedef, yönelim kipi, yönelim denetimi, yörünge/göreli/plan durumu, çift duyarlık konum.
 - [x] Fizik düzeltmesi: arazide tepe noktası temas toleransı içinde kalan sıçrama olay olarak bulunur ve kalıcı temasa
   bağlanır (önceden pistte duran araç adım başına ~10 µm gömülüyordu).
-- [ ] **Orion → ISS ve ISS → Orion:** Δv bütçesi kararı bekliyor (Orion ~1,25 km/s; TLI ~3,1 km/s, Dünya yörüngesine
-  yakalanma ~3,2 km/s).
+- [ ] **Orion → ISS ve ISS → Orion** (karar: ICPS benzeri ek itki katı). Altyapı bitti:
+  - [x] Gök çerçevesi Dünya ya da Ay merkezli; dönen ya da dönmeyen eksenler (`frameBody`, `frameRotating`).
+  - [x] Çekici listesi ve etki alanı (Laplace); ray kipinde yamalı konikler (yaklaşık yöntem, Curtis §8.5).
+  - [x] Yörünge özeti baskın cisme göre (ad, eğim).
+  - [x] Dünya merkezli aktarım sahnesi (hazır sahne).
+  - [ ] İki görev betiği (kat ayırma), testler ve bölümler.
+- [x] **Ay'ın yüksekten kaybolması düzeltildi:** Gezegen öbeklerinin ufuk ayıklaması yalnız köşe noktalarını sınıyordu. 100 km'de
+  kök öbeklerin köşeleri ufkun arkasında kalırken aracın altındaki iç bölge görünürdü; öbek atılıyor, Ay çizilmiyordu.
+  Artık önce sınır küresinin tamamı ufuk düzleminin arkasında mı diye bakılıyor (Cozzi & Ring §12.4.3).
+- [x] **İz (gidilen rota) ve yörünge çizgileri:** aşağıdaki "İz ve dönen çerçeve" bölümüne bakın.
+
+### İz ve dönen çerçeve (matematik)
+- **Saklama:** İz noktaları referans cisme göre tutulur: `p = r − r_ref`. Çizimde referansın güncel konumu eklenir. Gök
+  çerçevesi cisme bağlı dönüyorsa sahne koordinatı zaten cismin gövde çerçevesidir: `r_B(t) = R(t) (r_I(t) − r_C(t))`.
+  Burada `R(t)` eylemsizden gövdeye dönüşümdür (IAU dönme modeli).
+- **Dönen cisimde uzayan iz:** Eylemsiz uzayda kapalı bir yörünge gövde çerçevesinde kapanmaz. Her turda düğüm, cismin
+  dönmesi kadar geri kayar: `Δλ = −ω T`. Ay için `ω = 2π / 27,32 gün`. 100 km'lik yörüngede `T ≈ 118 dk`, tur başına kayma
+  `≈ 1,08°` (yüzeyde ≈ 33 km; yörünge yarıçapında `r·ω·T ≈ 39 km`). Bu yüzden iz her turda yana kayarak uzar; bir yıldız ayında
+  (27,3 gün, ≈ 333 tur) bütün küreyi tarar.
+  - Test: 3 tur sonunda baş ile ilk nokta arası `r·ω·3T`: ölçülen 118 356 m, beklenen 118 382 m.
+- **Eğrilik uyarlamalı örnekleme (Opheim 1982; Reumann–Witkam 1974):** Son tutulan nokta A, yeni nokta P. Arada atlanan
+  noktalardan biri A–P parçasına ε'dan uzaksa bir önceki nokta tutulur. Göreli tolerans: `ε = k·|p|`.
+  - Dairesel yörüngede yay sapması `s = r(1 − cos(θ/2)) ≈ rθ²/8`. Bu yüzden nokta aralığı `θ = √(8k)` ve tur başına
+    `N = 2π/√(8k)` nokta. `k = 5·10⁻⁶` için N ≈ 993 (ölçülen 998). Sapma ≤ ε (ölçülen 9,18 m, ε = 9,69 m).
+  - Düz kesimler (iniş, radyal düşüş) tek parça kalır; son tutulan noktadan araca kadar canlı bir parça çizilir.
+  - Bellek: `maxPoints = 8000` ile Ay alçak yörüngesinde ≈ 8 tur (≈ 16 saat). Daha eskisi baştan atılır.
+- **Yörünge çizgisi (anlık koni):** `OrbitLineComponent`, baskın çekiciye göre `r` ve eylemsiz `v = v_rel + ω × r`'den
+  `h`, `e` ve `p = h²/μ` bulunur. Koni perifokal düzlemde örneklenir (Curtis §2.6, denklem 2.45 ve 3.13a):
+  - Elipste eksantrik anomali eşit aralıklı (yeriberi yakınında sık).
+  - Hiperbolde `ν∞ = acos(−1/e)` içinde ve etki alanı yarıçapına kadar.
+  - İz yüzeye göre yolu, koni o anki eylemsiz yörüngeyi gösterir. İkisinin arasındaki açı tam olarak `Δλ` kaymasıdır.
 - Aşama 7'ye kalanlar: çok turlu Lambert (Izzo), N-cisim atışıyla planın iyileştirilmesi, iniş güdümü (Klumpp),
   plan için zaman hızlandırmada otomatik durma.
 

@@ -573,6 +573,8 @@ namespace Nebula
         out->altitude = o.altitude; out->periapsisAltitude = o.periapsisAltitude; out->apoapsisAltitude = o.apoapsisAltitude;
         out->eccentricity = o.eccentricity; out->orbitalSpeed = o.orbitalSpeed; out->surfaceSpeed = o.surfaceSpeed;
         out->surfaceFrame = o.surfaceFrame ? 1 : 0;
+        out->body = o.bodyEntity;
+        out->inclinationDeg = o.inclinationDeg;
         return 1;
     }
 

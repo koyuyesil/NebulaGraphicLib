@@ -5,15 +5,17 @@
 //  - Fiziksel kademeler (1×–100×): adım boyu h değişmez, kare başına daha çok adım atılır. Sonuç 1×'teki ile aynıdır
 //    (belirlenimci; kare başına örneklenen girdi dışında). Kare başına gerçek süre bütçesi aşılırsa oynatma yavaşlar,
 //    yörünge değişmez; gerçekleşen hız ayrıca gösterilir.
-//  - Ray kademeleri (1000×–100 000×): itkisiz araçlar gravityFrame cismi etrafında iki cisim (Kepler) yörüngesiyle
-//    analitik ilerletilir (Curtis §3.7, evrensel değişkenler; Orbital/Kepler.h). Yaklaşık yöntem: ray süresince üçüncü
+//  - Ray kademeleri (1000×–100 000×): itkisiz araçlar bulundukları etki alanının sahibi (gravityFrame cismi ya da
+//    sahnedeki kütleli gök cismi; Laplace yarıçapı r = a (m/M)^(2/5)) etrafında iki cisim (Kepler) yörüngesiyle
+//    analitik ilerletilir; etki alanı geçişinde yamalı konikle (Curtis §8.5) diğer cisme geçilir (yaklaşık yöntem:
+//    sınırda çekim süreksiz değişir; geçiş alt adımla, göreli yolun %2'si ile çözülür) (Curtis §3.7, evrensel değişkenler; Orbital/Kepler.h). Yaklaşık yöntem: ray süresince üçüncü
 //    cisimlerin gelgit ivmesi (Ay yörüngesinde Dünya ~2·10⁻⁵ m/s²) ve cisimlerin birbirini çekmesi ihmal edilir; yol
 //    haritasında onaylı (Aşama 4). Gök çerçevesi dönüyorsa durum, IAU dönme modelinin tam dönüşümüyle eylemsiz eksenlere
 //    çevrilir: v_eylemsiz = v + ω × r, ilerletilir, yeni anın eksenlerine geri çevrilir.
 //  - Yüzeyde duran (kalıcı temastaki, hızı ~0) araçlar dönen çerçevede yerinde kalır (cisimle birlikte döner).
 //  - Ray kademesinden çıkış (ve girişin reddi): itki, düzgün yerçekimi alanı, hava direnci, uçuşta olup yüzeye yakın
-//    geçen yörünge (yeriberi < arazinin üst sınırı + minAltitude), etki alanı (SOI, Laplace: r = a (m/M)^(2/5))
-//    dışına çıkan yörünge, hareketli kinematik cisim. Çıkışta kademe en yüksek fiziksel kademeye iner.
+//    geçen yörünge (etkin cisme göre yeriberi < arazinin üst sınırı + minAltitude; uzaklaşan kaçış yolu hariç),
+//    hareketli kinematik cisim. Çıkışta kademe en yüksek fiziksel kademeye iner.
 
 #include "../Scene/Scene.h"
 

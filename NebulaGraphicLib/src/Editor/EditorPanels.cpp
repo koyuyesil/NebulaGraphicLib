@@ -502,12 +502,36 @@ namespace NebulaApp
                 Nebula::TrailComponent& t = *e.trail;
                 ImGui::SliderInt("Nokta sayısı", &t.maxPoints, 16, 8000);
                 ImGui::SliderFloat("Nokta aralığı", &t.minSpacing, 0.001f, 1.0f, "%.3f m", ImGuiSliderFlags_Logarithmic);
+                ImGui::SliderFloat("Eğrilik toleransı", &t.curveTolerance, 0.0f, 1e-3f, "%.1e", ImGuiSliderFlags_Logarithmic);
+                if (ImGui::IsItemHovered()) ImGui::SetTooltip("Göreli sapma sınırı (ε = tolerans × referansa uzaklık); 0: yalnız nokta aralığı");
+                char reference[128] = {};
+                t.reference.copy(reference, sizeof(reference) - 1);
+                if (ImGui::InputText("Referans nesne", reference, sizeof(reference)))
+                {
+                    t.reference = reference;
+                    t.points.clear();
+                    t.skipped.clear();
+                    t.hasHead = false;
+                }
                 ImGui::ColorEdit4("Renk", t.color, ImGuiColorEditFlags_NoInputs);
                 ImGui::SameLine();
-                if (ImGui::Button("Temizle")) t.points.clear();
+                if (ImGui::Button("Temizle")) { t.points.clear(); t.skipped.clear(); t.hasHead = false; }
                 ImGui::TextDisabled("%zu nokta", t.points.size());
             }
             if (!keep) e.trail.reset();
+        }
+
+        void DrawOrbitLine(Nebula::Entity& e)
+        {
+            bool keep = true;
+            if (ImGui::CollapsingHeader("Yörünge çizgisi (anlık koni)", &keep, ImGuiTreeNodeFlags_DefaultOpen))
+            {
+                Nebula::OrbitLineComponent& o = *e.orbitLine;
+                ImGui::ColorEdit4("Renk##orbit", o.color, ImGuiColorEditFlags_NoInputs);
+                ImGui::SliderInt("Parça sayısı", &o.segments, 32, 2048);
+                ImGui::TextDisabled("Gök çerçevesinde baskın çekiciye göre çizilir");
+            }
+            if (!keep) e.orbitLine.reset();
         }
 
         void DrawMarker(Nebula::Entity& e)
@@ -797,6 +821,7 @@ namespace NebulaApp
         if (e->collider) DrawCollider(c, c.scene, *e);
         if (e->rotator) DrawRotator(*e);
         if (e->trail) DrawTrail(*e);
+        if (e->orbitLine) DrawOrbitLine(*e);
         if (e->marker) DrawMarker(*e);
         if (e->playerController) DrawPlayerController(*e);
         if (e->pickup) DrawPickup(*e);
@@ -814,6 +839,7 @@ namespace NebulaApp
             if (ImGui::MenuItem("Fiziksel malzeme", nullptr, false, !e->physicsMaterial)) e->physicsMaterial = Nebula::PhysicsMaterialComponent{};
             if (ImGui::MenuItem("Döndürücü (animasyon)", nullptr, false, !e->rotator)) e->rotator = Nebula::RotatorComponent{};
             if (ImGui::MenuItem("İz (yörünge çizgisi)", nullptr, false, !e->trail)) e->trail = Nebula::TrailComponent{};
+            if (ImGui::MenuItem("Yörünge çizgisi", nullptr, false, !e->orbitLine)) e->orbitLine = Nebula::OrbitLineComponent{};
             if (ImGui::MenuItem("Nokta ışık", nullptr, false, !e->light)) e->light = Nebula::LightComponent{};
             if (ImGui::MenuItem("HUD işareti (▼)", nullptr, false, !e->marker)) e->marker = Nebula::MarkerComponent{};
             ImGui::SeparatorText("Oyun mantığı");

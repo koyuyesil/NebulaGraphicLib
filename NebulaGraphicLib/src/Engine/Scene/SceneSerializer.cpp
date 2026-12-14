@@ -146,7 +146,19 @@ namespace Nebula
         {
             const TrailComponent& tr = *e.trail;
             o << "  trail " << tr.maxPoints << " " << Number(tr.minSpacing) << " " << Number(tr.color[0]) << " " << Number(tr.color[1]) << " "
-              << Number(tr.color[2]) << " " << Number(tr.color[3]) << "\n";
+              << Number(tr.color[2]) << " " << Number(tr.color[3]);
+            if (tr.curveTolerance > 0.0f || !tr.reference.empty())
+            {
+                o << " " << Number(tr.curveTolerance) << " ";
+                o << Quote(tr.reference);
+            }
+            o << "\n";
+        }
+        if (e.orbitLine)
+        {
+            const OrbitLineComponent& ol = *e.orbitLine;
+            o << "  orbitline " << Number(ol.color[0]) << " " << Number(ol.color[1]) << " " << Number(ol.color[2]) << " "
+              << Number(ol.color[3]) << " " << ol.segments << "\n";
         }
         if (e.playerController)
         {
@@ -191,7 +203,11 @@ namespace Nebula
           << Number(env.starLatitudeDeg) << " " << Number(env.starLocalAngleDeg) << " " << QuoteText(env.starCatalog) << "\n";
         if (!env.gravityFrame.empty()) o << "  gravityFrame " << QuoteText(env.gravityFrame) << "\n";
         if (env.celestialFrame)
-            o << "  celestialFrame " << Number(env.epochJd) << " " << Number(env.siteLatitudeDeg) << " " << Number(env.siteLongitudeDeg) << "\n";
+        {
+            o << "  celestialFrame " << Number(env.epochJd) << " " << Number(env.siteLatitudeDeg) << " " << Number(env.siteLongitudeDeg);
+            if (env.frameBody != 4 || !env.frameRotating) o << " " << env.frameBody << " " << (env.frameRotating ? 1 : 0);   // eski biçimle uyumlu
+            o << "\n";
+        }
         if (env.gravityBackend != ComputeBackend::Cpu) o << "  gravityBackend " << ComputeBackendName(env.gravityBackend) << "\n";
         o << "  orbitPlane " << Number(env.orbitPlaneNormal[0]) << " " << Number(env.orbitPlaneNormal[1]) << " " << Number(env.orbitPlaneNormal[2]) << "\n";
         o << "  gameSolver " << env.solverIterations << " " << Number(env.baumgarte) << " " << Number(env.penetrationSlop) << " "
@@ -348,7 +364,20 @@ namespace Nebula
         {
             TrailComponent tr;
             ok = static_cast<bool>(in >> tr.maxPoints >> tr.minSpacing >> tr.color[0] >> tr.color[1] >> tr.color[2] >> tr.color[3]);
+            // İsteğe bağlı: eğrilik toleransı ve referans nesne adı
+            float tolerance = 0.0f;
+            if (ok && in >> tolerance)
+            {
+                tr.curveTolerance = tolerance;
+                ok = ReadQuotedText(in, tr.reference);
+            }
             e.trail = tr;
+        }
+        else if (key == "orbitline")
+        {
+            OrbitLineComponent ol;
+            ok = static_cast<bool>(in >> ol.color[0] >> ol.color[1] >> ol.color[2] >> ol.color[3] >> ol.segments);
+            e.orbitLine = ol;
         }
         return ok;
     }
@@ -428,6 +457,8 @@ namespace Nebula
                 {
                     env.celestialFrame = true;
                     ok = static_cast<bool>(in >> env.epochJd >> env.siteLatitudeDeg >> env.siteLongitudeDeg);
+                    int body = 0, rotating = 1;
+                    if (ok && in >> body >> rotating) { env.frameBody = body; env.frameRotating = rotating != 0; }
                 }
                 else if (key == "gravityBackend")
                 {

@@ -36,6 +36,11 @@ namespace Nebula
 
         // Ay merkezli konum (m), J2000 ekvatoral çerçeve. jd: Jülyen günü (TT ≈ UT).
         void MoonCentric(Body body, double jd, double out[3]);
+        // center merkezli konum (m), J2000 ekvatoral: MoonCentric(body) − MoonCentric(center).
+        void Centric(Body center, Body body, double jd, double out[3]);
+        // Cismin IAU dönme modeli: kutup (α0, δ0) ve asal meridyen W (derece). Ay için MoonOrientation (E1–E13 terimleri);
+        // diğerlerinde BodyInfo'daki sabit kutup ve W = w0 + wRate·d (Dünya: kutbun presesyonu ~0,0064°/yıl, ihmal).
+        void Orientation(Body body, double jd, double& poleRaDeg, double& poleDecDeg, double& primeMeridianDeg);
         // Ay'ın IAU dönme modeli: kutup (α0, δ0) ve asal meridyen W (derece).
         void MoonOrientation(double jd, double& poleRaDeg, double& poleDecDeg, double& primeMeridianDeg);
     }

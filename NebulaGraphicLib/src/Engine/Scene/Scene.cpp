@@ -64,7 +64,7 @@ namespace Nebula
         copy.id = m_nextId++;
         copy.name = source->name + " (kopya)";
         if (copy.rigidBody) copy.rigidBody->simSynced = false;
-        if (copy.trail) copy.trail->points.clear();
+        if (copy.trail) { copy.trail->points.clear(); copy.trail->skipped.clear(); copy.trail->hasHead = false; }
         m_entities.push_back(std::move(copy));
         return m_entities.back().id;
     }
@@ -108,26 +108,75 @@ namespace Nebula
         }
     }
 
-    void UpdateTrails(Scene& scene)
+    Geometry::DVec3 TrailReferencePosition(const Scene& scene, const TrailComponent& trail)
     {
-        for (Entity& e : scene.Entities())
+        if (trail.reference.empty()) return Geometry::DVec3{ 0.0, 0.0, 0.0 };
+        for (const Entity& e : scene.Entities())
+            if (e.name == trail.reference) return e.transform.position;
+        return Geometry::DVec3{ 0.0, 0.0, 0.0 };
+    }
+
+    namespace
+    {
+        // Noktanın a–b doğru parçasına uzaklığının karesi (Ericson 2005, §5.1.2).
+        double SegmentDistanceSq(const Geometry::DVec3& p, const Geometry::DVec3& a, const Geometry::DVec3& b)
         {
-            if (!e.trail) continue;
-            TrailComponent& t = *e.trail;
-            const Geometry::DVec3 p = e.transform.position;
-            if (!t.points.empty())
-            {
-                const Geometry::DVec3& q = t.points.back();
-                const double dx = p.x - q.x, dy = p.y - q.y, dz = p.z - q.z;
-                if (dx * dx + dy * dy + dz * dz < t.minSpacing * t.minSpacing) continue;
-            }
+            const double abx = b.x - a.x, aby = b.y - a.y, abz = b.z - a.z;
+            const double apx = p.x - a.x, apy = p.y - a.y, apz = p.z - a.z;
+            const double len2 = abx * abx + aby * aby + abz * abz;
+            double t = len2 > 0.0 ? (apx * abx + apy * aby + apz * abz) / len2 : 0.0;
+            t = std::clamp(t, 0.0, 1.0);
+            const double dx = apx - t * abx, dy = apy - t * aby, dz = apz - t * abz;
+            return dx * dx + dy * dy + dz * dz;
+        }
+
+        void PushPoint(TrailComponent& t, const Geometry::DVec3& p)
+        {
             t.points.push_back(p);
             while (static_cast<int>(t.points.size()) > std::max(t.maxPoints, 2)) t.points.pop_front();
         }
     }
 
+    void UpdateTrails(Scene& scene)
+    {
+        constexpr size_t MaxSkipped = 512;   // atlanan nokta tamponu (aşılırsa son nokta tutulur; bellek ve süre sınırı)
+        for (Entity& e : scene.Entities())
+        {
+            if (!e.trail) continue;
+            TrailComponent& t = *e.trail;
+            const Geometry::DVec3 ref = TrailReferencePosition(scene, t);
+            const Geometry::DVec3 p{ e.transform.position.x - ref.x, e.transform.position.y - ref.y, e.transform.position.z - ref.z };
+            if (t.points.empty()) { PushPoint(t, p); t.head = p; t.hasHead = true; continue; }
+            const Geometry::DVec3& q = t.hasHead ? t.head : t.points.back();
+            const double dx = p.x - q.x, dy = p.y - q.y, dz = p.z - q.z;
+            if (dx * dx + dy * dy + dz * dz < double(t.minSpacing) * t.minSpacing) continue;
+            if (t.curveTolerance <= 0.0f)
+            {
+                PushPoint(t, p);
+                t.head = p;
+                t.hasHead = true;
+                continue;
+            }
+            // Akışlı sadeleştirme: atlanan noktalardan biri son tutulan nokta → p parçasından ε'dan uzaksa önceki baş tutulur.
+            const double eps = double(t.curveTolerance) * std::sqrt(p.x * p.x + p.y * p.y + p.z * p.z);
+            const Geometry::DVec3& anchor = t.points.back();
+            bool keep = t.skipped.size() >= MaxSkipped;
+            for (size_t i = 0; i < t.skipped.size() && !keep; ++i)
+                keep = SegmentDistanceSq(t.skipped[i], anchor, p) > eps * eps;
+            if (keep && t.hasHead)
+            {
+                PushPoint(t, t.head);
+                t.skipped.clear();
+            }
+            if (t.hasHead) t.skipped.push_back(t.head);
+            t.head = p;
+            t.hasHead = true;
+        }
+    }
+
     void ClearTrails(Scene& scene)
     {
-        for (Entity& e : scene.Entities()) if (e.trail) e.trail->points.clear();
+        for (Entity& e : scene.Entities())
+            if (e.trail) { e.trail->points.clear(); e.trail->skipped.clear(); e.trail->hasHead = false; }
     }
 }

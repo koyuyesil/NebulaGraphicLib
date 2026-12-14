@@ -152,12 +152,34 @@ namespace Nebula
     };
 
     // Görselleştirme: cismin geçtiği yolu çizgi olarak saklar.
+    // İz (gidilen rota). Noktalar referans cismin konumuna göre saklanır (boşsa dünya orijinine göre); böylece iz cisimle
+    // birlikte taşınır. Gök çerçevesi cisme bağlı dönüyorsa (CelestialFrame) iz o cismin yüzeyine göre yoldur: dönen
+    // cisimde kapalı bir yörüngenin izi her turda cismin dönmesi kadar kayarak uzar (docs/Roadmap.md, "İz ve dönen çerçeve").
+    // Örnekleme: curveTolerance > 0 ise eğrilik uyarlamalı akışlı sadeleştirme (Opheim 1982; Reumann–Witkam 1974): atlanan
+    // her ara noktanın son tutulan noktadan yeni noktaya uzanan doğru parçasına uzaklığı ε = curveTolerance·|p| sınırını
+    // aşınca bir önceki nokta tutulur (|p| referansa uzaklık). Böylece düz kesimler az, kıvrımlar sık noktayla saklanır.
     struct TrailComponent
     {
         int maxPoints = 600;
         float minSpacing = 0.02f;           // m: bu kadar ilerlemeden yeni nokta eklenmez
         float color[4] = { 1.0f, 0.75f, 0.3f, 0.8f };
-        std::deque<Geometry::DVec3> points; // çalışma anı verisi (dünya konumu, double)
+        float curveTolerance = 0.0f;        // göreli sapma sınırı (0: yalnız minSpacing)
+        std::string reference;              // referans nesne adı (boş: dünya)
+        std::deque<Geometry::DVec3> points; // çalışma anı verisi (referansa göre konum, double)
+        std::vector<Geometry::DVec3> skipped; // çalışma anı: son tutulan noktadan bu yana atlanan noktalar
+        Geometry::DVec3 head;               // çalışma anı: son konum (referansa göre)
+        bool hasHead = false;
+    };
+
+    // Yörünge çizgisi: nesnenin baskın çekiciye (etki alanının sahibi; CelestialFrame::OrbitStateAbout) göre anlık
+    // (oskülatör) Kepler koniği. Konum ve eylemsiz hızdan e, h, p bulunur; koni çevre düzleminde (perifokal) örneklenir
+    // (Curtis, "Orbital Mechanics for Engineering Students", 3. bs., §2.6–2.10 ve Alg. 4.2). Elips eksantrik anomaliye
+    // göre eşit aralıkla (yeriberi yakınında sık), hiperbol etki alanı içinde kalan kolu kadar çizilir. Dönen sahne
+    // çerçevesinde çizilen koni o anki eylemsiz yörüngedir (çerçeve döndükçe yavaşça döner; iz ise yüzeye göre yoldur).
+    struct OrbitLineComponent
+    {
+        float color[4] = { 0.45f, 0.8f, 1.0f, 0.6f };
+        int segments = 256;
     };
 
     // Oyun mantığı bileşenleri (davranışı GameplaySystem çalıştırır; yalnızca Oynat sırasında).
@@ -225,6 +247,7 @@ namespace Nebula
         std::optional<RigidBodyComponent> rigidBody;
         std::optional<ColliderComponent> collider;
         std::optional<TrailComponent> trail;
+        std::optional<OrbitLineComponent> orbitLine;
         std::optional<PlayerControllerComponent> playerController;
         std::optional<PickupComponent> pickup;
         std::optional<TriggerComponent> trigger;
@@ -292,6 +315,10 @@ namespace Nebula
         bool celestialFrame = false;
         double epochJd = 2451545.0;                        // sahne t = 0 anı (Jülyen günü, TT ≈ UT)
         double siteLatitudeDeg = 0.0, siteLongitudeDeg = 0.0;
+        // Çerçeve cismi (Physics/Ephemeris.h Body sırası: 3 Dünya, 4 Ay) ve eksen türü: dönen (cisme bağlı yerel ufuk,
+        // IAU dönme modeliyle) ya da dönmeyen (eksenler epochJd anındaki yerel ufukta sabit, eylemsiz yönelim; ω = 0).
+        int frameBody = 4;
+        bool frameRotating = true;
         // Çalışma anı (CelestialFrame yazar, kaydedilmez): çerçevenin eylemsize göre açısal hızı (rad/s) ve ivmesi
         // (rad/s²), sahne eksenlerinde. Sıfırdan farklıysa PhysicsWorld dönen çerçeve ivmelerini uygular.
         double frameOmega[3] = { 0.0, 0.0, 0.0 };
@@ -348,4 +375,6 @@ namespace Nebula
     // İz sistemi: TrailComponent noktalarını günceller.
     void UpdateTrails(Scene& scene);
     void ClearTrails(Scene& scene);
+    // İzin referans nesnesinin konumu (iz noktaları buna göre saklanır; referans yoksa orijin).
+    Geometry::DVec3 TrailReferencePosition(const Scene& scene, const TrailComponent& trail);
 }

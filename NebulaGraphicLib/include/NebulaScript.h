@@ -67,6 +67,8 @@ extern "C"
         double altitude, periapsisAltitude, apoapsisAltitude;   // m (ortalama yarıçapın üstünde); kaçışta yeröte HUGE_VAL
         double eccentricity, orbitalSpeed, surfaceSpeed;
         int surfaceFrame;                                         // ileri/geri yönleri yüzeye göre hızdan
+        NebulaEntity body;                                        // yörüngesi hesaplanan cisim (etki alanının sahibi)
+        double inclinationDeg;                                    // cismin ekvatoruna göre eğim (IAU kutbu)
     };
 
     // Transfer planı: phase 0 yok, 1 aktarım (Lambert güdümü), 2 yanaşma (göreli hızı sıfırla).

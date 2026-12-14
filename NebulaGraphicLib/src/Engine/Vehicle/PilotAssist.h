@@ -56,6 +56,9 @@ namespace Nebula
         double periapsisAltitude = 0.0, apoapsisAltitude = 0.0;   // m; kaçış yörüngesinde yeröte HUGE_VAL
         double eccentricity = 0.0, orbitalSpeed = 0.0, surfaceSpeed = 0.0;
         bool surfaceFrame = false;           // ileri/geri yönleri yüzeye göre hızdan
+        std::string body;                    // yörüngesi hesaplanan cisim (etki alanının sahibi)
+        double inclinationDeg = 0.0;         // cismin ekvatoruna göre eğim (IAU kutbu; gök çerçevesi yoksa sahne +Y'ye göre)
+        EntityId bodyEntity = InvalidEntity;
     };
 
     enum class PlanPhase : uint8_t { None, Transfer, Approach };
@@ -126,7 +129,9 @@ namespace Nebula
         OrbitSummary m_orbit;
         TransferPlan m_plan;
         std::string m_notice;
-        double m_r[3] = { 0, 0, 0 }, m_vSurface[3] = { 0, 0, 0 }, m_vInertialLocal[3] = { 0, 0, 0 };
+        double m_r[3] = { 0, 0, 0 }, m_vSurface[3] = { 0, 0, 0 };
+        // Etkin cisme (etki alanı) göreli konum ve eylemsiz hız (sahne eksenlerinde): yörünge özeti ve yönelim kipleri.
+        double m_rOrbit[3] = { 0, 0, 0 }, m_vInertialLocal[3] = { 0, 0, 0 };
         bool m_stateValid = false;
     };
 }

@@ -160,8 +160,8 @@ namespace NebulaApp
         const OrbitSummary& o = pilot.Orbit();
         if (o.altitude > 1000.0)
         {
-            std::snprintf(b, sizeof(b), "Yörünge: Pe %s  Ap %s", Distance(o.periapsisAltitude).c_str(),
-                o.apoapsisAltitude == HUGE_VAL ? "kaçış" : Distance(o.apoapsisAltitude).c_str());
+            std::snprintf(b, sizeof(b), "Yörünge (%s): Pe %s  Ap %s  i %.1f°", o.body.c_str(), Distance(o.periapsisAltitude).c_str(),
+                o.apoapsisAltitude == HUGE_VAL ? "kaçış" : Distance(o.apoapsisAltitude).c_str(), o.inclinationDeg);
             lines.emplace_back(b, text);
             std::snprintf(b, sizeof(b), "Hız: yörünge %.1f m/s  yüzey %.1f m/s (%s)", o.orbitalSpeed, o.surfaceSpeed,
                 o.surfaceFrame ? "ileri/geri yüzeye göre" : "ileri/geri yörüngeye göre");

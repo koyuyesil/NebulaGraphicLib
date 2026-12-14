@@ -25,6 +25,7 @@ namespace NebulaApp
         FrameContext frame;
         float dpiScale = 1.0f;
         bool showGrid = true;                 // düzenleme ızgarası (oyuncu programında kapalı)
+        double simulationTime = 0.0;          // s: benzetim zamanı (gök çerçevesinde jd = epochJd + t/86400; yörünge çizgileri)
     };
 
     class SceneView

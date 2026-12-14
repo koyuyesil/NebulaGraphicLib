@@ -773,6 +773,20 @@ def venus():
     return sphere_body(4, lambda p, lat, lon: a if math.sin(math.radians(lat) * 7.0 + fbm(mul(p, 2.0), 23) * 3.0) > -0.2 else b)
 
 
+def moon_model():
+    # Uzaktan görünen Ay (Dünya merkezli sahneler): yaylalar açık, denizler (maria) koyu; yakın yüz denizleri kabaca
+    # enlem/boylam kutularıyla (Imbrium, Serenitatis, Tranquillitatis, Procellarum, Nubium, Crisium). Yakın çekim için
+    # gerçek topoğrafya "planet:Ay" yüzeyindedir.
+    highland, mare = Material("Ay yayla", (0.62, 0.61, 0.59), 0.0, 0.97), Material("Ay denizi", (0.30, 0.30, 0.31), 0.0, 0.97)
+    maria = [(30, 40, -30, 0), (18, 35, 8, 25), (-5, 15, 15, 40), (-20, 45, -75, -35), (-30, -10, -25, -5), (8, 22, 50, 70)]
+    def classify(p, lat, lon):
+        for la0, la1, lo0, lo1 in maria:
+            if la0 < lat < la1 and lo0 < lon < lo1 and fbm(mul(p, 4.0), 17) > -0.25:
+                return mare
+        return highland
+    return sphere_body(4, classify)
+
+
 def mars():
     rust, dark, cap = Material("Mars", (0.66, 0.34, 0.18), 0.0, 0.95), Material("Mars koyu", (0.40, 0.23, 0.15), 0.0, 0.95), Material("Mars kutup", (0.92, 0.90, 0.88), 0.0, 0.7)
     def classify(p, lat, lon):
@@ -938,7 +952,7 @@ def main():
     os.makedirs(sky_dir, exist_ok=True)
     print("Gök cisimleri:", os.path.normpath(sky_dir))
     for maker, file, name in ((sun_model, "gunes.glb", "Güneş"), (mercury, "merkur.glb", "Merkür"), (venus, "venus.glb", "Venüs"),
-                              (earth, "dunya.glb", "Dünya"), (mars, "mars.glb", "Mars"), (jupiter, "jupiter.glb", "Jüpiter"),
+                              (earth, "dunya.glb", "Dünya"), (moon_model, "ay.glb", "Ay"), (mars, "mars.glb", "Mars"), (jupiter, "jupiter.glb", "Jüpiter"),
                               (saturn, "saturn.glb", "Satürn"), (uranus, "uranus.glb", "Uranüs"), (neptune, "neptun.glb", "Neptün")):
         write_glb(maker(), os.path.join(sky_dir, file), name)
     if args.bsc:
