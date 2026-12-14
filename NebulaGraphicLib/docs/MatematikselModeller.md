@@ -26,7 +26,7 @@ Sık geçen kaynakların kısaltmaları:
 | Hesaplama | Dosya | Kaynak | Yaklaşık |
 | --- | --- | --- | --- |
 | Stumpff fonksiyonları C(z), S(z), z≈0 seri açılımı | `Engine/Orbital/Kepler.h/.cpp` | Curtis denk. 3.52–3.53 | |
-| Evrensel Kepler denklemi, Newton yinelemesi | `Engine/Orbital/Kepler.cpp` | Curtis §3.7, denk. 3.46, Alg. 3.3 | |
+| Evrensel Kepler denklemi, Newton yinelemesi (hiperbolde başlangıç χ₀ = √(−a)(F − F₀), hiperbolik Kepler denkleminden) | `Engine/Orbital/Kepler.cpp` | Curtis §3.7, denk. 3.46, Alg. 3.3; §3.5 denk. 3.40, 3.44, 3.57 | |
 | Lagrange f, g katsayıları ile durum ilerletme | `Engine/Orbital/Kepler.cpp` | Curtis denk. 3.69, Alg. 3.4 | |
 | Kepler denklemi M = E − e sin E | `Engine/Orbital/Kepler.h`, `Engine/Physics/Ephemeris.cpp` | Curtis Alg. 3.1 | |
 | Yeriberi/yeröte, dışmerkezlik (r_p = h²/μ(1+e)) | `Engine/Orbital/Kepler.h` | Curtis §2.6 | |
@@ -132,7 +132,15 @@ Sık geçen kaynakların kısaltmaları:
 | Yörünge tüneli: elipse en yakın nokta, f(E) = (r(E) − q)·r′(E) = 0 için Newton | `Engine/Orbital/OrbitTunnel.cpp` | Eberly 2013, *Distance from a Point to an Ellipse* (Geometric Tools); Curtis §2.9, §3.4 | |
 | Yörünge tüneli çerçevesi: düzlemsel eğride dönmesi en az çerçeve = (n = t × W, W) | `Engine/Orbital/OrbitTunnel.cpp` | Bishop 1975, Amer. Math. Monthly 82(3) (düzlemsel eğride burulma sıfır) | |
 | Kameraya uyarlanmış eğri örnekleme: sehim s²/(8ρ) ≤ ε·d, d parçanın kameraya en yakın uzaklığı | `Engine/Orbital/OrbitTunnel.cpp`, yörünge çizgileri `Runtime/Rendering/SceneView.cpp` | Akenine-Möller ve ark., *Real-Time Rendering* 4. bas., §17.7 (ekran uzayı hatası); çember sehimi s²/(8ρ) | |
-| Sınırlı giriş manevrası: Lambert ızgarası + araç sınırları (Δv bütçesi %90, itki ≤ uçuşun %10'u, dönme süresi θ/ω) | `Engine/Vehicle/PilotAssist.cpp` (`MakePlan`) | Curtis §5.3 (Lambert), §6.2 (anlık itki varsayımı); Wie §7.3 (hız sınırlı dönüş) | |
+| Sınırlı giriş manevrası: Lambert ızgarası + araç sınırları (Δv ≤ bütçe − min(%10, 50 m/s), itki ≤ uçuşun %10'u, dönme süresi θ/ω) | `Engine/Vehicle/PilotAssist.cpp` (`MakePlan`) | Curtis §5.3 (Lambert), §6.2 (anlık itki varsayımı); Wie §7.3 (hız sınırlı dönüş) | |
+| Yamalı konikler: etki alanı geçişinde koniden koniye (Ay'a gidiş, Ay'dan dönüş planları) | `Engine/Orbital/PatchedConic.h/.cpp`, `Engine/Vehicle/PilotAssistTransfer.cpp` | Curtis böl. 8 (§8.5–8.9), §9.5–9.7; Bate, Mueller & White §7.4 | |
+| Kaçış/yakalama Δv: √(v∞² + 2μ/r) − √(μ/r) | `Engine/Orbital/PatchedConic.cpp` (`HyperbolicDv`) | Curtis denk. 8.42, 8.59 | |
+| B-düzlemi nişanı: Δ = rp √(1 + 2μ/(rp v∞²)), Δ̂ = v̂∞ × n̂ | `Engine/Orbital/PatchedConic.cpp` (`AimRadius`, `AimOffset`) | Curtis denk. 8.58 | |
+| Kaçış itkisi anı: hiperbol asimptotu θ∞ = arccos(−1/e), e = 1 + r v∞²/μ (tarama + altın oran) | `Engine/Orbital/PatchedConic.cpp` (`PlanEscape`) | Curtis denk. 2.97, §8.7; Press ve ark., *Numerical Recipes* §10.2 | |
+| Bir sonraki taban: Kepler denklemi (eliptik M = E − e sin E, hiperbolik M = e sinh F − F) | `Engine/Orbital/PatchedConic.cpp` (`NextPeriapsis`) | Curtis §3.4, §3.5 | |
+| Yakalama: tabana Lambert düzeltmesi + daire yörüngeye kazanılacak hız v_c (ĥ × r̂) − v | `Engine/Vehicle/PilotAssistTransfer.cpp` | Curtis §6.2; Battin §14 | |
+| Uzun varış itkisinin ortalanması (sabit ivmede göreli konum hatası birinci mertebede sıfır) | `Engine/Vehicle/PilotAssist.cpp` (`UpdatePlan`) | Curtis §6.2 (anlık itki varsayımı) | |
+| Katlı roket Δv: Σ Isp g0 ln(m0/m1) | `Scripts/AyGorevi.cpp` (`DeltaVLeft`) | Sutton & Biblarz §4.7 | |
 | Tünel geçiş puanı: Σ dt·(1 − (d/w)²) (içerideyken) | `Engine/Vehicle/PilotAssist.cpp` (`UpdateTunnelsAndScore`) | ikinci dereceden takip maliyeti; Bryson & Ho 1975, *Applied Optimal Control* §5 | eğitim ödülü |
 | Akışlı iz sadeleştirme (eğrilik uyarlamalı) | `Engine/Scene/Scene.h/.cpp` | Opheim 1982; Reumann & Witkam 1974 | |
 | Bloom (13 dokunuş aşağı, çadır yukarı, Karis ortalaması) | `Engine/Graphics/PostProcess/PostProcessChain.h/.cpp` | Jimenez 2014, SIGGRAPH | |

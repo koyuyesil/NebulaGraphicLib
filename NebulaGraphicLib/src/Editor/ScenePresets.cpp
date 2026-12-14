@@ -197,11 +197,15 @@ namespace NebulaApp
         //    modellenmez: 100 km altına inen araç kaybeder (görev kuralı, betikte).
         //  - Ay: efemeristen (JPL düşük duyarlık — yaklaşık yöntem) gerçek konum ve hızla kinematik kütle; küre çarpıştırıcısı.
         //    Güneş ve gezegenler gelgit ivmesi verir. Çerçeve Dünya merkezli serbest düşer.
-        //  - ISS: 420 km, 51,6° dairesel Kepler yörüngesi (Ay sahnesiyle aynı öğeler).
+        //  - ISS: 420 km, 51,6° dairesel Kepler yörüngesi. Düğüm boylamı (RAAN) senaryoya göre seçilir (oyun varsayımı; gerçek
+        //    ISS'nin o tarihteki düğümü bilinmez): yamalı konik taramasında (tests/IssMissionTests.cpp) bu tarihte Ay'a
+        //    gidiş RAAN ≈ 0°'de (~3,9 km/s), dönüş RAAN ≈ 110°'de (~3,95 km/s) en ucuzdur; ikisi aynı düğümde olmaz.
         //  - Araç: Orion (26,5 t; ESM 8,6 t yakıt, 26,7 kN, Isp 316 s; NASA Orion Reference Guide) + ICPS benzeri itki katı
         //    (kuru 3,49 t, 27,2 t yakıt, RL10B-2 110 kN, Isp 465 s; NASA SLS Reference Guide). Bu birleşim oyun
         //    varsayımıdır: Ay dönüşünde Dünya yörüngesine yakalanma için gerçek bir Orion görevi itki katı taşımaz.
         //    Katın günlerce sıvı hidrojen saklaması (buharlaşma) ihmal edilir.
+        constexpr double IssRaanToMoon = 0.0, IssRaanFromMoon = 110.0;   // derece
+
         void BuildEarthMoonTransfer(Nebula::Scene& scene, ScenePreset scenario)
         {
             using Nebula::Ephemeris::Body;
@@ -302,7 +306,7 @@ namespace NebulaApp
             Nebula::Kepler::Elements issElements;
             issElements.a = 6378137.0 + 420e3;
             issElements.inclinationDeg = 51.6;
-            issElements.raanDeg = 120.0;
+            issElements.raanDeg = scenario == ScenePreset::IssToMoon ? IssRaanToMoon : IssRaanFromMoon;
             {
                 Nebula::Entity& iss = meshEntity("ISS", "model:Assets/Models/Araclar/ISS.glb", 1.445);
                 iss.celestial = Nebula::CelestialBodyComponent{};
@@ -365,18 +369,15 @@ namespace NebulaApp
             orion.collider = Nebula::ColliderComponent{};
             orion.collider->radius = 3.0f;
             orion.script = Nebula::ScriptComponent{ scriptClass, true };
-            // İz Dünya'ya göre (dönmeyen çerçeve: eylemsiz yol). ε = 10⁻⁵·r: alçak yörüngede ~70 m sapma, tur başına ~700 nokta.
-            orion.trail = Nebula::TrailComponent{};
-            orion.trail->maxPoints = 12000;
-            orion.trail->minSpacing = 1.0f;
-            orion.trail->curveTolerance = 1e-5f;
-            orion.trail->reference = "Dünya";
+            // Sonraki CreateEntity çağrıları varlık dizisini yeniden ayırabilir: orion başvurusu bundan sonra kullanılmaz.
+            const Nebula::Geometry::DVec3 orionPosition = orion.transform.position;
+            // İz yok: geçmiş yol yerine yörünge çizgisi (gelecek) ve plan rotası gösterilir.
             orion.orbitLine = Nebula::OrbitLineComponent{};
             orion.orbitLine->color[0] = 1.0f; orion.orbitLine->color[1] = 0.8f; orion.orbitLine->color[2] = 0.4f; orion.orbitLine->color[3] = 0.55f;
             {
                 Nebula::Entity& stage = meshEntity("İtki katı", "Cylinder", 1.0);
                 stage.transform.scale = { 2.5f, 6.85f, 2.5f };   // ICPS: çap 5 m, boy 13,7 m (silindir ilkeli: yarıçap 1, boy 2)
-                stage.transform.position = orion.transform.position;
+                stage.transform.position = Nebula::Geometry::DVec3{ orionPosition.x, orionPosition.y - 11.2, orionPosition.z };   // betiğin kat konumu (gövde −Y, 11,2 m)
                 stage.meshRenderer->useColor = true;
                 stage.meshRenderer->color[0] = 0.92f; stage.meshRenderer->color[1] = 0.62f; stage.meshRenderer->color[2] = 0.3f;
                 stage.meshRenderer->material.baseColor[0] = 0.92f; stage.meshRenderer->material.baseColor[1] = 0.62f;
@@ -388,16 +389,53 @@ namespace NebulaApp
                 stage.rigidBody->useGravity = false;
                 stage.rigidBody->mutualGravity = true;
             }
+            // İtici alevleri (Engine/Vehicle/Thrusters): grup 1 ESM ana motoru (çan ağzı gövdenin 5,6 m altında), grup 2 katın
+            // RL10 motoru (katın alt ucu, gövdenin 18,05 m altı), grup 0 RCS: ESM üzerinde dört dörtlü (a = 45° + k·90°).
+            auto flameEntity = [&](float r, float g, float b, float strength) -> Nebula::Entity& {
+                Nebula::Entity& e = meshEntity("Orion/alev", "Cone", 1.0);
+                e.transform.position = orionPosition;
+                e.meshRenderer->useColor = true;
+                e.meshRenderer->color[0] = r; e.meshRenderer->color[1] = g; e.meshRenderer->color[2] = b;
+                e.meshRenderer->material.emissive[0] = r;
+                e.meshRenderer->material.emissive[1] = g;
+                e.meshRenderer->material.emissive[2] = b;
+                e.meshRenderer->material.emissiveStrength = strength;
+                e.meshRenderer->visible = false;
+                e.thruster = Nebula::ThrusterComponent{};
+                e.thruster->vehicle = "Orion";
+                return e;
+            };
             {
-                Nebula::Entity& flame = meshEntity("Orion/alev", "Cone", 1.0);
-                flame.transform.position = orion.transform.position;
-                flame.transform.scale = { 0.6f, 1.0f, 0.6f };
-                flame.meshRenderer->useColor = true;
-                flame.meshRenderer->color[0] = 1.0f; flame.meshRenderer->color[1] = 0.6f; flame.meshRenderer->color[2] = 0.2f;
-                flame.meshRenderer->material.emissive[0] = 1.0f;
-                flame.meshRenderer->material.emissive[1] = 0.55f;
-                flame.meshRenderer->material.emissive[2] = 0.15f;
-                flame.meshRenderer->material.emissiveStrength = 6.0f;
+                Nebula::Entity& esm = flameEntity(1.0f, 0.6f, 0.25f, 6.0f);
+                esm.thruster->mount[1] = -5.6f;
+                esm.thruster->radius = 0.55f;
+                esm.thruster->length = 5.0f;
+                esm.thruster->minLength = 1.0f;
+                esm.thruster->group = 1;
+                Nebula::Entity& rl10 = flameEntity(0.55f, 0.7f, 1.0f, 5.0f);   // hidrojen–oksijen: soluk mavi
+                rl10.thruster->mount[1] = -18.25f;
+                rl10.thruster->radius = 0.95f;
+                rl10.thruster->length = 9.0f;
+                rl10.thruster->minLength = 2.0f;
+                rl10.thruster->group = 2;
+            }
+            for (int k = 0; k < 4; ++k)
+            {
+                const double a = (45.0 + 90.0 * k) * 3.14159265358979323846 / 180.0;
+                const float cx = float(2.15 * std::cos(a)), cz = float(2.15 * std::sin(a));
+                const float tx = float(-std::sin(a)), tz = float(std::cos(a));
+                const float dirs[4][3] = { { 0.0f, 1.0f, 0.0f }, { 0.0f, -1.0f, 0.0f }, { tx, 0.0f, tz }, { -tx, 0.0f, -tz } };
+                for (const auto& d : dirs)
+                {
+                    Nebula::Entity& jet = flameEntity(1.0f, 0.9f, 0.75f, 4.0f);
+                    jet.thruster->mount[0] = cx + 0.2f * d[0];
+                    jet.thruster->mount[1] = -2.6f + 0.2f * d[1];
+                    jet.thruster->mount[2] = cz + 0.2f * d[2];
+                    for (int i = 0; i < 3; ++i) jet.thruster->direction[i] = d[i];
+                    jet.thruster->radius = 0.07f;
+                    jet.thruster->length = 0.9f;
+                    jet.thruster->minLength = 0.25f;
+                }
             }
             CF::Update(scene, Epoch);
         }

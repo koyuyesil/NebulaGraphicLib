@@ -3,6 +3,7 @@
 #include "../Math/CelestialMath.h"
 #include "../Orbital/Kepler.h"
 #include "../Orbital/Lambert.h"
+#include "../Orbital/PatchedConic.h"
 #include "../Physics/CelestialFrame.h"
 #include "../Physics/Ephemeris.h"
 
@@ -302,7 +303,7 @@ namespace Nebula
             bool need = false;
             if (m_plan.phase == PlanPhase::None)
                 need = !(m_relative.valid && m_relative.distance < ApproachDistance) && !m_guidance.Active();
-            else if (m_plan.phase == PlanPhase::Transfer && time > m_plan.departureTime + 0.5 * m_plan.burnSeconds + 10.0
+            else if (m_plan.phase == PlanPhase::Transfer && m_plan.kind == PlanKind::Rendezvous && time > m_plan.departureTime + 0.5 * m_plan.burnSeconds + 10.0
                      && m_plan.vehicleOffset.valid && !RouteTube::Inside(m_plan.vehicleOffset, m_plan.tubeHalfWidth))
                 need = true;
             if (need)
@@ -492,9 +493,41 @@ namespace Nebula
         if (mode == AttitudeMode::Maneuver) mode = AttitudeMode::Hold;
     }
 
+    bool PilotAssist::Execution(const double dv[3], const double axis[3], double& lead, double& burn, bool& main) const
+    {
+        const double m = Len(dv);
+        const VehicleLimits& L = limits;
+        main = false; lead = 0.0; burn = 0.0;
+        if (L.rcsAccel <= 0.0 && L.mainAccel <= 0.0) return true;   // sınır verilmemiş: anlık itki
+        if (L.rcsAccel > 0.0 && m / L.rcsAccel <= L.rcsBurnLimit) { burn = m / L.rcsAccel; lead = 0.5 * burn + 2.0; return true; }
+        if (L.mainAccel <= 0.0) return false;
+        main = true;
+        burn = m / L.mainAccel;
+        double angle = 0.0;
+        const double al = Len(axis);
+        if (al > 0.0 && m > 0.0) angle = std::acos(std::clamp(Dot(axis, dv) / (al * m), -1.0, 1.0));
+        const double slew = L.maxRate > 0.0 ? angle / L.maxRate * 1.5 + 5.0 : 0.0;   // hızlanma/yavaşlama payı ×1,5
+        lead = slew + 0.5 * burn;
+        return true;
+    }
+
+    void PilotAssist::ThrustAxisInertial(const Scene& scene, const double toLocal[9], double axis[3]) const
+    {
+        axis[0] = axis[1] = axis[2] = 0.0;
+        if (const Entity* self = scene.Find(vehicle))
+        {
+            double M[9];
+            RotationMatrix(self->transform, M);
+            const double y[3] = { M[1], M[4], M[7] };
+            for (int k = 0; k < 3; ++k) axis[k] = toLocal[k] * y[0] + toLocal[3 + k] * y[1] + toLocal[6 + k] * y[2];
+        }
+    }
+
     bool PilotAssist::MakePlan(const Scene& scene, double time)
     {
         ClearPlan();
+        // Yamalı konik planlar (Dünya ↔ Ay); bu durum için değilse aynı cisim etrafında Lambert buluşması.
+        if (const int body = MakeBodyPlan(scene, time); body >= 0) return body == 1;
         const Entity* center = CelestialFrame::FindCenter(scene);
         const Entity* t = scene.Find(target);
         if (!center || !t || !m_stateValid) { m_notice = "Plan için hedef seçin (Tab)."; return false; }
@@ -520,38 +553,24 @@ namespace Nebula
         const double targetSpeed = Len(s.v);
         const double trail = targetSpeed > 0.0 ? m_guidance.settings.holdDistance / targetSpeed : 0.0;
         // İtki ekseni (gövde +Y) eylemsiz eksenlerde: ana motor itkisinden önce bu eksen Δv yönüne döndürülür.
-        double thrustAxis[3] = { 0.0, 0.0, 0.0 };
-        if (const Entity* self = scene.Find(vehicle))
+        double thrustAxis[3];
+        ThrustAxisInertial(scene, f.toLocal, thrustAxis);
+        auto execution = [&](const double dv[3], double& lead, double& burn, bool& main) { return Execution(dv, thrustAxis, lead, burn, main); };
+        // Uçuş süresi ızgarası: hedefin bir turu (200 adım). Araç uzaktaysa (ör. Ay'dan dönüşte) varış yerberisi çevresinde
+        // olur: yerberiye kalan süre tp'nin ± bir hedef turu (adım hedef turunun %1'i; hedefin evresi ince taranır).
+        double tofStart = 0.0, tofStep = 0.005 * period;
+        if (Len(c.r) > 3.0 * a)
         {
-            double M[9];
-            RotationMatrix(self->transform, M);
-            const double yLocal[3] = { M[1], M[4], M[7] };
-            for (int k = 0; k < 3; ++k) thrustAxis[k] = f.toLocal[k] * yLocal[0] + f.toLocal[3 + k] * yLocal[1] + f.toLocal[6 + k] * yLocal[2];
+            double tp = 0.0;
+            Kepler::State peri;
+            if (PatchedConic::NextPeriapsis(mu, c, tp, peri) && tp > period) { tofStart = tp - period; tofStep = 0.01 * period; }
         }
-        // Birinci itkinin yürütülmesi: RCS (her yöne, dönmeden) ya da ana motor (önce dönme). Dönüş: hazırlık süresi
-        // (itkinin ortasına dek), itki süresi; olanaksızsa false.
-        auto execution = [&](const double dv[3], double& lead, double& burn, bool& main) {
-            const double m = Len(dv);
-            const VehicleLimits& L = limits;
-            main = false; lead = 0.0; burn = 0.0;
-            if (L.rcsAccel <= 0.0 && L.mainAccel <= 0.0) return true;   // sınır verilmemiş: anlık itki
-            if (L.rcsAccel > 0.0 && m / L.rcsAccel <= L.rcsBurnLimit) { burn = m / L.rcsAccel; lead = 0.5 * burn + 2.0; return true; }
-            if (L.mainAccel <= 0.0) return false;
-            main = true;
-            burn = m / L.mainAccel;
-            double angle = 0.0;
-            const double al = Len(thrustAxis);
-            if (al > 0.0 && m > 0.0) angle = std::acos(std::clamp(Dot(thrustAxis, dv) / (al * m), -1.0, 1.0));
-            const double slew = L.maxRate > 0.0 ? angle / L.maxRate * 1.5 + 5.0 : 0.0;   // hızlanma/yavaşlama payı ×1,5
-            lead = slew + 0.5 * burn;
-            return true;
-        };
 
         double bestCost = HUGE_VAL, bestTof = 0.0, bestLead = 0.0, bestBurn = 0.0;
         bool bestMain = false, anyGeometric = false;
         for (int i = 1; i <= 200; ++i)
         {
-            const double tof = period * (0.005 * i);
+            const double tof = tofStart + tofStep * i;
             Kepler::State arrive;
             if (!Kepler::Propagate(mu, s, tof - trail, arrive)) continue;
             // İki geçiş: önce anlık itkiyle yön ve büyüklük, sonra hazırlık süresi kadar ileriden yeniden (yön az değişir).
@@ -586,8 +605,8 @@ namespace Nebula
             double d1[3], d2[3];
             for (int m = 0; m < 3; ++m) { d1[m] = v1[m] - c0.v[m]; d2[m] = arrive.v[m] - v2[m]; }
             const double cost = Len(d1) + Len(d2);
-            // Aracın sınırları: toplam Δv bütçenin %90'ı içinde; itki, uçuşun onda birinden kısa (anlık itki varsayımı).
-            if (limits.deltaV > 0.0 && cost > 0.9 * limits.deltaV) continue;
+            // Aracın sınırları: toplam Δv bütçe eksi pay (%10, en çok 50 m/s) içinde; itki, uçuşun onda birinden kısa (anlık itki varsayımı).
+            if (limits.deltaV > 0.0 && cost > limits.deltaV - std::min(0.1 * limits.deltaV, 50.0)) continue;
             if (burn > 0.1 * (tof - lead)) continue;
             if (cost < bestCost) { bestCost = cost; bestTof = tof; bestLead = lead; bestBurn = burn; bestMain = main; }
         }
@@ -628,9 +647,18 @@ namespace Nebula
     void PilotAssist::UpdatePlan(const Scene& scene, double time)
     {
         if (m_plan.phase == PlanPhase::None) return;
+        if (m_plan.kind != PlanKind::Rendezvous) { UpdateBodyPlan(scene, time); return; }
         if (!m_relative.valid) { ClearPlan(); return; }
         const double remaining = m_plan.arrivalTime - time;
-        if (m_plan.phase == PlanPhase::Approach || m_relative.distance < ApproachDistance || remaining < 1.0)
+        // Varış itkisi uzunsa (ör. Ay dönüşünde yakalama) ortası varış anına gelecek biçimde erken başlar: sabit ivmeli ve
+        // ortalanmış itkide göreli konum hatası birinci mertebede sıfırdır (anlık itki varsayımının sonlu itki karşılığı).
+        double arrivalHalfBurn = 0.5;
+        {
+            double lead = 0.0, burn = 0.0;
+            bool main = false;
+            if (Execution(m_plan.arrivalDv, m_plan.arrivalDv, lead, burn, main)) arrivalHalfBurn = std::max(arrivalHalfBurn, 0.5 * burn);
+        }
+        if (m_plan.phase == PlanPhase::Approach || m_relative.distance < ApproachDistance || remaining < arrivalHalfBurn + 0.5)
         {
             // Yanaşma: göreli hızı sıfırla (hedefe doğru yaklaşma hızı oyuncunun elinde).
             m_plan.phase = PlanPhase::Approach;

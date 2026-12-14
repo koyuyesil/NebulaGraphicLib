@@ -768,11 +768,11 @@ namespace NebulaApp
                     const double toBurn = p.departureTime - physicsTime;
                     const char* engine = p.mainEngine ? "ana motor" : "RCS öteleme";
                     if (toBurn > 0.0)
-                        std::snprintf(b, sizeof b, "%sMANEVRA  %s sonra %s ile Δv %.1f m/s (%.0f s)   varış %s", pilot.assist ? "YARDIM · " : "",
-                            Clock(toBurn).c_str(), engine, Len(p.dv), p.burnSeconds, Clock(p.arrivalTime - physicsTime).c_str());
+                        std::snprintf(b, sizeof b, "%s%s  %s sonra %s ile Δv %.1f m/s (%.0f s)   varış %s", pilot.assist ? "YARDIM · " : "",
+                            PlanKindName(p.kind), Clock(toBurn).c_str(), engine, Len(p.dv), p.burnSeconds, Clock(p.arrivalTime - physicsTime).c_str());
                     else
-                        std::snprintf(b, sizeof b, "%sPLAN  düzeltme Δv %.1f m/s (%s)   varış %s   varışta %.1f m/s", pilot.assist ? "YARDIM · " : "",
-                            Len(p.dv), engine, Clock(p.arrivalTime - physicsTime).c_str(), Len(p.arrivalDv));
+                        std::snprintf(b, sizeof b, "%s%s  düzeltme Δv %.1f m/s (%s)   varış %s   varışta %.1f m/s", pilot.assist ? "YARDIM · " : "",
+                            p.kind == PlanKind::Rendezvous ? "PLAN" : PlanKindName(p.kind), Len(p.dv), engine, Clock(p.arrivalTime - physicsTime).c_str(), Len(p.arrivalDv));
                     lines.emplace_back(b, ManeuverC);
                     if (p.vehicleOffset.valid && p.tubeHalfWidth > 0.0)
                     {

@@ -43,9 +43,33 @@ namespace Nebula
             }
             // Evrensel Kepler denklemi (Curtis denk. 3.46), Newton yinelemesi (Alg. 3.3).
             double chi = sqrtMu * std::fabs(alpha) * dt;
-            if (alpha <= 0.0) chi = sqrtMu * dt / r0;   // parabolik/hiperbolik: kaba başlangıç
-            bool converged = false;
-            for (int it = 0; it < 100; ++it)
+            bool converged = false, hyperbolic = false;
+            if (alpha <= 0.0) chi = sqrtMu * dt / r0;   // parabolik: kaba başlangıç
+            if (alpha < -1e-15)
+            {
+                // Hiperbolik başlangıç: hiperbolik Kepler denklemi M = e sinh F − F çözülür (Curtis §3.5, denk. 3.40, 3.44;
+                // Newton), χ₀ = √(−a) (F − F₀) (Curtis denk. 3.57: χ = √(−a) ΔF). Kaba başlangıç uzun sürelerde (ör. Ay'dan
+                // dönüş hiperbolü, günler) Stumpff işlevlerini taşırır.
+                const double a = 1.0 / alpha;   // < 0
+                const double h[3] = { s0.r[1] * s0.v[2] - s0.r[2] * s0.v[1], s0.r[2] * s0.v[0] - s0.r[0] * s0.v[2], s0.r[0] * s0.v[1] - s0.r[1] * s0.v[0] };
+                const double e = std::sqrt(std::fmax(1.0, 1.0 - Dot(h, h) * alpha / mu));
+                // r·v/√μ = e √(−a) sinh F (Curtis denk. 3.43'ün türevi): tabana yakın da duyarlı (acosh'tan farklı)
+                const double am = -a, n = std::sqrt(mu / (am * am * am));
+                const double F0 = std::asinh(r0 * vr0 / (e * std::sqrt(mu * am)));
+                const double M = e * std::sinh(F0) - F0 + n * dt;
+                double F = std::asinh(M / e);
+                for (int it = 0; it < 60 && !hyperbolic; ++it)
+                {
+                    const double step = (e * std::sinh(F) - F - M) / (e * std::cosh(F) - 1.0);
+                    F -= step;
+                    hyperbolic = std::fabs(step) <= 1e-14 * std::fmax(1.0, std::fabs(F));
+                }
+                chi = std::sqrt(-a) * (F - F0);
+            }
+            // Evrensel denklem Newton'la inceltilir; uzun hiperbolik yaylarda yuvarlama sınırında salınırsa hiperbolik
+            // denklemden bulunan χ (kesin çözüm) kullanılır.
+            const double chiHyperbolic = chi;
+            for (int it = 0; it < 100 && !converged; ++it)
             {
                 const double z = alpha * chi * chi;
                 const double C = StumpffC(z), S = StumpffS(z);
@@ -55,6 +79,7 @@ namespace Nebula
                 chi -= step;
                 if (std::fabs(step) <= 1e-15 * std::fmax(1.0, std::fabs(chi))) { converged = true; break; }
             }
+            if (!converged && hyperbolic) { chi = chiHyperbolic; converged = true; }
             if (!converged) return false;
             // Lagrange katsayıları (Curtis denk. 3.69, Alg. 3.4).
             const double z = alpha * chi * chi;

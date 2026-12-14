@@ -83,9 +83,20 @@ namespace Nebula
 
     enum class PlanPhase : uint8_t { None, Transfer, Approach };
 
+    // Plan türü (aracın ve hedefin baskın çekicisine göre MakePlan seçer; yamalı konikler, Orbital/PatchedConic.h):
+    //   Rendezvous  araç ve hedef aynı cismin etrafında: Lambert aktarımı, hedefin bekleme uzaklığı gerisine
+    //   ToBody      hedef, aracın etrafında döndüğü cismin uydusu (Dünya → Ay): Lambert ile yakın geçiş noktasına (B-düzlemi
+    //               nişanı), varışta yakalama Δv'si; etki alanına girince Capture'a geçer
+    //   Capture     araç hedef cismin etki alanında: yakın geçişte daire yörüngeye giriş (gerekirse önce taban düzeltmesi)
+    //   Escape      araç bir uydunun etrafında, hedef ana cismin etrafında (Ay → Dünya'daki ISS): kaçış hiperbolü v∞'si
+    //               ana cisim merkezli Lambert'ten; etki alanından çıkınca Rendezvous'a geçer
+    enum class PlanKind : uint8_t { Rendezvous, ToBody, Capture, Escape };
+    const char* PlanKindName(PlanKind kind);
+
     struct TransferPlan
     {
         PlanPhase phase = PlanPhase::None;
+        PlanKind kind = PlanKind::Rendezvous;
         double arrivalTime = 0.0;            // fizik saati (s)
         double dv[3] = { 0, 0, 0 };          // şimdi gereken Δv (sahne eksenleri)
         double arrivalDv[3] = { 0, 0, 0 };   // varışta hızı eşlemek için
@@ -107,6 +118,14 @@ namespace Nebula
         bool mainEngine = false;                 // birinci itki ana motorla mı (değilse RCS ötelemesi)
         double idealR[3] = { 0, 0, 0 }, idealV[3] = { 0, 0, 0 };   // merkez cisme göre eylemsiz (m, m/s)
         Geometry::DVec3 arrivalPoint{ 0, 0, 0 };
+        // Yamalı konik planlar (kind ≠ Rendezvous): çekici cisimler CelestialFrame::Attractors dizinleriyle değil, varlık
+        // kimliğiyle tutulur (liste kare kare yeniden kurulur). Durumlar sahne merkezine göre eylemsiz eksenlerde.
+        EntityId centerBody = InvalidEntity;     // planın merkez cismi (ToBody: araçın çekicisi, Capture: hedef, Escape: aracın)
+        EntityId otherBody = InvalidEntity;      // ToBody: hedef cisim, Escape: ana cisim
+        double aimR[3] = { 0, 0, 0 };            // ToBody: merkez cisme göre sabit nişan noktası (varışta), Capture: taban noktası
+        double vinf[3] = { 0, 0, 0 };            // Escape: istenen kaçış v∞ (ana cisme göre eylemsiz)
+        double captureRadius = 0.0;              // m: yakalama yörüngesinin yarıçapı
+        bool singleBurn = false;                 // Capture: yalnız tabanda daire yörüngeye giriş
     };
 
     // Aracın manevra sınırları (betik her karede verir; 0: sınırsız / bilinmiyor). Plan bu sınırların dışındaki manevrayı
@@ -199,6 +218,8 @@ namespace Nebula
         VehicleLimits limits;
         // Dinamik manevra yardımı (P): plan yoksa ya da araç giriş tünelinden çıktıysa sınırlar içinde yeniden üretilir.
         bool assist = false;
+        // Bir gök cismine (Ay) giderken kurulacak daire yörüngenin irtifası (m, ortalama yarıçapın üstünde).
+        double captureAltitude = 100e3;
         const OrbitTunnel::Tunnel& TargetOrbit() const { return m_targetOrbit; }
         const TunnelScore& Score() const { return m_score; }
         void ResetScore() { m_score = TunnelScore{}; m_scoreTime = -1.0; }
@@ -209,6 +230,13 @@ namespace Nebula
         bool VehicleState(const Scene& scene, double jd, double r[3], double v[3]) const;
         void UpdatePlan(const Scene& scene, double time);
         void UpdateTunnelsAndScore(const Scene& scene, double time);
+        // Yamalı konik planlar (PilotAssistTransfer.cpp). MakeBodyPlan: −1 bu durum için değil (Rendezvous), 0 plan yok, 1 kuruldu.
+        int MakeBodyPlan(const Scene& scene, double time);
+        void UpdateBodyPlan(const Scene& scene, double time);
+        // Birinci itkinin yürütülmesi aracın sınırlarıyla: hazırlık (itkinin ortasına dek: dönme + yarım itki), itki süresi,
+        // ana motor mu. Olanaksızsa false. axis: itki ekseni (gövde +Y) eylemsiz eksenlerde.
+        bool Execution(const double dv[3], const double axis[3], double& lead, double& burn, bool& main) const;
+        void ThrustAxisInertial(const Scene& scene, const double toLocal[9], double axis[3]) const;
         OrbitTunnel::Tunnel m_targetOrbit;
         EntityId m_targetOrbitOf = InvalidEntity;
         TunnelScore m_score;

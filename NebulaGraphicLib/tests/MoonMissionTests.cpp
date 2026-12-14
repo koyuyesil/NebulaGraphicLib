@@ -82,7 +82,9 @@ int Run([[maybe_unused]] int argc, [[maybe_unused]] char** argv)
             const Extra extras[] = {
                 { NebulaApp::ScenePreset::MoonAscentToOrion, "Ay'dan Orion'a", "AydanOrion.nscene" },
                 { NebulaApp::ScenePreset::OrionRendezvous, "Orion'la buluşma", "OrionBulusma.nscene" },
-                { NebulaApp::ScenePreset::OrionToMoon, "Orion'dan Ay'a", "OriondanAy.nscene" } };
+                { NebulaApp::ScenePreset::OrionToMoon, "Orion'dan Ay'a", "OriondanAy.nscene" },
+                { NebulaApp::ScenePreset::IssToMoon, "ISS'den Ay'a", "IssdenAya.nscene" },
+                { NebulaApp::ScenePreset::MoonToIss, "Ay'dan ISS'ye", "AydanIss.nscene" } };
             for (const Extra& x : extras)
             {
                 Scene e;

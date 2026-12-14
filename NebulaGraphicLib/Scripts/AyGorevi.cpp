@@ -13,6 +13,8 @@ using namespace Nebula::Scripting;
 //   AydanOrion    pistten kalkış, yörüngeye çıkış, Orion'la buluşma (LM kalkış katı)
 //   OrionBulusma  100 km yörüngede Orion'un 5 km gerisinden buluşma
 //   OriondanAy    Orion'un yanından yörüngeden çıkış ve pistin üzerine iniş (LM, iniş katı dolu)
+//   IssdenAya     ISS'nin yanından Ay yörüngesine (Orion + ayrılabilir itki katı; Dünya merkezli sahne)
+//   AydanIss      Ay yörüngesinden ISS'ye dönüş ve buluşma (aynı araç)
 //
 // Öteleme (motorun fizik modu, kesin): Ay'ın kütleçekimi, gelgit ve dönen çerçeve ivmeleri motordadır; betik itki
 // kuvvetini verir. Değişken kütle: ṁ = F / (Isp g0), m = m_kuru + m_yakıt; Δv = Isp g0 ln(m0/m1) (Sutton & Biblarz,
@@ -26,7 +28,7 @@ using namespace Nebula::Scripting;
 //
 // Gövde eksenleri: +Y burun (ana motorun itki yönü), −Z ön, +X sağ.
 // Kontroller:
-//   Shift / Ctrl  gaz artır / azalt      Z tam gaz, X motoru kes      Boşluk (basılı) tam itki
+//   Shift / Ctrl  gaz artır / azalt      Z tam gaz, X motoru kes      Boşluk (basılı) tam itki      G itki katını ayır
 //   W S A D       öteleme iticileri (ileri, geri, sol, sağ)      R F  öteleme yukarı / aşağı (burun yönü)
 //   ↑ ↓ pitch   ← → roll   Q E yaw         C  takip kamerası aç/kapat
 //   Motor (pilot yardımcısı): Tab hedef, T SAS, 1–0 otomatik yönelim, P plan, ',' '.' zaman hızlandırma
@@ -89,18 +91,38 @@ struct AracAyarlari
     float isp;              // s
     double cylinderRadius;  // m: eylemsizlik modeli
     double cylinderHeight;  // m
+    float translateThrust = 1600.0f;               // N: öteleme (iki itici)
+    float maxTorque = 2.0f * 445.0f * 1.6f;        // N·m: eksen başına bir RCS çifti (445 N, kol 1,6 m)
+    double maxRate = 0.35;                         // rad/s: otomatik yönelimin en büyük dönme hızı
+};
+
+// Ayrılabilir alt itki katı (isteğe bağlı): bağlıyken ana motor katın motorudur; yakıtı bitince G ile ayrılır, ana motor
+// aracın kendi motoru olur. Kat ayrı bir varlıktır (sahnede); bağlıyken betik onu araca göre konumlar.
+struct KatAyarlari
+{
+    const char* entity;     // sahnedeki varlığın adı
+    float dryMass;          // kg
+    float fuel;             // kg
+    float thrust;           // N
+    float isp;              // s
+    double offset;          // m: katın merkezi gövde −Y yönünde bu uzaklıkta
+    double length;          // m: eylemsizlik modeline eklenen boy
 };
 
 class AyAraci : public Script
 {
 public:
-    explicit AyAraci(const AracAyarlari& a) : m_a(a), m_fuel(a.fuelStart) {}
+    explicit AyAraci(const AracAyarlari& a, const KatAyarlari* stage = nullptr) : m_a(a), m_fuel(a.fuelStart)
+    {
+        if (stage) { m_stage = *stage; m_stageFuel = stage->fuel; m_stageAttached = true; }
+    }
 
     void OnCreate() override
     {
         m_moon = Find("Ay");
         m_pad = Find("İniş pisti");
-        SetMass(m_a.dryMass + m_fuel);
+        if (m_stageAttached) m_stageRef = Find(m_stage.entity);
+        SetMass(TotalMass());
         SetPilotVehicle(Self());
         SetCameraTarget(Self());
         SetCameraFree(false);
@@ -117,6 +139,7 @@ public:
         const bool pad = GamepadConnected();
         if (pad && IsPadPressed(Pad::Y)) SetAttitudeMode(AttitudeModeId() == 0 ? 1 : 0);   // SAS (motorda T)
         if (IsKeyPressed(Key::C)) SetCameraFree(!CameraFree());
+        if (IsKeyPressed(Key::G)) SeparateStage();
         if (IsKeyDown(Key::Shift)) m_throttleSetting += ThrottleRate * dt;
         if (IsKeyDown(Key::Control)) m_throttleSetting -= ThrottleRate * dt;
         if (IsKeyPressed(Key::Z)) m_throttleSetting = 1.0f;
@@ -143,7 +166,7 @@ public:
                 double Rb[3][3];
                 ToMatrix(m_q, Rb);
                 const double* g = rv.velocityToGain;
-                const double scale = (m_a.dryMass + m_fuel) / (1.0 * TranslateThrust);
+                const double scale = TotalMass() / (1.0 * m_a.translateThrust);
                 // gövde = Rᵀ dünya (R: gövde → dünya)
                 const double bx = Rb[0][0] * g[0] + Rb[1][0] * g[1] + Rb[2][0] * g[2];
                 const double by = Rb[0][1] * g[0] + Rb[1][1] * g[1] + Rb[2][1] * g[2];
@@ -166,8 +189,8 @@ public:
         if (m_fuel <= 0.0f) { throttle = 0.0f; translate = Vec3{}; u[0] = u[1] = u[2] = 0.0f; }
 
         // ---- Yönelim: elle girdi o eksende öncelikli; diğer eksenler motorun otomatik yönelim komutu ----
-        const double mass = m_a.dryMass + m_fuel;
-        const double r = m_a.cylinderRadius, hgt = m_a.cylinderHeight;
+        const double mass = TotalMass();
+        const double r = m_a.cylinderRadius, hgt = m_a.cylinderHeight + (m_stageAttached ? m_stage.length : 0.0);
         const double inertia[3] = { mass * (3.0 * r * r + hgt * hgt) / 12.0, mass * r * r / 2.0, mass * (3.0 * r * r + hgt * hgt) / 12.0 };
         bool manual = false;
         for (float& k : u) { k = Clamp1(k); if (std::fabs(k) > 0.05f) manual = true; }
@@ -179,9 +202,9 @@ public:
             NebulaAttitudeInput in{};
             for (int i = 0; i < 3; ++i)
                 for (int j = 0; j < 3; ++j) in.bodyToWorld[i * 3 + j] = R[i][j];
-            for (int k = 0; k < 3; ++k) { in.omega[k] = m_omega[k]; in.inertia[k] = inertia[k]; in.maxTorque[k] = MaxTorque; }
+            for (int k = 0; k < 3; ++k) { in.omega[k] = m_omega[k]; in.inertia[k] = inertia[k]; in.maxTorque[k] = m_a.maxTorque; }
             in.axis[1] = 1.0;
-            in.maxRate = 0.35;
+            in.maxRate = m_a.maxRate;
             double autoU[3];
             if (AttitudeControl(in, autoU))
                 for (int k = 0; k < 3; ++k)
@@ -197,7 +220,7 @@ public:
             const double* w = m_omega;
             const double L[3] = { inertia[0] * w[0], inertia[1] * w[1], inertia[2] * w[2] };
             const double gyro[3] = { w[1] * L[2] - w[2] * L[1], w[2] * L[0] - w[0] * L[2], w[0] * L[1] - w[1] * L[0] };
-            for (int k = 0; k < 3; ++k) m_omega[k] += h * (u[k] * MaxTorque - gyro[k]) / inertia[k];
+            for (int k = 0; k < 3; ++k) m_omega[k] += h * (u[k] * m_a.maxTorque - gyro[k]) / inertia[k];
             const double wx = m_omega[0], wy = m_omega[1], wz = m_omega[2];
             const double angle = std::sqrt(wx * wx + wy * wy + wz * wz) * h;
             if (angle > 0.0)
@@ -212,26 +235,38 @@ public:
         ToMatrix(m_q, R);
         SetRotation(EulerZYX(R));
 
-        // ---- İtki ve yakıt ----
-        const float mainThrust = throttle * m_a.maxThrust;
-        const Vec3 force = Rotate(R, translate.x * TranslateThrust, mainThrust + translate.y * TranslateThrust, translate.z * TranslateThrust);
+        // ---- İtki ve yakıt (kat bağlıyken ana motor katın motorudur) ----
+        PlaceStage(R);
+        const float mainThrust = throttle * EngineThrust();
+        const float tt = m_a.translateThrust;
+        const Vec3 force = Rotate(R, translate.x * tt, mainThrust + translate.y * tt, translate.z * tt);
         AddForce(force);
-        const float rcsThrust = translate.Length() * TranslateThrust + rcsLoad * 2.0f * RcsThruster;
+        const float rcsThrust = translate.Length() * tt + rcsLoad * 2.0f * RcsThruster;
         // Geliştirici modu: sonsuz yakıt (yakıt harcanmaz, kütle sabit kalır).
-        if (!DeveloperMode()) m_fuel -= (mainThrust / (m_a.isp * G0) + rcsThrust / (RcsIsp * G0)) * dt;
+        if (!DeveloperMode())
+        {
+            if (m_stageAttached) m_stageFuel -= mainThrust / (m_stage.isp * G0) * dt;
+            else m_fuel -= mainThrust / (m_a.isp * G0) * dt;
+            m_fuel -= rcsThrust / (RcsIsp * G0) * dt;
+        }
         if (m_fuel < 0.0f) m_fuel = 0.0f;
-        SetMass(m_a.dryMass + m_fuel);
+        if (m_stageFuel < 0.0f) m_stageFuel = 0.0f;
+        SetMass(TotalMass());
         m_throttle = throttle;
         m_translate = translate;
         m_rcsLoad = rcsLoad;
         // Manevra yardımına aracın sınırları: öteleme ve ana motor ivmesi, kalan Δv (Ciolkovski), en büyük dönme hızı.
         {
-            const double mass = m_a.dryMass + m_fuel;
-            const double dvLeft = DeveloperMode() ? 0.0 : m_a.isp * G0 * std::log(mass / m_a.dryMass);
-            SetVehicleLimits(TranslateThrust / mass, m_a.maxThrust / mass, DeveloperMode() ? 0.0 : std::max(dvLeft, 1e-3), 0.35);
+            const double total = TotalMass();
+            // Ana motor ivmesi: bağlı kat boşsa ayrıldıktan sonraki aracın motoru.
+            const double mainAccel = m_stageAttached && m_stageFuel <= 0.0f ? m_a.maxThrust / (m_a.dryMass + m_fuel)
+                                                                           : (m_stageAttached ? m_stage.thrust : m_a.maxThrust) / total;
+            SetVehicleLimits(m_a.translateThrust / total, mainAccel, DeveloperMode() ? 0.0 : std::max(DeltaVLeft(), 1e-3), m_a.maxRate);
         }
-        // Alevler (motor modülü Engine/Vehicle/Thrusters): ana motor gazla, RCS öteleme ve dönme komutundan seçilir.
-        SetThrusterGroup(1, m_done ? 0.0f : throttle);
+        // Alevler (motor modülü Engine/Vehicle/Thrusters): ana motor gazla (grup 1 aracın, grup 2 katın), RCS öteleme ve
+        // dönme komutundan seçilir.
+        SetThrusterGroup(1, m_done || m_stageAttached ? 0.0f : throttle);
+        SetThrusterGroup(2, m_done || !m_stageAttached || m_stageFuel <= 0.0f ? 0.0f : throttle);
         SelectThrusters(m_done ? Vec3{ 0, 0, 0 } : translate, m_done ? Vec3{ 0, 0, 0 } : Vec3{ u[0], u[1], u[2] });
         m_lastVelocity = Velocity();
 
@@ -278,8 +313,12 @@ public:
         Hud("Dönme hızı", "%.1f °/s", float(std::sqrt(m_omega[0] * m_omega[0] + m_omega[1] * m_omega[1] + m_omega[2] * m_omega[2]) * 57.2957795));
         Hud("Gaz", "%.0f %%", m_throttle * 100.0f);
         HudBar("Gaz", m_throttle);
-        const double dv = m_a.isp * G0 * std::log((m_a.dryMass + m_fuel) / m_a.dryMass);
-        Hud("Yakıt", "%.0f kg  (Δv %.0f m/s)", m_fuel, dv);
+        if (m_stageAttached)
+        {
+            Hud("İtki katı", "%.0f kg  %s", m_stageFuel, m_stageFuel <= 0.0f ? "(boş: G ile ayır)" : "(G: ayır)");
+            HudBar("İtki katı", m_stageFuel / m_stage.fuel);
+        }
+        Hud("Yakıt", "%.0f kg  (toplam Δv %.0f m/s)", m_fuel, DeltaVLeft());
         HudBar("Yakıt", m_fuel / m_a.fuelStart);
         MissionHud();
         if (DeveloperMode()) Hud("Geliştirici modu", "sonsuz yakıt");
@@ -296,10 +335,7 @@ protected:
     virtual void Rules(float) {}
     virtual void MissionHud() {}
 
-    static constexpr float TranslateThrust = 1600.0f; // N: öteleme (iki itici)
-    static constexpr float RcsThruster = 445.0f;      // N: tek tepki denetim iticisi (Apollo LM RCS)
-    static constexpr float RcsArm = 1.6f;             // m
-    static constexpr float MaxTorque = 2.0f * RcsThruster * RcsArm; // N·m: eksen başına bir itici çifti
+    static constexpr float RcsThruster = 445.0f;      // N: tek tepki denetim iticisi (Apollo LM RCS; yakıt hesabı)
     static constexpr float RcsIsp = 290.0f;           // s
     static constexpr float G0 = 9.80665f;             // m/s²
     static constexpr float ThrottleRate = 0.6f;       // 1/s
@@ -310,11 +346,53 @@ protected:
     static constexpr float SafeSpin = 8.0f;           // °/s
     static constexpr float PadRadius = 6.0f;          // m
 
-    // Yerel düşey: Ay merkezinden araca doğru birim vektör (çift duyarlık konumlarla).
+    // Toplam kütle (bağlı kat dahil) ve kalan Δv: kat (bağlıysa, araç + kat kütlesiyle) + aracın kendi yakıtı (Ciolkovski,
+    // ardışık katlar; Sutton & Biblarz §4.7).
+    double TotalMass() const { return m_a.dryMass + m_fuel + (m_stageAttached ? m_stage.dryMass + m_stageFuel : 0.0f); }
+    double DeltaVLeft() const
+    {
+        double dv = m_a.isp * G0 * std::log((m_a.dryMass + m_fuel) / m_a.dryMass);
+        if (m_stageAttached && m_stageFuel > 0.0f) dv += m_stage.isp * G0 * std::log(TotalMass() / (TotalMass() - m_stageFuel));
+        return dv;
+    }
+    float EngineThrust() const { return m_stageAttached ? (m_stageFuel > 0.0f ? m_stage.thrust : 0.0f) : m_a.maxThrust; }
+    bool StageAttached() const { return m_stageAttached; }
+
+    // Katı ayır: kat aracın hızından 0,5 m/s geri itilir (ayırma yayları), kendi kütlesiyle serbest uçar.
+    void SeparateStage()
+    {
+        if (!m_stageAttached) return;
+        m_stageAttached = false;
+        if (m_stageRef)
+        {
+            double R[3][3];
+            ToMatrix(m_q, R);
+            m_stageRef.SetMass(m_stage.dryMass + m_stageFuel);
+            m_stageRef.SetVelocity(Velocity() - Rotate(R, 0.0, 0.5, 0.0));
+        }
+        SetMass(TotalMass());
+        PlayNote(Instrument::Seashore, 40, 100, 0.4f);
+        Log("İtki katı ayrıldı: ana motor artık aracın kendi motoru.");
+    }
+
+    // Bağlı katı araca göre konumla (gövde −Y yönünde, aynı yönelim ve hız).
+    void PlaceStage(const double R[3][3])
+    {
+        if (!m_stageAttached || !m_stageRef) return;
+        const NebulaDVec3 p = PositionD();
+        const double o = -m_stage.offset;
+        m_stageRef.SetPositionD(NebulaDVec3{ p.x + R[0][1] * o, p.y + R[1][1] * o, p.z + R[2][1] * o });
+        m_stageRef.SetRotation(EulerZYX(R));
+        m_stageRef.SetVelocity(Velocity());
+    }
+
+    // Yerel düşey: etki alanındaki cismin (yoksa Ay'ın) merkezinden araca doğru birim vektör (çift duyarlık konumlarla).
     Vec3 LocalUp() const
     {
-        if (!m_moon) return { 0.0f, 1.0f, 0.0f };
-        const NebulaDVec3 c = m_moon.PositionD(), p = PositionD();
+        const NebulaOrbitState o = OrbitState();
+        const EntityRef body = o.valid && o.body ? EntityRef(m_host, o.body) : m_moon;
+        if (!body) return { 0.0f, 1.0f, 0.0f };
+        const NebulaDVec3 c = body.PositionD(), p = PositionD();
         const double dx = p.x - c.x, dy = p.y - c.y, dz = p.z - c.z;
         const double n = std::sqrt(dx * dx + dy * dy + dz * dz);
         return { float(dx / n), float(dy / n), float(dz / n) };
@@ -388,31 +466,45 @@ protected:
     void JudgeRendezvous()
     {
         if (!m_orion || m_done) return;
-        const NebulaDVec3 a = m_orion.PositionD(), p = PositionD();
-        const double d[3] = { a.x - p.x, a.y - p.y, a.z - p.z };
-        m_orionDistance = std::sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
-        m_orionSpeed = (m_orion.Velocity() - Velocity()).Length();
+        // Hedef seçiliyse motorun göreli durumu (yörüngedeki gök cismi hedefin hızı modelden); değilse varlık konum ve hızı.
+        const NebulaTargetState ts = TargetState();
+        if (ts.valid && ts.target == m_orion.Id())
+        {
+            m_orionDistance = ts.distance;
+            m_orionSpeed = ts.speed;
+        }
+        else
+        {
+            const NebulaDVec3 a = m_orion.PositionD(), p = PositionD();
+            const double d[3] = { a.x - p.x, a.y - p.y, a.z - p.z };
+            m_orionDistance = std::sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
+            m_orionSpeed = (m_orion.Velocity() - Velocity()).Length();
+        }
+        const char* name = m_orion.Name();
         char message[200];
         if (m_orionDistance < 6.0 && m_orionSpeed > 1.0)
         {
-            std::snprintf(message, sizeof(message), "Orion'a %.1f m/s ile çarptınız.", m_orionSpeed);
+            std::snprintf(message, sizeof(message), "%s'a %.1f m/s ile çarptınız.", name, m_orionSpeed);
             Crash(message);
         }
         else if (m_orionDistance < RendezvousDistance && m_orionSpeed < RendezvousSpeed)
         {
             AddScore(1000 + static_cast<int>(m_fuel));
-            std::snprintf(message, sizeof(message), "Buluşma tamam: Orion'a %.0f m, göreli hız %.2f m/s; kalan yakıt %.0f kg.", m_orionDistance,
+            std::snprintf(message, sizeof(message), "Buluşma tamam: %s'a %.0f m, göreli hız %.2f m/s; kalan yakıt %.0f kg.", name, m_orionDistance,
                 m_orionSpeed, m_fuel);
             Finish(true, message);
         }
         else if (m_fuel <= 0.0f && !DeveloperMode())
-            Finish(false, "Yakıt bitti: Orion'a ulaşılamadı.");
+        {
+            std::snprintf(message, sizeof(message), "Yakıt bitti: %s'a ulaşılamadı.", name);
+            Finish(false, message);
+        }
     }
 
     void RendezvousHud()
     {
         if (!m_orion) return;
-        Hud("Orion", "%s, göreli hız %.2f m/s  (hedef: %.0f m, %.1f m/s)", Km(m_orionDistance).c_str(), m_orionSpeed, RendezvousDistance, RendezvousSpeed);
+        Hud(m_orion.Name(), "%s, göreli hız %.2f m/s  (hedef: %.0f m, %.1f m/s)", Km(m_orionDistance).c_str(), m_orionSpeed, RendezvousDistance, RendezvousSpeed);
     }
 
     void Crash(const char* message)
@@ -436,6 +528,10 @@ protected:
     AracAyarlari m_a;
     EntityRef m_moon, m_pad, m_orion;
     float m_fuel;
+    KatAyarlari m_stage{};
+    float m_stageFuel = 0.0f;
+    bool m_stageAttached = false;
+    EntityRef m_stageRef;
     bool m_done = false;
     Vec3 m_lastVelocity;
     double m_orionDistance = 0.0, m_orionSpeed = 0.0;
@@ -570,3 +666,98 @@ public:
     void OnCollision(EntityRef other, float impactSpeed) override { if (!m_done) JudgeLanding(other, impactSpeed); }
 };
 NEBULA_SCRIPT(OriondanAy)
+
+// ---- 5–6. ISS ↔ Ay: Orion + ICPS benzeri itki katı (Dünya merkezli sahne, yamalı konik planlar motorda) ----
+// Orion (NASA Orion Reference Guide): toplam 26,5 t, ESM yakıtı 8,6 t, OMS-E 26,7 kN, Isp 316 s; öteleme 4 × 490 N (ESM
+// yardımcı iticileri). İtki katı (NASA SLS Reference Guide, ICPS): kuru 3,49 t, 27,22 t yakıt, RL10B-2 110 kN, Isp 465 s.
+// Δv: kat ≈ 2,95 km/s (Orion bağlı) + ESM ≈ 1,22 km/s. Dönme: eksen başına 4 kN·m, en çok 0,05 rad/s (oyun varsayımı:
+// Orion ve katın tepki denetim sistemleri birlikte). Eylemsizlik modeli dolu silindir (r 2,5 m; Orion 8,7 m + kat 13,7 m).
+static const AracAyarlari OrionArac = { "Orion", 17900.0f, 8600.0f, 26700.0f, 316.0f, 2.5, 8.7, 1960.0f, 4000.0f, 0.05 };
+static const KatAyarlari IcpsKati = { "İtki katı", 3490.0f, 27220.0f, 110000.0f, 465.0f, 11.2, 13.7 };
+
+// Dünya atmosferi modellenmez: alçak yörüngede 100 km altına inen araç kaybeder (görev kuralı).
+class IssAraci : public AyAraci
+{
+public:
+    IssAraci() : AyAraci(OrionArac, &IcpsKati) {}
+
+protected:
+    void Common()
+    {
+        m_earth = Find("Dünya");
+        SetCameraView(60.0f, 0.0f, 8.0f);
+    }
+    bool Atmosphere()
+    {
+        const NebulaOrbitState o = OrbitState();
+        if (!m_done && o.valid && m_earth && o.body == m_earth.Id() && o.altitude < 100e3)
+        {
+            Crash("Atmosfere girildi (100 km altı).");
+            return true;
+        }
+        return false;
+    }
+    void OnCollision(EntityRef other, float impactSpeed) override
+    {
+        if (m_done || other.Name() == std::string(m_stage.entity)) return;
+        char message[160];
+        std::snprintf(message, sizeof(message), "%s ile çarpıştı (%.1f m/s).", other.Name(), impactSpeed);
+        Crash(message);
+    }
+    EntityRef m_earth;
+};
+
+class IssdenAya : public IssAraci
+{
+public:
+    void Begin() override
+    {
+        Common();
+        SetTarget(m_moon);
+        Log("ISS'den Ay'a: hedef Ay. P ile aktarım planı (yardım), 0 ile manevra yönüne dön, Boşluk ile yak; kat boşalınca G ile "
+            "ayır. ',' '.' ile zamanı hızlandır. Ay'ın etki alanına girince plan yakalamaya geçer: 30–300 km, e < 0,1 yörünge.");
+    }
+    void Rules(float) override
+    {
+        if (Atmosphere()) return;
+        const NebulaOrbitState o = OrbitState();
+        if (o.valid && m_moon && o.body == m_moon.Id() && o.eccentricity < 0.1 && o.periapsisAltitude > 30e3 && o.apoapsisAltitude < 300e3)
+        {
+            AddScore(1000 + static_cast<int>(m_fuel / 10.0f));
+            char message[200];
+            std::snprintf(message, sizeof(message), "Ay yörüngesindesiniz: %s × %s, kalan ESM yakıtı %.0f kg.", Km(o.periapsisAltitude).c_str(),
+                Km(o.apoapsisAltitude).c_str(), m_fuel);
+            Finish(true, message);
+        }
+        else if (m_fuel <= 0.0f && !DeveloperMode())
+            Finish(false, "Yakıt bitti: Ay yörüngesine girilemedi.");
+    }
+    void MissionHud() override
+    {
+        if (!m_moon) return;
+        const NebulaDVec3 a = m_moon.PositionD(), p = PositionD();
+        const double d = std::sqrt((a.x - p.x) * (a.x - p.x) + (a.y - p.y) * (a.y - p.y) + (a.z - p.z) * (a.z - p.z));
+        Hud("Ay", "%s  (hedef: 30–300 km, e < 0,1 yörünge)", Km(d).c_str());
+    }
+};
+NEBULA_SCRIPT(IssdenAya)
+
+class AydanIss : public IssAraci
+{
+public:
+    void Begin() override
+    {
+        Common();
+        m_orion = Find("ISS");
+        SetTarget(m_orion);
+        Log("Ay'dan ISS'ye: hedef ISS. P ile dönüş planı (kaçış itkisi), 0 ile manevra yönü, Boşluk ile yak; kat boşalınca G ile "
+            "ayır. Etki alanından çıkınca plan ISS buluşmasına geçer; yakında 9 ile göreli hızı sıfırla.");
+    }
+    void Rules(float) override
+    {
+        if (Atmosphere()) return;
+        JudgeRendezvous();
+    }
+    void MissionHud() override { RendezvousHud(); }
+};
+NEBULA_SCRIPT(AydanIss)

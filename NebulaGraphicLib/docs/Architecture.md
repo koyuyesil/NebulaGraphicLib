@@ -667,6 +667,20 @@ Engine/Orbital
   yavaş sunumda tamponlar yeniden kurulur (ResizeBuffers, sunum yolu sıfırlanır); iki denemeden sonra eşitlemesiz sunum ve
   yenileme hızında CPU beklemesine geçilir.
 
+## 26d) Cisimler arası planlar (yamalı konikler)
+
+- `Engine/Orbital/PatchedConic`: saf matematik (hiperbolik Δv, B-düzlemi nişanı, kaçış itkisi anı, bir sonraki taban).
+- `PilotAssist` plan türleri (`PlanKind`, `Engine/Vehicle/PilotAssistTransfer.cpp`): P'ye basılınca aracın ve hedefin baskın
+  çekicisine göre seçilir. Aynı cisim etrafında `Rendezvous` (Lambert buluşması); hedef aracın çekicisinin uydusuysa
+  `ToBody` (ana cisim merkezli Lambert ızgarası, B-düzlemi nişanı, varışta yakalama Δv'si); araç hedef cismin etki
+  alanındaysa `Capture` (tabana Lambert düzeltmesi, tabanda daire yörünge); araç bir uydunun etrafında ve hedef ana cismin
+  etrafındaysa `Escape` (ana cisim merkezli Lambert'ten v∞, park yörüngesinde asimptotu en iyi itki anı). Etki alanı
+  değişince plan kendiliğinden bir sonrakine geçer (ToBody → Capture, Escape → Rendezvous). Plan iki cisim modelindedir;
+  fizik her zaman N-cisimdir ve güdüm her karede aracın gerçek durumundan yeniden çözülür.
+- Uzun varış itkileri (ör. Ay dönüşünde 3 km/s yakalama) ortası varış anına gelecek biçimde erken başlar.
+- Görevler: `IssToMoon` / `MoonToIss` hazır sahneleri ve `Scripts/AyGorevi.cpp` `IssdenAya` / `AydanIss` (Orion + ayrılabilir
+  itki katı; `KatAyarlari`, G ile ayırma). Test: `NebulaTests iss` (plan + fizik uçuşu), `iss tara` (ISS RAAN taraması).
+
 ## 27) Testler
 
 - `tests/TestRegistry.h`: her dosya `NEBULA_TEST(ad, açıklama, işlev, yavaş)` ile kaydolur; işlev bir program girişi gibidir

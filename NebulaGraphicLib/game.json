@@ -33,6 +33,20 @@
       "description": "Orion'un yanından yörüngeden çık, pistin üzerine 2 m/s'den yavaş in.",
       "scene": "Scenes/OriondanAy.nscene",
       "lockedUntilPrevious": false
+    },
+    {
+      "id": "",
+      "title": "ISS'den Ay'a",
+      "description": "Orion ve itki katı ISS'nin yanında. Hedef Ay: P ile aktarım planı, 0 manevra yönü, Boşluk ile yak; kat boşalınca G ile ayır. Ay çevresinde 30–300 km yörüngeye gir.",
+      "scene": "Scenes/IssdenAya.nscene",
+      "lockedUntilPrevious": false
+    },
+    {
+      "id": "",
+      "title": "Ay'dan ISS'ye",
+      "description": "Ay çevresinde 100 km yörüngedesin. Hedef ISS: P ile dönüş planı (kaçış itkisi), Dünya'ya dönüşte yakalan ve ISS'yle buluş (50 m, 0,5 m/s).",
+      "scene": "Scenes/AydanIss.nscene",
+      "lockedUntilPrevious": false
     }
   ],
   "menu": {
