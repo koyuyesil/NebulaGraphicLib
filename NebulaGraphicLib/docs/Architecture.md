@@ -654,6 +654,19 @@ Engine/Orbital
   (`SelectThrusters`). Yerleşim fizik ve betiklerden sonra `SceneRuntime::Update` içinde yapılır; itki dinamiği araç
   modelinde kalır, bu modül yalnız görseldir. Yeni bir araç için yalnız sahnede itici varlıkları tanımlanır.
 
+## 26c) Yükleme ekranı ve sunum bekçisi
+
+- `Runtime/UI/LoadingScreen`: bölüm ya da menü arka planı yüklenirken tam ekran çizilen, game.json menü temasını kullanan
+  ekran (oyun ve bölüm adı, ilerleme çubuğu, adım metni). Oyuncu programı yüklemeyi adımlara böler (sahne okuma, model
+  çözme, ısınma, arazi) ve her adımdan sonra pencere mesajlarını işleyip bir kare sunar; pencere hep yanıt verir.
+- `PbrSceneRenderer::BeginWarmUp / WarmUp`: ilk çizimde eşzamanlı yapılacak işler (aydınlatılmış mesh üretimi, doku okuma)
+  önceden, kare başına bütçeyle (~80 ms) yapılır. İlk sahne karesi 3,3 s'den ~0,9 s'ye iner (ISS modeli tek başına 0,8 s).
+  Gezegen öbeklerinin %90'ı kurulunca (ya da 8 s sonra) oyun başlar; eksik öbeklerin yerinde üst öbekleri çizilir.
+- D3D11 sunum bekçisi (`DirectX11Backend::EndFrame`): ikili GPU'lu dizüstülerde açılışta dikey tarama bildirimi kaybolabiliyor;
+  o zaman her eşitlemeli Present 2 s'lik zaman aşımıyla dönüyor ve kenarlıksız tam ekranda görüntü donuyor. Art arda iki
+  yavaş sunumda tamponlar yeniden kurulur (ResizeBuffers, sunum yolu sıfırlanır); iki denemeden sonra eşitlemesiz sunum ve
+  yenileme hızında CPU beklemesine geçilir.
+
 ## 27) Testler
 
 - `tests/TestRegistry.h`: her dosya `NEBULA_TEST(ad, açıklama, işlev, yavaş)` ile kaydolur; işlev bir program girişi gibidir

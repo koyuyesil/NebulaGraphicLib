@@ -1,5 +1,7 @@
 #include "PbrSceneRenderer.h"
 
+#include <chrono>
+
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -114,6 +116,49 @@ namespace NebulaApp
             nearPlane = farPlane * SliceOverlap;
         }
         m_pbr.SetFarSlices(std::move(slices));
+    }
+
+    void PbrSceneRenderer::BeginWarmUp(const Nebula::Scene& scene, PrimitiveCache& primitives)
+    {
+        m_warm.clear();
+        m_warmNext = 0;
+        auto addTextures = [&](const Nebula::SurfaceMaterial& m) {
+            if (!m_textures) return;
+            // Her doku ayrı iş (büyük dokular tek başına onlarca–yüzlerce ms sürer). TextureLibrary::Get önbellekler.
+            const std::pair<const std::string*, bool> maps[] = { { &m.baseColorMap, true }, { &m.metallicRoughnessMap, false },
+                { &m.normalMap, false }, { &m.occlusionMap, false }, { &m.emissiveMap, true } };
+            for (const auto& [path, srgb] : maps)
+                if (!path->empty())
+                {
+                    const std::string resolved = ResolvePath(*path);
+                    const bool isSrgb = srgb;
+                    m_warm.push_back([this, resolved, isSrgb] { m_textures->Get(resolved, isSrgb); });
+                }
+        };
+        for (const Nebula::Entity& e : scene.Entities())
+        {
+            if (!e.active || !e.meshRenderer || !e.meshRenderer->visible) continue;
+            const Nebula::MeshRendererComponent& mr = *e.meshRenderer;
+            if (PlanetRenderer::IsPlanetMesh(mr.mesh)) { addTextures(mr.material); continue; }
+            const int index = primitives.Find(mr.mesh);
+            if (index < 0) continue;
+            const size_t i = static_cast<size_t>(index);
+            m_warm.push_back([&primitives, i] { primitives.GetLit(i); });
+            addTextures(mr.material);
+            if (mr.useModelMaterials)
+                for (const Nebula::SurfaceMaterial& m : primitives.Materials(i)) addTextures(m);
+        }
+    }
+
+    bool PbrSceneRenderer::WarmUp(double budgetSeconds)
+    {
+        const auto start = std::chrono::steady_clock::now();
+        while (m_warmNext < m_warm.size())
+        {
+            m_warm[m_warmNext++]();
+            if (std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count() >= budgetSeconds) break;
+        }
+        return m_warmNext >= m_warm.size();
     }
 
     void PbrSceneRenderer::Prepare(const Nebula::Scene& scene, PrimitiveCache& primitives, const FrameContext& frame, const Vec3& focus)

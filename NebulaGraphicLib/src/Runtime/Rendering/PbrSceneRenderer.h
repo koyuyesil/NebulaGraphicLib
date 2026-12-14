@@ -15,6 +15,7 @@
 #include "ViewerRendering.h"
 
 #include <filesystem>
+#include <functional>
 #include <memory>
 #include <string>
 
@@ -44,6 +45,14 @@ namespace NebulaApp
 
         static Nebula::Pbr::LightingSettings LightingFrom(const Nebula::SceneEnvironment& env);
 
+        // Yükleme ısınması: ilk karede eşzamanlı yapılacak işler (aydınlatılmış mesh üretimi, doku okuma) önceden, küçük
+        // parçalar hâlinde yapılır. BeginWarmUp iş listesini sahneden kurar; WarmUp bütçe (s) dolana dek (en az bir iş)
+        // ilerler ve bitince true döndürür. Sonuçlar önbelleklerde kalır; ilk Prepare onları hazır bulur.
+        void BeginWarmUp(const Nebula::Scene& scene, PrimitiveCache& primitives);
+        bool WarmUp(double budgetSeconds);
+        size_t WarmUpDone() const { return m_warmNext; }
+        size_t WarmUpTotal() const { return m_warm.size(); }
+
     private:
         Nebula::Pbr::MaterialParams ToParams(const Nebula::SurfaceMaterial& material, bool hasUVs);
         void AddFarSlices(const FrameContext& frame, double farthest);
@@ -54,5 +63,7 @@ namespace NebulaApp
         std::unique_ptr<Nebula::Pbr::TextureLibrary> m_textures;
         std::filesystem::path m_root;
         size_t m_pointLights = 0;
+        std::vector<std::function<void()>> m_warm;
+        size_t m_warmNext = 0;
     };
 }

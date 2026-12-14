@@ -37,6 +37,7 @@
 #include "../Runtime/UI/GameHud.h"
 #include "../Runtime/UI/CelestialHud.h"
 #include "../Runtime/UI/GameMenu.h"
+#include "../Runtime/UI/LoadingScreen.h"
 #include "../Runtime/UI/ImGuiLayer.h"
 #include "../Runtime/UI/SystemFonts.h"
 
@@ -67,7 +68,7 @@ extern "C"
 
 namespace
 {
-    enum class Mode { Menu, Playing, Paused, Result };
+    enum class Mode { Menu, Loading, Playing, Paused, Result };
 
     struct CommandLine
     {
@@ -196,6 +197,8 @@ int main(int argc, char** argv)
         int currentLevel = -1;             // -1: menü arka planı
         Mode mode = Mode::Menu;
         GameMenu menu;
+        LoadingState loading;              // bölüm / menü arka planı yüklemesi (adım adım, pencere yanıt verir)
+        Nebula::Scene staged;              // yüklenmekte olan sahne
         SceneRuntime runtime;
         runtime.audio = &audio;
         KeyboardPoller keyboard;
@@ -260,39 +263,131 @@ int main(int argc, char** argv)
                 const std::string deviceName = renderer.GetDeviceDescription();
 
                 // ---- Sahne geçişleri ----
-                auto loadSceneFile = [&](const std::string& path) -> bool {
-                    Nebula::Scene loaded;
-                    std::string e;
-                    if (!Nebula::SceneSerializer::Load(loaded, path, &e)) { std::cerr << "[Sahne] " << e << "\n"; return false; }
-                    scripts.StopAll(&scene);
-                    scene = std::move(loaded);
-                    models.Resolve(scene, primitives);
-                    runtime.Reset();
-                    FrameScene(camera, scene, primitives, fx.creaseAngle);
-                    return true;
+                // Yükleme isteği: asıl iş döngüde adım adım yapılır (stepLoading); her adımdan sonra kare sunulur.
+                auto beginLoad = [&](int index) {
+                    std::string title, description;
+                    if (index >= 0)
+                    {
+                        const GameLevel& l = project.levels[static_cast<size_t>(index)];
+                        title = l.title;
+                        description = l.description;
+                    }
+                    loading.Begin(index, title, description);
+                    menu.Close();
+                    audio.StopAllTones();
+                    audio.PlayMusic(index >= 0 ? "" : "menu");
+                    mode = Mode::Loading;
                 };
-                auto showMenuBackground = [&]() {
-                    currentLevel = -1;
-                    std::string bg = project.menu.backgroundScene;
-                    if (bg.empty() && !project.levels.empty()) bg = project.levels.front().scene;
-                    if (bg.empty() || !loadSceneFile(bg)) { scripts.StopAll(&scene); scene = Nebula::Scene{}; }
-                    audio.PlayMusic("menu");
-                    camera.pitchDeg = 18.0f;
-                };
+                auto showMenuBackground = [&]() { beginLoad(-1); };
                 auto startLevel = [&](int index) {
                     if (index < 0 || index >= static_cast<int>(project.levels.size())) return;
-                    if (!loadSceneFile(project.levels[static_cast<size_t>(index)].scene))
+                    beginLoad(index);
+                };
+                auto loadFailed = [&](const std::string& path, const std::string& why) {
+                    std::cerr << "[Sahne] " << path << ": " << why << "\n";
+                    const int index = loading.level;
+                    loading.Finish();
+                    if (index >= 0)
                     {
-                        menu.ShowResult({ false, "Bölüm açılamadı", project.levels[static_cast<size_t>(index)].scene, index, false });
+                        menu.ShowResult({ false, "Bölüm açılamadı", path, index, false });
                         mode = Mode::Result;
-                        return;
                     }
+                    else
+                    {
+                        scripts.StopAll(&scene);
+                        scene = Nebula::Scene{};
+                        currentLevel = -1;
+                        menu.Open(MenuScreen::Main);
+                        mode = Mode::Menu;
+                    }
+                };
+                auto loadFinished = [&]() {
+                    const int index = loading.level;
+                    loading.Finish();
                     currentLevel = index;
-                    audio.PlayMusic("");
-                    progress.lastLevel = project.LevelId(static_cast<size_t>(index));
-                    progress.Save(progressPath);
-                    menu.Close();
-                    mode = Mode::Playing;
+                    if (index >= 0)
+                    {
+                        progress.lastLevel = project.LevelId(static_cast<size_t>(index));
+                        progress.Save(progressPath);
+                        mode = Mode::Playing;
+                    }
+                    else
+                    {
+                        menu.Open(MenuScreen::Main);
+                        mode = Mode::Menu;
+                    }
+                };
+                // Bir yükleme adımı. Adımlar kısa tutulur (en uzunu ilk çizimdeki doku ve gölge hazırlığı, ~3 s); aralarda
+                // pencere mesajları işlenir. Isınma: sahne arkada çizilir, gezegen öbekleri kurulana dek ekran kalkmaz.
+                auto stepLoading = [&](float dt) {
+                    std::string path;
+                    if (loading.level >= 0) path = project.levels[static_cast<size_t>(loading.level)].scene;
+                    else
+                    {
+                        path = project.menu.backgroundScene;
+                        if (path.empty() && !project.levels.empty()) path = project.levels.front().scene;
+                    }
+                    switch (loading.step)
+                    {
+                    case 0:   // ilk kare: ekran görünsün
+                        loading.Advance(0.05f, "Sahne okunuyor");
+                        break;
+                    case 1:
+                    {
+                        std::string e;
+                        staged = Nebula::Scene{};
+                        if (path.empty()) { loadFailed(path, "sahne yok"); return; }
+                        if (!Nebula::SceneSerializer::Load(staged, path, &e)) { loadFailed(path, e); return; }
+                        loading.Advance(0.2f, "Modeller yükleniyor");
+                        break;
+                    }
+                    case 2:
+                        scripts.StopAll(&scene);
+                        scene = std::move(staged);
+                        staged = Nebula::Scene{};
+                        models.Resolve(scene, primitives);
+                        runtime.Reset();
+                        FrameScene(camera, scene, primitives, fx.creaseAngle);
+                        if (loading.level < 0) camera.pitchDeg = 18.0f;
+                        view.Pbr().SetAssetRoot(Paths::ContentRoot());
+                        view.Pbr().BeginWarmUp(scene, primitives);
+                        loading.Advance(0.3f, "Modeller ve dokular hazırlanıyor");
+                        break;
+                    case 3:   // ısınma: aydınlatılmış mesh'ler ve dokular, kare başına ~80 ms
+                    {
+                        const bool done = view.Pbr().WarmUp(0.08);
+                        const size_t n = view.Pbr().WarmUpTotal(), k = view.Pbr().WarmUpDone();
+                        char text[96];
+                        std::snprintf(text, sizeof(text), "Modeller ve dokular hazırlanıyor (%zu / %zu)", k, n);
+                        loading.Advance(n ? 0.3f + 0.3f * float(k) / float(n) : 0.6f, text);
+                        if (!done) return;
+                        loading.Advance(0.6f, "Arazi ve gölgeler hazırlanıyor");
+                        break;
+                    }
+                    case 4:   // metin ekrana çıksın; ilk sahne çizimi sonraki karede
+                        break;
+                    default:
+                    {
+                        ++loading.warmFrames;
+                        if (loading.level >= 0) SceneRuntime::FollowCamera(scene, camera, dt, &runtime.gameplay);
+                        const PlanetRenderer::Stats ps = view.Pbr().PlanetStats();
+                        const size_t total = ps.built + ps.pending;
+                        if (total > 0)
+                        {
+                            char text[96];
+                            std::snprintf(text, sizeof(text), "Arazi hazırlanıyor (%zu / %zu öbek)", ps.built, total);
+                            loading.Advance(0.6f + 0.4f * float(ps.built) / float(total), text);
+                        }
+                        else loading.Advance(0.6f, "Arazi hazırlanıyor");
+                        // Bekleyen öbeklerin yerinde üst öbekleri çizilir (PlanetRenderer): yüzeyde boşluk kalmaz. Bu yüzden
+                        // hepsi beklenmez; %90'ı kurulunca ya da ısınma 8 s'yi geçince oyun başlar.
+                        loading.warmSeconds += dt;
+                        const bool terrainReady = ps.nodes == 0 || ps.pending == 0 || (total > 0 && ps.built * 10 >= total * 9);
+                        if (loading.warmFrames >= 3 && (terrainReady || loading.warmSeconds > 8.0f)) { loadFinished(); return; }
+                        break;
+                    }
+                    }
+                    ++loading.step;
                 };
                 auto finishLevel = [&](bool success, const std::string& detail) {
                     if (currentLevel < 0) return;
@@ -336,7 +431,7 @@ int main(int argc, char** argv)
                 {
                     firstRun = false;
                     if (cl.level >= 0 || !cl.scene.empty()) startLevel(std::max(cl.level, 0));
-                    else { showMenuBackground(); menu.Open(MenuScreen::Main); }
+                    else showMenuBackground();
                 }
                 else
                 {
@@ -427,6 +522,10 @@ int main(int argc, char** argv)
                             finishLevel(g.finished, detail);
                         }
                     }
+                    else if (mode == Mode::Loading)
+                    {
+                        stepLoading(dt);
+                    }
                     else if (mode == Mode::Menu)
                     {
                         // Arka plan: sahne yavaşça döner (simülasyon çalışmaz).
@@ -454,7 +553,7 @@ int main(int argc, char** argv)
                         case MenuAction::PlayLevel: startLevel(r.level); break;
                         case MenuAction::Resume: menu.Close(); mode = Mode::Playing; break;
                         case MenuAction::Restart: startLevel(currentLevel); break;
-                        case MenuAction::MainMenu: showMenuBackground(); menu.Open(MenuScreen::Main); mode = Mode::Menu; break;
+                        case MenuAction::MainMenu: showMenuBackground(); break;
                         case MenuAction::ApplySettings: applySettings(previous); break;
                         case MenuAction::Quit: quit = true; break;
                         default: break;
@@ -480,11 +579,13 @@ int main(int argc, char** argv)
                     vp.showGrid = false;
                     vp.simulationTime = runtime.physics.GetDiagnostics().time;
                     vp.pilot = mode == Mode::Playing ? &runtime.pilot : nullptr;
-                    view.Prepare(renderer, vp);
+                    // Yüklemenin ilk adımlarında sahne çizilmez (yalnız yükleme ekranı); sonra arkada ısınır.
+                    const bool sceneHidden = mode == Mode::Loading && loading.step < 5;
+                    if (!sceneHidden) view.Prepare(renderer, vp);
                     const float* bg = scene.environment.background;
                     const float clear[4] = { SrgbToLinear(bg[0]), SrgbToLinear(bg[1]), SrgbToLinear(bg[2]), 1.0f };
                     post.BeginScene(clear);
-                    view.Draw(renderer, vp);
+                    if (!sceneHidden) view.Draw(renderer, vp);
                     renderer.Flush();
                     post.Finish(postSettings, nullptr);
 
@@ -508,6 +609,7 @@ int main(int argc, char** argv)
                             fg->AddText(ImVec2(io.DisplaySize.x - ts.x - 12.0f * dpiScale, io.DisplaySize.y - ts.y - 10.0f * dpiScale), IM_COL32(200, 210, 230, 170), hint);
                         }
                     }
+                    DrawLoadingScreen(ImGui::GetForegroundDrawList(), io.DisplaySize, loading, project.menu, project.DisplayTitle(), fonts, dpiScale, dt);
                     if (settings.showFps)
                     {
                         char text[32];

@@ -5,10 +5,13 @@
 #endif
 
 #include <algorithm>
+#include <chrono>
+#include <cstdio>
 #include <cstring>
 #include <stdexcept>
 #include <string>
 #include <unordered_map>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -959,7 +962,55 @@ namespace Nebula
     void DirectX11Backend::EndFrame()
     {
 #if defined(_WIN32) && defined(NEBULA_ENABLE_D3D11)
-        g_swapChain->Present(m_vsyncEnabled ? 1 : 0, 0);
+        // Dikey eşitleme bekçisi. İkili GPU'lu dizüstülerde (çizim ayrık GPU'da, ekran tümleşik GPU'da) açılışta dikey
+        // tarama bildirimi kaybolabiliyor; o zaman her eşitlemeli Present sürücünün 2 s'lik zaman aşımıyla döner (ölçüldü:
+        // GTX 950M + HD 530, Windows 11). Art arda iki yavaş sunumdan sonra oturum boyunca eşitlemesiz sunuma geçilir ve
+        // kare süresi ekranın yenileme hızına CPU'da tamamlanır. Flip modelinde eşitlemesiz sunum yırtılmaz (DWM birleştirir).
+        using Clock = std::chrono::steady_clock;
+        auto seconds = [] { return std::chrono::duration<double>(Clock::now().time_since_epoch()).count(); };
+        if (m_vsyncEnabled && !m_vsyncStalled)
+        {
+            const double t0 = seconds();
+            g_swapChain->Present(1, 0);
+            const double t1 = seconds();
+            m_slowPresents = t1 - t0 > 0.5 ? m_slowPresents + 1 : 0;
+            if (m_slowPresents >= 2)
+            {
+                // Önce sunum yolu sıfırlanır (tamponlar yeniden kurulur); iki denemeden sonra eşitlemesiz kipe geçilir.
+                m_slowPresents = 0;
+                if (m_presentRecoveries < 2)
+                {
+                    ++m_presentRecoveries;
+                    std::fprintf(stderr, "[D3D11] Dikey eşitleme takıldı (Present %.2f s): tamponlar yeniden kuruluyor (%d).\n", t1 - t0, m_presentRecoveries);
+                    Resize(m_backBufferWidth, m_backBufferHeight);
+                }
+                else
+                {
+                    m_vsyncStalled = true;
+                    std::fprintf(stderr, "[D3D11] Dikey eşitleme takıldı (Present %.2f s): eşitlemesiz sunum + yenileme hızında bekleme.\n", t1 - t0);
+                }
+            }
+            m_lastPresent = t1;
+        }
+        else if (m_vsyncEnabled)
+        {
+            DEVMODEW mode{};
+            mode.dmSize = sizeof(mode);
+            const DWORD hz = EnumDisplaySettingsW(nullptr, ENUM_CURRENT_SETTINGS, &mode) && mode.dmDisplayFrequency > 1 ? mode.dmDisplayFrequency : 60;
+            const double period = 1.0 / double(hz);
+            const double wake = m_lastPresent + period;
+            for (double now = seconds(); now < wake; now = seconds())
+            {
+                if (wake - now > 0.002) std::this_thread::sleep_for(std::chrono::duration<double>(wake - now - 0.0015));
+            }
+            g_swapChain->Present(0, 0);
+            const double now = seconds();
+            m_lastPresent = now - m_lastPresent > 2.0 * period ? now : m_lastPresent + period;   // geride kalınca yeniden hizala
+        }
+        else
+        {
+            g_swapChain->Present(0, 0);
+        }
 #endif
     }
 
@@ -994,6 +1045,7 @@ namespace Nebula
     void DirectX11Backend::SetVSyncEnabled(bool enabled)
     {
         m_vsyncEnabled = enabled;
+        m_slowPresents = 0;
     }
 
     BackendNativeHandles DirectX11Backend::GetNativeHandles() const

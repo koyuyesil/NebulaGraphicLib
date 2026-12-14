@@ -52,6 +52,11 @@ namespace Nebula
         bool m_initialized = false;
         bool m_antialiasingEnabled = true;
         bool m_vsyncEnabled = true;
+        // Dikey eşitleme bekçisi (EndFrame): eşitlemeli sunum takılırsa eşitlemesiz sunum + yenileme hızında bekleme.
+        bool m_vsyncStalled = false;
+        int m_slowPresents = 0;
+        int m_presentRecoveries = 0;
+        double m_lastPresent = 0.0;   // s (steady_clock)
         uint32_t m_maxSampleCount = 1;
         bool m_supportsDoubles = false;
         uint32_t m_backBufferWidth = 0;
