@@ -33,6 +33,8 @@ namespace NebulaApp
         std::string ResolvePath(const std::string& path) const;
 
         void Prepare(const Nebula::Scene& scene, PrimitiveCache& primitives, const FrameContext& frame, const Vec3& focus);
+        // Ön pozlama değeri (PostProcessChain::Exposure): sonraki Prepare'lerde kare girdisine konur; boşsa E = 1.
+        void SetExposure(std::shared_ptr<Nebula::RenderTarget> exposure) { m_exposure = std::move(exposure); }
         void RenderShadows(Nebula::Renderer& renderer) { m_pbr.RenderShadows(renderer); }
         void Draw(Nebula::Renderer& renderer) { m_pbr.DrawScene(renderer); }
 
@@ -54,6 +56,7 @@ namespace NebulaApp
         size_t WarmUpTotal() const { return m_warm.size(); }
 
     private:
+        std::shared_ptr<Nebula::RenderTarget> m_exposure;   // ön pozlama (SetExposure)
         Nebula::Pbr::MaterialParams ToParams(const Nebula::SurfaceMaterial& material, bool hasUVs);
         void AddFarSlices(const FrameContext& frame, double farthest);
 

@@ -20,6 +20,8 @@
 //  - Sis: üstel sis f = e^(−ρ d) (Real-Time Rendering 4. bs. §14.4).
 //  - Atmosfer (f[40].w = 1): güneş ışığı yüzeye inerken atmosferden geçer (T_güneş; gezegen keserse 0) ve kameraya
 //    gelirken havadan perspektif L·T + L_in uygulanır (AtmosphereShaders.h; Nishita 1993, O'Neil 2005).
+//  - Ön pozlama (f[45].x = 1): çıktı, otomatik pozlamanın E değeriyle çarpılır (t10 / u_Exposure, r = log2 E;
+//    Lagarde & de Rousiers 2014 §5.1). Böylece çok sönük ışıklar (gece şehirleri) HDR hedefte duyarlık kaybetmez.
 //
 // YAKLAŞIK YÖNTEM (kullanıcı onaylı): dolaylı (ortam) ışık, gökyüzü ve zemin renkleri arasında yarıküre ortam ışığıyla
 // verilir (Real-Time Rendering 4. bs. §10.3 "Hemisphere lighting"); ortam aynasal terimi için önceden integrali
@@ -113,6 +115,7 @@ Texture2D TexNormal    : register(t2);
 Texture2D TexOcclusion : register(t3);
 Texture2D TexEmissive  : register(t4);
 Texture2D<float> ShadowMap : register(t8);
+Texture2D ExposureTex : register(t10);
 SamplerState MaterialSampler : register(s1);
 SamplerComparisonState ShadowSampler : register(s2);
 SamplerState MaterialClampSampler : register(s3);
@@ -313,6 +316,7 @@ float4 PSMain(VSOutput input) : SV_TARGET
         float3 atmoIn = AtmoScatter(atmo, f[8].xyz, toP / max(dist, 1e-6f), dist, atmoT);
         color = color * atmoT + atmoIn;
     }
+    if (f[45].x > 0.5f) color *= exp2(ExposureTex.Load(int3(0, 0, 0)).r);
     return float4(color, base.a);
 }
 )hlsl";
@@ -378,6 +382,7 @@ uniform sampler2D u_Tex3; // örtme
 uniform sampler2D u_Tex4; // yayılım
 uniform sampler2D u_Tex5; // ebeveyn öbeğin normal haritası (geomorph)
 uniform sampler2DShadow u_ShadowMap;
+uniform sampler2D u_Exposure;
 out vec4 FragColor;
 
 const float PI = 3.14159265358979;
@@ -567,6 +572,7 @@ void main()
         vec3 atmoIn = AtmoScatter(atmo, u_Frame[8].xyz, toP / max(dist, 1e-6), dist, atmoT);
         color = color * atmoT + atmoIn;
     }
+    if (u_Frame[45].x > 0.5) color *= exp2(texelFetch(u_Exposure, ivec2(0, 0), 0).r);
     FragColor = vec4(color, base.a);
 }
 )glsl";

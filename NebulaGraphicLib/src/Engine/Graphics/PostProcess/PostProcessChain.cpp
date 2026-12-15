@@ -1,6 +1,7 @@
 #include "PostProcessChain.h"
 
 #include <algorithm>
+#include <cmath>
 #include <string>
 
 namespace Nebula
@@ -136,6 +137,81 @@ float4 PSMain(VSOutput i) : SV_TARGET
 }
 )hlsl";
 
+        // ---- Otomatik pozlama (göz uyumu) ----
+        // Ölçüm (pozlama değeri dokusu, 1×1 RGBA32F): r = log2 E (bu karede sahneye uygulanan ön pozlama), g = ölçülen
+        // log2 L, b = geçerli (1). Sahnenin HDR değerleri E ile çarpılmış durumdadır (ön pozlama), gerçek ışıklılık L/E.
+        // 1) LogLum: 1/16 çözünürlük; her texel kendi 16×16 izdüşümünden 4×4 çift doğrusal dokunuşun ortalama
+        //    ışıklılığını alır (önce ortalama, sonra logaritma), log2(L/E) yazar; L = 0 ise −1000 (ölçüme girmez).
+        // 2) Histogram: 64×1, her piksel bir kutu (log2 aralığı [d1.x, d1.y)); bütün LogLum texel'lerini sayar.
+        // 3) Uyum (1×1): yüzdelik penceresindeki kutuların log-ortalaması log2 L̄ (geometrik ortalama: Reinhard ve ark.
+        //    2002, denk. 1; histogram ölçümü: Real-Time Rendering 4. bs. §8.2.1). Log-ortalama küçük ama çok parlak alanlara
+        //    (Güneş diski, itici alevi) dayanıklıdır; histogram aralığının altı (boşluk, ışıksız yer) ölçüme girmez.
+        //    Hedef log2 E = log2(anahtar) − log2 L̄ (Reinhard ve ark. 2002, denk. 2, anahtar a = 0,18),
+        //    [EV_min, EV_max] aralığında. Zamanla uyum üstel: E ← E + (E* − E)(1 − e^{−Δt/τ})
+        //    (Krawczyk, Myszkowski & Seidel 2005, "Perceptual Effects in Real-Time Tone Mapping"; log2 uzayında).
+        const char* HlslLogLum = R"hlsl(
+float4 PSMain(VSOutput i) : SV_TARGET
+{
+    float2 ts = d[0].xy;
+    float3 sum = float3(0, 0, 0);
+    [unroll] for (int y = 0; y < 4; ++y)
+        [unroll] for (int x = 0; x < 4; ++x)
+            sum += Sample0(i.UV + ts * float2(x * 4 - 6, y * 4 - 6));
+    float l = Luma(sum / 16.0f);
+    float e = d[1].x > 0.5f ? exp2(t1.Load(int3(0, 0, 0)).r) : 1.0f;
+    return float4(l > 0.0f ? log2(l / e) : -1000.0f, 0, 0, 1);
+}
+)hlsl";
+
+        const char* HlslHistogram = R"hlsl(
+float4 PSMain(VSOutput i) : SV_TARGET
+{
+    int bin = (int)(i.UV.x * 64.0f);
+    float step = (d[1].y - d[1].x) / 64.0f;
+    float lo = d[1].x + step * bin;
+    float hi = bin == 63 ? 1e30f : lo + step;
+    int w = (int)d[0].x, h = (int)d[0].y;
+    float count = 0.0f;
+    [loop] for (int y = 0; y < h; ++y)
+        [loop] for (int x = 0; x < w; ++x)
+        {
+            float l = t0.Load(int3(x, y, 0)).r;
+            if (l >= lo && l < hi) count += 1.0f;
+        }
+    return float4(count, 0, 0, 1);
+}
+)hlsl";
+
+        const char* HlslAdapt = R"hlsl(
+float4 PSMain(VSOutput i) : SV_TARGET
+{
+    float4 prev = t1.Load(int3(0, 0, 0));
+    float step = (d[0].y - d[0].x) / 64.0f;
+    float total = 0.0f;
+    [loop] for (int b = 0; b < 64; ++b) total += t0.Load(int3(b, 0, 0)).r;
+    if (total < 1.0f) return prev.b > 0.5f ? prev : float4(0, 0, 0, 1);
+    float lowN = total * d[1].x, highN = total * d[1].y;
+    float acc = 0.0f, sumW = 0.0f, sumL = 0.0f;
+    [loop] for (int k = 0; k < 64; ++k)
+    {
+        float c = t0.Load(int3(k, 0, 0)).r;
+        float inside = max(0.0f, min(acc + c, highN) - max(acc, lowN));
+        sumW += inside;
+        sumL += inside * (d[0].x + step * (k + 0.5f));
+        acc += c;
+    }
+    float logL = sumL / max(sumW, 1e-6f);
+    float target = clamp(d[2].x - logL, d[2].y, d[2].z);
+    float logE = target;
+    if (prev.b > 0.5f && d[3].w < 0.5f)
+    {
+        float tau = target > prev.r ? d[3].y : d[3].z;
+        logE = prev.r + (target - prev.r) * (1.0f - exp(-d[3].x / max(tau, 1e-3f)));
+    }
+    return float4(logE, logL, 1, 1);
+}
+)hlsl";
+
         // ---------------- GLSL ----------------
         const char* GlslVertex = R"glsl(#version 330 core
 out vec2 v_UV;
@@ -199,6 +275,69 @@ void main()
     }
     if (u_Data[1].w > 0.5) result = QuadraticThreshold(result, u_Data[1].x, u_Data[1].y);
     FragColor = vec4(max(result, vec3(0.0)), 1.0);
+}
+)glsl";
+
+        const char* GlslLogLum = R"glsl(
+void main()
+{
+    vec2 ts = u_Data[0].xy;
+    vec3 sum = vec3(0.0);
+    for (int y = 0; y < 4; ++y)
+        for (int x = 0; x < 4; ++x)
+            sum += Sample0(v_UV + ts * vec2(float(x * 4 - 6), float(y * 4 - 6)));
+    float l = Luma(sum / 16.0);
+    float e = u_Data[1].x > 0.5 ? exp2(texelFetch(u_Tex1, ivec2(0, 0), 0).r) : 1.0;
+    FragColor = vec4(l > 0.0 ? log2(l / e) : -1000.0, 0.0, 0.0, 1.0);
+}
+)glsl";
+
+        const char* GlslHistogram = R"glsl(
+void main()
+{
+    int bin = int(v_UV.x * 64.0);
+    float stepSize = (u_Data[1].y - u_Data[1].x) / 64.0;
+    float lo = u_Data[1].x + stepSize * float(bin);
+    float hi = bin == 63 ? 1e30 : lo + stepSize;
+    int w = int(u_Data[0].x), h = int(u_Data[0].y);
+    float count = 0.0;
+    for (int y = 0; y < h; ++y)
+        for (int x = 0; x < w; ++x)
+        {
+            float l = texelFetch(u_Tex0, ivec2(x, y), 0).r;
+            if (l >= lo && l < hi) count += 1.0;
+        }
+    FragColor = vec4(count, 0.0, 0.0, 1.0);
+}
+)glsl";
+
+        const char* GlslAdapt = R"glsl(
+void main()
+{
+    vec4 prev = texelFetch(u_Tex1, ivec2(0, 0), 0);
+    float stepSize = (u_Data[0].y - u_Data[0].x) / 64.0;
+    float total = 0.0;
+    for (int b = 0; b < 64; ++b) total += texelFetch(u_Tex0, ivec2(b, 0), 0).r;
+    if (total < 1.0) { FragColor = prev.b > 0.5 ? prev : vec4(0.0, 0.0, 0.0, 1.0); return; }
+    float lowN = total * u_Data[1].x, highN = total * u_Data[1].y;
+    float acc = 0.0, sumW = 0.0, sumL = 0.0;
+    for (int k = 0; k < 64; ++k)
+    {
+        float c = texelFetch(u_Tex0, ivec2(k, 0), 0).r;
+        float inside = max(0.0, min(acc + c, highN) - max(acc, lowN));
+        sumW += inside;
+        sumL += inside * (u_Data[0].x + stepSize * (float(k) + 0.5));
+        acc += c;
+    }
+    float logL = sumL / max(sumW, 1e-6);
+    float target = clamp(u_Data[2].x - logL, u_Data[2].y, u_Data[2].z);
+    float logE = target;
+    if (prev.b > 0.5 && u_Data[3].w < 0.5)
+    {
+        float tau = target > prev.r ? u_Data[3].y : u_Data[3].z;
+        logE = prev.r + (target - prev.r) * (1.0 - exp(-u_Data[3].x / max(tau, 1e-3)));
+    }
+    FragColor = vec4(logE, logL, 1.0, 1.0);
 }
 )glsl";
 
@@ -291,6 +430,9 @@ void main()
         m_downsampleShader = renderer.CreateShader(MakeShader(backend, HlslDownsample, GlslDownsample, "Bloom Downsample (13-tap)"));
         m_upsampleShader = renderer.CreateShader(MakeShader(backend, HlslUpsample, GlslUpsample, "Bloom Upsample (tent)"));
         m_compositeShader = renderer.CreateShader(MakeShader(backend, HlslComposite, GlslComposite, "Composite + Tonemap"));
+        m_logLumShader = renderer.CreateShader(MakeShader(backend, HlslLogLum, GlslLogLum, "Exposure Log Luminance"));
+        m_histogramShader = renderer.CreateShader(MakeShader(backend, HlslHistogram, GlslHistogram, "Exposure Histogram"));
+        m_adaptShader = renderer.CreateShader(MakeShader(backend, HlslAdapt, GlslAdapt, "Exposure Adaptation"));
     }
 
     void PostProcessChain::Resize(uint32_t width, uint32_t height, uint32_t sampleCount)
@@ -342,6 +484,38 @@ void main()
             d.debugName = "Bloom Level " + std::to_string(level);
             m_bloomLevels.push_back(m_renderer->CreateRenderTarget(d));
         }
+
+        // Pozlama ölçümü: 1/16 ışıklılık, 64 kutulu histogram, iki 1×1 değer (biri okunurken öteki yazılır).
+        RenderTargetDescription lum{};
+        lum.width = std::max(1u, width / 16);
+        lum.height = std::max(1u, height / 16);
+        lum.format = TextureFormat::RGBA32F;
+        lum.debugName = "Exposure LogLum";
+        m_logLum = m_renderer->CreateRenderTarget(lum);
+        RenderTargetDescription hist{};
+        hist.width = 64;
+        hist.height = 1;
+        hist.format = TextureFormat::RGBA32F;
+        hist.debugName = "Exposure Histogram";
+        m_histogram = m_renderer->CreateRenderTarget(hist);
+        if (!m_exposure[0])
+        {
+            for (int k = 0; k < 2; ++k)
+            {
+                RenderTargetDescription e{};
+                e.width = 1;
+                e.height = 1;
+                e.format = TextureFormat::RGBA32F;
+                e.debugName = "Exposure Value";
+                m_exposure[k] = m_renderer->CreateRenderTarget(e);
+            }
+            m_exposureReset = true;
+        }
+    }
+
+    std::shared_ptr<RenderTarget> PostProcessChain::Exposure(const PostProcessSettings& settings) const
+    {
+        return settings.autoExposure && !m_exposureReset ? m_exposure[m_exposureIndex] : nullptr;
     }
 
     void PostProcessChain::Shutdown()
@@ -352,6 +526,13 @@ void main()
         m_downsampleShader.reset();
         m_upsampleShader.reset();
         m_compositeShader.reset();
+        m_logLumShader.reset();
+        m_histogramShader.reset();
+        m_adaptShader.reset();
+        m_logLum.reset();
+        m_histogram.reset();
+        m_exposure[0].reset();
+        m_exposure[1].reset();
         m_renderer = nullptr;
     }
 
@@ -406,6 +587,50 @@ void main()
                 m_renderer->BeginRenderPass(m_bloomLevels[i - 1], nullptr, false);
                 m_renderer->DrawFullscreen(pass);
             }
+        }
+
+        // Otomatik pozlama: bu karenin sahnesinden ölç, bir sonraki karenin ön pozlamasını yaz.
+        if (settings.autoExposure && m_logLum)
+        {
+            const bool usedTexture = !m_exposureReset;
+            const auto& current = m_exposure[m_exposureIndex];
+            const auto& next = m_exposure[1 - m_exposureIndex];
+            const auto& srcDesc = source->GetDescription();
+            FullscreenPass lum;
+            lum.shader = m_logLumShader;
+            lum.inputs[0] = source;
+            lum.inputs[1] = current;
+            SetVec4(lum.constants, 0, 1.0f / srcDesc.width, 1.0f / srcDesc.height, 0.0f, 0.0f);
+            SetVec4(lum.constants, 1, usedTexture ? 1.0f : 0.0f, 0.0f, 0.0f, 0.0f);
+            m_renderer->BeginRenderPass(m_logLum, nullptr, false);
+            m_renderer->DrawFullscreen(lum);
+
+            const auto& lumDesc = m_logLum->GetDescription();
+            FullscreenPass hist;
+            hist.shader = m_histogramShader;
+            hist.inputs[0] = m_logLum;
+            SetVec4(hist.constants, 0, float(lumDesc.width), float(lumDesc.height), 0.0f, 0.0f);
+            SetVec4(hist.constants, 1, settings.exposureMinLog2, settings.exposureMaxLog2, 0.0f, 0.0f);
+            m_renderer->BeginRenderPass(m_histogram, nullptr, false);
+            m_renderer->DrawFullscreen(hist);
+
+            FullscreenPass adapt;
+            adapt.shader = m_adaptShader;
+            adapt.inputs[0] = m_histogram;
+            adapt.inputs[1] = current;
+            SetVec4(adapt.constants, 0, settings.exposureMinLog2, settings.exposureMaxLog2, 0.0f, 0.0f);
+            SetVec4(adapt.constants, 1, settings.exposureLowPercent, settings.exposureHighPercent, 0.0f, 0.0f);
+            SetVec4(adapt.constants, 2, std::log2(std::max(settings.exposureKey, 1e-6f)), settings.exposureMinEV, settings.exposureMaxEV, 0.0f);
+            SetVec4(adapt.constants, 3, std::max(settings.deltaTime, 0.0f), settings.adaptationBrighten, settings.adaptationDarken,
+                usedTexture ? 0.0f : 1.0f);
+            m_renderer->BeginRenderPass(next, nullptr, false);
+            m_renderer->DrawFullscreen(adapt);
+            m_exposureIndex = 1 - m_exposureIndex;
+            m_exposureReset = false;
+        }
+        else
+        {
+            m_exposureReset = true;
         }
 
         // 4) Birleştir + ton eşle + sRGB -> back buffer

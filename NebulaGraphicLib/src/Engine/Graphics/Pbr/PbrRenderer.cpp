@@ -399,10 +399,17 @@ namespace Nebula::Pbr
             frame.atmosphere = m_atmosphereTable;
         }
 
+        // Ön pozlama (otomatik pozlama açıkken): ışık veren bütün çizimler E ile çarpar (45.x bayrağı, t10).
+        frame.exposure = m_frame.exposure;
+        SetVec4(frame.data, 45, m_frame.exposure ? 1.0f : 0.0f, 0.0f, 0.0f, 0.0f);
+        renderer.SetFrameConstants(frame);   // yıldızlar ve gökyüzü pozlama dokusunu kare sabitlerinden okur
+
         // Gök küresi: yıldızlar sonsuz uzaklıkta; her şeyden önce, derinliksiz ve toplamalı çizilir (StarField.h).
         if (m_frame.stars.enabled)
         {
-            m_stars.Draw(renderer, m_frame.stars);
+            StarSettings stars = m_frame.stars;
+            stars.preExposed = m_frame.exposure != nullptr;
+            m_stars.Draw(renderer, stars);
             m_stats.stars = m_stars.Count();
         }
 
@@ -414,6 +421,7 @@ namespace Nebula::Pbr
             FullscreenPass pass;
             pass.shader = m_skyShader;
             pass.texture = m_atmosphereTable;
+            pass.inputs[0] = m_frame.exposure;
             double inv[16];
             if (InvertMatrix(m_frame.viewProjection, inv))
             {
@@ -429,6 +437,7 @@ namespace Nebula::Pbr
                 for (int i = 0; i < 5; ++i) SetVec4(pass.constants.data, 5 + i, atmoVec[i][0], atmoVec[i][1], atmoVec[i][2], atmoVec[i][3]);
                 SetVec4(pass.constants.data, 10, dir[0], dir[1], dir[2], 0.0f);
                 SetVec4(pass.constants.data, 11, frame.data[40], frame.data[41], frame.data[42], 0.0f);
+                SetVec4(pass.constants.data, 12, m_frame.exposure ? 1.0f : 0.0f, 0.0f, 0.0f, 0.0f);
                 for (int mode = 0; mode < 2; ++mode)
                 {
                     SetVec4(pass.constants.data, 4, m_frame.cameraPosition[0], m_frame.cameraPosition[1], m_frame.cameraPosition[2], float(mode));

@@ -37,7 +37,22 @@ namespace Nebula
         float bloomRadius = 1.0f;      // yukarı örnekleme çadır filtresinin yarıçapı (kaynak texel cinsinden)
         int bloomMaxLevels = 6;        // aşağı örnekleme zincirinin en fazla kademe sayısı
         ToneMapper toneMapper = ToneMapper::AcesFitted;
-        float exposure = 1.0f;
+        float exposure = 1.0f;         // el ile pozlama (otomatik pozlamada üstüne çarpan: pozlama dengelemesi)
+
+        // Otomatik pozlama (göz uyumu): histogram ölçümü + üstel uyum (PostProcessChain.cpp). Açıkken sahne ön
+        // pozlamalıdır: ışık veren shader'lar çıktıyı Exposure() dokusundaki E ile çarpar (Lagarde & de Rousiers 2014,
+        // "Moving Frostbite to PBR" §5.1); kaplamalar (çizgiler, işaretler) çarpılmaz, ekranda sabit kalır.
+        bool autoExposure = false;
+        float exposureKey = 0.18f;           // orta gri (Reinhard ve ark. 2002)
+        float exposureMinLog2 = -26.0f;      // histogram aralığı, log2 ışıklılık (altı ölçüme girmez: boşluk, ışıksız yer)
+        float exposureMaxLog2 = 6.0f;
+        float exposureLowPercent = 0.0f;     // yüzdelik penceresi (varsayılan: aralıktaki bütün pikseller)
+        float exposureHighPercent = 1.0f;
+        float exposureMinEV = -4.0f;         // log2 E sınırları
+        float exposureMaxEV = 18.0f;         // ≈ gece kent ışığının orta griye çıktığı pozlama (karanlık uyumun sınırı)
+        float adaptationBrighten = 1.5f;     // s: karanlığa uyum (pozlama artar)
+        float adaptationDarken = 0.4f;       // s: aydınlığa uyum (pozlama azalır)
+        float deltaTime = 0.0f;              // s: bu karenin süresi
     };
 
     class PostProcessChain
@@ -54,6 +69,10 @@ namespace Nebula
         // Düzenleyicinin sahne penceresi için output, görüntü alanı boyutunda tek örnekli RGBA8 bir hedeftir.
         void Finish(const PostProcessSettings& settings, const std::shared_ptr<RenderTarget>& output = nullptr);
 
+        // Bu karenin ön pozlama değeri (1×1 RGBA32F, r = log2 E); otomatik pozlama kapalıysa ya da henüz ölçülmediyse boş.
+        // Sahne çizimi bunu okur (FrameConstants::exposure); Finish bir sonraki karenin değerini öteki hedefe yazar.
+        std::shared_ptr<RenderTarget> Exposure(const PostProcessSettings& settings) const;
+
         uint32_t GetSampleCount() const { return m_sampleCount; }
         size_t GetBloomLevelCount() const { return m_bloomLevels.size(); }
 
@@ -62,6 +81,14 @@ namespace Nebula
         std::shared_ptr<Shader> m_downsampleShader;
         std::shared_ptr<Shader> m_upsampleShader;
         std::shared_ptr<Shader> m_compositeShader;
+        std::shared_ptr<Shader> m_logLumShader;
+        std::shared_ptr<Shader> m_histogramShader;
+        std::shared_ptr<Shader> m_adaptShader;
+        std::shared_ptr<RenderTarget> m_logLum;
+        std::shared_ptr<RenderTarget> m_histogram;
+        std::shared_ptr<RenderTarget> m_exposure[2];
+        int m_exposureIndex = 0;
+        bool m_exposureReset = true;
 
         std::shared_ptr<RenderTarget> m_scene;          // MSAA olabilir, derinlikli
         std::shared_ptr<RenderTarget> m_sceneResolved;  // tek örnekli (yalnızca MSAA varsa)

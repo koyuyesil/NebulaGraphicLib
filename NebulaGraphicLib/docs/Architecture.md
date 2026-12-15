@@ -562,6 +562,10 @@ Engine/Graphics/Pbr/AtmosphereShaders.h  tek saçılma (Nishita 1993) HLSL/GLSL 
                               geçirgenliği, yıldızlardan sonra tam ekran gökyüzü (Multiply T + Additive L_in; O'Neil 2005).
                               Güneş geçirgenliği tablosu (Bruneton 2008) PbrRenderer'da CPU'da bir kez hesaplanır, kare dokusu
                               t9 / u_AtmoLut. PbrSceneRenderer kameraya en yakın atmosferli cismi seçer (kare sabitleri 40..44)
+Engine/Graphics/PostProcess  otomatik pozlama (SceneEnvironment.autoExposure): LogLum (1/16) → 64 kutulu histogram → uyum
+                              (1×1 RGBA32F, ping-pong). Sonuç log2 E ön pozlama olarak kare dokusu t10 / u_Exposure; PBR yüzeyi
+                              (kare sabiti 45.x), yıldızlar ve gökyüzü çarpar. Oyuncu/düzenleyici PostProcessChain::Exposure →
+                              PbrSceneRenderer::SetExposure ile bağlar
 Engine/Core/ComputeBackend.h   Cpu | Gpu seçimi (Scene ve Physics ortak kullanır)
 Engine/Simulation/GpuGravity   fp64 compute (D3D11 cs_5_0 + GL 4.3); 1/√x Newton–Raphson ile çift duyarlıkta
 Runtime/Scene/GpuComputeBinding  GPU hesaplayıcısını grafik cihazının ömrüne bağlar (oyuncu ve düzenleyici)

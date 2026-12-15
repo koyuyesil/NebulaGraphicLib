@@ -147,6 +147,7 @@ namespace Nebula
             switch (format)
             {
             case TextureFormat::RGBA16F: return GL_RGBA16F;
+            case TextureFormat::RGBA32F: return GL_RGBA32F;
             case TextureFormat::RGBA8_SRGB: return GL_SRGB8_ALPHA8;
             case TextureFormat::Depth32F: return GL_DEPTH_COMPONENT32F;
             default: return GL_RGBA8;
@@ -396,7 +397,7 @@ namespace Nebula
             glGenTextures(1, &resource->colorTexture);
             glBindTexture(GL_TEXTURE_2D, resource->colorTexture);
             glTexImage2D(GL_TEXTURE_2D, 0, static_cast<GLint>(internalFormat), w, h, 0, GL_RGBA,
-                description.format == TextureFormat::RGBA16F ? GL_HALF_FLOAT : GL_UNSIGNED_BYTE, nullptr);
+                description.format == TextureFormat::RGBA32F ? GL_FLOAT : description.format == TextureFormat::RGBA16F ? GL_HALF_FLOAT : GL_UNSIGNED_BYTE, nullptr);
             glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
             glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
             glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
@@ -769,6 +770,14 @@ namespace Nebula
             glActiveTexture(GL_TEXTURE0 + AtmosphereSlot);
             glBindTexture(GL_TEXTURE_2D, m_frame.atmosphere
                 ? std::static_pointer_cast<OpenGLTextureResource>(m_frame.atmosphere->GetNativeResource())->texture : 0);
+            GLuint exposureTexture = 0;
+            if (m_frame.exposure)
+            {
+                const auto rt = std::static_pointer_cast<OpenGLRenderTargetResource>(m_frame.exposure->GetNativeResource());
+                if (rt->framebuffer != m_currentFramebuffer) exposureTexture = rt->colorTexture;
+            }
+            glActiveTexture(GL_TEXTURE0 + ExposureSlot);
+            glBindTexture(GL_TEXTURE_2D, exposureTexture);
             glActiveTexture(GL_TEXTURE0);
         }
 #endif
@@ -972,7 +981,7 @@ namespace Nebula
         glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
         glTexImage2D(GL_TEXTURE_2D, 0, static_cast<GLint>(ToInternalFormat(description.format)),
             static_cast<int>(description.width), static_cast<int>(description.height), 0,
-            GL_RGBA, description.format == TextureFormat::RGBA16F ? GL_HALF_FLOAT : GL_UNSIGNED_BYTE,
+            GL_RGBA, description.format == TextureFormat::RGBA32F ? GL_FLOAT : description.format == TextureFormat::RGBA16F ? GL_HALF_FLOAT : GL_UNSIGNED_BYTE,
             description.pixels.empty() ? nullptr : description.pixels.data());
         if (mips) glGenerateMipmap(GL_TEXTURE_2D);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, mips ? GL_LINEAR_MIPMAP_LINEAR : GL_LINEAR);
@@ -1019,6 +1028,8 @@ namespace Nebula
         if (shadowLocation >= 0) glUniform1i(shadowLocation, static_cast<GLint>(ShadowMapSlot));
         const GLint atmosphereLocation = glGetUniformLocation(resource->program, "u_AtmoLut");
         if (atmosphereLocation >= 0) glUniform1i(atmosphereLocation, static_cast<GLint>(AtmosphereSlot));
+        const GLint exposureLocation = glGetUniformLocation(resource->program, "u_Exposure");
+        if (exposureLocation >= 0) glUniform1i(exposureLocation, static_cast<GLint>(ExposureSlot));
         resource->frameLocation = glGetUniformLocation(resource->program, "u_Frame");
         glUseProgram(0);
 #endif

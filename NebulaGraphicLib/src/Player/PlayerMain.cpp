@@ -566,6 +566,10 @@ int main(int argc, char** argv)
                     postSettings.bloomThreshold = 1.0f;   // HDR: yalnız gerçekten parlak yüzeyler (ışık, yayıcı) parlar
                     postSettings.bloomIntensity = 0.8f;
                     postSettings.exposure = settings.exposure;
+                    postSettings.autoExposure = scene.environment.autoExposure;
+                    postSettings.exposureKey = scene.environment.exposureKey;
+                    postSettings.deltaTime = dt;
+                    view.Pbr().SetExposure(post.Exposure(postSettings));
                     const float aspect = static_cast<float>(width) / static_cast<float>(std::max(1u, height));
                     const float radius = SceneView::SceneRadius(scene, primitives, fx.creaseAngle);
                     SceneViewParams vp;

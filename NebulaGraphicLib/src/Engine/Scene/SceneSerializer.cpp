@@ -232,6 +232,7 @@ namespace Nebula
         o << "  fog " << Number(env.fogDensity) << " " << Number(env.fogColor[0]) << " " << Number(env.fogColor[1]) << " " << Number(env.fogColor[2]) << "\n";
         o << "  stars " << env.stars << " " << Number(env.starExposureEV) << " " << Number(env.starPoleRaDeg) << " " << Number(env.starPoleDecDeg) << " "
           << Number(env.starLatitudeDeg) << " " << Number(env.starLocalAngleDeg) << " " << QuoteText(env.starCatalog) << "\n";
+        if (env.autoExposure) o << "  autoExposure " << Number(env.exposureKey) << "\n";
         if (!env.gravityFrame.empty()) o << "  gravityFrame " << QuoteText(env.gravityFrame) << "\n";
         if (env.celestialFrame)
         {
@@ -518,6 +519,7 @@ namespace Nebula
                     ok = static_cast<bool>(in >> env.stars >> env.starExposureEV >> env.starPoleRaDeg >> env.starPoleDecDeg >> env.starLatitudeDeg >> env.starLocalAngleDeg);
                     ok = ok && ReadQuotedText(in, env.starCatalog);
                 }
+                else if (key == "autoExposure") { env.autoExposure = true; ok = static_cast<bool>(in >> env.exposureKey); }
                 else if (key == "gravityFrame") ok = ReadQuotedText(in, env.gravityFrame);
                 else if (key == "celestialFrame")
                 {

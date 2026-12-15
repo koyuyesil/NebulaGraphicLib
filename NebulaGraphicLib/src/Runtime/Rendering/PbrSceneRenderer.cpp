@@ -172,6 +172,7 @@ namespace NebulaApp
         input.origin[0] = frame.origin.x; input.origin[1] = frame.origin.y; input.origin[2] = frame.origin.z;
         input.time = frame.time;
         input.lighting = LightingFrom(scene.environment);
+        input.exposure = m_exposure;
 
         // Atmosfer (AtmosphereComponent): kameraya en yakın atmosferli cisim; kutup cismin +Y ekseni.
         {

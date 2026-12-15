@@ -32,9 +32,16 @@ VSOutput VSMain(VSInput input)
     return o;
 }
 )hlsl";
+        // Ön pozlama (d[4].y = 1): kare dokusu t10 / u_Exposure, r = log2 E (PbrShaders.h ile aynı).
         const char* StarPixelHLSL = R"hlsl(
+cbuffer DrawData : register(b0) { float4 d[16]; };
+Texture2D ExposureTex : register(t10);
 struct VSOutput { float4 Position : SV_POSITION; float3 Color : COLOR; };
-float4 PSMain(VSOutput input) : SV_TARGET { return float4(input.Color, 1.0f); }
+float4 PSMain(VSOutput input) : SV_TARGET
+{
+    float e = d[4].y > 0.5f ? exp2(ExposureTex.Load(int3(0, 0, 0)).r) : 1.0f;
+    return float4(input.Color * e, 1.0f);
+}
 )hlsl";
         const char* StarVertexGLSL = R"glsl(#version 330 core
 layout(location = 0) in vec3 a_Position;
@@ -53,7 +60,13 @@ void main()
         const char* StarFragmentGLSL = R"glsl(#version 330 core
 in vec3 v_Color;
 out vec4 o_Color;
-void main() { o_Color = vec4(v_Color, 1.0); }
+uniform vec4 u_Data[16];
+uniform sampler2D u_Exposure;
+void main()
+{
+    float e = u_Data[4].y > 0.5 ? exp2(texelFetch(u_Exposure, ivec2(0, 0), 0).r) : 1.0;
+    o_Color = vec4(v_Color * e, 1.0);
+}
 )glsl";
 
         // Wyman, Sloan & Shirley 2013, "Simple Analytic Approximations to the CIE XYZ Color Matching Functions",
@@ -212,6 +225,7 @@ void main() { o_Color = vec4(v_Color, 1.0); }
         command.material = m_material;
         std::memcpy(command.constants.data.data(), m, sizeof(m));
         command.constants.data[16] = static_cast<float>(scale);
+        command.constants.data[17] = s.preExposed ? 1.0f : 0.0f;
         command.state = { DepthMode::Disabled, BlendMode::Additive, false, CullMode::None };
         renderer.Submit(std::move(command));
         renderer.Flush();

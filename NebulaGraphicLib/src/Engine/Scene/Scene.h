@@ -360,6 +360,10 @@ namespace Nebula
         float starLatitudeDeg = 0.0f;                      // gözlemcinin enlemi
         float starLocalAngleDeg = 0.0f;                    // yerel meridyenin kutup düğümünden açısı (yerel yıldız zamanı)
         std::string starCatalog = "Assets/Sky/bsc5_stars.csv";
+        // Otomatik pozlama (göz uyumu; PostProcessChain): sahnenin ışıklılığına göre pozlama kendiliğinden ayarlanır.
+        // Gece şehir ışıkları gibi gündüzden 10⁵ kat sönük kaynaklar ancak böyle görünür. exposureKey: orta gri.
+        bool autoExposure = false;
+        float exposureKey = 0.18f;
 
         // Fizik
         SimulationMode mode = SimulationMode::Physics;

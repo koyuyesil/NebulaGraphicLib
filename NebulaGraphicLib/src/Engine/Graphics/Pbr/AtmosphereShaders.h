@@ -102,7 +102,9 @@ float3 AtmoSunTransmittance(Atmo A, float3 p)
     float b = A.a;
     float r = b + h;
     float mu = dot(up, A.sunDir);
-    if (mu < 0.0 && r * r * mu * mu < h * (2.0 * b + h)) return float3(0.0, 0.0, 0.0);   // ışın gezegene çarpar
+    // Işın gezegene çarpar ⇔ μ < 0 ve r²μ² ≥ r² − b² = h(2b + h) (ışın–küre ayırtacı ≥ 0; Bruneton 2017,
+    // RayIntersectsGround).
+    if (mu < 0.0 && r * r * mu * mu >= h * (2.0 * b + h)) return float3(0.0, 0.0, 0.0);
     float ht = A.top - b;
     float H = sqrt(ht * (2.0 * b + ht));
     float rho = sqrt(h * (2.0 * b + h));
@@ -197,7 +199,8 @@ Atmo AtmoLoad(float4 a0, float4 a1, float4 a2, float4 a3, float4 a4, float3 sunD
 
     // Gökyüzü geçişi (tam ekran). Çizim sabitleri:
     //   0..3 köşe ışınları (çizim uzayı, birim olmayan; NDC (−1,−1), (1,−1), (−1,1), (1,1)), 4 = kamera, w = kip
-    //   (0: geçirgenlik, Multiply ile; 1: içe saçılma, Additive ile), 5..9 atmosfer (A0..A4), 10 güneş yönü, 11 ışınım.
+    //   (0: geçirgenlik, Multiply ile; 1: içe saçılma, Additive ile), 5..9 atmosfer (A0..A4), 10 güneş yönü, 11 ışınım,
+    //   12.x = ön pozlama var (girdi 0: pozlama değeri, r = log2 E; içe saçılma E ile çarpılır, geçirgenlik çarpılmaz).
     inline ShaderDescription CreateAtmosphereSkyShader(bool hlsl)
     {
         ShaderDescription d;
@@ -208,6 +211,7 @@ Atmo AtmoLoad(float4 a0, float4 a1, float4 a2, float4 a3, float4 a4, float3 sunD
             d.language = ShaderLanguage::HLSL;
             const std::string common = R"hlsl(
 cbuffer DrawData : register(b0) { float4 d[16]; };
+Texture2D t0 : register(t0);
 struct VSOutput { float4 Position : SV_POSITION; float2 UV : TEXCOORD0; };
 VSOutput VSMain(uint id : SV_VertexID)
 {
@@ -231,6 +235,7 @@ float4 PSMain(VSOutput input) : SV_TARGET
     Atmo A = AtmoLoad(d[5], d[6], d[7], d[8], d[9], normalize(d[10].xyz), d[11].rgb);
     float3 T;
     float3 L = AtmoScatter(A, d[4].xyz, dir, AtmoGroundDistance(A, d[4].xyz, dir), T);
+    if (d[12].x > 0.5f) L *= exp2(t0.Load(int3(0, 0, 0)).r);
     return d[4].w < 0.5f ? float4(T, 1.0f) : float4(L, 1.0f);
 }
 )hlsl";
@@ -252,6 +257,7 @@ in vec2 v_UV;
 out vec4 FragColor;
 uniform vec4 u_Data[16];
 uniform sampler2D u_Tex2;
+uniform sampler2D u_Tex0;
 #define ATMO_LUT(uv) textureLod(u_Tex2, uv, 0.0).rgb
 )glsl" + AtmosphereLibrarySource() + R"glsl(
 void main()
@@ -263,6 +269,7 @@ void main()
     Atmo A = AtmoLoad(u_Data[5], u_Data[6], u_Data[7], u_Data[8], u_Data[9], normalize(u_Data[10].xyz), u_Data[11].rgb);
     vec3 T;
     vec3 L = AtmoScatter(A, u_Data[4].xyz, dir, AtmoGroundDistance(A, u_Data[4].xyz, dir), T);
+    if (u_Data[12].x > 0.5) L *= exp2(texelFetch(u_Tex0, ivec2(0, 0), 0).r);
     FragColor = u_Data[4].w < 0.5 ? vec4(T, 1.0) : vec4(L, 1.0);
 }
 )glsl";

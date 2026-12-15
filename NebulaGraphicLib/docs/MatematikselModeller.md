@@ -159,6 +159,11 @@ Sık geçen kaynakların kısaltmaları:
 | Rayleigh ve Cornette–Shanks faz işlevleri | `Engine/Graphics/Pbr/AtmosphereShaders.h` | Rayleigh 1871; Cornette & Shanks 1992 | |
 | Dünya atmosfer katsayıları (βR, βM, H_R, H_M, g) | `Engine/Scene/Scene.h` (AtmosphereComponent) | Bruneton 2017 başvuru uygulaması; Hillaire 2020 | |
 | Güneş geçirgenliği tablosu T(r, μ) | `Engine/Graphics/Pbr/PbrRenderer.cpp` (ComputeTransmittanceTable), `AtmosphereShaders.h` | Bruneton & Neyret 2008; Bruneton 2017 eşlemesi | yaklaşık (onaylı): elipsoit, yüksekliği korunarak ekvator yarıçaplı küreye taşınır |
+| Gezegen gölgesi: güneş ışını yere çarpar ⇔ μ < 0 ve r²μ² ≥ r² − R² | `Engine/Graphics/Pbr/AtmosphereShaders.h` (AtmoSunTransmittance) | Bruneton 2017, RayIntersectsGround | |
+| Otomatik pozlama: log ışıklılık histogramı, log-ortalama L̄, E = a/L̄ | `Engine/Graphics/PostProcess/PostProcessChain.cpp` | Reinhard ve ark. 2002, denk. 1–2; RTR 4. bs. §8.2.1 | |
+| Göz uyumu (üstel, aydınlanma/kararma zaman sabitleri ayrı) | `Engine/Graphics/PostProcess/PostProcessChain.cpp` | Krawczyk, Myszkowski & Seidel 2005 | |
+| Ön pozlama (ışık veren çizimler E ile çarpar; HDR hedefte aralık korunur) | `Engine/Graphics/Pbr/PbrShaders.h`, `StarField.cpp`, `AtmosphereShaders.h` | Lagarde & de Rousiers 2014, "Moving Frostbite to PBR" §5.1 | |
+| Dünya gece ışıkları: ışınım L = 2·10⁻³ W/(m²·sr) × doku değeri; motor birimi L·I☉/1361 | `tools/prepare_earth_maps.py`, `Editor/ScenePresets.cpp` | NASA Black Marble 2016 (Román ve ark. 2018); Elvidge ve ark. 2017 (VIIRS DNB); Kopp & Lean 2011 | yaklaşık: renkli JPEG'den taban katman çıkarılarak (R₀ = sRGB 48) doğrusal ölçek |
 | Kararlı ışın–küre kesişimi | `Engine/Graphics/Pbr/AtmosphereShaders.h` | Haines ve ark. 2019, *Ray Tracing Gems* böl. 7 | |
 | Tam ekran ışın yönü (ters görüş × izdüşüm) | `Engine/Graphics/Pbr/PbrRenderer.cpp` | RTR 4. bs. §4.7 | |
 | Yıldız kataloğu | `Engine/Graphics/Pbr/StarField.h` | Yale Bright Star Catalogue 5. bs. (Hoffleit & Warren 1991) | |

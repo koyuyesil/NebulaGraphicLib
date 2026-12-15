@@ -19,6 +19,7 @@
 //   16+2i nokta ışık i: xyz konum, w = menzil;  17+2i: doğrusal rgb × şiddet   (en çok 8)
 //   40..44 atmosfer (AtmosphereShaders.h): merkez + açık, (a, b, üst yarıçap, H_R), (H_M, g, βM saçılma, βM sönüm),
 //          βR, kutup ekseni
+//   45     x = ön pozlama açık (t10 / u_Exposure: r = log2 E)
 
 #include "../Renderer/Renderer.h"
 #include "StarField.h"
@@ -132,6 +133,7 @@ namespace Nebula::Pbr
         std::vector<PointLight> pointLights;
         StarSettings stars;                          // gök küresi yıldızları (uzak bölmeden önce çizilir)
         AtmosphereSettings atmosphere;               // yıldızlardan sonra gökyüzü geçişi + yüzeylerde havadan perspektif
+        std::shared_ptr<RenderTarget> exposure;      // ön pozlama (PostProcessChain::Exposure); boşsa E = 1
     };
 
     struct FrameStats

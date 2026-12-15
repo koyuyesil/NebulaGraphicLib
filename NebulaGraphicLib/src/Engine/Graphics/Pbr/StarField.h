@@ -35,6 +35,7 @@ namespace Nebula::Pbr
         float sunIrradiance = 3.0f;       // sahnedeki Güneş ışınımının ışıklılık (Y) bileşeni, doğrusal
         float pixelSolidAngle = 1e-6f;    // sr: (2·tan(fovY/2) / yükseklik_px)²
         float viewProjection[16] = {};    // izdüşüm × (yalnız dönme) görüş, sütun ana
+        bool preExposed = false;          // kare dokusundaki ön pozlama uygulanır (PbrRenderer doldurur)
     };
 
     struct StarRecord { float raDeg, decDeg, vmag, bv; };

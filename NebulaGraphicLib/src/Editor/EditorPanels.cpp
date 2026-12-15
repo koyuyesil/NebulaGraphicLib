@@ -975,6 +975,11 @@ namespace NebulaApp
             ImGui::SliderFloat("Sis yoğunluğu", &env.fogDensity, 0.0f, 0.5f, "%.3f /m", ImGuiSliderFlags_Logarithmic);
             if (env.fogDensity > 0.0f) { ImGui::SameLine(); ImGui::ColorEdit3("##fog", env.fogColor, ImGuiColorEditFlags_NoInputs); }
             HelpMarker("Üstel sis: görünürlük = e^(−ρ d) (Real-Time Rendering 4. bs. §14.4).");
+            ImGui::Checkbox("Otomatik pozlama", &env.autoExposure);
+            HelpMarker("Göz uyumu: sahnenin ışıklılık histogramının log-ortalamasından (boşluk ve ışıksız yer dışarıda)\n"
+                "pozlama E = anahtar / L̄ (Reinhard 2002), üstel uyumla (Krawczyk 2005). Işık veren çizimler E ile\n"
+                "çarpılır (ön pozlama, Frostbite 2014); çizgi ve işaretler etkilenmez. Gece şehir ışıkları için gerekir.");
+            if (env.autoExposure) ImGui::SliderFloat("Anahtar (orta gri)", &env.exposureKey, 0.02f, 1.0f, "%.3f", ImGuiSliderFlags_Logarithmic);
             ImGui::Checkbox("Yıldızlı gök", &env.stars);
             HelpMarker("Yale Parlak Yıldız Kataloğu (9096 yıldız, J2000). Parlaklık 10^(−0,4 m), Güneş'e (V = −26,74) göre\n"
                 "kalibre; renk B−V → sıcaklık → Planck × CIE 1931. Konum: dönme kutbu + enlem + yerel açı ile ufuk sistemine.\n"

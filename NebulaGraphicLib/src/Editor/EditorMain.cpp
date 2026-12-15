@@ -2441,6 +2441,10 @@ int main(int argc, char** argv)
 					viewParams.dpiScale = dpiScale;
 					viewParams.simulationTime = sceneRuntime.physics.GetDiagnostics().time;
 					viewParams.pilot = &sceneRuntime.pilot;
+					postSettings.autoExposure = meshScene && editorScene.environment.autoExposure;
+					postSettings.exposureKey = editorScene.environment.exposureKey;
+					postSettings.deltaTime = dt;
+					sceneView.Pbr().SetExposure(post.Exposure(postSettings));
 					if (meshScene) sceneView.Prepare(renderer, viewParams);
 
 					post.BeginScene(clearLinear);

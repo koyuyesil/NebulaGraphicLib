@@ -107,6 +107,7 @@ namespace Nebula
             switch (format)
             {
             case TextureFormat::RGBA16F: return DXGI_FORMAT_R16G16B16A16_FLOAT;
+            case TextureFormat::RGBA32F: return DXGI_FORMAT_R32G32B32A32_FLOAT;
             case TextureFormat::RGBA8_SRGB: return DXGI_FORMAT_R8G8B8A8_UNORM_SRGB;
             case TextureFormat::Depth32F: return DXGI_FORMAT_R32_TYPELESS;
             case TextureFormat::RGBA8:
@@ -132,6 +133,7 @@ namespace Nebula
         Microsoft::WRL::ComPtr<ID3D11SamplerState> g_materialClampSampler; // s3: malzeme, kenara sıkıştırma (öbek başına dokular)
         std::shared_ptr<RenderTarget> g_frameShadowMap;                   // t8
         std::shared_ptr<Texture> g_frameAtmosphere;                       // t9
+        std::shared_ptr<RenderTarget> g_frameExposure;                    // t10
 
         // [aa][depthBias][cull]
         Microsoft::WRL::ComPtr<ID3D11RasterizerState> g_rasterizerStates[2][2][3];
@@ -266,8 +268,8 @@ namespace Nebula
         // Piksel shader'ın tüm doku yuvaları (malzeme t0..t5, gölge t8, atmosfer t9) çözülür: bir doku aynı anda okunup yazılamaz.
         void UnbindShaderResources()
         {
-            ID3D11ShaderResourceView* nullViews[AtmosphereSlot + 1] = {};
-            g_context->PSSetShaderResources(0, AtmosphereSlot + 1, nullViews);
+            ID3D11ShaderResourceView* nullViews[ExposureSlot + 1] = {};
+            g_context->PSSetShaderResources(0, ExposureSlot + 1, nullViews);
         }
 
         void BindCurrentTarget()
@@ -907,6 +909,13 @@ namespace Nebula
         ID3D11ShaderResourceView* atmosphereView = g_frameAtmosphere
             ? std::static_pointer_cast<DirectX11TextureResource>(g_frameAtmosphere->GetNativeResource())->shaderResourceView.Get() : nullptr;
         g_context->PSSetShaderResources(AtmosphereSlot, 1, &atmosphereView);
+        ID3D11ShaderResourceView* exposureView = nullptr;
+        if (g_frameExposure)
+        {
+            const auto rt = std::static_pointer_cast<DirectX11RenderTargetResource>(g_frameExposure->GetNativeResource());
+            if (rt->rtv.Get() != g_currentRtv) exposureView = rt->srv.Get();
+        }
+        g_context->PSSetShaderResources(ExposureSlot, 1, &exposureView);
 #endif
         for (const DrawCommand& command : commandBuffer.GetCommands())
         {
@@ -969,6 +978,7 @@ namespace Nebula
         }
         g_frameShadowMap = frame.shadowMap;
         g_frameAtmosphere = frame.atmosphere;
+        g_frameExposure = frame.exposure;
 #else
         (void)frame;
 #endif
@@ -1038,6 +1048,7 @@ namespace Nebula
         for (auto& a : g_rasterizerStates) for (auto& b : a) for (auto& s : b) s.Reset();
         g_frameShadowMap.reset();
         g_frameAtmosphere.reset();
+        g_frameExposure.reset();
         g_frameConstantBuffer.Reset();
         g_materialSampler.Reset();
         g_shadowSampler.Reset();
@@ -1119,7 +1130,7 @@ namespace Nebula
 #if defined(_WIN32) && defined(NEBULA_ENABLE_D3D11)
         if (IsDepthFormat(description.format)) throw std::invalid_argument("CreateTexture: derinlik dokusu icin CreateRenderTarget kullanin.");
         const bool mips = description.generateMips && !description.pixels.empty() && (description.width > 1 || description.height > 1);
-        const UINT pitch = description.width * (description.format == TextureFormat::RGBA16F ? 8 : 4);
+        const UINT pitch = description.width * (description.format == TextureFormat::RGBA32F ? 16 : description.format == TextureFormat::RGBA16F ? 8 : 4);
         D3D11_TEXTURE2D_DESC textureDescription{};
         textureDescription.Width = std::max(1u, description.width);
         textureDescription.Height = std::max(1u, description.height);

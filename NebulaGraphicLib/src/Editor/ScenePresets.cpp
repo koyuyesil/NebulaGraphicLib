@@ -232,10 +232,13 @@ namespace NebulaApp
             const float sky[3] = { 0.02f, 0.02f, 0.03f }, ground[3] = { 0.05f, 0.06f, 0.08f };
             std::copy(sky, sky + 3, env.skyColor);
             std::copy(ground, ground + 3, env.groundColor);
-            env.ambientIntensity = 0.2f;
+            // Otomatik pozlamalı sahne (aşağıda, gece ışıklarıyla): yarıküre ortam ışığı (yaklaşık yöntem) gece tarafındaki
+            // yeri şehir ışıklarından ~10³ kat parlak aydınlatırdı; uzayda ortam ışığı yoktur. Yıldızlar fiziksel ölçekte
+            // (0 EV): gündüz pozlamasında görünmez, gece tarafına bakınca göz uyumuyla belirir.
+            env.ambientIntensity = 0.0f;
             env.shadows = false;
             env.stars = true;
-            env.starExposureEV = 13.5f;
+            env.starExposureEV = 0.0f;
             env.gravityFrame = "Dünya";
             env.celestialFrame = true;
             env.frameBody = static_cast<int>(Body::Earth);
@@ -265,7 +268,22 @@ namespace NebulaApp
                 earthCollider.reliefBase = 6352000.0;   // yarıçap = 6 352 000 m + 0,5 m × değer
                 earthCollider.reliefScale = 0.5;
                 Nebula::CelestialBodies::ModelToBodyFrame(earthCollider.reliefFrame);
-                Nebula::CelestialBodies::AddCenterBody(scene, Body::Earth, earthCollider, center, "Assets/Earth/dunya_renk_8k.jpg", 0.6f, true);
+                const size_t earthIndex = Nebula::CelestialBodies::AddCenterBody(scene, Body::Earth, earthCollider, center,
+                    "Assets/Earth/dunya_renk_8k.jpg", 0.6f, true);
+                // Gece ışıkları: NASA Black Marble 2016 (VIIRS; tools/prepare_earth_maps.py --night), yüzeyin ışıması.
+                // Haritanın doğrusal 1,0 değeri = 200 nW/(cm²·sr) = 2·10⁻³ W/(m²·sr) (VIIRS DNB'de parlak kent çekirdeği;
+                // Elvidge ve ark. 2017, Int. J. Remote Sens. 38(21)). Motor birimi: Güneş ışınımı sunIntensity ≙ 1361 W/m²
+                // (güneş sabiti; Kopp & Lean 2011), dolayısıyla ışıma = L · sunIntensity / 1361. Yaklaşık yöntem: JPEG
+                // gerilmiş bir görselleştirmedir, değeri radyansla orantılı sayılır (KAYNAK.txt). Gündüzden ~10⁵ kat sönük:
+                // ancak otomatik pozlamayla (göz uyumu) görünür.
+                Nebula::Entity& surface = scene.Entities()[earthIndex + 1];
+                Nebula::SurfaceMaterial& m = surface.meshRenderer->material;
+                m.emissiveMap = "Assets/Earth/dunya_gece_8k.jpg";
+                m.emissive[0] = m.emissive[1] = m.emissive[2] = 1.0f;
+                constexpr double NightPeakRadiance = 2.0e-3;   // W/(m²·sr)
+                constexpr double SolarConstant = 1361.0;       // W/m²
+                m.emissiveStrength = float(NightPeakRadiance * env.sunIntensity / SolarConstant);
+                env.autoExposure = true;
             }
             // Ay, Güneş ve gezegenler (CelestialBodies::AddSkyBodies; Ay çarpıştırıcılı)
             Nebula::CelestialBodies::AddSkyBodies(scene, Body::Earth, { Body::Moon });
