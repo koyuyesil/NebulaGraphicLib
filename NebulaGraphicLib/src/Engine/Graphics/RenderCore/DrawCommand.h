@@ -11,7 +11,9 @@ namespace Nebula
     {
         TestWrite,  // Derinlik testi + yazma (opak geometri)
         TestOnly,   // Sadece test (saydam katmanlar)
-        Disabled    // Derinlik yok (X-Ray, overlay)
+        Disabled,   // Derinlik yok (X-Ray, overlay)
+        Occluded    // Yalnız örtülü parçalar: test "daha uzak" (GREATER), yazma yok. Gizli çizgi gösterimi: bir yüzeyin
+                    // arkasında kalan çizgi kısmı ayrı (soluk) çizilir (Real-Time Rendering 4. bs. §15.4, hidden line)
     };
 
     enum class BlendMode

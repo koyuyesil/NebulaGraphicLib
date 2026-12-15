@@ -162,6 +162,9 @@ namespace NebulaApp
             renderer.Submit(trailMesh, m_material, BuildConstants(p.frame, d), { Nebula::DepthMode::TestOnly, Nebula::BlendMode::Alpha, false });
         }
 
+        // Gizli çizgi gösterimi (Real-Time Rendering 4. bs. §15.4): yörünge ve tünel çizgileri bir cismin (gezegen, uydu)
+        // arkasında kesilmez; örtülü kısım ikinci geçişte (derinlik testi "daha uzak") bu oranda soluk çizilir.
+        constexpr float HiddenLineAlpha = 0.3f;
         // Yörünge çizgileri: baskın çekiciye göre anlık Kepler koniği (OrbitLineComponent, Orbital/OrbitPath.h).
         if (scene.environment.celestialFrame)
         {
@@ -202,6 +205,9 @@ namespace NebulaApp
                     d.colorA = e.orbitLine->color;
                     d.alpha = e.orbitLine->color[3];
                     renderer.Submit(mesh, m_material, BuildConstants(p.frame, d), { Nebula::DepthMode::TestOnly, Nebula::BlendMode::Alpha, false });
+                    // Cismin arkasında kalan kısım soluk (gizli çizgi gösterimi; DepthMode::Occluded).
+                    d.alpha *= HiddenLineAlpha;
+                    renderer.Submit(mesh, m_material, BuildConstants(p.frame, d), { Nebula::DepthMode::Occluded, Nebula::BlendMode::Alpha, false });
                 }
             }
         }
@@ -218,6 +224,8 @@ namespace NebulaApp
                 d.colorA = color;
                 d.alpha = color[3];
                 renderer.Submit(mesh, m_material, BuildConstants(p.frame, d), { Nebula::DepthMode::TestOnly, Nebula::BlendMode::Alpha, false });
+                d.alpha *= HiddenLineAlpha;
+                renderer.Submit(mesh, m_material, BuildConstants(p.frame, d), { Nebula::DepthMode::Occluded, Nebula::BlendMode::Alpha, false });
             };
             // Hedef yörünge tüneli (Orbital/OrbitTunnel.h): eylemsiz uzayda sabit, bir tur; köşelerde hafif ışınlar, kesitlerde
             // L işaretleri. Merkez cismin bu anki yönelimiyle sahneye taşınır.

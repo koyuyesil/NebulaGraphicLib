@@ -138,8 +138,8 @@ namespace Nebula
 
         // [aa][depthBias][cull]
         Microsoft::WRL::ComPtr<ID3D11RasterizerState> g_rasterizerStates[2][2][3];
-        // DepthMode sırasıyla: TestWrite, TestOnly, Disabled
-        Microsoft::WRL::ComPtr<ID3D11DepthStencilState> g_depthStates[3];
+        // DepthMode sırasıyla: TestWrite, TestOnly, Disabled, Occluded
+        Microsoft::WRL::ComPtr<ID3D11DepthStencilState> g_depthStates[4];
         // BlendMode sırasıyla: Opaque, Alpha, Additive, Multiply
         Microsoft::WRL::ComPtr<ID3D11BlendState> g_blendStates[4];
 
@@ -175,17 +175,18 @@ namespace Nebula
                 }
             }
 
-            const struct { BOOL depthEnable; D3D11_DEPTH_WRITE_MASK writeMask; } depthModes[3] = {
-                { TRUE, D3D11_DEPTH_WRITE_MASK_ALL },
-                { TRUE, D3D11_DEPTH_WRITE_MASK_ZERO },
-                { FALSE, D3D11_DEPTH_WRITE_MASK_ZERO },
+            const struct { BOOL depthEnable; D3D11_DEPTH_WRITE_MASK writeMask; D3D11_COMPARISON_FUNC func; } depthModes[4] = {
+                { TRUE, D3D11_DEPTH_WRITE_MASK_ALL, D3D11_COMPARISON_LESS_EQUAL },
+                { TRUE, D3D11_DEPTH_WRITE_MASK_ZERO, D3D11_COMPARISON_LESS_EQUAL },
+                { FALSE, D3D11_DEPTH_WRITE_MASK_ZERO, D3D11_COMPARISON_LESS_EQUAL },
+                { TRUE, D3D11_DEPTH_WRITE_MASK_ZERO, D3D11_COMPARISON_GREATER },
             };
-            for (int i = 0; i < 3; ++i)
+            for (int i = 0; i < 4; ++i)
             {
                 D3D11_DEPTH_STENCIL_DESC ds{};
                 ds.DepthEnable = depthModes[i].depthEnable;
                 ds.DepthWriteMask = depthModes[i].writeMask;
-                ds.DepthFunc = D3D11_COMPARISON_LESS_EQUAL;
+                ds.DepthFunc = depthModes[i].func;
                 ThrowIfFailed(g_device->CreateDepthStencilState(&ds, &g_depthStates[i]),
                     "ID3D11Device::CreateDepthStencilState failed.");
             }

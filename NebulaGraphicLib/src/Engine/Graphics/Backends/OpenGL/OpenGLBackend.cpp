@@ -720,7 +720,9 @@ namespace Nebula
         case DepthMode::TestWrite: glEnable(GL_DEPTH_TEST); glDepthMask(GL_TRUE); break;
         case DepthMode::TestOnly:  glEnable(GL_DEPTH_TEST); glDepthMask(GL_FALSE); break;
         case DepthMode::Disabled:  glDisable(GL_DEPTH_TEST); glDepthMask(GL_FALSE); break;
+        case DepthMode::Occluded:  glEnable(GL_DEPTH_TEST); glDepthMask(GL_FALSE); break;
         }
+        glDepthFunc(draw.state.depth == DepthMode::Occluded ? GL_GREATER : GL_LEQUAL);
         ApplyBlend(draw.state.blend);
 
         glUseProgram(shaderResource->program);
@@ -799,7 +801,9 @@ namespace Nebula
             case DepthMode::TestWrite: glEnable(GL_DEPTH_TEST); glDepthMask(GL_TRUE); break;
             case DepthMode::TestOnly:  glEnable(GL_DEPTH_TEST); glDepthMask(GL_FALSE); break;
             case DepthMode::Disabled:  glDisable(GL_DEPTH_TEST); glDepthMask(GL_FALSE); break;
+            case DepthMode::Occluded:  glEnable(GL_DEPTH_TEST); glDepthMask(GL_FALSE); break;
             }
+            glDepthFunc(command.state.depth == DepthMode::Occluded ? GL_GREATER : GL_LEQUAL);
             ApplyBlend(command.state.blend);
             ApplyCull(command.state.cull);
             if (command.state.depthBias)
