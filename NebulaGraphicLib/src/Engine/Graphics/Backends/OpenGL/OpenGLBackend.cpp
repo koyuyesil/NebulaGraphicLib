@@ -778,6 +778,9 @@ namespace Nebula
             }
             glActiveTexture(GL_TEXTURE0 + ExposureSlot);
             glBindTexture(GL_TEXTURE_2D, exposureTexture);
+            glActiveTexture(GL_TEXTURE0 + CloudSlot);
+            glBindTexture(GL_TEXTURE_2D, m_frame.clouds
+                ? std::static_pointer_cast<OpenGLTextureResource>(m_frame.clouds->GetNativeResource())->texture : 0);
             glActiveTexture(GL_TEXTURE0);
         }
 #endif
@@ -1030,6 +1033,8 @@ namespace Nebula
         if (atmosphereLocation >= 0) glUniform1i(atmosphereLocation, static_cast<GLint>(AtmosphereSlot));
         const GLint exposureLocation = glGetUniformLocation(resource->program, "u_Exposure");
         if (exposureLocation >= 0) glUniform1i(exposureLocation, static_cast<GLint>(ExposureSlot));
+        const GLint cloudLocation = glGetUniformLocation(resource->program, "u_Clouds");
+        if (cloudLocation >= 0) glUniform1i(cloudLocation, static_cast<GLint>(CloudSlot));
         resource->frameLocation = glGetUniformLocation(resource->program, "u_Frame");
         glUseProgram(0);
 #endif

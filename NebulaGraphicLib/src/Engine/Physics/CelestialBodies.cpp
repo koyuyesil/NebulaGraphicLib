@@ -44,7 +44,7 @@ namespace Nebula
                 const float r = float(info.radius);
                 e.transform.scale = { r, r * float(info.polarRatio), r };
                 AtmosphereComponent atmosphere;
-                if (AtmosphereOf(body, info.radius, info.radius * info.polarRatio, atmosphere)) e.atmosphere = atmosphere;
+                if (AtmosphereOf(body, atmosphere)) e.atmosphere = atmosphere;
                 e.meshRenderer = MeshRendererComponent{};
                 e.meshRenderer->mesh = "model:" + ModelPath(body);
                 e.meshRenderer->castShadows = false;
@@ -67,12 +67,11 @@ namespace Nebula
             }
         }
 
-        bool AtmosphereOf(Ephemeris::Body body, double a, double b, AtmosphereComponent& out)
+        bool AtmosphereOf(Ephemeris::Body body, AtmosphereComponent& out)
         {
             if (body != Ephemeris::Body::Earth) return false;
-            out = AtmosphereComponent{};   // Dünya katsayıları (Scene.h: Bruneton 2017, Hillaire 2020)
-            out.equatorialRadius = a;
-            out.polarRadius = b;
+            // Dünya katsayıları (Scene.h: Bruneton 2017, Hillaire 2020); elipsoit WGS 84 (Scene.h varsayılanı, NIMA TR8350.2).
+            out = AtmosphereComponent{};
             return true;
         }
 
@@ -90,7 +89,7 @@ namespace Nebula
                 e.rigidBody->mutualGravity = true;
                 e.collider = collider;
                 AtmosphereComponent atmosphere;
-                if (AtmosphereOf(body, collider.radius, collider.radius * info.polarRatio, atmosphere)) e.atmosphere = atmosphere;
+                if (AtmosphereOf(body, atmosphere)) e.atmosphere = atmosphere;
                 if (orientFromDate)
                 {
                     e.celestial = CelestialBodyComponent{};

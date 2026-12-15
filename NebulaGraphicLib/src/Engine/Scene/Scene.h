@@ -212,6 +212,11 @@ namespace Nebula
         float mieExtinction = 4.40e-6f;
         float mieHeight = 1200.0f;             // m
         float mieG = 0.8f;                     // Cornette–Shanks ileri saçılma
+        // Bulut katmanı (isteğe bağlı): eşdikdörtgen örtü haritası (gövde çerçevesi, yüzey renk haritasıyla aynı düzen;
+        // değer = katmanın donukluğu α) ve yüzeyden yüksekliği. İnce küresel kabuk: yaklaşık yöntem (PbrShaders.h).
+        std::string cloudMap;
+        float cloudAltitude = 5000.0f;         // m
+        float cloudAlbedo = 0.8f;              // kalın bulut tek saçılma albedosu (Lambert)
     };
 
     // Araç içi görünüm (kokpit): gözün gövde eksenlerindeki konumu (m, ölçeksiz) ve bakış/yukarı yönleri (gövde ekseni).

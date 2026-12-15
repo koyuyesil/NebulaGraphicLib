@@ -137,6 +137,11 @@ namespace NebulaApp
         };
         for (const Nebula::Entity& e : scene.Entities())
         {
+            if (m_textures && e.active && e.atmosphere && !e.atmosphere->cloudMap.empty())
+            {
+                const std::string resolved = ResolvePath(e.atmosphere->cloudMap);
+                m_warm.push_back([this, resolved] { m_textures->Get(resolved, false); });
+            }
             if (!e.active || !e.meshRenderer || !e.meshRenderer->visible) continue;
             const Nebula::MeshRendererComponent& mr = *e.meshRenderer;
             if (PlanetRenderer::IsPlanetMesh(mr.mesh)) { addTextures(mr.material); continue; }
@@ -201,6 +206,16 @@ namespace NebulaApp
                 s.mieExtinction = a.mieExtinction;
                 s.mieHeight = a.mieHeight;
                 s.mieG = a.mieG;
+                // Bulut haritası gövde çerçevesinde (yüzey renk haritasıyla aynı: PlanetRenderer boylam/enlemi).
+                // Dünya yönü → gövde: reliefFrame · Rᵀ (R: model → dünya, reliefFrame: model → gövde).
+                s.clouds = m_textures && !a.cloudMap.empty() ? m_textures->Get(ResolvePath(a.cloudMap), false) : nullptr;
+                s.cloudAltitude = a.cloudAltitude;
+                s.cloudAlbedo = a.cloudAlbedo;
+                static const double Identity[9] = { 1, 0, 0, 0, 1, 0, 0, 0, 1 };
+                const double* rf = e.collider ? e.collider->reliefFrame : Identity;
+                for (int i = 0; i < 3; ++i)
+                    for (int j = 0; j < 3; ++j)
+                        s.bodyFrame[i * 3 + j] = float(rf[i * 3 + 0] * R[j * 3 + 0] + rf[i * 3 + 1] * R[j * 3 + 1] + rf[i * 3 + 2] * R[j * 3 + 2]);
             }
         }
 

@@ -284,6 +284,10 @@ namespace NebulaApp
                 constexpr double SolarConstant = 1361.0;       // W/m²
                 m.emissiveStrength = float(NightPeakRadiance * env.sunIntensity / SolarConstant);
                 env.autoExposure = true;
+                // Bulutlar: NASA Blue Marble bulut örtüsü (tools/prepare_earth_maps.py --clouds). 5 km: orta seviye
+                // bulut tabanı/tepesi arası temsilî ince katman (yaklaşık yöntem; WMO bulut atlası seviyeleri 2–7 km).
+                if (Nebula::Entity& earth = scene.Entities()[earthIndex]; earth.atmosphere)
+                    earth.atmosphere->cloudMap = "Assets/Earth/dunya_bulut_2k.png";
             }
             // Ay, Güneş ve gezegenler (CelestialBodies::AddSkyBodies; Ay çarpıştırıcılı)
             Nebula::CelestialBodies::AddSkyBodies(scene, Body::Earth, { Body::Moon });

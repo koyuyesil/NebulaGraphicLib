@@ -566,6 +566,9 @@ Engine/Graphics/PostProcess  otomatik pozlama (SceneEnvironment.autoExposure): L
                               (1×1 RGBA32F, ping-pong). Sonuç log2 E ön pozlama olarak kare dokusu t10 / u_Exposure; PBR yüzeyi
                               (kare sabiti 45.x), yıldızlar ve gökyüzü çarpar. Oyuncu/düzenleyici PostProcessChain::Exposure →
                               PbrSceneRenderer::SetExposure ile bağlar
+Engine/Scene AtmosphereComponent.cloudMap  bulut katmanı (örtü haritası, yükseklik, albedo): PbrSceneRenderer dokuyu ve
+                              dünya → gövde dönüşümünü (reliefFrame · Rᵀ) verir; kare dokusu t11 / u_Clouds, sabitler 46..49.
+                              PBR yüzeyi kabuğu görüş ve güneş ışınıyla keser (bulut önde, yerde bulut gölgesi)
 Engine/Core/ComputeBackend.h   Cpu | Gpu seçimi (Scene ve Physics ortak kullanır)
 Engine/Simulation/GpuGravity   fp64 compute (D3D11 cs_5_0 + GL 4.3); 1/√x Newton–Raphson ile çift duyarlıkta
 Runtime/Scene/GpuComputeBinding  GPU hesaplayıcısını grafik cihazının ömrüne bağlar (oyuncu ve düzenleyici)

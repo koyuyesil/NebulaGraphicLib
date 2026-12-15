@@ -399,6 +399,13 @@ namespace Nebula::Pbr
             frame.atmosphere = m_atmosphereTable;
         }
 
+        // Bulut katmanı (46..49, t11): atmosferli cismin örtü haritası.
+        const bool clouds = atmo.enabled && atmo.clouds != nullptr;
+        frame.clouds = clouds ? atmo.clouds : nullptr;
+        SetVec4(frame.data, 46, atmo.cloudAltitude, clouds ? 1.0f : 0.0f, atmo.cloudAlbedo, 0.0f);
+        for (int r = 0; r < 3; ++r)
+            SetVec4(frame.data, 47 + r, atmo.bodyFrame[r * 3 + 0], atmo.bodyFrame[r * 3 + 1], atmo.bodyFrame[r * 3 + 2], 0.0f);
+
         // Ön pozlama (otomatik pozlama açıkken): ışık veren bütün çizimler E ile çarpar (45.x bayrağı, t10).
         frame.exposure = m_frame.exposure;
         SetVec4(frame.data, 45, m_frame.exposure ? 1.0f : 0.0f, 0.0f, 0.0f, 0.0f);

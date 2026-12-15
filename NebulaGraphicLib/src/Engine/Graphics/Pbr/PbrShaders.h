@@ -116,6 +116,7 @@ Texture2D TexOcclusion : register(t3);
 Texture2D TexEmissive  : register(t4);
 Texture2D<float> ShadowMap : register(t8);
 Texture2D ExposureTex : register(t10);
+Texture2D TexClouds : register(t11);
 SamplerState MaterialSampler : register(s1);
 SamplerComparisonState ShadowSampler : register(s2);
 SamplerState MaterialClampSampler : register(s3);
@@ -153,6 +154,15 @@ float V_SmithGGXCorrelated(float NoV, float NoL, float a)
     return 0.5f / max(gv + gl, 1e-6f);
 }
 float3 F_Schlick(float VoH, float3 F0) { return F0 + (1.0f - F0) * pow(1.0f - VoH, 5.0f); }
+
+// Bulut örtüsü q noktasında (çizim uzayı): gövde çerçevesinde boylam/enlem → eşdikdörtgen UV (PlanetRenderer ile aynı).
+float CloudCoverage(float3 q)
+{
+    float3 n = normalize(q - f[40].xyz);
+    float3 b = float3(dot(f[47].xyz, n), dot(f[48].xyz, n), dot(f[49].xyz, n));
+    float2 uv = float2((atan2(b.y, b.x) + ATMO_PI) / (2.0f * ATMO_PI), (0.5f * ATMO_PI - asin(clamp(b.z, -1.0f, 1.0f))) / ATMO_PI);
+    return TexClouds.SampleLevel(MaterialSampler, uv, 0).r;
+}
 
 float3 Brdf(float3 N, float3 V, float3 L, float3 base, float metallic, float a, float3 F0)
 {
@@ -277,6 +287,35 @@ float4 PSMain(VSOutput input) : SV_TARGET
     Atmo atmo = AtmoLoad(f[40], f[41], f[42], f[43], f[44], L, f[10].rgb);
     float3 sunLight = f[10].rgb;
     if (atmo.on > 0.5f) sunLight *= AtmoSunTransmittance(atmo, input.World);
+    // Bulut katmanı (f[46..49], t11). YAKLAŞIK YÖNTEM: hacimsel bulut yerine yüzeyden sabit yükseklikte ince küresel
+    // kabuk; örtü haritasının değeri kabuğun donukluğu α (görüş ve güneş ışını için geçirgenlik 1 − α), bulut Lambert
+    // yansıtıcı (albedo f[46].z). Kabuk yarıçapı noktanın elipsoit yarıçapı + yükseklik (yerel küre). Kamera kabuğun
+    // dışındaysa görüş ışınının kabuğa giriş noktası örtülür; yerdeki nokta güneşe giden ışının kabuktan çıkış noktasının
+    // gölgesinde kalır (ışın–küre: Haines ve ark. 2019, Ray Tracing Gems böl. 7).
+    float cloudAlpha = 0.0f;
+    float3 cloudColor = float3(0.0f, 0.0f, 0.0f);
+    if (atmo.on > 0.5f && f[46].y > 0.5f)
+    {
+        float3 pc = input.World - atmo.c;
+        float rp = length(pc);
+        float Rc = AtmoSurfaceRadius(atmo, pc / max(rp, 1.0f)) + f[46].x;
+        if (rp < Rc)
+        {
+            float t0, t1;
+            if (AtmoRaySphere(pc, L, Rc, t0, t1) && t1 > 0.0f) sunLight *= 1.0f - CloudCoverage(input.World + L * t1);
+            float3 oc = f[8].xyz - atmo.c;
+            float3 toP = input.World - f[8].xyz;
+            float dist = length(toP);
+            float3 dv = toP / max(dist, 1e-6f);
+            if (length(oc) > Rc && AtmoRaySphere(oc, dv, Rc, t0, t1) && t0 > 0.0f && t0 < dist)
+            {
+                float3 q = f[8].xyz + dv * t0;
+                cloudAlpha = CloudCoverage(q);
+                float3 nq = normalize(q - atmo.c);
+                cloudColor = f[46].z / ATMO_PI * max(dot(nq, L), 0.0f) * f[10].rgb * AtmoSunTransmittance(atmo, q);
+            }
+        }
+    }
     color += Brdf(N, V, L, base.rgb, metallic, a, F0) * sunLight * ShadowFactor(input.World, Ng, L);
 
     // Nokta ışıklar
@@ -300,6 +339,7 @@ float4 PSMain(VSOutput input) : SV_TARGET
     float3 hemiR = lerp(f[12].rgb, f[11].rgb, R.y * 0.5f + 0.5f);
     float3 ambient = hemiN * base.rgb * (1.0f - metallic) + hemiR * EnvBrdfApprox(F0, roughness, NoV);
     color += ambient * occlusion + emissive;
+    color = lerp(color, cloudColor, cloudAlpha);   // bulut yüzeyin (ve gece ışıklarının) önünde
 
     // Üstel sis
     if (f[14].w > 0.0f)
@@ -383,6 +423,7 @@ uniform sampler2D u_Tex4; // yayılım
 uniform sampler2D u_Tex5; // ebeveyn öbeğin normal haritası (geomorph)
 uniform sampler2DShadow u_ShadowMap;
 uniform sampler2D u_Exposure;
+uniform sampler2D u_Clouds;
 out vec4 FragColor;
 
 const float PI = 3.14159265358979;
@@ -416,6 +457,15 @@ float V_SmithGGXCorrelated(float NoV, float NoL, float a)
     return 0.5 / max(gv + gl, 1e-6);
 }
 vec3 F_Schlick(float VoH, vec3 F0) { return F0 + (1.0 - F0) * pow(1.0 - VoH, 5.0); }
+
+// Bulut örtüsü q noktasında (HLSL CloudCoverage ile aynı).
+float CloudCoverage(vec3 q)
+{
+    vec3 n = normalize(q - u_Frame[40].xyz);
+    vec3 b = vec3(dot(u_Frame[47].xyz, n), dot(u_Frame[48].xyz, n), dot(u_Frame[49].xyz, n));
+    vec2 uv = vec2((atan(b.y, b.x) + ATMO_PI) / (2.0 * ATMO_PI), (0.5 * ATMO_PI - asin(clamp(b.z, -1.0, 1.0))) / ATMO_PI);
+    return textureLod(u_Clouds, uv, 0.0).r;
+}
 
 vec3 Brdf(vec3 N, vec3 V, vec3 L, vec3 base, float metallic, float a, vec3 F0)
 {
@@ -536,6 +586,31 @@ void main()
     Atmo atmo = AtmoLoad(u_Frame[40], u_Frame[41], u_Frame[42], u_Frame[43], u_Frame[44], L, u_Frame[10].rgb);
     vec3 sunLight = u_Frame[10].rgb;
     if (atmo.on > 0.5) sunLight *= AtmoSunTransmittance(atmo, v_World);
+    // Bulut katmanı: HLSL gövdesindeki açıklama (yaklaşık yöntem: ince küresel kabuk).
+    float cloudAlpha = 0.0;
+    vec3 cloudColor = vec3(0.0);
+    if (atmo.on > 0.5 && u_Frame[46].y > 0.5)
+    {
+        vec3 pc = v_World - atmo.c;
+        float rp = length(pc);
+        float Rc = AtmoSurfaceRadius(atmo, pc / max(rp, 1.0)) + u_Frame[46].x;
+        if (rp < Rc)
+        {
+            float t0, t1;
+            if (AtmoRaySphere(pc, L, Rc, t0, t1) && t1 > 0.0) sunLight *= 1.0 - CloudCoverage(v_World + L * t1);
+            vec3 oc = u_Frame[8].xyz - atmo.c;
+            vec3 toP = v_World - u_Frame[8].xyz;
+            float dist = length(toP);
+            vec3 dv = toP / max(dist, 1e-6);
+            if (length(oc) > Rc && AtmoRaySphere(oc, dv, Rc, t0, t1) && t0 > 0.0 && t0 < dist)
+            {
+                vec3 q = u_Frame[8].xyz + dv * t0;
+                cloudAlpha = CloudCoverage(q);
+                vec3 nq = normalize(q - atmo.c);
+                cloudColor = u_Frame[46].z / ATMO_PI * max(dot(nq, L), 0.0) * u_Frame[10].rgb * AtmoSunTransmittance(atmo, q);
+            }
+        }
+    }
     color += Brdf(N, V, L, base.rgb, metallic, a, F0) * sunLight * ShadowFactor(v_World, Ng, L);
 
     int count = int(u_Frame[10].w + 0.5);
@@ -558,6 +633,7 @@ void main()
     vec3 hemiR = mix(u_Frame[12].rgb, u_Frame[11].rgb, R.y * 0.5 + 0.5);
     vec3 ambient = hemiN * base.rgb * (1.0 - metallic) + hemiR * EnvBrdfApprox(F0, roughness, NoV);
     color += ambient * occlusion + emissive;
+    color = mix(color, cloudColor, cloudAlpha);
 
     if (u_Frame[14].w > 0.0)
     {

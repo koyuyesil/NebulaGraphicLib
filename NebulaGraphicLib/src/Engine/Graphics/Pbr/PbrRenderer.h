@@ -20,6 +20,8 @@
 //   40..44 atmosfer (AtmosphereShaders.h): merkez + açık, (a, b, üst yarıçap, H_R), (H_M, g, βM saçılma, βM sönüm),
 //          βR, kutup ekseni
 //   45     x = ön pozlama açık (t10 / u_Exposure: r = log2 E)
+//   46     bulut katmanı: x = yüzeyden yükseklik (m), y = açık (t11 / u_Clouds), z = albedo
+//   47..49 dünya (çizim uzayı) yönü → gövde çerçevesi (x asal meridyen, z kuzey) satırları; bulut haritası boylam/enlemi
 
 #include "../Renderer/Renderer.h"
 #include "StarField.h"
@@ -118,6 +120,10 @@ namespace Nebula::Pbr
         float rayleigh[3] = { 0, 0, 0 };
         float rayleighHeight = 8000.0f;
         float mieScattering = 0.0f, mieExtinction = 0.0f, mieHeight = 1200.0f, mieG = 0.8f;
+        // Bulut katmanı: örtü haritası (eşdikdörtgen, gövde çerçevesi), yükseklik, albedo; dünya → gövde dönüşümü (satır düzeni).
+        std::shared_ptr<Texture> clouds;
+        float cloudAltitude = 5000.0f, cloudAlbedo = 0.8f;
+        float bodyFrame[9] = { 1, 0, 0, 0, 1, 0, 0, 0, 1 };
     };
 
     struct FrameInput

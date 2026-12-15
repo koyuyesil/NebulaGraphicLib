@@ -521,7 +521,7 @@ namespace NebulaApp
             if (!keep) e.trail.reset();
         }
 
-        void DrawAtmosphere(Nebula::Entity& e)
+        void DrawAtmosphere(EditorContext& c, Nebula::Entity& e)
         {
             bool keep = true;
             if (ImGui::CollapsingHeader("Atmosfer (Rayleigh + Mie)", &keep, ImGuiTreeNodeFlags_DefaultOpen))
@@ -537,6 +537,11 @@ namespace NebulaApp
                 ImGui::DragFloat("Mie ölçek yüksekliği (m)", &a.mieHeight, 10.0f, 10.0f, 1.0e5f, "%.0f");
                 ImGui::SliderFloat("Mie g", &a.mieG, 0.0f, 0.99f);
                 ImGui::TextDisabled("Tek saçılma (Nishita 1993); cismin +Y ekseni kutup");
+                ImGui::SeparatorText("Bulut katmanı");
+                TextureSlot(c, "Bulut örtüsü", a.cloudMap, "Eşdikdörtgen örtü haritası (gövde çerçevesi, yüzey renk haritasıyla\n"
+                    "aynı düzen); değer katmanın donukluğu. İnce küresel kabuk (yaklaşık yöntem).");
+                ImGui::DragFloat("Bulut yüksekliği (m)", &a.cloudAltitude, 50.0f, 0.0f, 20000.0f, "%.0f");
+                ImGui::SliderFloat("Bulut albedosu", &a.cloudAlbedo, 0.0f, 1.0f);
             }
             if (!keep) e.atmosphere.reset();
         }
@@ -878,7 +883,7 @@ namespace NebulaApp
         if (e->rotator) DrawRotator(*e);
         if (e->trail) DrawTrail(*e);
         if (e->orbitLine) DrawOrbitLine(*e);
-        if (e->atmosphere) DrawAtmosphere(*e);
+        if (e->atmosphere) DrawAtmosphere(c, *e);
         if (e->cockpit) DrawCockpit(*e);
         if (e->thruster) DrawThruster(*e);
         if (e->marker) DrawMarker(*e);

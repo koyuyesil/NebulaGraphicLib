@@ -79,10 +79,14 @@ namespace Nebula
         // Ön pozlama değeri (PostProcessChain::Exposure, 1×1, r = log2 E): HLSL Texture2D t10, GLSL u_Exposure (birim 10).
         // Yoksa bağlanmaz; okuyan shader'a ayrıca bir bayrakla bildirilir.
         std::shared_ptr<RenderTarget> exposure;
+        // Bulut örtüsü (eşdikdörtgen, gövde çerçevesi): HLSL Texture2D t11 (malzeme örnekleyicisi s1, sarmalı);
+        // GLSL sampler2D u_Clouds (birim 11). Yoksa bağlanmaz.
+        std::shared_ptr<Texture> clouds;
     };
     constexpr uint32_t ShadowMapSlot = 8;
     constexpr uint32_t AtmosphereSlot = 9;
     constexpr uint32_t ExposureSlot = 10;
+    constexpr uint32_t CloudSlot = 11;
 
     // Buffer bağlama düzeni (her iki API'de aynı):
     //   HLSL: okunan buffer'lar StructuredBuffer t0..t3, yazılanlar RWStructuredBuffer u0..u3, sabitler cbuffer b0.

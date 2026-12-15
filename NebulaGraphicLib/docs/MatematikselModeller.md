@@ -164,6 +164,8 @@ Sık geçen kaynakların kısaltmaları:
 | Göz uyumu (üstel, aydınlanma/kararma zaman sabitleri ayrı) | `Engine/Graphics/PostProcess/PostProcessChain.cpp` | Krawczyk, Myszkowski & Seidel 2005 | |
 | Ön pozlama (ışık veren çizimler E ile çarpar; HDR hedefte aralık korunur) | `Engine/Graphics/Pbr/PbrShaders.h`, `StarField.cpp`, `AtmosphereShaders.h` | Lagarde & de Rousiers 2014, "Moving Frostbite to PBR" §5.1 | |
 | Dünya gece ışıkları: ışınım L = 2·10⁻³ W/(m²·sr) × doku değeri; motor birimi L·I☉/1361 | `tools/prepare_earth_maps.py`, `Editor/ScenePresets.cpp` | NASA Black Marble 2016 (Román ve ark. 2018); Elvidge ve ark. 2017 (VIIRS DNB); Kopp & Lean 2011 | yaklaşık: renkli JPEG'den taban katman çıkarılarak (R₀ = sRGB 48) doğrusal ölçek |
+| Bulut katmanı: ince küresel kabuk, örtü haritası = donukluk α; görüş ışınının kabuğa giriş noktası, yerde kabuğun gölgesi (1 − α), Lambert bulut | `Engine/Graphics/Pbr/PbrShaders.h` (CloudCoverage), `PbrRenderer.cpp` (kare sabitleri 46..49) | NASA Blue Marble bulut örtüsü (Stöckli ve ark. 2005); ışın–küre: Haines ve ark. 2019 | yaklaşık: hacimsel bulut yerine sabit yükseklikte (5 km) ince katman |
+| Atmosfer tabanı = referans elipsoit (Dünya: WGS 84), çarpıştırıcının ortalama yarıçapı değil | `Engine/Physics/CelestialBodies.cpp` (AtmosphereOf) | NIMA TR8350.2 | |
 | Kararlı ışın–küre kesişimi | `Engine/Graphics/Pbr/AtmosphereShaders.h` | Haines ve ark. 2019, *Ray Tracing Gems* böl. 7 | |
 | Tam ekran ışın yönü (ters görüş × izdüşüm) | `Engine/Graphics/Pbr/PbrRenderer.cpp` | RTR 4. bs. §4.7 | |
 | Yıldız kataloğu | `Engine/Graphics/Pbr/StarField.h` | Yale Bright Star Catalogue 5. bs. (Hoffleit & Warren 1991) | |

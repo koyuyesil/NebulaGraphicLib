@@ -134,6 +134,7 @@ namespace Nebula
         std::shared_ptr<RenderTarget> g_frameShadowMap;                   // t8
         std::shared_ptr<Texture> g_frameAtmosphere;                       // t9
         std::shared_ptr<RenderTarget> g_frameExposure;                    // t10
+        std::shared_ptr<Texture> g_frameClouds;                           // t11
 
         // [aa][depthBias][cull]
         Microsoft::WRL::ComPtr<ID3D11RasterizerState> g_rasterizerStates[2][2][3];
@@ -268,8 +269,8 @@ namespace Nebula
         // Piksel shader'ın tüm doku yuvaları (malzeme t0..t5, gölge t8, atmosfer t9) çözülür: bir doku aynı anda okunup yazılamaz.
         void UnbindShaderResources()
         {
-            ID3D11ShaderResourceView* nullViews[ExposureSlot + 1] = {};
-            g_context->PSSetShaderResources(0, ExposureSlot + 1, nullViews);
+            ID3D11ShaderResourceView* nullViews[CloudSlot + 1] = {};
+            g_context->PSSetShaderResources(0, CloudSlot + 1, nullViews);
         }
 
         void BindCurrentTarget()
@@ -916,6 +917,9 @@ namespace Nebula
             if (rt->rtv.Get() != g_currentRtv) exposureView = rt->srv.Get();
         }
         g_context->PSSetShaderResources(ExposureSlot, 1, &exposureView);
+        ID3D11ShaderResourceView* cloudView = g_frameClouds
+            ? std::static_pointer_cast<DirectX11TextureResource>(g_frameClouds->GetNativeResource())->shaderResourceView.Get() : nullptr;
+        g_context->PSSetShaderResources(CloudSlot, 1, &cloudView);
 #endif
         for (const DrawCommand& command : commandBuffer.GetCommands())
         {
@@ -979,6 +983,7 @@ namespace Nebula
         g_frameShadowMap = frame.shadowMap;
         g_frameAtmosphere = frame.atmosphere;
         g_frameExposure = frame.exposure;
+        g_frameClouds = frame.clouds;
 #else
         (void)frame;
 #endif
@@ -1049,6 +1054,7 @@ namespace Nebula
         g_frameShadowMap.reset();
         g_frameAtmosphere.reset();
         g_frameExposure.reset();
+        g_frameClouds.reset();
         g_frameConstantBuffer.Reset();
         g_materialSampler.Reset();
         g_shadowSampler.Reset();

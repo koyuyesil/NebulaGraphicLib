@@ -171,6 +171,8 @@ namespace Nebula
             for (float x : a.rayleigh) o << " " << Number(x);
             o << " " << Number(a.rayleighHeight) << " " << Number(a.mieScattering) << " " << Number(a.mieExtinction) << " "
               << Number(a.mieHeight) << " " << Number(a.mieG) << "\n";
+            if (!a.cloudMap.empty())
+                o << "  clouds " << Quote(a.cloudMap) << " " << Number(a.cloudAltitude) << " " << Number(a.cloudAlbedo) << "\n";
         }
         if (e.cockpit)
         {
@@ -428,6 +430,11 @@ namespace Nebula
             ok = static_cast<bool>(in >> a.equatorialRadius >> a.polarRadius >> a.height >> a.rayleigh[0] >> a.rayleigh[1] >> a.rayleigh[2]
                 >> a.rayleighHeight >> a.mieScattering >> a.mieExtinction >> a.mieHeight >> a.mieG);
             e.atmosphere = a;
+        }
+        else if (key == "clouds" && e.atmosphere)
+        {
+            AtmosphereComponent& a = *e.atmosphere;
+            ok = ReadQuoted(in, a.cloudMap) && static_cast<bool>(in >> a.cloudAltitude >> a.cloudAlbedo);
         }
         else if (key == "cockpit")
         {
