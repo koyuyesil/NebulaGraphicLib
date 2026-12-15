@@ -101,6 +101,13 @@ extern "C"
         int inside, tunnel;                      // tunnel: 0 yok, 1 giriş rotası, 2 hedef yörüngesi
     };
 
+    // RCS darbe modülatörü durumu (Engine/Vehicle/Pwpf.h, PWPF; eksen başına). Sıfırla başlatılır, betikte saklanır.
+    struct NebulaPwpfState
+    {
+        double filter[3];
+        int output[3];
+    };
+
     // Otomatik yönelim girdisi: gövde → dünya dönüşü (satır düzeni), gövde açısal hızı, asal eylemsizlik, eksen başına en
     // büyük tork, gövdede itki ekseni. Çıkış: eksen başına tork komutu [−1, 1].
     struct NebulaAttitudeInput
@@ -225,6 +232,8 @@ extern "C"
         void (*setManeuverAssist)(void* context, int on);
         int (*getManeuverAssist)(void* context);
         void (*tunnelScore)(void* context, NebulaTunnelScore* out);
+        // RCS darbe modülasyonu (sürüm 5 eki; PWPF, Wie §7.3): sürekli komut u (−1…1) → itici açık/kapalı (−1, 0, +1).
+        void (*pwpfModulate)(void* context, NebulaPwpfState* state, const double u[3], double dt, int out[3]);
     };
 }
 
@@ -411,6 +420,7 @@ namespace Nebula::Scripting
         void SetManeuverAssist(bool on) const { m_host->setManeuverAssist(m_host->context, on ? 1 : 0); }
         bool ManeuverAssist() const { return m_host->getManeuverAssist(m_host->context) != 0; }
         NebulaTunnelScore TunnelScore() const { NebulaTunnelScore s{}; m_host->tunnelScore(m_host->context, &s); return s; }
+        void PwpfModulate(NebulaPwpfState& state, const double u[3], double dt, int out[3]) const { m_host->pwpfModulate(m_host->context, &state, u, dt, out); }
         bool MakePlan() const { return m_host->makePlan(m_host->context) != 0; }
         void ClearPlan() const { m_host->clearPlan(m_host->context); }
         NebulaDVec3 PositionD() const { return Self().PositionD(); }

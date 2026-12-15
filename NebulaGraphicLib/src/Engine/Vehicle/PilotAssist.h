@@ -35,7 +35,7 @@ namespace Nebula
     enum class AttitudeMode : uint8_t
     {
         Manual,            // otomatik yönelim kapalı
-        Hold,              // dönmeyi sönümle (SAS)
+        Hold,              // SAS: dönmeyi sönümle, yavaşlayınca o anki yönelimi tut
         Prograde, Retrograde, Normal, AntiNormal, RadialOut, RadialIn,
         Target, AntiTarget,
         KillRelative,      // göreli hızı sıfırlama yönü (hedefin hızı − aracın hızı)
@@ -166,6 +166,10 @@ namespace Nebula
         double direction[3] = { 0, 1, 0 };    // dünyada istenen yön
         bool hasDirection = false;            // false: yalnız dönmeyi sönümle
         double maxRate = 0.35;                // rad/s
+        // Üç eksenli hedef yönelim (gövde → dünya, satır düzeni). Verilirse direction yerine bu tutulur: açı hatası
+        // dönme vektörü φ (Rᵀ R_ref'in logaritması) ile, yuvarlanma dahil.
+        bool hasReference = false;
+        double reference[9] = { 1, 0, 0, 0, 1, 0, 0, 0, 1 };
     };
     // u: eksen başına tork komutu [−1, 1].
     void AttitudeControl(const AttitudeControlInput& in, double u[3]);
@@ -186,8 +190,15 @@ namespace Nebula
         void HandleInput(const Scene& scene, const ScriptInputState& keys, double time);
         void CycleTarget(const Scene& scene, int direction);
         void SetMode(AttitudeMode m);
-        // Elle dönme girdisi: otomatik yön modundan Hold'a geçer.
+        // Elle dönme girdisi: otomatik yön modundan Hold'a geçer, tutulan yönelim bırakılır.
         void ManualOverride();
+        // Seçili modun tork komutu (u ∈ [−1, 1]). Tutulan yönelimi yönetir: Hold'da dönme HoldCaptureRate'in altına inince
+        // o anki yönelim yakalanır; yön modlarında yakalanan yönelim her kare en kısa dönmeyle istenen yöne çevrilir
+        // (yuvarlanma kaymaz). Açı tutma, açık/kapalı RCS'nin (darbe modülasyonu, ölü bölge) dönmeyi sürekli bırakmasını
+        // önler: araç tutulan yönelimin çevresinde sınır döngüsünde kalır (Wie, "Space Vehicle Dynamics and Control" §7.3).
+        // false: mod elle.
+        bool AttitudeCommand(const Scene& scene, double time, AttitudeControlInput in, double u[3]);
+        static constexpr double HoldCaptureRate = 0.02;   // rad/s
 
         // Her kare (fizikten sonra): göreli durum, yörünge özeti, plan güdümü.
         void Update(const Scene& scene, double time);
@@ -258,6 +269,8 @@ namespace Nebula
         // Etkin cisme (etki alanı) göreli konum ve eylemsiz hız (sahne eksenlerinde): yörünge özeti ve yönelim kipleri.
         double m_rOrbit[3] = { 0, 0, 0 }, m_vInertialLocal[3] = { 0, 0, 0 };
         bool m_stateValid = false;
+        bool m_referenceValid = false;      // AttitudeCommand: tutulan yönelim
+        double m_reference[9] = { 1, 0, 0, 0, 1, 0, 0, 0, 1 };
         RendezvousGuidance m_guidance;
         RendezvousGeometry m_geometry;
     };

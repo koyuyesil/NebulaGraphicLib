@@ -665,6 +665,9 @@ Engine/Orbital
 - `TerrainPad` (Scene.h, CraterTerrain): arazi küresinde tesviye edilmiş bölge (pist, üs zemini). İçeride yükseklik sabit,
   geçişte C¹; fizik, ışın, gezegen ve arazi ağları aynı yükseklik fonksiyonunu kullanır. Sahne dosyasında `pad` satırı.
 
+- `Engine/Vehicle/Pwpf`: RCS darbe modülatörü (PWPF). Sürekli tork komutunu açık/kapalı itici darbelerine çevirir; betik API
+  `PwpfModulate` (durum betikte, eksen başına). `PilotAssist::AttitudeCommand` SAS'ta yönelimi yakalayıp tutar; darbe
+  modülasyonunun ölü bölgesi dönme kayması bırakmaz, araç tutulan yönelimin çevresinde sınır döngüsünde kalır.
 - `ThrusterComponent` + `Engine/Vehicle/Thrusters`: araca bağlı itici alevleri (koni mesh'i). Ana motor gibi gruplar
   doğrudan düzeyle (`SetThrusterGroup`), RCS iticileri gövde eksenindeki öteleme/dönme komutundan seçilir
   (`SelectThrusters`). Yerleşim fizik ve betiklerden sonra `SceneRuntime::Update` içinde yapılır; itki dinamiği araç

@@ -850,10 +850,13 @@ int Run([[maybe_unused]] int argc, [[maybe_unused]] char** argv)
             const double alpha = 2.0 * 445.0 * 1.6 / ((2150.0 + 450.0) * 1.125) * 57.29578;
             Check(std::fabs(yawAfterPress - 0.5 * alpha) < 0.6, "yaw ivmesi τ/I", yawAfterPress, 0.5 * alpha);
             // Bırakınca motorun SAS'ı (PilotAssist, ω_d = 0): önce doymuş frenleme (α sabit), |ω| < α τ olunca hız döngüsünün
-            // üstel sönümü (τ = 0,25 s) → (ω0² − ωs²) / 2α + ωs τ ≈ 0,53 α derece daha döner.
+            // sönümü (τ = 0,25 s), sonra yönelim tutulur. Sürekli tork ile (ω0² − ωs²) / 2α + ωs τ ≈ 0,53 α derece daha döner.
+            // RCS darbe modülasyonunda (PWPF) kuyruk darbelerle ve komutun biraz altında doluluk oranıyla sönümlenir: frenleme
+            // tam torkla frenlemeden (ω0² / 2α) kısa olamaz, sürekli torkla olandan en çok 2° uzun.
             const double w0 = alpha, wSat = alpha * 0.25;   // °/s
             const double coast = (w0 * w0 - wSat * wSat) / (2.0 * alpha) + wSat * 0.25;
-            Check(std::fabs((yawEnd - yawAfterPress) - coast) < 1.0, "SAS frenleme açısı (doyum + üstel sönüm)", yawEnd - yawAfterPress, coast);
+            const double brake = yawEnd - yawAfterPress;
+            Check(brake >= w0 * w0 / (2.0 * alpha) && brake < coast + 2.0, "SAS frenleme açısı (doyum + darbeli sönüm)", brake, coast);
             Check(std::fabs(yawEnd - yawLate) < 0.5 && std::fabs(e.transform.rotationDeg.x) < 0.01 && std::fabs(e.transform.rotationDeg.z) < 0.01,
                 "dönme durdu, diğer eksenler sabit", yawEnd - yawLate, 0.0);
             scripts.StopAll(&s);
@@ -900,6 +903,32 @@ int Run([[maybe_unused]] int argc, [[maybe_unused]] char** argv)
             Check(lit > 0 && cosine > 0.999, (std::string("RCS ") + char(key) + ": alevlerin kuvveti komut yönünde (cos)").c_str(), cosine, 0.999);
             // Yatay öteleme (W/S/A/D) yalnız teğet nozullarla: dikey jet yanmaz (tork referansı itici düzleminde).
             if (key != 'R' && key != 'F') Check(vertical == 0, (std::string("RCS ") + char(key) + ": dikey jet yanmaz").c_str(), vertical, 0);
+            scripts.StopAll(&s);
+        }
+        // SAS yörüngede RCS'yi sürekli yakmaz: yörünge çerçevesi dönerken bile darbe modülasyonu (PWPF) ve yönelim tutma
+        // ile iticiler seyrek darbelerle çalışır (eskiden her karede %1 düzeyde yanıyordu; gece pozlamasında parlama).
+        for (const auto preset : { NebulaApp::ScenePreset::IssToMoon, NebulaApp::ScenePreset::OrionRendezvous })
+        {
+            Scene s;
+            NebulaApp::BuildScenePreset(s, preset);
+            NebulaApp::SceneRuntime rt;
+            rt.Reset();
+            int litFrames = 0, frames = 0;
+            for (int i = 0; i < 60 * 30; ++i)
+            {
+                NebulaApp::FrameInput in;
+                rt.Update(s, in, 1.0f / 60.0f, &scripts);
+                if (i < 60 * 10) continue;   // ilk 10 s: başlangıç dönmesi sönümlenir
+                bool lit = false;
+                for (const Entity& e : s.Entities())
+                    lit = lit || (e.thruster && e.thruster->group == 0 && e.meshRenderer && e.meshRenderer->visible);
+                litFrames += lit ? 1 : 0;
+                ++frames;
+            }
+            const double fraction = double(litFrames) / frames;
+            std::printf("    %s: RCS alevi görünen kare oranı %.3f (%d / %d)\n", preset == NebulaApp::ScenePreset::IssToMoon ? "ISS" : "Orion",
+                fraction, litFrames, frames);
+            Check(fraction < 0.1, "SAS bekleyişte RCS seyrek darbe (alevli kare oranı)", fraction, 0.1);
             scripts.StopAll(&s);
         }
         // Kamera: takip modunda betik yönü uygular; oyuncu fareyle döndürünce (serbest) yön/eğim korunur; C takibe döndürür.

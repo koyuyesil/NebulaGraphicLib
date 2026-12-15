@@ -4,6 +4,7 @@
 #include "../Gameplay/GameplaySystem.h"
 #include "../Physics/PhysicsWorld.h"
 #include "../Vehicle/PilotAssist.h"
+#include "../Vehicle/Pwpf.h"
 #include "../Vehicle/Thrusters.h"
 
 #include <algorithm>
@@ -175,6 +176,7 @@ namespace Nebula
         m_host.setManeuverAssist = &HSetManeuverAssist;
         m_host.getManeuverAssist = &HGetManeuverAssist;
         m_host.tunnelScore = &HTunnelScore;
+        m_host.pwpfModulate = &HPwpfModulate;
     }
 
     bool ScriptSystem::LoadModule(const std::string& dllPath, std::string* error)
@@ -554,9 +556,7 @@ namespace Nebula
             a.omega[k] = in->omega[k]; a.inertia[k] = in->inertia[k]; a.maxTorque[k] = in->maxTorque[k]; a.axis[k] = in->axis[k];
         }
         a.maxRate = in->maxRate > 0.0 ? in->maxRate : a.maxRate;
-        a.hasDirection = s->m_pilot->ReferenceDirection(*s->m_scene, s->m_physicsTime, a.direction);
-        AttitudeControl(a, u);
-        return 1;
+        return s->m_pilot->AttitudeCommand(*s->m_scene, s->m_physicsTime, a, u) ? 1 : 0;
     }
 
     int ScriptSystem::HTargetState(void* c, NebulaTargetState* out)
@@ -626,6 +626,19 @@ namespace Nebula
         if (!p->assist) p->ClearPlan();
     }
     int ScriptSystem::HGetManeuverAssist(void* c) { return Self(c)->m_pilot && Self(c)->m_pilot->assist ? 1 : 0; }
+    void ScriptSystem::HPwpfModulate(void*, NebulaPwpfState* state, const double* u, double dt, int* out)
+    {
+        if (!state || !u || !out) return;
+        const Pwpf::Settings settings;
+        for (int k = 0; k < 3; ++k)
+        {
+            Pwpf::State s{ state->filter[k], state->output[k] };
+            out[k] = Pwpf::Step(settings, s, u[k], dt);
+            state->filter[k] = s.filter;
+            state->output[k] = s.output;
+        }
+    }
+
     void ScriptSystem::HTunnelScore(void* c, NebulaTunnelScore* out)
     {
         *out = NebulaTunnelScore{};

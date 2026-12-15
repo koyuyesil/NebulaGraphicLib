@@ -215,8 +215,14 @@ public:
             in.maxRate = m_a.maxRate;
             double autoU[3];
             if (AttitudeControl(in, autoU))
+            {
+                // Otomatik yönelim komutu sürekli (−1…1); RCS iticileri ise açık/kapalı çalışır. Darbe modülatörü (PWPF)
+                // komutun zaman ortalamasını darbelerle verir, küçük komutlarda ateşlemez (ölü bölge, sınır döngüsü).
+                int pulse[3];
+                PwpfModulate(m_pwpf, autoU, dt, pulse);
                 for (int k = 0; k < 3; ++k)
-                    if (std::fabs(u[k]) < 0.05f) u[k] = float(autoU[k]);
+                    if (std::fabs(u[k]) < 0.05f) u[k] = float(pulse[k]);
+            }
         }
         float rcsLoad = 0.0f;
         for (float k : u) rcsLoad += std::fabs(k);
@@ -566,6 +572,7 @@ private:
     float m_rcsLoad = 0.0f;
     Q m_q;                                 // gövde → dünya
     double m_omega[3] = { 0.0, 0.0, 0.0 }; // rad/s, gövde ekseninde
+    NebulaPwpfState m_pwpf{};              // RCS darbe modülatörü (otomatik yönelim)
     int m_toneLevel = -1;
     double m_nextAlarm = 0.0, m_nextRcs = 0.0;
 };

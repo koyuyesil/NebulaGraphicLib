@@ -180,6 +180,7 @@ namespace Nebula
         static void HSetManeuverAssist(void*, int);
         static int HGetManeuverAssist(void*);
         static void HTunnelScore(void*, NebulaTunnelScore*);
+        static void HPwpfModulate(void*, NebulaPwpfState*, const double*, double, int*);
         ScriptHudItem& HudItem(const char* label);
         Entity* Resolve(NebulaEntity id) const;
 

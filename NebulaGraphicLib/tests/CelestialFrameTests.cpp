@@ -162,18 +162,27 @@ int Run(int, char**)
             std::printf("    profil (ω = 0): 240 adım %.3f s\n", Now() - tq);
             CelestialFrame::Update(s, jd);
         }
-        for (int i = 0; i < steps; ++i)
+        if (steps > 0)
         {
-            if (i % 2400 == 0) CelestialFrame::Update(s, jd + i / 240.0 / 86400.0);
-            world.Step(s);
-            if (i % 240 == 0)
+            for (int i = 0; i < steps; ++i)
             {
-                const double d[3] = { o->transform.position.x - m->transform.position.x, o->transform.position.y - m->transform.position.y, o->transform.position.z - m->transform.position.z };
-                minAlt = std::min(minAlt, Len(d) - R); maxAlt = std::max(maxAlt, Len(d) - R);
+                if (i % 2400 == 0) CelestialFrame::Update(s, jd + i / 240.0 / 86400.0);
+                world.Step(s);
+                if (i % 240 == 0)
+                {
+                    const double d[3] = { o->transform.position.x - m->transform.position.x, o->transform.position.y - m->transform.position.y, o->transform.position.z - m->transform.position.z };
+                    minAlt = std::min(minAlt, Len(d) - R); maxAlt = std::max(maxAlt, Len(d) - R);
+                }
             }
+            const bool sampled = std::isfinite(minAlt) && std::isfinite(maxAlt) && minAlt <= maxAlt;
+            std::printf("    Orion 10 dk (yörünge %.0f s, %.1f s hesap): irtifa %.3f .. %.3f km\n", period, Now() - t0, minAlt / 1e3, maxAlt / 1e3);
+            Check(sampled && minAlt > 99e3 && maxAlt < 101e3,
+                "Orion 100 km dairesel yörüngede kalır (Ay gelgiti ve dönen çerçeve dahil)", maxAlt - minAlt, 2e3);
         }
-        std::printf("    Orion 10 dk (yörünge %.0f s, %.1f s hesap): irtifa %.3f .. %.3f km\n", period, Now() - t0, minAlt / 1e3, maxAlt / 1e3);
-        Check(minAlt > 99e3 && maxAlt < 101e3, "Orion 100 km dairesel yörüngede kalır (Ay gelgiti ve dönen çerçeve dahil)", maxAlt - minAlt, 2e3);
+        else
+        {
+            std::printf("    Orion 10 dk yörünge testi atlandı (FULL=1 ile çalıştırın)\n");
+        }
     }
 
     std::printf("[5] Ay'ın Dünya etrafındaki yörüngesi: efemeris başlangıcından 27,32 gün N-cisim (Güneş–Dünya–Ay), efemerise karşı\n");

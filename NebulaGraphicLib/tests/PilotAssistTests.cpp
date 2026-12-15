@@ -6,6 +6,7 @@
 #include "Engine/Orbital/Kepler.h"
 #include "Engine/Orbital/Lambert.h"
 #include "Engine/Vehicle/PilotAssist.h"
+#include "Engine/Vehicle/Pwpf.h"
 #include "Engine/Physics/PhysicsWorld.h"
 #include "Engine/Physics/CelestialFrame.h"
 #include "Engine/Physics/Ephemeris.h"
@@ -81,6 +82,47 @@ int Run(int, char**)
         std::printf("    oturma süresi %.1f s, 60 s sonra hata %.3f°, |ω| %.2e rad/s\n", settled, angle, Len(w));
         Check(settled > 0 && settled < 30, "150° dönüş 30 s içinde 1°'ye oturur ve kalır", settled, 30);
         Check(angle < 0.2, "kalıcı hata (°)", angle, 0.2);
+    }
+
+    std::printf("[2b] Üç eksenli yönelim tutma + RCS darbe modülasyonu (PWPF, Wie §7.3): 120° hata (yuvarlanma dahil)\n");
+    {
+        // Hedef: (1, 1, 1)/√3 ekseni çevresinde 120° (x→y→z döngüsü). Tork açık/kapalı: u PWPF'den, kare adımı 1/60 s.
+        const double m = 2600, Ixx = m * (3*1.5*1.5 + 9) / 12, Iyy = m * 1.5*1.5/2, T = 2 * 445 * 1.6;
+        const double I[3] = { Ixx, Iyy, Ixx };
+        const double F[9] = { 0, 0, 1, 1, 0, 0, 0, 1, 0 };
+        double q[4] = { 1, 0, 0, 0 }; double w[3] = { 0.02, 0.0, -0.01 };
+        Pwpf::State pw[3];
+        const Pwpf::Settings ps;
+        const double h = 1.0 / 60.0;
+        double err = 180, worstLate = 0, pulses = 0, t = 0;
+        int last[3] = { 0, 0, 0 };
+        for (int i = 0; i < 60 * 120; ++i, t += h)
+        {
+            const double x=q[1], y=q[2], z=q[3], s=q[0];
+            const double Rm[9] = { 1-2*(y*y+z*z), 2*(x*y-s*z), 2*(x*z+s*y), 2*(x*y+s*z), 1-2*(x*x+z*z), 2*(y*z-s*x), 2*(x*z-s*y), 2*(y*z+s*x), 1-2*(x*x+y*y) };
+            AttitudeControlInput in;
+            for (int k=0;k<9;++k) { in.bodyToWorld[k] = Rm[k]; in.reference[k] = F[k]; }
+            for (int k=0;k<3;++k) { in.omega[k] = w[k]; in.inertia[k] = I[k]; in.maxTorque[k] = T; }
+            in.hasReference = true;
+            double u[3]; AttitudeControl(in, u);
+            int on[3];
+            for (int k=0;k<3;++k) { on[k] = Pwpf::Step(ps, pw[k], u[k], h); if (t > 60 && on[k] != 0 && last[k] == 0) pulses += 1; last[k] = on[k]; }
+            const double L[3] = { I[0]*w[0], I[1]*w[1], I[2]*w[2] };
+            const double g[3] = { w[1]*L[2]-w[2]*L[1], w[2]*L[0]-w[0]*L[2], w[0]*L[1]-w[1]*L[0] };
+            for (int k=0;k<3;++k) w[k] += h * (on[k]*T - g[k]) / I[k];
+            const double a = std::sqrt(w[0]*w[0]+w[1]*w[1]+w[2]*w[2]) * h;
+            if (a > 0) { const double sn = std::sin(a/2)/(a/h); const double dq[4] = { std::cos(a/2), w[0]*sn, w[1]*sn, w[2]*sn };
+                const double n0 = q[0]*dq[0]-q[1]*dq[1]-q[2]*dq[2]-q[3]*dq[3], n1 = q[0]*dq[1]+q[1]*dq[0]+q[2]*dq[3]-q[3]*dq[2],
+                    n2 = q[0]*dq[2]-q[1]*dq[3]+q[2]*dq[0]+q[3]*dq[1], n3 = q[0]*dq[3]+q[1]*dq[2]-q[2]*dq[1]+q[3]*dq[0];
+                const double n = std::sqrt(n0*n0+n1*n1+n2*n2+n3*n3); q[0]=n0/n; q[1]=n1/n; q[2]=n2/n; q[3]=n3/n; }
+            // Hata açısı: iz(Rᵀ F) = 1 + 2 cos θ
+            double tr = 0; for (int r=0;r<3;++r) for (int k=0;k<3;++k) tr += Rm[k*3+r] * F[k*3+r];
+            err = std::acos(std::fmax(-1.0, std::fmin(1.0, (tr - 1) * 0.5))) * 180 / 3.14159265358979;
+            if (t > 60) worstLate = std::max(worstLate, err);
+        }
+        std::printf("    120 s sonra hata %.3f°, son 60 s en büyük hata %.3f°, son 60 s darbe sayısı %.0f\n", err, worstLate, pulses);
+        Check(worstLate < 2.0, "sınır döngüsü: tutulan yönelimden sapma (°)", worstLate, 2.0);
+        Check(pulses < 60, "sınır döngüsünde seyrek darbe (60 s)", pulses, 60);
     }
 
     std::printf("[3] Transfer planı: Orion 100 km'de, araç 5 km geride; plan Δv'si anlık uygulanır, fizik varışa dek\n");

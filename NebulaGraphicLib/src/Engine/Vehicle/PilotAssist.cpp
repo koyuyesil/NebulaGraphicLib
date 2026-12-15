@@ -50,7 +50,7 @@ namespace Nebula
         switch (mode)
         {
         case AttitudeMode::Manual: return "elle";
-        case AttitudeMode::Hold: return "SAS (dönmeyi durdur)";
+        case AttitudeMode::Hold: return "SAS (yönelimi tut)";
         case AttitudeMode::Prograde: return "ileri";
         case AttitudeMode::Retrograde: return "geri";
         case AttitudeMode::Normal: return "normal";
@@ -70,7 +70,40 @@ namespace Nebula
         constexpr double Tau = 1.5;       // s: küçük açılarda yönelim hatasının zaman sabiti
         constexpr double RateTau = 0.25;  // s: hız döngüsünün zaman sabiti
         double wd[3] = { 0.0, 0.0, 0.0 };
-        if (in.hasDirection)
+        auto rateFor = [&](double theta) {
+            double alpha = HUGE_VAL;
+            for (int k = 0; k < 3; ++k) alpha = std::min(alpha, in.maxTorque[k] / std::max(in.inertia[k], 1e-9));
+            alpha *= 0.5;   // ivme payı (eksenler arası bölünme ve sönüm için)
+            return std::min({ in.maxRate, theta / Tau, std::sqrt(2.0 * alpha * theta) });
+        };
+        if (in.hasReference)
+        {
+            // Hata dönmesi gövdede: E = Rᵀ R_ref; φ = θ ê, θ = acos((iz E − 1)/2), ê ∝ (E32 − E23, E13 − E31, E21 − E12)
+            // (dönme matrisinin logaritması; θ → π'de köşegenden).
+            const double* R = in.bodyToWorld;
+            const double* F = in.reference;
+            double E[9];
+            for (int i = 0; i < 3; ++i)
+                for (int j = 0; j < 3; ++j) E[i * 3 + j] = R[i] * F[j] + R[3 + i] * F[3 + j] + R[6 + i] * F[6 + j];
+            const double c = std::clamp((E[0] + E[4] + E[8] - 1.0) * 0.5, -1.0, 1.0);
+            const double theta = std::acos(c);
+            double v[3] = { E[7] - E[5], E[2] - E[6], E[3] - E[1] }, eb[3];
+            bool haveAxis = Unit(v, eb, 1e-12);
+            if (theta > 3.0)
+            {
+                // sin θ ≈ 0: eksen (E + I)/2'nin en büyük sütunundan, yön işareti v'den.
+                int m = 0;
+                for (int k = 1; k < 3; ++k) if (E[k * 4] > E[m * 4]) m = k;
+                double col[3] = { (E[0 * 3 + m] + (m == 0)) * 0.5, (E[1 * 3 + m] + (m == 1)) * 0.5, (E[2 * 3 + m] + (m == 2)) * 0.5 };
+                if (Unit(col, col)) { if (haveAxis && Dot(col, eb) < 0.0) for (double& x : col) x = -x; for (int k = 0; k < 3; ++k) eb[k] = col[k]; haveAxis = true; }
+            }
+            if (haveAxis && theta > 0.0)
+            {
+                const double mag = rateFor(theta);
+                for (int k = 0; k < 3; ++k) wd[k] = mag * eb[k];
+            }
+        }
+        else if (in.hasDirection)
         {
             const double* R = in.bodyToWorld;
             double a[3], d[3], e[3];
@@ -97,10 +130,7 @@ namespace Nebula
                 }
                 if (haveAxis)
                 {
-                    double alpha = HUGE_VAL;
-                    for (int k = 0; k < 3; ++k) alpha = std::min(alpha, in.maxTorque[k] / std::max(in.inertia[k], 1e-9));
-                    alpha *= 0.5;   // ivme payı (eksenler arası bölünme ve sönüm için)
-                    const double mag = std::min({ in.maxRate, theta / Tau, std::sqrt(2.0 * alpha * theta) });
+                    const double mag = rateFor(theta);
                     for (int k = 0; k < 3; ++k) wd[k] = mag * eb[k];
                 }
             }
@@ -121,6 +151,7 @@ namespace Nebula
         m_plan = TransferPlan{};
         m_notice.clear();
         m_stateValid = false;
+        m_referenceValid = false;
         m_guidance.Stop();
     }
 
@@ -151,11 +182,62 @@ namespace Nebula
     {
         mode = m;
         m_notice.clear();
+        m_referenceValid = false;
     }
 
     void PilotAssist::ManualOverride()
     {
         if (mode != AttitudeMode::Manual && mode != AttitudeMode::Hold) mode = AttitudeMode::Hold;
+        m_referenceValid = false;
+    }
+
+    bool PilotAssist::AttitudeCommand(const Scene& scene, double time, AttitudeControlInput in, double u[3])
+    {
+        if (mode == AttitudeMode::Manual) return false;
+        double dir[3];
+        const bool pointing = ReferenceDirection(scene, time, dir);
+        if (!m_referenceValid && (pointing || Len(in.omega) < HoldCaptureRate))
+        {
+            for (int k = 0; k < 9; ++k) m_reference[k] = in.bodyToWorld[k];
+            m_referenceValid = true;
+        }
+        if (m_referenceValid && pointing)
+        {
+            // Tutulan yönelimi en kısa dönmeyle (Rodrigues) istenen yöne çevir: Q = dönme(a → d), R_ref ← Q R_ref.
+            const double* F = m_reference;
+            double a[3] = { F[0] * in.axis[0] + F[1] * in.axis[1] + F[2] * in.axis[2], F[3] * in.axis[0] + F[4] * in.axis[1] + F[5] * in.axis[2],
+                F[6] * in.axis[0] + F[7] * in.axis[1] + F[8] * in.axis[2] };
+            double d[3], k[3];
+            if (Unit(a, a) && Unit(dir, d))
+            {
+                Cross(a, d, k);
+                const double s = Len(k), c = Dot(a, d);
+                if (s < 1e-12 && c < 0.0)
+                {
+                    // Tam ters: a'ya dik herhangi bir eksen çevresinde π.
+                    const double ref[3] = { std::fabs(a[0]) < 0.9 ? 1.0 : 0.0, std::fabs(a[0]) < 0.9 ? 0.0 : 1.0, 0.0 };
+                    Cross(a, ref, k);
+                    Unit(k, k);
+                }
+                else if (s >= 1e-12) for (double& x : k) x /= s;
+                if (s >= 1e-12 || c < 0.0)
+                {
+                    const double sn = s >= 1e-12 ? s : 0.0, cs = c, t = 1.0 - cs;
+                    const double Q[9] = { cs + t * k[0] * k[0], t * k[0] * k[1] - sn * k[2], t * k[0] * k[2] + sn * k[1],
+                        t * k[1] * k[0] + sn * k[2], cs + t * k[1] * k[1], t * k[1] * k[2] - sn * k[0],
+                        t * k[2] * k[0] - sn * k[1], t * k[2] * k[1] + sn * k[0], cs + t * k[2] * k[2] };
+                    double out[9];
+                    for (int i = 0; i < 3; ++i)
+                        for (int j = 0; j < 3; ++j) out[i * 3 + j] = Q[i * 3] * F[j] + Q[i * 3 + 1] * F[3 + j] + Q[i * 3 + 2] * F[6 + j];
+                    for (int i = 0; i < 9; ++i) m_reference[i] = out[i];
+                }
+            }
+        }
+        in.hasDirection = false;
+        in.hasReference = m_referenceValid;
+        for (int i = 0; i < 9; ++i) in.reference[i] = m_reference[i];
+        AttitudeControl(in, u);
+        return true;
     }
 
     void PilotAssist::HandleInput(const Scene& scene, const ScriptInputState& keys, double time)
