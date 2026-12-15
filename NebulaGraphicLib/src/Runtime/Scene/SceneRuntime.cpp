@@ -58,6 +58,12 @@ namespace NebulaApp
             if (input.keys.pressed[faster]) timeWarp.Increase(scene, physics);
         }
         timeWarp.Advance(scene, physics, dt);
+        // Gök çerçevesi fiziğin vardığı ana: fizik kare başına tam sayıda sabit adım atar (0, 1, 2…), araç bu adımların
+        // sonundaki konumda çizilir. Raydaki cisimler (ISS, Ay) karenin başlangıç anında kalırsa araçla aralarındaki
+        // uzaklık her kare v·Δt kadar (LEO'da 7,7 km/s × 1/60 s ≈ 130 m) ileri geri oynar. Update aynı an için tekrar
+        // çağrılabilir (hızlar efemeristen merkezi farkla), sonraki karenin başındaki çağrı aynı sonucu verir.
+        if (scene.environment.celestialFrame)
+            Nebula::CelestialFrame::Update(scene, Nebula::CelestialFrame::JulianDate(scene.environment, physics.GetDiagnostics().time));
         gameplay.PostPhysics(scene, dt);
         if (scripts) scripts->PostPhysics(scene, physics.Contacts(), gameplay.TriggerEvents(), &gameplay, dt);
         // İtici alevleri: aracın bu adımdaki son konum ve yönelimine (fizik ve betiklerden sonra).
