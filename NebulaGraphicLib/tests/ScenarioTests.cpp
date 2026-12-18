@@ -98,6 +98,12 @@ int Run(int, char**)
             Check(minD < 500.0, "iki cisim planı gerçek sahnede (gelgit, 85 cisim) 500 m içinde tutar; kalan sapma düzeltme Δv'siyle giderilir", minD, 500);
         }
     }
+    std::printf("[5] ISS→Ay sahnesi: ISS yörünge koridoru\n");
+    {
+        Scene s; NebulaApp::BuildScenePreset(s, NebulaApp::ScenePreset::IssToMoon);
+        const Entity* iss = Named(s, "ISS");
+        Check(iss && iss->orbitLine && iss->orbitLine->tunnelHalfWidth > 0.0, "ISS yörünge koridoru tanımlı", iss && iss->orbitLine ? iss->orbitLine->tunnelHalfWidth : 0.0, 0.0);
+    }
     std::printf("\nSonuç: %s (%d hata)\n", g_fail == 0 ? "TAMAM" : "BAŞARISIZ", g_fail);
     return g_fail ? 1 : 0;
 }

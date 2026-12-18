@@ -97,6 +97,11 @@ namespace Nebula
     {
         for (const Entity& e : scene.Entities())
             if (e.active && e.playerController && e.playerController->enabled && e.playerController->cameraFollows) return e.id;
+        // Motorun sürdüğü araç (VehicleComponent): önce kokpitli (insanın uçurduğu), yoksa ilk etkin araç.
+        for (const Entity& e : scene.Entities())
+            if (e.active && e.vehicle && e.cockpit && !e.vehicle->holdLvlh) return e.id;
+        for (const Entity& e : scene.Entities())
+            if (e.active && e.vehicle && !e.vehicle->holdLvlh) return e.id;
         return InvalidEntity;
     }
 

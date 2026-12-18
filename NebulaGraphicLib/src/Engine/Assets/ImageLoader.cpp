@@ -4,7 +4,6 @@
 #include <iterator>
 
 #define STB_IMAGE_IMPLEMENTATION
-#define STBI_NO_HDR
 #define STBI_NO_PIC
 #define STBI_NO_PNM
 #define STBI_NO_PSD
@@ -63,6 +62,29 @@ namespace Nebula::Assets
         width = static_cast<uint32_t>(w);
         height = static_cast<uint32_t>(h);
         out.assign(pixels, pixels + static_cast<size_t>(w) * h);
+        stbi_image_free(pixels);
+        return true;
+    }
+
+    bool LoadHdrFile(const std::string& path, uint32_t& width, uint32_t& height, std::vector<float>& rgb, std::string* error)
+    {
+        std::ifstream in(Core::Utf8Path(path), std::ios::binary);
+        if (!in)
+        {
+            if (error) *error = "Dosya açılamadı: " + path;
+            return false;
+        }
+        const std::vector<uint8_t> bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+        int w = 0, h = 0, channels = 0;
+        float* pixels = stbi_loadf_from_memory(bytes.data(), static_cast<int>(bytes.size()), &w, &h, &channels, 3);
+        if (!pixels)
+        {
+            if (error) *error = std::string("HDR çözülemedi: ") + stbi_failure_reason() + " (" + path + ")";
+            return false;
+        }
+        width = static_cast<uint32_t>(w);
+        height = static_cast<uint32_t>(h);
+        rgb.assign(pixels, pixels + static_cast<size_t>(w) * h * 3);
         stbi_image_free(pixels);
         return true;
     }

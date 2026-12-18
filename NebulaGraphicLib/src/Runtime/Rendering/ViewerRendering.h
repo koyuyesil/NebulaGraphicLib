@@ -25,7 +25,7 @@ namespace NebulaApp
     // Nesnelerin malzeme ve tel kafes efektleri (tüm sahne nesnelerine uygulanır).
     struct EffectSettings
     {
-        RenderMode renderMode = RenderMode::Wireframe;
+        RenderMode renderMode = RenderMode::Realistic;   // varsayılan: dokulu (PBR) görünüm; V ile diğer kiplere geçilir
         ColorMode colorMode = ColorMode::HeightGradient;
         float lineColor[4] = { 0.0f, 1.0f, 1.0f, 1.0f };
         float gradientColor[4] = { 0.85f, 0.25f, 1.0f, 1.0f };
@@ -35,7 +35,7 @@ namespace NebulaApp
         bool featureEdges = false;    // false: tüm üçgen kenarları görünür; true: düzlemsel köşegenleri gizle
         float creaseAngle = 15.0f;
 
-        bool depthFog = true;
+        bool depthFog = false;        // efektler varsayılan kapalı
         float fogFarVisibility = 0.18f;
 
         bool pulse = false;

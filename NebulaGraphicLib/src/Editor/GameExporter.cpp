@@ -99,6 +99,7 @@ namespace NebulaApp
         std::set<std::string> seen;
         auto add = [&](const std::string& path) { if (!path.empty() && seen.insert(path).second) out.push_back(path); };
         if (scene.environment.stars) add(scene.environment.starCatalog);
+        if (scene.environment.stars && !scene.environment.starBackground.empty()) add(scene.environment.starBackground);
         for (const Nebula::Entity& e : scene.Entities())
         {
             if (e.collider) add(e.collider->reliefMap);   // gök cismi topoğrafyası (16 bit yükseklik haritası)

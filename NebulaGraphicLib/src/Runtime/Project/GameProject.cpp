@@ -100,6 +100,9 @@ namespace NebulaApp
             lj.Set("description", l.description);
             lj.Set("scene", l.scene);
             lj.Set("lockedUntilPrevious", l.lockedUntilPrevious);
+            if (!l.chapter.empty()) lj.Set("chapter", l.chapter);
+            if (!l.mission.empty()) lj.Set("mission", l.mission);
+            if (!l.missionChapter.empty()) lj.Set("missionChapter", l.missionChapter);
             levelArray.Push(std::move(lj));
         }
         j.Set("levels", std::move(levelArray));
@@ -109,6 +112,9 @@ namespace NebulaApp
         m.Set("subtitle", menu.subtitle);
         m.Set("backgroundScene", menu.backgroundScene);
         m.Set("orbitSpeedDeg", menu.orbitSpeedDeg);
+        m.Set("cameraDistance", menu.cameraDistance);
+        m.Set("cameraPitchDeg", menu.cameraPitchDeg);
+        m.Set("currentDate", menu.currentDate);
         m.Set("accent", ColorToJson(menu.accent));
         m.Set("panel", ColorToJson(menu.panel));
         m.Set("text", ColorToJson(menu.text));
@@ -160,6 +166,9 @@ namespace NebulaApp
             l.description = Str(lj, "description", "");
             l.scene = Str(lj, "scene", "");
             l.lockedUntilPrevious = Bool(lj, "lockedUntilPrevious", false);
+            l.chapter = Str(lj, "chapter", "");
+            l.mission = Str(lj, "mission", "");
+            l.missionChapter = Str(lj, "missionChapter", "");
             if (l.title.empty()) l.title = std::filesystem::u8path(l.scene).stem().u8string();
             levels.push_back(std::move(l));
         }
@@ -168,6 +177,9 @@ namespace NebulaApp
         menu.subtitle = Str(m, "subtitle", menu.subtitle);
         menu.backgroundScene = Str(m, "backgroundScene", menu.backgroundScene);
         menu.orbitSpeedDeg = Num(m, "orbitSpeedDeg", menu.orbitSpeedDeg);
+        menu.cameraDistance = m["cameraDistance"].AsNumber(menu.cameraDistance);
+        menu.cameraPitchDeg = Num(m, "cameraPitchDeg", menu.cameraPitchDeg);
+        menu.currentDate = Bool(m, "currentDate", menu.currentDate);
         ReadColor(m["accent"], menu.accent);
         ReadColor(m["panel"], menu.panel);
         ReadColor(m["text"], menu.text);
@@ -233,9 +245,18 @@ namespace NebulaApp
 
     bool GameProgress::IsUnlocked(const GameProject& project, size_t levelIndex) const
     {
-        if (levelIndex >= project.levels.size()) return false;
+        if (levelIndex >= project.levels.size() || !project.levels[levelIndex].Playable()) return false;
         if (levelIndex == 0 || !project.levels[levelIndex].lockedUntilPrevious) return true;
-        const LevelProgress* previous = Find(project.LevelId(levelIndex - 1));
+        // Önceki bölüm: aynı chapter'da, bu bölümden önceki oynanabilir bölüm.
+        size_t prev = levelIndex;
+        bool found = false;
+        while (prev > 0 && !found)
+        {
+            --prev;
+            found = project.levels[prev].chapter == project.levels[levelIndex].chapter && project.levels[prev].Playable();
+        }
+        if (!found) return true;
+        const LevelProgress* previous = Find(project.LevelId(prev));
         return previous && previous->completed;
     }
 

@@ -1,6 +1,6 @@
 #pragma once
 
-// Görüntü dosyası çözücü (PNG, JPEG, TGA, BMP, HDR değil): stb_image (S. Barrett, kamu malı / MIT).
+// Görüntü dosyası çözücü (PNG, JPEG, TGA, BMP; Radiance HDR ayrı işlevle): stb_image (S. Barrett, kamu malı / MIT).
 // Çıkış her zaman 8 bit RGBA, satırlar yukarıdan aşağıya (glTF/D3D doku koordinat kuralı: (0,0) sol üst).
 // Bu katman grafik API'sine bağlı değildir; GPU'ya yükleme TextureLibrary'de yapılır.
 
@@ -24,4 +24,6 @@ namespace Nebula::Assets
     bool LoadImageMemory(const uint8_t* data, size_t size, Image& out, std::string* error = nullptr);
     // 16 bit tek kanallı görüntü (yükseklik haritası, 16 bit gri PNG). Değerler dönüştürülmeden okunur.
     bool LoadGray16File(const std::string& path, uint32_t& width, uint32_t& height, std::vector<uint16_t>& out, std::string* error = nullptr);
+    // Radiance HDR (RGBE, Ward 1991; düz ya da satır kodlu), doğrusal float RGB: width × height × 3.
+    bool LoadHdrFile(const std::string& path, uint32_t& width, uint32_t& height, std::vector<float>& rgb, std::string* error = nullptr);
 }

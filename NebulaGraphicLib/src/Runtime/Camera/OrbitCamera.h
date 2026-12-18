@@ -17,7 +17,10 @@ namespace NebulaApp
     {
         static constexpr float DegToRad = 3.14159265358979323846f / 180.0f;
         static constexpr float MinDistance = 0.2f;
-        static constexpr float MaxDistance = 5000.0f;
+        // Cislunar sahneleri (Dünya–Ay ≈ 384 Mm) için kamera uzaklığı.
+        static constexpr float MaxDistance = 1.0e13f;   // m (Güneş sistemi görünümü: ~67 AU; çizim kameraya göreli)
+        // Otomatik kadrajın sınırı: gök cisimli sahnelerde (AU uzaklıkta gezegenler) kadraj yakın sahnede kalır.
+        static constexpr float FrameMaxDistance = 2000000000.0f;
 
         DVec3 target{ 0, 0, 0 };
         float distance = 4.5f;
@@ -57,7 +60,7 @@ namespace NebulaApp
         Mat4 RelativeView() const { return Mat4::LookAt(Vec3{ 0, 0, 0 }, Offset() * -1.0f, firstPerson ? firstUp : Vec3{ 0, 1, 0 }); }
 
         float NearPlane() const { return firstPerson ? 0.05f : std::max(0.01f, distance * 0.01f); }
-        float FarPlane(float sceneRadius) const { return distance + sceneRadius * 4.0f + 50.0f; }
+        float FarPlane(float sceneRadius) const { return distance * 2.0f + sceneRadius * 4.0f + 50.0f; }
 
         Mat4 Projection(float aspect, float sceneRadius) const
         {
@@ -75,7 +78,7 @@ namespace NebulaApp
         void Frame(float radius)
         {
             const float halfFov = std::max(5.0f, fovDeg) * DegToRad * 0.5f;
-            distance = std::clamp(radius / std::sin(halfFov) * 1.6f, 0.5f, MaxDistance);
+            distance = std::clamp(radius / std::sin(halfFov) * 1.6f, 0.5f, FrameMaxDistance);
         }
     };
 }

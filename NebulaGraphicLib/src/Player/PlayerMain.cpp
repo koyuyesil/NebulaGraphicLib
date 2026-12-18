@@ -16,6 +16,8 @@
 //               --developer          geliştirici modunu bu oturum için aç (ayar dosyası değişmez)
 //               --skymap             gök haritası (M) açık başlar
 
+#include "../Engine/Gameplay/GameplaySystem.h"
+#include "../Engine/Physics/CelestialFrame.h"
 #include "../Engine/Graphics/PostProcess/PostProcessChain.h"
 #include "../Engine/Graphics/Renderer/Renderer.h"
 #include "../Engine/Scene/SceneSerializer.h"
@@ -44,6 +46,7 @@
 #include "imgui.h"
 #include "imgui_impl_win32.h"
 
+#include <ctime>
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -324,7 +327,11 @@ int main(int argc, char** argv)
                     if (loading.level >= 0) path = project.levels[static_cast<size_t>(loading.level)].scene;
                     else
                     {
+                        // Menü arka planı: son girilen chapter'ın bölümü (yeri ve tarihi), yoksa projenin arka plan sahnesi.
                         path = project.menu.backgroundScene;
+                        for (size_t i = 0; i < project.levels.size(); ++i)
+                            if (project.LevelId(i) == progress.lastLevel && project.levels[i].Playable() && !project.levels[i].chapter.empty())
+                                path = project.levels[i].scene;
                         if (path.empty() && !project.levels.empty()) path = project.levels.front().scene;
                     }
                     switch (loading.step)
@@ -348,7 +355,29 @@ int main(int argc, char** argv)
                         models.Resolve(scene, primitives);
                         runtime.Reset();
                         FrameScene(camera, scene, primitives, fx.creaseAngle);
-                        if (loading.level < 0) camera.pitchDeg = 18.0f;
+                        if (loading.level < 0)
+                        {
+                            // Menü arka planı: kamera ayarı projeden; gök çerçeveli sahnede efemeris tarihi bugün (simülasyon
+                            // menüde çalışmaz, gök cisimleri bir kez konur).
+                            camera.pitchDeg = project.menu.cameraPitchDeg;
+                            if (path != project.menu.backgroundScene)
+                            {
+                                // Bölüm sahnesi: kamera aracın çevresinde döner (sahnenin tamamı gök cisimleriyle AU ölçeğindedir).
+                                if (const Nebula::Entity* v = scene.Find(Nebula::GameplaySystem::CameraTarget(scene)))
+                                {
+                                    camera.target = v->transform.position;
+                                    camera.distance = 40.0f;
+                                }
+                            }
+                            else if (project.menu.cameraDistance > 0.0)
+                                camera.distance = static_cast<float>(std::min<double>(project.menu.cameraDistance, OrbitCamera::MaxDistance));
+                            if (scene.environment.celestialFrame)
+                            {
+                                if (project.menu.currentDate)
+                                    scene.environment.epochJd = 2440587.5 + static_cast<double>(std::time(nullptr)) / 86400.0;   // Unix çağı = JD 2440587,5
+                                Nebula::CelestialFrame::Update(scene, scene.environment.epochJd);
+                            }
+                        }
                         view.Pbr().SetAssetRoot(Paths::ContentRoot());
                         view.Pbr().BeginWarmUp(scene, primitives);
                         loading.Advance(0.3f, "Modeller ve dokular hazırlanıyor");
@@ -567,7 +596,7 @@ int main(int argc, char** argv)
                     postSettings.bloomIntensity = 0.8f;
                     postSettings.exposure = settings.exposure;
                     postSettings.autoExposure = scene.environment.autoExposure;
-                    postSettings.exposureKey = scene.environment.exposureKey;
+                    postSettings.exposureKey = scene.environment.exposureKey; postSettings.exposureCenterWeighted = scene.environment.exposureCenterWeighted; postSettings.exposureCenterSigma = scene.environment.exposureCenterSigma; postSettings.exposureLowPercent = scene.environment.exposureLowPercent; postSettings.exposureHighPercent = scene.environment.exposureHighPercent;
                     postSettings.deltaTime = dt;
                     view.Pbr().SetExposure(post.Exposure(postSettings));
                     const float aspect = static_cast<float>(width) / static_cast<float>(std::max(1u, height));

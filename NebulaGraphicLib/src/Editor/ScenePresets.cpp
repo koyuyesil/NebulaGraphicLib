@@ -1,4 +1,5 @@
 #include "ScenePresets.h"
+#include "MissionPresets.h"
 #include "../Engine/Math/CelestialMath.h"
 #include "../Engine/Orbital/Kepler.h"
 #include "../Engine/Physics/CelestialBodies.h"
@@ -35,6 +36,12 @@ namespace NebulaApp
         case ScenePreset::OrionToMoon: return "Görev: Orion'dan Ay'a iniş";
         case ScenePreset::IssToMoon: return "Görev: ISS'den Ay yörüngesine (Orion + itki katı)";
         case ScenePreset::MoonToIss: return "Görev: Ay yörüngesinden ISS yörüngesine (Orion + itki katı)";
+        case ScenePreset::SolarSystem: return "Menü: Güneş sistemi (gerçek efemeris, şematik boyut)";
+        case ScenePreset::ArtemisTli: return "Artemis II: Ay'a geçiş (TLI, 2 Nisan 2026)";
+        case ScenePreset::ArtemisFlyby: return "Artemis II: Ay yakın geçişi (6 Nisan 2026)";
+        case ScenePreset::ArtemisLaunch: return "Artemis II: Kalkış ve kademe ayrılmaları (1 Nisan 2026)";
+        case ScenePreset::ArtemisOrbit: return "Artemis II: Yörünge ve sistem kontrolleri (1 Nisan 2026)";
+        case ScenePreset::ArtemisReturn: return "Artemis II: Dönüş ve servis modülü ayrılması (10 Nisan 2026)";
         default: return "?";
         }
     }
@@ -308,6 +315,7 @@ namespace NebulaApp
                 iss.marker->label = "ISS";
                 iss.orbitLine = Nebula::OrbitLineComponent{};
                 iss.orbitLine->color[0] = 0.45f; iss.orbitLine->color[1] = 0.75f; iss.orbitLine->color[2] = 1.0f; iss.orbitLine->color[3] = 0.55f;   // Orion çizgisiyle aynı belirginlikte, mavi
+                iss.orbitLine->tunnelHalfWidth = 35000.0; // 35 km görsel ISS yörünge koridoru
                 iss.marker->color[0] = 0.85f; iss.marker->color[1] = 0.9f; iss.marker->color[2] = 1.0f;
             }
 
@@ -1212,6 +1220,83 @@ namespace NebulaApp
         case ScenePreset::MoonToIss:
             BuildEarthMoonTransfer(scene, preset);
             break;
+
+        case ScenePreset::ArtemisTli:
+            BuildArtemisScene(scene, ArtemisSection::Tli);
+            break;
+        case ScenePreset::ArtemisFlyby:
+            BuildArtemisScene(scene, ArtemisSection::Flyby);
+            break;
+        case ScenePreset::ArtemisLaunch:
+            BuildArtemisScene(scene, ArtemisSection::Launch);
+            break;
+        case ScenePreset::ArtemisOrbit:
+            BuildArtemisScene(scene, ArtemisSection::Orbit);
+            break;
+        case ScenePreset::ArtemisReturn:
+            BuildArtemisScene(scene, ArtemisSection::Return);
+            break;
+
+        case ScenePreset::SolarSystem:
+        {
+            // Ana menü arka planı: Güneş merkezli, dönmeyen gök çerçevesi. Konumlar JPL ortalama elemanlarından (gerçek uzaklık
+            // ve yön, Ephemeris.h); oynatıcı menüde tarihi bugüne alır. Yıldızlar BSC5 (özdevinimli, PSF), sönük yıldızlar ve
+            // Samanyolu NASA SVS Deep Star Maps 2020 dokusu (J2000, StarField.h).
+            // ŞEMATİK BOYUT (görselleştirme, fizik değil): gerçek boyutta gezegenler AU uzaklıktan piksel altında kalır;
+            // gezegen yarıçapları ×1500, Güneş ×5 büyütülür. Ay, büyütülmüş Dünya'nın içinde kalacağından gösterilmez;
+            // atmosfer (gerçek ölçekte, büyütülmüş gezegenin içinde kalır) kaldırılır.
+            using Body = Nebula::Ephemeris::Body;
+            constexpr double PlanetScale = 1500.0, SunScale = 5.0;
+            constexpr double AstronomicalUnit = 1.495978707e11;   // m (IAU 2012 B2)
+            Nebula::SceneEnvironment& env = scene.environment;
+            env.mode = Nebula::SimulationMode::Physics;
+            env.gravity[0] = env.gravity[1] = env.gravity[2] = 0.0;
+            env.showGrid = false;
+            const float black[3] = { 0.0f, 0.0f, 0.0f };
+            std::copy(black, black + 3, env.background);
+            std::copy(black, black + 3, env.skyColor);
+            std::copy(black, black + 3, env.groundColor);
+            env.ambientIntensity = 0.0f;
+            env.shadows = false;
+            env.sunIntensity = 4.0f;   // Güneş ışınımı 1 AU'da (sahne ışık birimi); yıldız kalibrasyonu da buna göre
+            env.stars = true;
+            // Yıldız pozlaması: gündüz (Güneş'e uyumlu) pozlamada yıldızlar ve Samanyolu fiziksel olarak görünmez; menüde
+            // uzun pozlamalı gök fotoğrafı gibi belirgin olsunlar diye yalnız yıldız katmanı +20 EV pozlanır
+            // (bkz. SceneEnvironment::starExposureEV).
+            env.starExposureEV = 20.0f;
+            env.starBackground = "Assets/Sky/milkyway_2020_4k.hdr";
+            env.gravityFrame = "Güneş";
+            env.celestialFrame = true;
+            env.frameBody = static_cast<int>(Body::Sun);
+            env.frameRotating = false;
+            env.epochJd = 2461391.5;   // 17 Aralık 2026 (oynatıcı menüde bugüne alır)
+            // Eksenler Güneş'in kuzey kutbunda (+Y = Güneş dönme ekseni, ekliptik normaline 7,25°).
+            env.siteLatitudeDeg = 89.9;
+            env.siteLongitudeDeg = 0.0;
+            Nebula::CelestialBodies::AddSkyBodies(scene, Body::Count);
+            for (Nebula::Entity& e : scene.Entities())
+            {
+                if (!e.celestial) continue;
+                const auto body = static_cast<Body>(e.celestial->body);
+                const double r = Nebula::Ephemeris::Info(body).radius * (body == Body::Sun ? SunScale : PlanetScale);
+                e.transform.scale = { float(r), float(r * Nebula::Ephemeris::Info(body).polarRatio), float(r) };
+                if (e.marker) e.marker->bodyRadius = r;
+                e.collider.reset();
+                e.atmosphere.reset();
+                if (body == Body::Moon) e.active = false;
+                if (body == Body::Sun)
+                {
+                    // Güneş nokta ışıktır: ters kare yasası, 1 AU'da ışınım = sunIntensity (PbrShaders.h nokta ışık).
+                    // Yönlü güneş ışığı Güneş merkezli çerçevede kapalıdır (PbrSceneRenderer::LightingFrom).
+                    e.light = Nebula::LightComponent{};
+                    std::copy(env.sunColor, env.sunColor + 3, e.light->color);
+                    e.light->intensity = float(env.sunIntensity * AstronomicalUnit * AstronomicalUnit);
+                    e.light->range = float(100.0 * AstronomicalUnit);
+                }
+            }
+            Nebula::CelestialFrame::Update(scene, env.epochJd);
+            break;
+        }
 
         default:
             break;

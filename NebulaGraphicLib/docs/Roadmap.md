@@ -1,6 +1,6 @@
 # NebulaGraphicLib — Yol Haritası
 
-Son güncelleme: 2026-12-13. Mimari ayrıntılar: [Architecture.md](Architecture.md) §21–§26.
+Son güncelleme: 2026-12-17. Mimari ayrıntılar: [Architecture.md](Architecture.md) §21–§26.
 Çalışma kuralları: depo kökündeki `CLAUDE.md` (ders kitabı yöntemleri, yeniden kullanılabilirlik, CPU/GPU, otonomi).
 
 Her aşamanın sonunda şunlar yapılır:
@@ -227,11 +227,9 @@ Aşama 6, 7 ve 9'un bir kısmı öne alındı. Eksikler Aşama 7'de yeniden düz
   - Yörünge eşleştirme tablosu ve kenetlenme göstergesi.
   - Gök cismi irtifası ve her cismin ufuk çemberi.
   - 3B'de LVLH basamak çizgileri.
-- [ ] Kullanıcı istekleri (sırada):
-  - Rota tüneli (Aşama 8 öne alınır).
-  - Araç içi görünüm.
-  - Ay modülüne RCS iticileri ve alev animasyonu.
-  - HUD'daki yanlış simgelerin ayrıntısı kullanıcıdan bekleniyor.
+- [x] Kullanıcı istekleri: rota tüneli (`RouteTube`, Aşama 8 öne alındı), araç içi görünüm (`cockpit`), RCS iticileri ve
+  alevleri (`thrusters`), SAS RCS darbelerinin PWPF ile modülasyonu (`pwpf`). ISS yörünge koridoru (`OrbitLineComponent::tunnelHalfWidth`).
+- [ ] HUD'daki yanlış simgelerin ayrıntısı kullanıcıdan bekleniyor.
 
 ### İz ve dönen çerçeve (matematik)
 - **Saklama:** İz noktaları referans cisme göre tutulur: `p = r − r_ref`. Çizimde referansın güncel konumu eklenir. Gök
@@ -256,6 +254,14 @@ Aşama 6, 7 ve 9'un bir kısmı öne alındı. Eksikler Aşama 7'de yeniden düz
 - Aşama 7'ye kalanlar: çok turlu Lambert (Izzo), N-cisim atışıyla planın iyileştirilmesi, iniş güdümü (Klumpp),
   plan için zaman hızlandırmada otomatik durma.
 
+## Ara adım (2026-12-17): toparlama — bitti
+- Codex dalındaki (`codex/sas-pwpf`) ISS↔Ay tarih değişikliği geri alındı: RAAN seçimi o tarihe bağlı olduğundan görevler Δv
+  bütçesini aşıyordu (`iss` testi). Mevcut bölümlere dokunulmaz; tarihî görevler ayrı bölümlerdir (Aşama 10).
+- Uçuş verisinden (Artemis II SPK → CSV) hazır çizgi çizen `EphemerisPathComponent` kaldırıldı. Kural: oyundaki rota fizikle
+  yürütülür; gerçek uçuş verisi yalnız başlangıç durumu ve testte karşılaştırma referansıdır. SPK çekirdekleri ve
+  `tools/convert_artemis2_spk.py` kaynak olarak kalır.
+- Editör varsayılan görünümü dokulu (PBR, "Gerçekçi"); derinlik sisi ve bloom kapalı. V ile tel kafes/katı kiplerine geçilir.
+
 ## Aşama 5: Kontrol ve otonomi arayüzü, yapay zekâ köprüsü
 - **`ControlChannel`:** Araca giden tek eylem vektörü `VehicleCommand` (gaz, yönelim hızları ya da hedef yönelim, öteleme, araç değiştir…) ve gözlem `VehicleObservation`.
   - Kaynaklar: insan (girdi eşlemesi), kontrol betiği, otonom betik, dış yapay zekâ. Hepsi aynı yapıyı kullanır.
@@ -269,8 +275,16 @@ Aşama 6, 7 ve 9'un bir kısmı öne alındı. Eksikler Aşama 7'de yeniden düz
   - Eğitim için kilitli adım (lockstep), izleme için gerçek zamanlı kip.
 - **Python tarafı:** `tools/nebula_gym/`, Gymnasium uyumlu `NebulaEnv`. Ödül görev tanımından gelir (`Mission::Reward`).
 
+- **Beceri katmanı ("ROS gibi, basit"; kullanıcı onayı 2026-12-17):** Her manuel manevra otonom da yapılabilir.
+  - Düğümler (`AutonomyNode`): gözlemi okuyup `VehicleCommand` üretir. Sabit adımda, belirlenimci sırayla çalışır.
+  - Konular (topic) yerine tek yönlü yayın: `VehicleObservation` → düğümler → seçici → `ControlChannel`. Ağ yok, süreç içi.
+  - Beceriler: yönelim tut, itki yap (Δv vektörü), yörünge eşle, yaklaş, hizalan, kenetlen. Var olan rendezvous otopilotu
+    ve `PilotAssist` ilk becerilere dönüşür. Görev betiği yalnız beceri sırasını ve kuralları verir.
+  - İlk hedef: aracı (roket/itici takımı) istenen istasyon portuna otomatik kenetlemek.
+
 **Kabul ölçütleri:**
 - Rastgele eylemli 10 000 adımlık Gymnasium `check_env` testi geçer.
+- Aynı kenetlenme insan girdisi, betik ve TCP'den gelen komutla aynı `VehicleCommand` dizisini üretir (kaydedilip karşılaştırılır).
 - Python'dan yazılmış basit bir PD iniş denetleyicisi, betikteki otomatik pilotla aynı sonuca ulaşır.
 
 ## Aşama 6: Ay yörüngesinde uzay aracı ve araç değiştirme
@@ -315,6 +329,43 @@ Aşama 6, 7 ve 9'un bir kısmı öne alındı. Eksikler Aşama 7'de yeniden düz
    - Zaman hızlandırma ile birkaç dakikada oynanabilir.
 
 Her iki görev hem insan hem otonom (betik ya da yapay zekâ) denetimiyle tamamlanabilir olmalıdır. Kabul testi: otonom denetleyici her iki görevi başsız kipte kazanır.
+
+## Aşama 10: Tarihî görev bölümleri (chapter)
+Veri paketleri: `Missions/<Görev>/mission.json` (`NebulaMission 1`, Codex 2026-12-16). Her görev bir **chapter**, içindeki
+adımlar **bölüm**dür. Mevcut Ay Görevi ve ISS↔Ay bölümleri değişmez. Sıra: Artemis II → Crew-1 → Apollo 17.
+
+**Artemis II (örnek akış, kullanıcı tanımı):**
+1. Dünya'dan kalkış: temsili ama fiziğe dayalı çıkış (yerçekimi dönüşü, kademe kütle/itki/Isp verisi, kademe ayrılmaları).
+2. Yörüngeye yerleşme ve sistem kontrolü.
+3. Ay'a geçiş (TLI) manevrası; sonrasında zaman hızlandırma serbest.
+4. Ay yakın geçişi: düzeltme manevrası görevi, manuel ya da otonom.
+5. Dönüş ve servis modülü ayrılması.
+6. Atmosfere giriş, paraşütler, okyanusa iniş (son).
+
+Crew-1 ve Apollo 17 aynı kalıpla kurulur (Crew-1: otonom ISS kenetlenmesi; Apollo 17: TLI sonrası CSM–LM aktarma ve kenetlenme,
+iniş, yükseliş ve buluşma, TEI).
+
+**Durum (2026-12-18):** Artemis II bölüm 1 (kalkış, otonom), 3 (TLI) ve 4 (Ay yakın geçişi) oynanabilir. Kalkış: SLS Block 1,
+otonom tırmanma güdümü, oyun fiziğiyle MECO T+467 s (NASA 481 s), ilk yörünge 26 × 2 226 km (NASA 27,9 × 2 220,9 km).
+Eklenenler: standart atmosfer ve sürükleme, dış basınçta itki, paralel katlar, yön komutu, `AscentGuidance`.
+Bölüm 2 (yörünge, otonom): kalkışın vardığı durumdan başlar; ICPS yerberiyi 185 km'ye (23 s), yeröteyi 70 000 km'ye (985 s,
+NASA ~18 dk) yükseltir, Orion ayrılır. Bölüm 5 (dönüş, otonom): EI'ye 5 sa 10 dk kala başlar; RTC-3 (1,7 m/s) giriş açısını −6,9°'den −6,0°'ye getirir, servis
+modülü EI − 20 dk'da ayrılır, kapsül iticileri EI − 16 dk'da ince ayar yapar; EI'de −6,00°, 11,0 km/s. Fizikle hedeflenen
+yolda EI 23:38 UTC (NASA 23:53). Uzayda pozlama: merkez ağırlıklı ölçüm (Artemis sahneleri).
+Sırada: bölüm 6, atmosfere giriş (kapsül aerodinamiği, kaldırma ve yatış güdümü), paraşütler, okyanusa iniş.
+
+**Motora eklenecek ortak parçalar** (betik değil): çok kademeli araç ve kademe ayırma, çıkış güdümü (yerçekimi dönüşü),
+atmosfer yoğunluğu (US Standard Atmosphere 1976) ve sürüklenme, giriş ve paraşüt modeli, görev saati (UTC/MET), bölümler
+arası durum aktarımı (yakıt, saat, hedefler), `mission.json` yükleyici.
+
+**Gerçek veri:** Başlangıç tarihi ve olay saatleri görev paketinden gelir. Rota fizikle yürütülür. Artemis II için SPK'dan
+türetilen CSV testte referanstır: itkisiz yaylarda fizik ile uçuş verisi arasındaki sapma ölçülür.
+
+**Modeller:** Ücretsiz ya da NASA kaynaklı gerçek modeller (NASA 3D Resources: SLS, Orion, Saturn V, Apollo LM). Bulunamazsa
+basit yer tutucu kullanılır, sonradan değiştirilir.
+
+**Ana menü:** Arka planda bütün gezegenler ve uyduları basit grafikle, gerçek efemerisle gösterilir. Bir chapter'a girildikten
+sonra menü o chapter'ın sahnesini (yer ve tarih) gösterir.
 
 ---
 

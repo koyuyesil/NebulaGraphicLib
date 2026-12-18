@@ -47,6 +47,7 @@
 #include "NBodyGravity.h"
 
 #include <cstdint>
+#include <functional>
 #include <vector>
 
 namespace Nebula
@@ -114,6 +115,9 @@ namespace Nebula
         bool IsResting(EntityId id) const;
         // Tek bir sabit adım (duraklatılmış sahnede adım adım ilerletmek için).
         void Step(Scene& scene);
+        // Her sabit adımdan önce (adım başı saati t, adım boyu h): dış kuvveti ve kütleyi adım adım değiştiren sistemler
+        // (araç dinamiği, Engine/Vehicle/VehicleController) için. Zaman hızlandırmada da her adımda çağrılır.
+        std::function<void(Scene& scene, double t, double h)> preStep;
         // Saat, biriktirici, temaslar ve enerji ölçümü sıfırlanır.
         void Reset();
         // Enerji ölçümünü şu anki duruma göre yeniden başlatır.

@@ -7,58 +7,272 @@
   "scriptsDir": "Scripts",
   "levels": [
     {
+      "id": "artemis2-kalkis-ve-kademe-ayrilmalari",
+      "title": "Kalkış ve kademe ayrılmaları",
+      "description": "SLS ile fırlat: yerçekimi dönüşü, güçlendiricilerin ve çekirdek kademenin ayrılması.",
+      "scene": "Scenes/ArtemisII/Kalkis.nscene",
+      "lockedUntilPrevious": false,
+      "chapter": "Artemis II (2026)",
+      "mission": "Missions/ArtemisII/mission.json",
+      "missionChapter": "artemis2-01"
+    },
+    {
+      "id": "artemis2-yorunge-ve-sistem-kontrolleri",
+      "title": "Yörünge ve sistem kontrolleri",
+      "description": "ICPS iki yanmayla yerberiyi 185 km'ye, yeröteyi 70 000 km'ye yükseltir (otonom); ardından Orion ayrılır. Süzülüşte zaman hızlandırılabilir.",
+      "scene": "Scenes/ArtemisII/Yorunge.nscene",
+      "lockedUntilPrevious": false,
+      "chapter": "Artemis II (2026)",
+      "mission": "Missions/ArtemisII/mission.json",
+      "missionChapter": "artemis2-01"
+    },
+    {
+      "id": "artemis2-ay-a-gecis-tli",
+      "title": "Ay'a geçiş (TLI)",
+      "description": "Yüksek Dünya yörüngesinde yerberide ~388 m/s yak (2 Nisan 2026, 23:49 UTC); sonra zamanı hızlandır.",
+      "scene": "Scenes/ArtemisII/AyaGecis.nscene",
+      "lockedUntilPrevious": false,
+      "chapter": "Artemis II (2026)",
+      "mission": "Missions/ArtemisII/mission.json",
+      "missionChapter": "artemis2-01"
+    },
+    {
+      "id": "artemis2-ay-yakin-gecisi",
+      "title": "Ay yakın geçişi",
+      "description": "Ay'a 10 saat kala düzeltme yanmasıyla uzak yüzden 6 000–7 100 km'de geç (Artemis II: 6 544 km). Elle ya da otonom.",
+      "scene": "Scenes/ArtemisII/AyYakinGecisi.nscene",
+      "lockedUntilPrevious": false,
+      "chapter": "Artemis II (2026)",
+      "mission": "Missions/ArtemisII/mission.json",
+      "missionChapter": "artemis2-03"
+    },
+    {
+      "id": "artemis2-donus-ve-servis-modulu-ayrilmasi",
+      "title": "Dönüş ve servis modülü ayrılması",
+      "description": "Girişe 5 saat kala RTC-3 ile giriş açısını −6,0°'ye getir, girişten 20 dakika önce servis modülünü ayır (otonom). Süzülüşte zaman hızlandırılabilir.",
+      "scene": "Scenes/ArtemisII/Donus.nscene",
+      "lockedUntilPrevious": false,
+      "chapter": "Artemis II (2026)",
+      "mission": "Missions/ArtemisII/mission.json",
+      "missionChapter": "artemis2-05"
+    },
+    {
+      "id": "artemis2-atmosfere-giris-ve-okyanusa-inis",
+      "title": "Atmosfere giriş ve okyanusa iniş",
+      "description": "Doğru giriş açısı, paraşütler ve Pasifik'e iniş.",
+      "scene": "",
+      "lockedUntilPrevious": false,
+      "chapter": "Artemis II (2026)",
+      "mission": "Missions/ArtemisII/mission.json",
+      "missionChapter": "artemis2-06"
+    },
+    {
+      "id": "crew1-01",
+      "title": "Falcon 9 kalkışı ve Dragon ayrılması",
+      "description": "Falcon 9 ile Crew Dragon Resilience'ı hedef yörüngeye çıkar ve ikinci kademeden ayır.",
+      "scene": "",
+      "lockedUntilPrevious": false,
+      "chapter": "Crew-1 (2020–2021)",
+      "mission": "Missions/Crew1/mission.json",
+      "missionChapter": "crew1-01"
+    },
+    {
+      "id": "crew1-02",
+      "title": "Otonom rendezvous ve ISS kenetlenmesi",
+      "description": "Resilience'ı yaklaşık 27 saatlik fazlama ve yaklaşma sürecinden geçirip Harmony ileri portuna kenetle.",
+      "scene": "",
+      "lockedUntilPrevious": false,
+      "chapter": "Crew-1 (2020–2021)",
+      "mission": "Missions/Crew1/mission.json",
+      "missionChapter": "crew1-02"
+    },
+    {
+      "id": "crew1-03",
+      "title": "ISS'te görev dönemi",
+      "description": "Crew-1 mürettebatını ISS'te yaklaşık altı ay görevde tut; dönüş aracını kenetlenmiş durumda hazırla.",
+      "scene": "",
+      "lockedUntilPrevious": false,
+      "chapter": "Crew-1 (2020–2021)",
+      "mission": "Missions/Crew1/mission.json",
+      "missionChapter": "crew1-03"
+    },
+    {
+      "id": "crew1-04",
+      "title": "ISS'ten ayrılma ve yörüngeden çıkış",
+      "description": "Dragon'u ISS'ten güvenli uzaklığa çıkar, trunk'ı ayır ve deorbit yanmasını başlat.",
+      "scene": "",
+      "lockedUntilPrevious": false,
+      "chapter": "Crew-1 (2020–2021)",
+      "mission": "Missions/Crew1/mission.json",
+      "missionChapter": "crew1-04"
+    },
+    {
+      "id": "crew1-05",
+      "title": "Deorbit ve atmosfer arayüzüne yaklaşma",
+      "description": "Deorbit itkisini tamamla, Dragon'u yeniden girişe hazırla ve atmosfer arayüzüne doğru ilerle.",
+      "scene": "",
+      "lockedUntilPrevious": false,
+      "chapter": "Crew-1 (2020–2021)",
+      "mission": "Missions/Crew1/mission.json",
+      "missionChapter": "crew1-05"
+    },
+    {
+      "id": "crew1-06",
+      "title": "Paraşütler ve Meksika Körfezi'ne iniş",
+      "description": "Atmosfer girişinden sonra paraşüt dizisini çalıştır ve Panama City açıklarında kurtarma noktasına in.",
+      "scene": "",
+      "lockedUntilPrevious": false,
+      "chapter": "Crew-1 (2020–2021)",
+      "mission": "Missions/Crew1/mission.json",
+      "missionChapter": "crew1-06"
+    },
+    {
+      "id": "apollo17-01",
+      "title": "Kalkış ve Dünya yörüngesi",
+      "description": "Saturn V kalkışını temsili kademe adımlarıyla tamamla ve Dünya park yörüngesine ulaş.",
+      "scene": "",
+      "lockedUntilPrevious": false,
+      "chapter": "Apollo 17 (1972)",
+      "mission": "Missions/Apollo17/mission.json",
+      "missionChapter": "apollo17-01"
+    },
+    {
+      "id": "apollo17-02",
+      "title": "TLI ve Ay Modülü ile kenetlenme",
+      "description": "S-IVB ile Ay transferine çık, CSM'yi ayırıp LM'yi al ve birleşik aracı üçüncü kademeden ayır.",
+      "scene": "",
+      "lockedUntilPrevious": false,
+      "chapter": "Apollo 17 (1972)",
+      "mission": "Missions/Apollo17/mission.json",
+      "missionChapter": "apollo17-02"
+    },
+    {
+      "id": "apollo17-03",
+      "title": "Ay'a transfer seyri",
+      "description": "Birleşik CSM/LM ile Ay'a seyri sürdür, düzeltme manevrasını tamamla ve Ay yörüngesine girişe hazırlan.",
+      "scene": "",
+      "lockedUntilPrevious": false,
+      "chapter": "Apollo 17 (1972)",
+      "mission": "Missions/Apollo17/mission.json",
+      "missionChapter": "apollo17-03"
+    },
+    {
+      "id": "apollo17-04",
+      "title": "Ay yörüngesi ve Taurus-Littrow inişi",
+      "description": "CSM'yi Ay yörüngesinde bırak, LM ile ayrıl ve Taurus-Littrow'a inişi tamamla.",
+      "scene": "",
+      "lockedUntilPrevious": false,
+      "chapter": "Apollo 17 (1972)",
+      "mission": "Missions/Apollo17/mission.json",
+      "missionChapter": "apollo17-04"
+    },
+    {
+      "id": "apollo17-05",
+      "title": "Yüzey keşfi ve Ay yörüngesinde buluşma",
+      "description": "Üç EVA, Lunar Rover ve ALSEP görevlerini tamamla; LM kalkış kademesiyle CSM'ye dönüp kenetlen.",
+      "scene": "",
+      "lockedUntilPrevious": false,
+      "chapter": "Apollo 17 (1972)",
+      "mission": "Missions/Apollo17/mission.json",
+      "missionChapter": "apollo17-05"
+    },
+    {
+      "id": "apollo17-06",
+      "title": "Dünya'ya dönüş ve denize iniş",
+      "description": "LM'yi bırak, TEI ile Dünya'ya dön, komuta kapsülünü ayır ve Pasifik'te güvenli dönüşü tamamla.",
+      "scene": "",
+      "lockedUntilPrevious": false,
+      "chapter": "Apollo 17 (1972)",
+      "mission": "Missions/Apollo17/mission.json",
+      "missionChapter": "apollo17-06"
+    },
+    {
       "id": "",
       "title": "Ay'a iniş",
       "description": "150 m yükseklikten pistin üzerine 2 m/s'den yavaş in.",
       "scene": "Scenes/AyGorevi.nscene",
-      "lockedUntilPrevious": false
+      "lockedUntilPrevious": false,
+      "chapter": "Ay Görevi"
     },
     {
       "id": "",
       "title": "Ay'dan Orion'a",
       "description": "Pistten kalk, yörüngeye çık ve 100 km'de dolanan Orion'la buluş (50 m, 0,5 m/s). Tab hedef, P plan, 0 manevra.",
       "scene": "Scenes/AydanOrion.nscene",
-      "lockedUntilPrevious": false
+      "lockedUntilPrevious": false,
+      "chapter": "Ay Görevi"
     },
     {
       "id": "",
       "title": "Orion'la buluşma",
       "description": "100 km yörüngede Orion'un 5 km gerisindesin. Aktarım planı kur, yak ve yanaş.",
       "scene": "Scenes/OrionBulusma.nscene",
-      "lockedUntilPrevious": false
+      "lockedUntilPrevious": false,
+      "chapter": "Ay Görevi"
     },
     {
       "id": "",
       "title": "Orion'dan Ay'a",
       "description": "Orion'un yanından yörüngeden çık, pistin üzerine 2 m/s'den yavaş in.",
       "scene": "Scenes/OriondanAy.nscene",
-      "lockedUntilPrevious": false
+      "lockedUntilPrevious": false,
+      "chapter": "Ay Görevi"
     },
     {
       "id": "",
       "title": "ISS'den Ay'a",
       "description": "Orion ve itki katı ISS'nin yanında. Hedef Ay: P ile aktarım planı, 0 manevra yönü, Boşluk ile yak; kat boşalınca G ile ayır. Ay çevresinde 30–300 km yörüngeye gir.",
       "scene": "Scenes/IssdenAya.nscene",
-      "lockedUntilPrevious": false
+      "lockedUntilPrevious": false,
+      "chapter": "ISS ↔ Ay"
     },
     {
       "id": "",
       "title": "Ay'dan ISS'ye",
       "description": "Ay çevresinde 100 km yörüngedesin. Hedef ISS: P ile dönüş planı (kaçış itkisi), Dünya'ya dönüşte yakalan ve ISS'yle buluş (50 m, 0,5 m/s).",
       "scene": "Scenes/AydanIss.nscene",
-      "lockedUntilPrevious": false
+      "lockedUntilPrevious": false,
+      "chapter": "ISS ↔ Ay"
     }
   ],
   "menu": {
     "title": "",
     "subtitle": "Kontrollü iniş benzetimi",
-    "backgroundScene": "",
+    "backgroundScene": "Scenes/GunesSistemi.nscene",
+    "cameraDistance": 400000000000,
+    "cameraPitchDeg": 25,
+    "currentDate": true,
     "orbitSpeedDeg": 6,
-    "accent": [0.95, 0.72, 0.25, 1],
-    "panel": [0.07, 0.08, 0.1, 0.82],
-    "text": [0.95, 0.95, 0.96, 1],
-    "muted": [0.65, 0.68, 0.74, 1],
-    "backdrop": [0, 0, 0, 0.35],
+    "accent": [
+      0.95,
+      0.72,
+      0.25,
+      1
+    ],
+    "panel": [
+      0.07,
+      0.08,
+      0.1,
+      0.82
+    ],
+    "text": [
+      0.95,
+      0.95,
+      0.96,
+      1
+    ],
+    "muted": [
+      0.65,
+      0.68,
+      0.74,
+      1
+    ],
+    "backdrop": [
+      0,
+      0,
+      0,
+      0.35
+    ],
     "layout": "left",
     "showLevelSelect": true,
     "showSettings": true,

@@ -143,6 +143,11 @@ float4 PSMain(VSOutput i) : SV_TARGET
         // 1) LogLum: 1/16 çözünürlük; her texel kendi 16×16 izdüşümünden 4×4 çift doğrusal dokunuşun ortalama
         //    ışıklılığını alır (önce ortalama, sonra logaritma), log2(L/E) yazar; L = 0 ise −1000 (ölçüme girmez).
         // 2) Histogram: 64×1, her piksel bir kutu (log2 aralığı [d1.x, d1.y)); bütün LogLum texel'lerini sayar.
+        //    Ölçüm kipi (d0.z): 0 ortalama (her texel 1), 1 merkez ağırlıklı: texel ağırlığı
+        //    w = exp(−r²/(2σ²)), r ekran merkezine uzaklık (kısa kenara göre normalize), σ = d0.w. Fotoğraf makinelerinin merkez
+        //    ağırlıklı ölçümü; Unity HDRP "Exposure: Metering Mode = Center Weighted" ile aynı yöntem. Uzayda ekranın
+        //    çoğu sönük gök arka planıyken ortalama ölçüm pozlamayı üst sınıra iter ve görüş merkezindeki güneşli aracı
+        //    patlatır; merkez ağırlığı ölçümü ilgilenilen nesneye kaydırır.
         // 3) Uyum (1×1): yüzdelik penceresindeki kutuların log-ortalaması log2 L̄ (geometrik ortalama: Reinhard ve ark.
         //    2002, denk. 1; histogram ölçümü: Real-Time Rendering 4. bs. §8.2.1). Log-ortalama küçük ama çok parlak alanlara
         //    (Güneş diski, itici alevi) dayanıklıdır; histogram aralığının altı (boşluk, ışıksız yer) ölçüme girmez.
@@ -171,12 +176,15 @@ float4 PSMain(VSOutput i) : SV_TARGET
     float lo = d[1].x + step * bin;
     float hi = bin == 63 ? 1e30f : lo + step;
     int w = (int)d[0].x, h = (int)d[0].y;
+    float inv = 1.0f / (float)min(w, h);
+    float k = d[0].z > 0.5f ? 0.5f / (d[0].w * d[0].w) : 0.0f;
     float count = 0.0f;
     [loop] for (int y = 0; y < h; ++y)
         [loop] for (int x = 0; x < w; ++x)
         {
             float l = t0.Load(int3(x, y, 0)).r;
-            if (l >= lo && l < hi) count += 1.0f;
+            float2 r = (float2(x + 0.5f, y + 0.5f) - 0.5f * float2(w, h)) * inv;
+            if (l >= lo && l < hi) count += exp(-k * dot(r, r));
         }
     return float4(count, 0, 0, 1);
 }
@@ -300,12 +308,15 @@ void main()
     float lo = u_Data[1].x + stepSize * float(bin);
     float hi = bin == 63 ? 1e30 : lo + stepSize;
     int w = int(u_Data[0].x), h = int(u_Data[0].y);
+    float inv = 1.0 / float(min(w, h));
+    float k = u_Data[0].z > 0.5 ? 0.5 / (u_Data[0].w * u_Data[0].w) : 0.0;
     float count = 0.0;
     for (int y = 0; y < h; ++y)
         for (int x = 0; x < w; ++x)
         {
             float l = texelFetch(u_Tex0, ivec2(x, y), 0).r;
-            if (l >= lo && l < hi) count += 1.0;
+            vec2 r = (vec2(float(x) + 0.5, float(y) + 0.5) - 0.5 * vec2(float(w), float(h))) * inv;
+            if (l >= lo && l < hi) count += exp(-k * dot(r, r));
         }
     FragColor = vec4(count, 0.0, 0.0, 1.0);
 }
@@ -609,7 +620,8 @@ void main()
             FullscreenPass hist;
             hist.shader = m_histogramShader;
             hist.inputs[0] = m_logLum;
-            SetVec4(hist.constants, 0, float(lumDesc.width), float(lumDesc.height), 0.0f, 0.0f);
+            SetVec4(hist.constants, 0, float(lumDesc.width), float(lumDesc.height), settings.exposureCenterWeighted ? 1.0f : 0.0f,
+                std::max(settings.exposureCenterSigma, 0.01f));
             SetVec4(hist.constants, 1, settings.exposureMinLog2, settings.exposureMaxLog2, 0.0f, 0.0f);
             m_renderer->BeginRenderPass(m_histogram, nullptr, false);
             m_renderer->DrawFullscreen(hist);

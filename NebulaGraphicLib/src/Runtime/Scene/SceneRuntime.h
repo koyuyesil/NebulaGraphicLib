@@ -11,6 +11,8 @@
 #include "../../Engine/Physics/PhysicsWorld.h"
 #include "../../Engine/Physics/TimeWarp.h"
 #include "../../Engine/Vehicle/PilotAssist.h"
+#include "../../Engine/Control/ControlChannel.h"
+#include "../Input/VehicleInputMap.h"
 #include "../../Engine/Scene/PhysicsMaterialSystem.h"
 #include "../../Engine/Scene/Scene.h"
 #include "../../Engine/Scripting/ScriptSystem.h"
@@ -45,11 +47,25 @@ namespace NebulaApp
         Nebula::PhysicsWorld physics;
         Nebula::TimeWarp timeWarp;           // ',' yavaşlatır, '.' hızlandırır (klavye düzenindeki karakterle)
         Nebula::PilotAssist pilot;           // hedef (Tab), otomatik yönelim (T, 1–0), transfer planı (P)
+        // Motorun sürdüğü araç (VehicleComponent): komut kapısı ve insan girdi eşlemesi. Betikle sürülen araçları etkilemez.
+        Nebula::ControlChannel control;
+        VehicleInputMap humanInput;
+        Nebula::EntityId chaseVehicle = Nebula::InvalidEntity;   // takip kamerası kurulmuş motor aracı
+        // Otonom tırmanma (Engine/Vehicle/AscentGuidance): pilotlu araç "ascent" programı taşıyorsa sahne başında açılır;
+        // komutları Autonomy kaynağından ControlChannel'a girer (insan girdisi eksen eksen önceliklidir). Bitince denetim insana.
+        Nebula::AscentGuidance ascent;
+        // Otonom apsis manevraları (Engine/Vehicle/ApsisManeuver): "apsisprogram" taşıyan pilotlu araçta sahne başında açılır.
+        Nebula::ApsisManeuver maneuver;
+        // Giriş koridoru hedeflemesi (Engine/Vehicle/EntryTargeting): "entryprogram" taşıyan pilotlu araçta sahne başında açılır.
+        Nebula::EntryTargeting entry;
         Nebula::GameplaySystem gameplay;
         double clock = 0.0;                  // betiklerin gördüğü oyun süresi
 
     private:
         int m_lastCollected = 0;
+        bool m_ascentStarted = false;
+        bool m_maneuverStarted = false;
+        bool m_entryStarted = false;
         bool m_lastEnded = false;
     };
 }

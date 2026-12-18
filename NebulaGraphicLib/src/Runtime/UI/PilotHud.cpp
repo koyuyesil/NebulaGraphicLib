@@ -701,7 +701,11 @@ namespace NebulaApp
             std::snprintf(b, sizeof b, "YÖN %03.0f°   YUNUS %+05.1f°   YATIŞ %+05.1f°", heading, pitch, roll);
             const ImVec2 ts = TextSize(b, 0.95f);
             BigText(list, ImVec2(nb.center.x - 0.5f * ts.x, nb.center.y - R - 14.0f * dpi - ts.y), Text, b, 0.95f);
-            std::snprintf(b, sizeof b, "Yönelim: %s", AttitudeModeName(pilot.mode));
+            const Nebula::Entity* craft = scene.Find(pilot.vehicle);
+            const bool fine = craft && craft->vehicle && craft->vehicle->fineControl;
+            const bool docked = craft && craft->vehicle && craft->vehicle->matedTo != Nebula::InvalidEntity;
+            std::snprintf(b, sizeof b, "Yönelim: %s%s%s", AttitudeModeName(pilot.mode), fine ? "  ·  hassas kumanda (Caps)" : "",
+                docked ? "  ·  KENETLİ (G: ayrıl)" : "");
             const ImVec2 ms = TextSize(b, 0.85f);
             SmallText(list, ImVec2(nb.center.x - 0.5f * ms.x, nb.center.y - R - 30.0f * dpi - ts.y), Accent, b);
         }

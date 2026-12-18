@@ -61,6 +61,7 @@ namespace Nebula
         case AttitudeMode::AntiTarget: return "hedeften";
         case AttitudeMode::KillRelative: return "göreli hızı sıfırla";
         case AttitudeMode::Maneuver: return "manevra (plan Δv)";
+        case AttitudeMode::Direction: return "komut yönü (güdüm)";
         default: return "";
         }
     }
@@ -469,6 +470,7 @@ namespace Nebula
     bool PilotAssist::ReferenceDirection(const Scene& scene, double time, double dir[3]) const
     {
         (void)scene; (void)time;
+        if (mode == AttitudeMode::Direction) return Unit(commandDirection, dir);
         if (!m_stateValid) return false;
         double h[3];
         switch (mode)

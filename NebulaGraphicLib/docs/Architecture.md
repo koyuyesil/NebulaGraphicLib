@@ -619,6 +619,55 @@ Engine/Orbital
 - **Ödül:** görev tanımından gelir (`Mission::Reward`: hedefe ilerleme, yakıt, sapma, kaza cezası).
 - **Python:** `tools/nebula_gym/` paketinde `NebulaEnv(gymnasium.Env)` var; süreci başlatır ve bağlanır.
 
+**Uygulanan (2026-12-17, ilk dilim):**
+- `Engine/Vehicle/VehicleController`: `VehicleComponent` (sahne satırı `vehicle …`, katlar `stage "ad" …`) taşıyan aracı
+  `ControlChannel` komutuyla sürer. Kare başında ayrık istekler `PilotAssist`'e; her sabit fizik adımında
+  (`PhysicsWorld::preStep`) yönelim (otomatik kip → AttitudeControl → PWPF), itki, yakıt ve kat yerleşimi ilerler; zaman
+  hızlandırmada yönelim ve yakıt fizikle aynı saatte kalır. Otonom yaklaşmanın v_g'si gövde ötelemesine çevrilir.
+  `Runtime/Input/VehicleInputMap`: klavye/gamepad → `VehicleCommand` (Ay Görevi betiğinin tuş düzeni). `SceneRuntime`
+  insan komutunu kanala verir, çözümü denetleyiciye uygular. Test sahnesi `Scenes/Test/KenetlenmeTesti.nscene`, test `dock`.
+- Kenetlenme: `DockingPortComponent` (`dockport x y z ax ay az`, gövde ekseninde). Kapılar değince yakalama zarfı
+  denetlenir; zarf içinde araç taşıyıcıya sert bağlanır (`VehicleComponent::matedTo`), yığın kütle ve eylemsizliği
+  taşıyıcıya eklenir; zarf dışında halka çarpması. Kenetliyken G ayrılır (0,1 m/s, momentum korunur). Güdümün temas
+  uzaklığı kapılardan her karede alınır. Pilotsuz araçlar `attitudehold lvlh` ile LVLH'ye göre yönelim tutar.
+- `Engine/Control/VehicleControl.h`: `ControlSource` (insan, betik, otonomi, dış), `VehicleCommand` (gaz, öteleme ve dönme
+  [−1,1]³ gövde ekseninde; ayrık istekler: yönelim kipi, hedef, kat ayırma, plan, otonom yaklaşma, zaman hızlandırma),
+  `VehicleObservation` (durum, yakıt ve Δv, pilot yardımcısının hedef/yörünge/plan/yaklaşma özetleri).
+- `Engine/Control/ControlChannel`: kaynakların bu adımdaki komutlarını birleştirir. Etkin denetleyici tabanı verir; insanın
+  ölü bölgeyi aşan ekseni ve sıfırdan büyük gazı o ekseni ezer; ayrık istekler birleşir (çakışmada insan). İsteğe bağlı
+  kayıt: kaynaklar arası eşdeğerlik testi.
+- `Engine/Vehicle/VehicleDynamics`: sahneden bağımsız araç modeli (`VehicleSpec`, `VehicleState`). Euler rijit cisim
+  denklemi ve kuaterniyon, ardışık katlar (alttan üste, isteğe bağlı otomatik ayırma), Isp'den yakıt akışı, otomatik
+  yönelimin PWPF darbeleri. Ay modülü betiğindeki yasaların çok kademeli genellemesidir; eski bölümlerin betikleri
+  şimdilik kendi kopyalarını kullanır (mevcut bölümlere dokunulmaz).
+- Sırada: betik API v6, otonomi düğümleri, TCP köprüsü.
+
+**Fırlatma aracı ve otonom tırmanma (2026-12-18, Artemis II kalkış bölümü):**
+- `Engine/Physics/StandardAtmosphere`: U.S. Standard Atmosphere 1976 ve `Aerodynamics::Air` (merkez cismin elipsoidine göre
+  yükseklik, havaya göre hız, Mach, q). `AirData` (`Physics/AirData.h`) her fizik adımında `VehicleComponent::air`'e yazılır.
+- `VehicleDynamics`: paralel katlar (`parallel`: üstündeki katla birlikte yanar), birlikte ayrılma (`withNext`), yan konum
+  (`side`), katın denetim torku (`controlTorque`, TVC), deniz seviyesi itkisi (`seaLevelThrust` → çıkış alanı), azalan itki
+  (`thrustEnd`). `VehicleSpec::dragArea` (C_D·A). Sahne satırları: `stage … sl paralel birlikte x z tork son`, `aero cdA`,
+  `ascent …`. Geliştirici modunun sonsuz yakıtı katları kapsamaz.
+- `VehicleCommand::direction` + `AttitudeMode::Direction`: itki eksenini verilen yöne çeviren yön komutu (güdüm, betik,
+  yapay zekâ ortak). `VehicleObservation`: merkeze göre eylemsiz durum ve eksen dönüşümü, kutup, hava verisi, motor itkisi ve
+  kütle akışı, yan itici ve itkisiz kat bilgisi.
+- `Engine/Vehicle/AscentGuidance`: yalnız gözlemden komut üreten otonom tırmanma (düşey, tekme, yerçekimi dönüşü, kat
+  ayırma, kapalı döngü doğrusal açı yasası, enerji kesmesi). `SceneRuntime`, pilotlu araç `ascent` programı taşıyorsa
+  güdümü sahne başında açar ve `Autonomy` kaynağından kanala verir; bitince denetim insana döner.
+- `Engine/Vehicle/ApsisManeuver`: otonom apsis yanmaları (yerötede/yerberide karşı apsisi hedefe getir, sonra isteğe bağlı
+  kat ayır). Yalnız gözlemden komut üretir; zaman hızlandırmayı yanmaya yaklaşınca düşürür (`VehicleObservation::timeWarp`).
+  Sahne satırları `apsisprogram ayır gecikme öncelik refR` ve sıralı `apsisburn apo|peri yükseklik`. `SceneRuntime` pilotlu
+  araçta sahne başında açar.
+- Bölümler arası durum aktarımı: `SimulateArtemisLaunch` kalkış bölümünü oyun fiziğiyle uçurur; yörünge bölümü çekirdek
+  ayrılmasındaki durumdan (konum, hız, an, Orion ve ICPS yakıtı) başlar.
+- `Engine/Vehicle/EntryTargeting`: dönüş yolunda giriş koridoru (EI uçuş yolu açısı) için son düzeltme yanması, EI'den önce
+  en alttaki katın (servis modülü) ayrılması ve kapsül öteleme iticileriyle ince ayar. Sahne satırı `entryprogram …`.
+- Otomatik pozlama ölçümü sahne ayarıdır: `exposureMetering merkez σ alt üst` (merkez ağırlıklı histogram, yüzdelik
+  penceresi). `MeshRendererComponent::emissiveScale` (`emissivescale`): modelin yayıcı ışımasını sahnenin ölçeğine uydurur.
+- İçerik: `Editor/MissionPresets` (SLS Block 1, LC-39B, dönen Dünya çerçevesi), `Scripts/ArtemisII.cpp` (`ArtemisLaunch`:
+  olay günlüğü, HUD, başarı). Test `artemis`: oyun fiziğiyle MECO'ya dek uçuş, NASA zaman çizelgesi ve ilk yörüngeyle.
+
 ## 25) Gezegen çizimi
 
 - `planet:<cisim>` mesh adı, cismin çarpıştırıcısını (topoğrafya + kraterler) çizer. Görünen yüzey çarpışma yüzeyidir.
@@ -628,6 +677,31 @@ Engine/Orbital
 - **Normal haritası** (Aşama 1): öbek başına nesne uzayı normal dokusu ve mip zinciri; Toksvig pürüzlülük düzeltmesi.
 - **Geomorphing** (Aşama 2): köşeler ebeveyn konumuna doğru morph farkı taşır; t ekran hatasından hesaplanır.
 - Veri: NASA CGI Moon Kit (LOLA 16 ppd, LROC 8k), `tools/prepare_moon_maps.py`, `Assets/Moon/KAYNAK.txt`.
+
+## 25b) Gök küresi ve ana menü
+
+- `Pbr::StarField` (motor) iki katman çizer. İkisi de J2000 ekvator koordinatlarındadır ve `CelestialToLocal` ile sahneye döner.
+  - **Parlak yıldızlar:** BSC5 (`Assets/Sky/bsc5_stars.csv`; konum, V, B−V, özdevinim).
+    - Sahne tarihine özdevinimle taşınır.
+    - Yıldız başına dörtgen ve normalize Gauss PSF ile çizilir; hâle bloom zincirinden gelir.
+  - **Arka plan (isteğe bağlı):** sönük yıldızlar ve Samanyolu.
+    - Eşdikdörtgen Radiance HDR (`skybackground`), birim küp üzerinde piksel başına yön → (α, δ).
+    - Parlaklık kuzey gök kutbundaki tümleşik yıldız ışığına kalibre edilir.
+- Sahne ayarları:
+  - `stars`: katman pozlaması `starExposureEV`.
+  - `skybackground "<hdr>" <kutup mag/″²>`.
+- Veri:
+  - NASA SVS Deep Star Maps 2020 (`milkyway_2020_4k`, EXR → HDR: `tools/convert_exr_to_hdr.py`).
+  - BSC5 (`tools/generate_moon_assets.py`).
+- Güneş merkezli gök çerçevesi (`frameBody` 0):
+  - Güneş yönü tanımsızdır; yönlü ışık kapanır.
+  - Güneş nokta ışıktır (`LightComponent`, ters kare).
+- Ana menü (`ScenePreset::SolarSystem` → `Scenes/GunesSistemi.nscene`):
+  - Gezegenler JPL ortalama elemanlarından, gerçek uzaklık ve yöndedir.
+  - Boyutlar şematiktir (×1500, Güneş ×5).
+  - Oynatıcı menüde tarihi bugüne alır (`menu.currentDate`).
+  - Kamera ayarları: `menu.cameraDistance`, `menu.cameraPitchDeg`.
+  - Sahne yeniden üretimi: `NebulaTests sky --generate-menu`.
 
 ## 26) Rota tüneli ve HUD
 

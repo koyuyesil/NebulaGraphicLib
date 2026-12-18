@@ -2,9 +2,11 @@
 
 #include "../../Engine/Physics/CelestialFrame.h"
 #include "../../Engine/Vehicle/Thrusters.h"
+#include "../../Engine/Vehicle/VehicleController.h"
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 
 #if defined(_WIN32)
 #define WIN32_LEAN_AND_MEAN
@@ -21,6 +23,16 @@ namespace NebulaApp
         pilot.Reset();
         pilot.vehicle = Nebula::InvalidEntity;
         gameplay.Reset();
+        control.Reset();
+        humanInput.Reset();
+        ascent.Stop();
+        m_ascentStarted = false;
+        maneuver.Stop();
+        m_maneuverStarted = false;
+        entry.Stop();
+        m_entryStarted = false;
+        chaseVehicle = Nebula::InvalidEntity;
+        physics.preStep = nullptr;
         clock = 0.0;
         m_lastCollected = 0;
         m_lastEnded = false;
@@ -31,7 +43,8 @@ namespace NebulaApp
         Nebula::UpdateRotators(scene, dt);
         gameplay.PrePhysics(scene, input.game, dt);
         // Betikler: girdi ve dış kuvvetler sıfırlandıktan sonra, fizikten önce (ekledikleri kuvvet bu adıma girer).
-        clock += dt;
+        // Betik saati fizikle aynı sınırla ilerler (TimeWarp::Advance takılan kareyi 0,1 s'ye kırpar): görev saati fizik saatinden kaymaz.
+        clock += std::clamp(double(dt), 0.0, 0.1);
         // Gök çerçevesi: gök cisimleri, Güneş, yıldızlar ve çerçevenin dönüşü bu karenin başlangıç anına göre.
         if (scene.environment.celestialFrame)
             Nebula::CelestialFrame::Update(scene, Nebula::CelestialFrame::JulianDate(scene.environment, physics.GetDiagnostics().time));
@@ -44,6 +57,78 @@ namespace NebulaApp
             if (scripts) scripts->SetPilotAssist(&pilot, t);
         }
         if (scripts) scripts->Update(scene, input.keys, clock, dt, &gameplay);
+        // Motorun sürdüğü araç: insan girdisi ve diğer kaynaklar ControlChannel'da birleşir; araç dinamiği her fizik adımında
+        // (PhysicsWorld::preStep) ilerler, böylece zaman hızlandırmada yönelim, itki ve yakıt fizikle aynı saatte kalır.
+        const bool infiniteFuel = scripts && scripts->DeveloperMode();
+        Nebula::Entity* vehicle = scene.Find(pilot.vehicle);
+        if (vehicle && (!vehicle->active || !vehicle->vehicle)) vehicle = nullptr;
+        bool anyVehicle = false;
+        for (const Nebula::Entity& e : scene.Entities()) anyVehicle = anyVehicle || (e.active && e.vehicle);
+        if (anyVehicle) Nebula::VehicleController::PrepareFrame(scene, physics.GetDiagnostics().time);
+        if (vehicle)
+        {
+            const double t = physics.GetDiagnostics().time;
+            if (vehicle->vehicle->ascent && !m_ascentStarted)
+            {
+                ascent.Start(*vehicle->vehicle->ascent, t);
+                control.SetController(Nebula::ControlSource::Autonomy);
+                m_ascentStarted = true;
+            }
+            if (vehicle->vehicle->maneuvers && !m_maneuverStarted && !ascent.Active())
+            {
+                maneuver.Start(*vehicle->vehicle->maneuvers, t);
+                control.SetController(Nebula::ControlSource::Autonomy);
+                m_maneuverStarted = true;
+            }
+            if (vehicle->vehicle->entry && !m_entryStarted && !ascent.Active() && !maneuver.Active())
+            {
+                entry.Start(*vehicle->vehicle->entry);
+                control.SetController(Nebula::ControlSource::Autonomy);
+                m_entryStarted = true;
+            }
+            if (ascent.Active() || maneuver.Active() || entry.Active())
+            {
+                Nebula::VehicleObservation o = Nebula::VehicleController::Observe(scene, *vehicle, &pilot, t);
+                o.timeWarp = timeWarp.Rate();
+                Nebula::AscentGuidance* a = ascent.Active() ? &ascent : nullptr;
+                const Nebula::VehicleCommand ac = a ? a->Update(o) : maneuver.Active() ? maneuver.Update(o) : entry.Update(o);
+                control.Submit(Nebula::ControlSource::Autonomy, ac);
+                if (!ascent.Active() && !maneuver.Active() && !entry.Active()) control.SetController(Nebula::ControlSource::Human);
+            }
+            control.Submit(Nebula::ControlSource::Human, humanInput.Read(input.keys, dt, static_cast<int>(pilot.mode), vehicle->vehicle->fineControl));
+            const Nebula::VehicleCommand command = control.Resolve();
+            if (command.timeWarpStep > 0) timeWarp.Increase(scene, physics);
+            if (command.timeWarpStep < 0) timeWarp.Decrease();
+            Nebula::VehicleController::BeginFrame(scene, *vehicle, command, &pilot, t);
+
+            // Takip kamerası (Ay Görevi betiğindekiyle aynı): araç seçilince arkasına geçer; fareyle döndürmek serbest
+            // bırakır, C takibe döndürür. Takipte yön aracın ön ekseninin (gövde −Z) yatay izdüşümünden.
+            if (chaseVehicle != vehicle->id)
+            {
+                chaseVehicle = vehicle->id;
+                gameplay.SetCameraTarget(vehicle->id);
+                gameplay.SetCameraFree(false);
+                // Uzaklık aracın boyutuna göre: çap ya da bağlı katlarla toplam boy (fırlatma aracı yığını).
+                const Nebula::VehicleSpec& spec = vehicle->vehicle->spec;
+                double length = spec.height;
+                for (const Nebula::StageSpec& st : spec.stages) length += st.length;
+                gameplay.RequestCameraView(float(std::max({ 4.0, 8.5 * spec.radius, 2.0 * length })), std::numeric_limits<float>::quiet_NaN(), 4.0f);
+            }
+            if (input.keys.pressed['C']) gameplay.SetCameraFree(!gameplay.State().cameraFree);
+            if (!gameplay.State().cameraFree)
+            {
+                double R[9];
+                Nebula::VehicleDynamics::BodyToWorld(vehicle->vehicle->state, R);
+                const double fx = -R[2], fz = -R[8];   // gövde −Z dünyada (yatay bileşen)
+                if (fx * fx + fz * fz > 1e-4)
+                    gameplay.RequestCameraView(0.0f, float(std::atan2(-fx, -fz) * 57.29577951308232), std::numeric_limits<float>::quiet_NaN());
+            }
+        }
+        if (anyVehicle)
+            physics.preStep = [this, infiniteFuel](Nebula::Scene& s, double t, double h) {
+                Nebula::VehicleController::StepPhysics(s, &pilot, t, h, infiniteFuel);
+            };
+        else physics.preStep = nullptr;
         // V: araç içi görünüm (kamera hedefinin CockpitComponent'i varsa) ↔ takip kamerası.
         if (input.keys.pressed['V']) gameplay.SetCockpitView(!gameplay.State().cockpitView);
         // Zaman hızlandırma tuşları: ',' ve '.' karakterlerinin bu klavye düzenindeki sanal tuşu (TR-Q dahil).
@@ -66,6 +151,7 @@ namespace NebulaApp
             Nebula::CelestialFrame::Update(scene, Nebula::CelestialFrame::JulianDate(scene.environment, physics.GetDiagnostics().time));
         gameplay.PostPhysics(scene, dt);
         if (scripts) scripts->PostPhysics(scene, physics.Contacts(), gameplay.TriggerEvents(), &gameplay, dt);
+        if (vehicle) Nebula::VehicleController::EndFrame(scene, *vehicle, &pilot, infiniteFuel);
         // İtici alevleri: aracın bu adımdaki son konum ve yönelimine (fizik ve betiklerden sonra).
         Nebula::Thrusters::Update(scene, clock);
 

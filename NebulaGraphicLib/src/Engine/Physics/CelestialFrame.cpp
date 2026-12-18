@@ -385,7 +385,9 @@ namespace Nebula
                 const double pole[3] = { 0.0, -std::sin(Epsilon), std::cos(Epsilon) };
                 local(pole, env.orbitPlaneNormal);
             }
-            // Güneş yönü: motorun azimutu +Z'den +X'e (PbrRenderer), yükseklik ufuktan.
+            // Güneş yönü: motorun azimutu +Z'den +X'e (PbrRenderer), yükseklik ufuktan. Güneş merkezli çerçevede yön
+            // tanımsızdır (Güneş nokta ışıktır), değiştirilmez.
+            if (env.frameBody != static_cast<int>(Ephemeris::Body::Sun))
             {
                 double eq[3], d[3];
                 Ephemeris::Centric(static_cast<Ephemeris::Body>(env.frameBody), Ephemeris::Body::Sun, jd, eq);

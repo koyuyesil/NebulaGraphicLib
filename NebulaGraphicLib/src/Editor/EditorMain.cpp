@@ -287,6 +287,7 @@ int main(int argc, char** argv)
 		EditorViewportState viewportUi;
 		OrbitCamera camera;
 		Nebula::PostProcessSettings postSettings;
+		postSettings.bloomEnabled = false;            // editör varsayılanı: dokulu görünüm, efektler kapalı (B ile açılır)
 		const Nebula::PhysicalUnitSystem physicalUnits;
 		GalaxySceneState galaxyStates[3] = { GalaxySceneState{}, MakePhysicalGalaxyState(physicalUnits), MakeLocalGroupState() }; // [1]: fiziksel, [2]: Yerel Küme
 		Nebula::BlackHoleSettings blackHoleSettings;
@@ -508,6 +509,7 @@ int main(int argc, char** argv)
 				auto resetEffects = [&]() {
 					fx = EffectSettings{};
 					postSettings = Nebula::PostProcessSettings{};
+					postSettings.bloomEnabled = false;
 					for (GalaxySceneState& state : galaxyStates) state.render = Nebula::NBodyRenderSettings{};
 					const float spin = blackHoleSettings.spin; // spin fiziksel bir parametre, efekt değil
 					blackHoleSettings = Nebula::BlackHoleSettings{};
@@ -612,6 +614,14 @@ int main(int argc, char** argv)
 					selection.entity = editorScene.Entities().empty() ? Nebula::InvalidEntity : editorScene.Entities().front().id;
 					if (demoScene != DemoScene::Editor) setScene(DemoScene::Editor);
 					frameEditorScene();
+					if (preset == ScenePreset::IssToMoon || preset == ScenePreset::MoonToIss)
+					{
+						// Güneş ve gezegenler çok uzakta; görev görünümünü Dünya–Ay ölçeğine kur.
+						if (!editorScene.Entities().empty()) camera.target = editorScene.Entities().front().transform.position;
+						camera.Frame(410000000.0f);
+						camera.yawDeg = 35.0f;
+						camera.pitchDeg = 28.0f;
+					}
 					if (ScenePresetAutoPlay(preset))
 					{
 						camera.pitchDeg = 55.0f; // yörünge düzlemi (xz) yukarıdan görünsün
@@ -1136,7 +1146,7 @@ int main(int argc, char** argv)
 						}
 						if (io.MouseWheel != 0.0f && !(skyMap.open && playSnapshot))   // gök haritası açıkken tekerlek haritaya
 						{
-							camera.distance = std::clamp(camera.distance * std::pow(0.88f, io.MouseWheel), 0.2f, 5000.0f);
+							camera.distance = std::clamp(camera.distance * std::pow(0.88f, io.MouseWheel), OrbitCamera::MinDistance, OrbitCamera::MaxDistance);
 						}
 						if (ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left) && IsGalaxyScene(demoScene))
 						{
@@ -2442,7 +2452,7 @@ int main(int argc, char** argv)
 					viewParams.simulationTime = sceneRuntime.physics.GetDiagnostics().time;
 					viewParams.pilot = &sceneRuntime.pilot;
 					postSettings.autoExposure = meshScene && editorScene.environment.autoExposure;
-					postSettings.exposureKey = editorScene.environment.exposureKey;
+					postSettings.exposureKey = editorScene.environment.exposureKey; postSettings.exposureCenterWeighted = editorScene.environment.exposureCenterWeighted; postSettings.exposureCenterSigma = editorScene.environment.exposureCenterSigma; postSettings.exposureLowPercent = editorScene.environment.exposureLowPercent; postSettings.exposureHighPercent = editorScene.environment.exposureHighPercent;
 					postSettings.deltaTime = dt;
 					sceneView.Pbr().SetExposure(post.Exposure(postSettings));
 					if (meshScene) sceneView.Prepare(renderer, viewParams);

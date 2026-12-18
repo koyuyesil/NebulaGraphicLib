@@ -47,6 +47,8 @@ namespace NebulaApp
         l.sunElevationDeg = env.sunElevationDeg;
         std::memcpy(l.sunColor, env.sunColor, sizeof(l.sunColor));
         l.sunIntensity = env.sunIntensity;
+        // Güneş merkezli gök çerçevesi: Güneş sahnede nokta ışıktır (LightComponent, ters kare); yönlü ışık kapanır.
+        if (env.celestialFrame && env.frameBody == 0) l.sunIntensity = 0.0f;
         std::memcpy(l.skyColor, env.skyColor, sizeof(l.skyColor));
         std::memcpy(l.groundColor, env.groundColor, sizeof(l.groundColor));
         l.ambientIntensity = env.ambientIntensity;
@@ -249,6 +251,14 @@ namespace NebulaApp
             s.poleDecDeg = env.starPoleDecDeg;
             s.latitudeDeg = env.starLatitudeDeg;
             s.localAngleDeg = env.starLocalAngleDeg;
+            s.epochJd = env.celestialFrame ? env.epochJd : 2451545.0;
+            s.viewportHeight = frame.viewportHeight;
+            s.viewportWidth = frame.viewportHeight * frame.aspect;
+            if (!env.starBackground.empty())
+            {
+                s.backgroundPath = ResolvePath(env.starBackground);
+                s.backgroundNcpMag = env.starBackgroundNcpMag;
+            }
             // Güneş ışınımının ışıklılığı (Rec. 709 / sRGB katsayıları).
             const float r = Nebula::Pbr::SrgbToLinear(env.sunColor[0]), g = Nebula::Pbr::SrgbToLinear(env.sunColor[1]), b = Nebula::Pbr::SrgbToLinear(env.sunColor[2]);
             s.sunIrradiance = (0.2126f * r + 0.7152f * g + 0.0722f * b) * env.sunIntensity;
@@ -334,6 +344,7 @@ namespace NebulaApp
             const bool useModel = mr.useModelMaterials && !modelMaterials.empty();
             auto submit = [&](const Nebula::SurfaceMaterial& material, uint32_t first, uint32_t count) {
                 item.material = ToParams(material, entry.litHasUVs);
+                if (useModel) for (float& c : item.material.emissive) c *= mr.emissiveScale;
                 item.doubleSided = material.doubleSided || !entry.cullBackFaces || mirrored;
                 item.firstIndex = first;
                 item.indexCount = count;

@@ -86,6 +86,7 @@ namespace Nebula
                 o << "  maps " << Quote(m.baseColorMap) << " " << Quote(m.metallicRoughnessMap) << " " << Quote(m.normalMap) << " "
                   << Quote(m.occlusionMap) << " " << Quote(m.emissiveMap) << "\n";
             if (!mr.castShadows || !mr.receiveShadows) o << "  shadows " << mr.castShadows << " " << mr.receiveShadows << "\n";
+            if (mr.emissiveScale != 1.0f) o << "  emissivescale " << Number(mr.emissiveScale) << "\n";
             if (!mr.useModelMaterials) o << "  modelMaterials 0\n";
         }
         if (e.light)
@@ -162,7 +163,7 @@ namespace Nebula
         {
             const OrbitLineComponent& ol = *e.orbitLine;
             o << "  orbitline " << Number(ol.color[0]) << " " << Number(ol.color[1]) << " " << Number(ol.color[2]) << " "
-              << Number(ol.color[3]) << " " << ol.segments << "\n";
+              << Number(ol.color[3]) << " " << ol.segments << " " << Number(ol.tunnelHalfWidth) << "\n";
         }
         if (e.atmosphere)
         {
@@ -182,6 +183,45 @@ namespace Nebula
             for (float x : c.forward) o << " " << Number(x);
             for (float x : c.up) o << " " << Number(x);
             o << " " << Number(c.fovDeg) << "\n";
+        }
+        if (e.vehicle)
+        {
+            const VehicleSpec& v = e.vehicle->spec;
+            o << "  vehicle " << Number(v.dryMass) << " " << Number(v.fuel) << " " << Number(v.thrust) << " " << Number(v.isp) << " "
+              << Number(v.radius) << " " << Number(v.height) << " " << Number(v.translateThrust) << " " << Number(v.maxTorque) << " "
+              << Number(v.maxRate) << " " << Number(v.rcsThruster) << " " << Number(v.rcsIsp) << " " << (v.autoStage ? 1 : 0) << "\n";
+            for (const StageSpec& st : v.stages)
+                o << "  stage " << Quote(st.entity) << " " << Number(st.dryMass) << " " << Number(st.fuel) << " " << Number(st.thrust)
+                  << " " << Number(st.isp) << " " << Number(st.offset) << " " << Number(st.length)
+                  << ((st.seaLevelThrust != 0.0 || st.parallel || st.withNext || st.side[0] != 0.0 || st.side[1] != 0.0 || st.controlTorque != 0.0 || st.thrustEnd != 0.0)
+                          ? " " + Number(st.seaLevelThrust) + " " + (st.parallel ? "1" : "0") + " " + (st.withNext ? "1" : "0") + " "
+                                + Number(st.side[0]) + " " + Number(st.side[1]) + " " + Number(st.controlTorque) + " " + Number(st.thrustEnd)
+                          : std::string())
+                  << "\n";
+            if (v.dragArea > 0.0) o << "  aero " << Number(v.dragArea) << "\n";
+            if (const auto& a = e.vehicle->ascent)
+                o << "  ascent " << Number(a->perigeeAltitude) << " " << Number(a->apogeeAltitude) << " " << Number(a->cutoffAltitude) << " "
+                  << Number(a->azimuthDeg) << " " << Number(a->verticalTime) << " " << Number(a->pitchKickDeg) << " "
+                  << Number(a->pitchKickDuration) << " " << Number(a->jettisonTime) << " " << Number(a->separationDelay) << " "
+                  << Number(a->referenceRadius) << "\n";
+            if (const auto& m = e.vehicle->maneuvers)
+            {
+                o << "  apsisprogram " << (m->separateAtEnd ? 1 : 0) << " " << Number(m->separationDelay) << " " << Number(m->leadTime) << " "
+                  << Number(m->referenceRadius) << "\n";
+                for (const ApsisBurn& b : m->burns) o << "  apsisburn " << (b.atApoapsis ? "apo" : "peri") << " " << Number(b.targetAltitude) << "\n";
+            }
+            if (const auto& p = e.vehicle->entry)
+                o << "  entryprogram " << Number(p->interfaceAltitude) << " " << Number(p->referenceRadius) << " " << Number(p->targetFpaDeg) << " "
+                  << Number(p->correctionTime) << " " << Number(p->separationLead) << " " << Number(p->raiseLead) << " "
+                  << Number(p->raiseThresholdDeg) << " " << Number(p->leadTime) << "\n";
+            if (e.vehicle->holdLvlh) o << "  attitudehold lvlh\n";
+        }
+        if (e.dockingPort)
+        {
+            o << "  dockport";
+            for (float x : e.dockingPort->position) o << " " << Number(x);
+            for (float x : e.dockingPort->axis) o << " " << Number(x);
+            o << "\n";
         }
         if (e.thruster)
         {
@@ -234,7 +274,12 @@ namespace Nebula
         o << "  fog " << Number(env.fogDensity) << " " << Number(env.fogColor[0]) << " " << Number(env.fogColor[1]) << " " << Number(env.fogColor[2]) << "\n";
         o << "  stars " << env.stars << " " << Number(env.starExposureEV) << " " << Number(env.starPoleRaDeg) << " " << Number(env.starPoleDecDeg) << " "
           << Number(env.starLatitudeDeg) << " " << Number(env.starLocalAngleDeg) << " " << QuoteText(env.starCatalog) << "\n";
+        if (!env.starBackground.empty())
+            o << "  skybackground " << QuoteText(env.starBackground) << " " << Number(env.starBackgroundNcpMag) << "\n";
         if (env.autoExposure) o << "  autoExposure " << Number(env.exposureKey) << "\n";
+        if (env.exposureCenterWeighted || env.exposureLowPercent != 0.0f || env.exposureHighPercent != 1.0f)
+            o << "  exposureMetering " << (env.exposureCenterWeighted ? 1 : 0) << " " << Number(env.exposureCenterSigma) << " "
+              << Number(env.exposureLowPercent) << " " << Number(env.exposureHighPercent) << "\n";
         if (!env.gravityFrame.empty()) o << "  gravityFrame " << QuoteText(env.gravityFrame) << "\n";
         if (env.celestialFrame)
         {
@@ -291,6 +336,7 @@ namespace Nebula
         }
         else if (key == "modelMaterials" && e.meshRenderer) ok = static_cast<bool>(in >> e.meshRenderer->useModelMaterials);
         else if (key == "shadows" && e.meshRenderer) ok = static_cast<bool>(in >> e.meshRenderer->castShadows >> e.meshRenderer->receiveShadows);
+        else if (key == "emissivescale" && e.meshRenderer) ok = static_cast<bool>(in >> e.meshRenderer->emissiveScale);
         else if (key == "light")
         {
             LightComponent l;
@@ -422,6 +468,8 @@ namespace Nebula
         {
             OrbitLineComponent ol;
             ok = static_cast<bool>(in >> ol.color[0] >> ol.color[1] >> ol.color[2] >> ol.color[3] >> ol.segments);
+            double tunnelHalfWidth = 0.0;
+            if (ok && in >> tunnelHalfWidth) ol.tunnelHalfWidth = tunnelHalfWidth; // eski sahnelerde alan yoktur.
             e.orbitLine = ol;
         }
         else if (key == "atmosphere")
@@ -442,6 +490,80 @@ namespace Nebula
             ok = static_cast<bool>(in >> c.eye[0] >> c.eye[1] >> c.eye[2] >> c.forward[0] >> c.forward[1] >> c.forward[2]
                 >> c.up[0] >> c.up[1] >> c.up[2] >> c.fovDeg);
             e.cockpit = c;
+        }
+        else if (key == "vehicle")
+        {
+            VehicleComponent vc;
+            VehicleSpec& v = vc.spec;
+            int autoStage = 0;
+            ok = static_cast<bool>(in >> v.dryMass >> v.fuel >> v.thrust >> v.isp >> v.radius >> v.height >> v.translateThrust
+                >> v.maxTorque >> v.maxRate >> v.rcsThruster >> v.rcsIsp >> autoStage);
+            v.autoStage = autoStage != 0;
+            if (ok) e.vehicle = std::move(vc);
+        }
+        else if (key == "stage" && e.vehicle)
+        {
+            StageSpec st;
+            ok = ReadQuoted(in, st.entity) && static_cast<bool>(in >> st.dryMass >> st.fuel >> st.thrust >> st.isp >> st.offset >> st.length);
+            // İsteğe bağlı: deniz seviyesi itkisi, paralel, birlikte ayrılır, yan konum (X, Z), denetim torku.
+            int parallel = 0, withNext = 0;
+            if (ok && in >> st.seaLevelThrust >> parallel >> withNext >> st.side[0] >> st.side[1] >> st.controlTorque)
+            {
+                st.parallel = parallel != 0;
+                st.withNext = withNext != 0;
+                if (!(in >> st.thrustEnd)) st.thrustEnd = 0.0;
+            }
+            if (ok) e.vehicle->spec.stages.push_back(st);
+        }
+        else if (key == "aero" && e.vehicle)
+        {
+            ok = static_cast<bool>(in >> e.vehicle->spec.dragArea);
+        }
+        else if (key == "entryprogram" && e.vehicle)
+        {
+            EntryProgram p;
+            ok = static_cast<bool>(in >> p.interfaceAltitude >> p.referenceRadius >> p.targetFpaDeg >> p.correctionTime >> p.separationLead
+                >> p.raiseLead >> p.raiseThresholdDeg >> p.leadTime);
+            if (ok) e.vehicle->entry = p;
+        }
+        else if (key == "apsisprogram" && e.vehicle)
+        {
+            ManeuverProgram m = e.vehicle->maneuvers.value_or(ManeuverProgram{});
+            int separate = 0;
+            ok = static_cast<bool>(in >> separate >> m.separationDelay >> m.leadTime >> m.referenceRadius);
+            m.separateAtEnd = separate != 0;
+            if (ok) e.vehicle->maneuvers = m;
+        }
+        else if (key == "apsisburn" && e.vehicle)
+        {
+            std::string where;
+            ApsisBurn b;
+            ok = static_cast<bool>(in >> where >> b.targetAltitude) && (where == "apo" || where == "peri");
+            b.atApoapsis = where == "apo";
+            if (ok)
+            {
+                if (!e.vehicle->maneuvers) e.vehicle->maneuvers = ManeuverProgram{};
+                e.vehicle->maneuvers->burns.push_back(b);
+            }
+        }
+        else if (key == "ascent" && e.vehicle)
+        {
+            AscentProgram a;
+            ok = static_cast<bool>(in >> a.perigeeAltitude >> a.apogeeAltitude >> a.cutoffAltitude >> a.azimuthDeg >> a.verticalTime
+                >> a.pitchKickDeg >> a.pitchKickDuration >> a.jettisonTime >> a.separationDelay >> a.referenceRadius);
+            if (ok) e.vehicle->ascent = a;
+        }
+        else if (key == "attitudehold" && e.vehicle)
+        {
+            std::string kind;
+            ok = static_cast<bool>(in >> kind);
+            e.vehicle->holdLvlh = kind == "lvlh";
+        }
+        else if (key == "dockport")
+        {
+            DockingPortComponent d;
+            ok = static_cast<bool>(in >> d.position[0] >> d.position[1] >> d.position[2] >> d.axis[0] >> d.axis[1] >> d.axis[2]);
+            if (ok) e.dockingPort = d;
         }
         else if (key == "thruster")
         {
@@ -526,7 +648,17 @@ namespace Nebula
                     ok = static_cast<bool>(in >> env.stars >> env.starExposureEV >> env.starPoleRaDeg >> env.starPoleDecDeg >> env.starLatitudeDeg >> env.starLocalAngleDeg);
                     ok = ok && ReadQuotedText(in, env.starCatalog);
                 }
+                else if (key == "skybackground")
+                {
+                    ok = ReadQuotedText(in, env.starBackground) && static_cast<bool>(in >> env.starBackgroundNcpMag);
+                }
                 else if (key == "autoExposure") { env.autoExposure = true; ok = static_cast<bool>(in >> env.exposureKey); }
+                else if (key == "exposureMetering")
+                {
+                    int center = 0;
+                    ok = static_cast<bool>(in >> center >> env.exposureCenterSigma >> env.exposureLowPercent >> env.exposureHighPercent);
+                    env.exposureCenterWeighted = center != 0;
+                }
                 else if (key == "gravityFrame") ok = ReadQuotedText(in, env.gravityFrame);
                 else if (key == "celestialFrame")
                 {

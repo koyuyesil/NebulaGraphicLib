@@ -379,3 +379,6 @@ NebulaGraphicLib/.build/
 NebulaGraphicLib/bagimlilik.json
 NebulaGraphicLib/moduller.mmd
 __pycache__/
+
+# Model içe aktarıcının modelden çıkardığı doku önbelleği (ModelImporter, "<model>_dokular")
+*_dokular/

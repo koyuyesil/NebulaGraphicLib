@@ -1,0 +1,92 @@
+#pragma once
+
+// Araç denetiminin ortak dili (Aşama 5, Architecture.md §27): eylem VehicleCommand, gözlem VehicleObservation.
+// İnsan girdisi, kontrol betiği, otonomi düğümleri ve dış yapay zekâ (TCP köprüsü) aracı yalnız bu yapılarla yönetir.
+// Bütün vektörler gövde ekseninde (öteleme, dönme) ya da sahne ekseninde (konum, hız) ve SI birimindedir.
+//
+// Gövde eksenleri (Ay modülü kuralı): +X sağ, +Y burun (ana motorun itki yönü), +Z geri.
+// Dönme komutu eksenleri: x pitch, y yaw, z roll (gövde x, y, z çevresinde sağ el kuralı).
+
+#include <cstdint>
+
+namespace Nebula
+{
+    // Komutun kaynağı. Öncelik ControlChannel'da: insan girdisi eksen başına her zaman öncelikli.
+    enum class ControlSource : uint8_t { Human, Script, Autonomy, External, Count };
+    const char* ControlSourceName(ControlSource source);
+
+    struct VehicleCommand
+    {
+        // Sürekli girdiler (her adım yeniden yazılır)
+        float throttle = 0.0f;                 // ana motor gaz düzeyi [0, 1]
+        float translate[3] = { 0, 0, 0 };      // öteleme iticileri, gövde ekseni [−1, 1]
+        float rotate[3] = { 0, 0, 0 };         // elle dönme (tork) komutu, gövde ekseni [−1, 1]
+        // Yön komutu (güdüm, betik, yapay zekâ): itki ekseni (gövde +Y) bu yöne çevrilir; sahne ekseninde birim vektör.
+        // Verildiği karede pilot yardımcısı "komut yönü" kipine geçer.
+        bool hasDirection = false;
+        float direction[3] = { 0, 1, 0 };
+
+        // Ayrık istekler (verildiği adımda bir kez uygulanır)
+        int attitudeMode = -1;                 // Nebula::AttitudeMode; −1: değiştirme
+        int cycleTarget = 0;                   // +1 sonraki, −1 önceki hedef
+        bool separateStage = false;            // en alttaki bağlı katı ayır
+        bool makePlan = false, clearPlan = false;
+        bool startRendezvous = false, stopRendezvous = false;
+        int timeWarpStep = 0;                  // +1 hızlandır, −1 yavaşlat
+        int fineControl = -1;                  // elle kumanda ölçeği: 1 hassas, 0 kaba, −1 değiştirme
+
+        // Bu komut sürekli eksenlerde bir şey istiyor mu (eşik: ölü bölge)?
+        bool HasTranslate(float deadzone = 0.05f) const;
+        bool HasRotate(float deadzone = 0.05f) const;
+        bool HasDiscrete() const;
+    };
+
+    struct VehicleObservation
+    {
+        double time = 0.0;                     // fizik saati (s)
+        // Durum (sahne eksenleri, çift duyarlık)
+        double position[3] = { 0, 0, 0 };      // m
+        double velocity[3] = { 0, 0, 0 };      // m/s
+        double bodyToWorld[9] = { 1, 0, 0, 0, 1, 0, 0, 0, 1 };   // satır düzeni
+        double omega[3] = { 0, 0, 0 };         // gövde açısal hızı (rad/s)
+        // İtki ve kütle
+        double mass = 0.0, fuel = 0.0, fuelFraction = 0.0;   // kg, kg (bütün katlar), kalan/başlangıç
+        double deltaV = 0.0;                   // m/s: kalan Δv (Ciolkovski, ardışık katlar)
+        double mainAccel = 0.0;                // m/s²: etkin motorla tam gazda
+        double rcsAccel = 0.0;                 // m/s²: öteleme iticileriyle
+        float throttle = 0.0f;
+        int stagesAttached = 0;
+        bool fineControl = false;              // elle kumanda hassas kipte
+        bool docked = false;                   // kenetli (VehicleComponent::matedTo)
+        // Pilot yardımcısı
+        int attitudeMode = 0;                  // Nebula::AttitudeMode
+        bool hasTarget = false;
+        double targetRelative[3] = { 0, 0, 0 };          // hedef − araç (m)
+        double targetRelativeVelocity[3] = { 0, 0, 0 };  // hedefin hızı − aracın hızı (m/s)
+        double targetDistance = 0.0, targetClosingSpeed = 0.0;
+        bool hasOrbit = false;
+        double altitude = 0.0, periapsisAltitude = 0.0, apoapsisAltitude = 0.0, eccentricity = 0.0, inclinationDeg = 0.0;
+        int planPhase = 0;                     // Nebula::PlanPhase
+        double planDv[3] = { 0, 0, 0 };
+        int rendezvousPhase = 0;               // Nebula::RendezvousPhase
+        double velocityToGain[3] = { 0, 0, 0 };   // otonom yaklaşmanın kazanılacak hızı (sahne ekseni)
+        // Merkez cisme göre eylemsiz durum (J2000 ekvatoral; Physics/CelestialFrame) ve eksen dönüşümü
+        bool hasInertial = false;
+        double inertialPosition[3] = { 0, 0, 0 }, inertialVelocity[3] = { 0, 0, 0 };   // m, m/s
+        double sceneFromInertial[9] = { 1, 0, 0, 0, 1, 0, 0, 0, 1 };   // sahne yönü = M · eylemsiz yön (satır düzeni)
+        double centerGm = 0.0;                 // m³/s²
+        double centerPole[3] = { 0, 1, 0 };    // merkez cismin kuzey kutbu (sahne ekseni)
+        // Hava (Physics/StandardAtmosphere): son fizik adımı
+        bool hasAir = false;
+        double airAltitude = 0.0, airPressure = 0.0, airDensity = 0.0, mach = 0.0, dynamicPressure = 0.0;   // m, Pa, kg/m³, –, Pa
+        double airVelocity[3] = { 0, 0, 0 };   // havaya göre hız (sahne ekseni)
+        // Motorlar ve katlar (VehicleDynamics)
+        double engineThrust = 0.0;             // N: etkin motorlar, tam gaz, boşlukta
+        double engineMassFlow = 0.0;           // kg/s
+        double sustainerFuel = 0.0;            // kg: etkin zincirin ana katının (kat yoksa aracın) yakıtı
+        bool boosterAttached = false;          // en alttaki bağlı kat itkili yan itici (parallel)
+        double boosterFuel = 0.0;              // kg: bağlı yan iticilerin yakıtı
+        bool inertStageNext = false;           // en alttaki bağlı kat itkisiz (kaçış kulesi, kaplama)
+        double timeWarp = 1.0;                 // zaman hızlandırma oranı (çalışma zamanı doldurur)
+    };
+}

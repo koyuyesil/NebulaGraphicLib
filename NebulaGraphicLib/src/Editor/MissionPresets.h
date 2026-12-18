@@ -1,0 +1,62 @@
+#pragma once
+
+// Tarihî görev bölümlerinin sahneleri (içerik). Tarih ve olaylar görev paketinden (Missions/<Görev>/mission.json), başlangıç
+// durumları fizikle hedeflenir (Engine/Orbital/FlybyTargeter, NBodyPropagator); uçuş verisi (SPK/CSV) kullanılmaz.
+
+#include "../Engine/Orbital/FlybyTargeter.h"
+#include "../Engine/Scene/Scene.h"
+
+namespace NebulaApp
+{
+    enum class ArtemisSection { Launch, Orbit, Tli, Flyby, Return };
+
+    // Artemis II serbest dönüş yörüngesi (NASA olay zamanlarıyla hedeflenmiş): TLI yerberi anı, itki sonrası durum, Ay'a en
+    // yakın geçiş. Paket okunamazsa ok = false.
+    struct ArtemisTrajectory
+    {
+        bool ok = false;
+        Nebula::Orbital::FreeReturnTarget target;
+        Nebula::Orbital::FreeReturnSolution solution;
+        double heoPerigeeSpeed = 0.0;   // TLI öncesi yüksek Dünya yörüngesi (185 × 70 000 km) yerberi hızı
+    };
+    ArtemisTrajectory SolveArtemisTrajectory(const std::string& missionPath = "Missions/ArtemisII/mission.json");
+
+    // Ay geçişi bölümünün başlangıç sapması: TLI hızında bu kadar eksik yanma (m/s, yerberide ileri yönde). Bölüm, Ay'a 10 saat
+    // kala bu sapmalı yörüngede başlar; oyuncu düzeltme yanmasıyla yakın geçişi 6 000–7 100 km bandına getirir.
+    constexpr double ArtemisFlybyDispersion = 0.6;
+    constexpr double ArtemisFlybyLeadHours = 10.0;
+
+    // Kalkış bölümünün hedefi (NASA/IAC 2026 uçuş sonrası raporu, IAC-26 111000): MECO'dan sonraki ilk yörünge
+    // 15,07 × 1 199,2 deniz mili (27,9 × 2 220,9 km). Kesme yüksekliği güdümün tasarım değeridir (kaynakta yok).
+    constexpr double ArtemisInsertionPerigee = 27.91e3, ArtemisInsertionApogee = 2220.9e3, ArtemisCutoffAltitude = 160e3;
+
+    // Bölümler arası durum aktarımı: kalkış bölümü oyun fiziğiyle (otonom tırmanma) çekirdek kat ayrılmasına dek uçurulur;
+    // Orion + ICPS'in Dünya merkezli eylemsiz durumu, anı ve yakıtları yörünge bölümünün başlangıcıdır.
+    struct ArtemisInsertion
+    {
+        bool ok = false;
+        double jd = 0.0;                      // çekirdek ayrılması anı
+        double missionTime = 0.0;             // s: kalkıştan
+        Nebula::Orbital::CartesianState state;   // J2000, Dünya merkezli
+        double orionFuel = 0.0, icpsFuel = 0.0;
+    };
+    ArtemisInsertion SimulateArtemisLaunch();
+
+    // Yörünge bölümü: ICPS yerberi yükseltme (yerötede, 185 km'ye) ve yeröte yükseltme (yerberide, 70 000 km'ye) yanmaları,
+    // ardından Orion'un ICPS'ten ayrılması (NASA SLS Reference Guide: yüksek Dünya yörüngesi 185 × 70 000 km).
+    constexpr double ArtemisHeoPerigee = 185e3, ArtemisHeoApogee = 70000e3;
+
+    // Dönüş bölümü: giriş arayüzünde (121,9 km) hedef uçuş yolu açısı ve bölüm başındaki sapma. NASA resmî açıyı
+    // yayımlamadı; hedef tasarım değeridir (Apollo ay dönüşü koridoru −5,3°…−7,4° içinde, Apollo 11: −6,48°).
+    constexpr double ArtemisEntryFpaDeg = -6.0, ArtemisReturnStartFpaDeg = -6.9, ArtemisEntryCorridorDeg = 0.4;
+    struct ArtemisReturnState
+    {
+        bool ok = false;
+        double jdInterface = 0.0;               // düzeltilmiş yolun EI anı (N-cisim)
+        double jdStart = 0.0;                   // bölüm başı: EI − 5 sa 10 dk (RTC-3'e 10 dk)
+        Nebula::Orbital::CartesianState start;  // J2000, Dünya merkezli
+    };
+    ArtemisReturnState SolveArtemisReturn();
+
+    void BuildArtemisScene(Nebula::Scene& scene, ArtemisSection section);
+}

@@ -40,6 +40,7 @@ namespace Nebula
         Target, AntiTarget,
         KillRelative,      // göreli hızı sıfırlama yönü (hedefin hızı − aracın hızı)
         Maneuver,          // plan Δv yönü
+        Direction,         // komut yönü (VehicleCommand::direction: güdüm, betik, yapay zekâ)
         Count
     };
     const char* AttitudeModeName(AttitudeMode mode);
@@ -183,6 +184,7 @@ namespace Nebula
         EntityId vehicle = InvalidEntity;
         EntityId target = InvalidEntity;
         AttitudeMode mode = AttitudeMode::Hold;
+        double commandDirection[3] = { 0, 1, 0 };   // Direction kipinin yönü (sahne ekseni; VehicleController yazar)
 
         void Reset();
         // Klavye: Tab / Shift+Tab hedef; T SAS (Hold ↔ Manual); 1–0 yönelim modları (aynı tuşa yeniden basınca Hold);

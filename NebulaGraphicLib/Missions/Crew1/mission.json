@@ -1,0 +1,114 @@
+{
+  "format": "NebulaMission 1",
+  "id": "spacex-crew-1",
+  "title": "SpaceX Crew-1 — ISS gidiş ve Dünya'ya dönüş",
+  "missionWindowUtc": {
+    "start": "2020-11-16T00:27:15Z",
+    "end": "2021-05-02T06:56:55Z"
+  },
+  "trajectory": {
+    "fidelity": "event-timeline",
+    "referenceFrame": "NASA görev olay zaman çizelgesi; bu pakette Dragon veya tarihsel ISS durum vektörü yok",
+    "pathAsset": null,
+    "coverageStartUtc": null,
+    "coverageEndUtc": null,
+    "notes": "Falcon 9 kalkış, yaklaşık 27 saatlik Dragon rendezvous/kenetlenme ve dönüş olayları zaman damgalıdır. Kesintisiz Dragon efemerisi veya görev tarihindeki ISS yörüngesi bu depoda yoktur."
+  },
+  "chapters": [
+    {
+      "id": "crew1-01",
+      "title": "Crew-1 Bölüm 1 — Falcon 9 kalkışı ve Dragon ayrılması",
+      "startUtc": "2020-11-16T00:27:15Z",
+      "endUtc": "2020-11-16T00:39:18Z",
+      "objective": "Falcon 9 ile Crew Dragon Resilience'ı hedef yörüngeye çıkar ve ikinci kademeden ayır.",
+      "tasks": ["Kalkışı ve Max-Q aşamasını takip et.", "MECO ve kademe ayrılmasını sırasıyla doğrula.", "Dragon'u ikinci kademeden ayır ve ISS buluşma seyrine başla."],
+      "events": [
+        { "label": "Falcon 9 kalkışı", "atUtc": "2020-11-16T00:27:15Z", "sourceId": "crew1-launch" },
+        { "label": "Max-Q", "atUtc": "2020-11-16T00:28:13Z", "sourceId": "crew1-launch" },
+        { "label": "Birinci kademe motor kesilmesi (MECO)", "atUtc": "2020-11-16T00:29:52Z", "sourceId": "crew1-launch" },
+        { "label": "İlk ve ikinci kademe ayrılması", "atUtc": "2020-11-16T00:29:55Z", "sourceId": "crew1-launch" },
+        { "label": "Crew Dragon ikinci kademeden ayrıldı", "atUtc": "2020-11-16T00:39:18Z", "sourceId": "crew1-launch" }
+      ]
+    },
+    {
+      "id": "crew1-02",
+      "title": "Crew-1 Bölüm 2 — Otonom rendezvous ve ISS kenetlenmesi",
+      "startUtc": "2020-11-16T00:39:18Z",
+      "endUtc": "2020-11-17T04:01:00Z",
+      "objective": "Resilience'ı yaklaşık 27 saatlik fazlama ve yaklaşma sürecinden geçirip Harmony ileri portuna kenetle.",
+      "tasks": ["Dragon ve ISS göreli yörüngesini izle; fazlama ve yaklaşma kontrollerini tamamla.", "Yaklaşma elipsoidi ve güvenli bölge girişlerini doğrula.", "Otonom son yaklaşma ve yumuşak yakalamayla Harmony ileri portuna kenetlen."],
+      "events": [
+        { "label": "Crew Dragon Resilience ISS'e kenetlendi", "atUtc": "2020-11-17T04:01:00Z", "sourceId": "crew1-docking" }
+      ]
+    },
+    {
+      "id": "crew1-03",
+      "title": "Crew-1 Bölüm 3 — ISS'te görev dönemi",
+      "startUtc": "2020-11-17T04:01:00Z",
+      "endUtc": "2021-05-02T00:30:00Z",
+      "objective": "Crew-1 mürettebatını ISS'te yaklaşık altı ay görevde tut; dönüş aracını kenetlenmiş durumda hazırla.",
+      "tasks": ["Mürettebatın istasyona geçişini ve görev devrini tamamla.", "İstasyon çalışmaları sırasında Resilience bağlantısını ve yaşam destek durumunu izle.", "Dönüş hava ve kurtarma penceresi onaylanınca undock hazırlığını başlat."],
+      "events": [
+        { "label": "Crew-1 Resilience ile ISS'e ulaştı", "atUtc": "2020-11-17T04:01:00Z", "sourceId": "crew1-docking" },
+        { "label": "Undock komutu", "atUtc": "2021-05-02T00:30:00Z", "sourceId": "crew1-return" }
+      ]
+    },
+    {
+      "id": "crew1-04",
+      "title": "Crew-1 Bölüm 4 — ISS'ten ayrılma ve yörüngeden çıkış",
+      "startUtc": "2021-05-02T00:30:00Z",
+      "endUtc": "2021-05-02T06:03:12Z",
+      "objective": "Dragon'u ISS'ten güvenli uzaklığa çıkar, trunk'ı ayır ve deorbit yanmasını başlat.",
+      "tasks": ["İki undock itkisi ve dört departure burn ile ISS'in güvenli bölgesinden çık.", "Gövde/trunk ayrılmasını doğrula.", "Deorbit yanmasını başlat ve giriş koridorunu hedefle."],
+      "events": [
+        { "label": "Fiziksel ayrılma yanması", "atUtc": "2021-05-02T00:34:58Z", "sourceId": "crew1-return" },
+        { "label": "Uzaklaşma itkisi 3", "atUtc": "2021-05-02T02:14:29Z", "sourceId": "crew1-return" },
+        { "label": "Trunk ayrılması", "atUtc": "2021-05-02T05:58:21Z", "sourceId": "crew1-return" },
+        { "label": "Deorbit yanması başlangıcı", "atUtc": "2021-05-02T06:03:12Z", "sourceId": "crew1-return" }
+      ]
+    },
+    {
+      "id": "crew1-05",
+      "title": "Crew-1 Bölüm 5 — Deorbit ve atmosfer arayüzüne yaklaşma",
+      "startUtc": "2021-05-02T06:03:12Z",
+      "endUtc": "2021-05-02T06:45:05Z",
+      "objective": "Deorbit itkisini tamamla, Dragon'u yeniden girişe hazırla ve atmosfer arayüzüne doğru ilerle.",
+      "tasks": ["Deorbit yanmasını planlanan sürede tamamla.", "Burun konisini kapat ve kapsülün giriş konumunu doğrula.", "İletişim kesintisi penceresine kadar giriş hedefini koru."],
+      "events": [
+        { "label": "Deorbit yanması tamamlandı", "atUtc": "2021-05-02T06:19:39Z", "sourceId": "crew1-return" },
+        { "label": "Burun konisi kapandı", "atUtc": "2021-05-02T06:22:58Z", "sourceId": "crew1-return" },
+        { "label": "Atmosfer girişi", "atUtc": "2021-05-02T06:45:05Z", "sourceId": "crew1-return" }
+      ]
+    },
+    {
+      "id": "crew1-06",
+      "title": "Crew-1 Bölüm 6 — Paraşütler ve Meksika Körfezi'ne iniş",
+      "startUtc": "2021-05-02T06:45:05Z",
+      "endUtc": "2021-05-02T06:56:55Z",
+      "objective": "Atmosfer girişinden sonra paraşüt dizisini çalıştır ve Panama City açıklarında kurtarma noktasına in.",
+      "tasks": ["Giriş tutumunu ve kapsül bütünlüğünü koru.", "Drogue ve ana paraşütlerin açılmasını doğrula.", "Panama City açıklarında Meksika Körfezi'ne iniş yap ve kurtarma ekibiyle buluş."],
+      "events": [
+        { "label": "Drogue paraşütleri açıldı", "atUtc": "2021-05-02T06:52:46Z", "sourceId": "crew1-return" },
+        { "label": "Ana paraşütler açıldı", "atUtc": "2021-05-02T06:53:33Z", "sourceId": "crew1-return" },
+        { "label": "Crew Dragon Resilience Meksika Körfezi'ne indi", "atUtc": "2021-05-02T06:56:55Z", "sourceId": "crew1-return" }
+      ]
+    }
+  ],
+  "sources": [
+    { "id": "crew1-launch", "title": "NASA Crew-1 launch timeline", "url": "https://www.nasa.gov/wp-content/uploads/2021/05/crew-1_timeline_nov15.pdf" },
+    { "id": "crew1-nasa-report", "title": "NASA ISS daily report, 17 November 2020", "url": "https://www.nasa.gov/blogs/stationreport/2020/11/17/iss-daily-summary-report-11-17-2020/" },
+    { "id": "crew1-docking", "title": "NASA Commercial Crew docking report, 16 November 2020", "url": "https://www.nasa.gov/blogs/commercialcrew/2020/11/" },
+    { "id": "crew1-return", "title": "NASA Crew-1 undock and splashdown timeline", "url": "https://www.nasa.gov/wp-content/uploads/2021/05/crew-1_undocking_to_splashdown_timeline.pdf" },
+    { "id": "crew1-dragon-model", "title": "Crew Dragon model from published dimensions and NASA photographs", "url": "https://models.spaceradar.ai/dragon-crew/" },
+    { "id": "crew1-falcon-model", "title": "Falcon 9 first-stage model from published dimensions", "url": "https://models.spaceradar.ai/falcon9-stage1/" }
+  ],
+  "vehicleModels": [
+    { "vehicle": "Falcon 9 Block 5", "file": null, "sourceUrl": "https://models.spaceradar.ai/falcon9-stage1/", "status": "source-only" },
+    { "vehicle": "Crew Dragon Resilience", "file": null, "sourceUrl": "https://models.spaceradar.ai/dragon-crew/", "status": "source-only" },
+    { "vehicle": "International Space Station", "file": "Assets/Models/Araclar/ISS.glb", "sourceUrl": "https://www.nasa.gov/3d-resources/", "status": "in-project" }
+  ],
+  "runtime": {
+    "status": "data-only",
+    "note": "Tarihsel görev tanımıdır; NASA timeline'ındaki yaklaşık zamanlar görev günlüğü doğruluğundadır ve çalıştırılabilir uçuş sahnesi değildir."
+  }
+}

@@ -21,6 +21,12 @@ namespace NebulaApp
         std::string description;
         std::string scene;          // içerik köküne göreli .nscene yolu
         bool lockedUntilPrevious = false; // önceki bölüm bitmeden açılmaz
+        // Görev dizisi (chapter): aynı chapter'ın bölümleri menüde başlık altında toplanır; "önceki bölüm" aynı chapter
+        // içindedir. Boş: chapter'sız (projenin ilk grubu).
+        std::string chapter;
+        // Görev paketi (Missions/<Görev>/mission.json) ve içindeki bölüm kimliği: tarih, amaç ve görevler oradan okunur.
+        std::string mission, missionChapter;
+        bool Playable() const { return !scene.empty(); }   // sahnesi olmayan bölüm menüde "hazırlanıyor" görünür
     };
 
     // Menü metinleri (yerelleştirme ve özelleştirme için).
@@ -44,6 +50,9 @@ namespace NebulaApp
         std::string subtitle;
         std::string backgroundScene;    // menü arkasında dönen sahne (boş: ilk bölüm)
         float orbitSpeedDeg = 6.0f;     // arka plan kamerasının dönüş hızı (°/s)
+        double cameraDistance = 0.0;    // arka plan kamerasının uzaklığı (m; 0: sahneyi kadraja al)
+        float cameraPitchDeg = 18.0f;   // arka plan kamerasının eğimi (°)
+        bool currentDate = true;        // gök çerçeveli arka planda efemeris tarihi bugün (sistem saati, UTC)
         // Renkler sRGB [r, g, b, a].
         float accent[4] = { 0.24f, 0.55f, 0.99f, 1.0f };
         float panel[4] = { 0.07f, 0.08f, 0.10f, 0.82f };

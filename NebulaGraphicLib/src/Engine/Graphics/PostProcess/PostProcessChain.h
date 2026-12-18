@@ -46,6 +46,8 @@ namespace Nebula
         float exposureKey = 0.18f;           // orta gri (Reinhard ve ark. 2002)
         float exposureMinLog2 = -26.0f;      // histogram aralığı, log2 ışıklılık (altı ölçüme girmez: boşluk, ışıksız yer)
         float exposureMaxLog2 = 6.0f;
+        bool exposureCenterWeighted = false; // merkez ağırlıklı ölçüm (Gauss, σ kısa kenara göre)
+        float exposureCenterSigma = 0.25f;
         float exposureLowPercent = 0.0f;     // yüzdelik penceresi (varsayılan: aralıktaki bütün pikseller)
         float exposureHighPercent = 1.0f;
         float exposureMinEV = -4.0f;         // log2 E sınırları

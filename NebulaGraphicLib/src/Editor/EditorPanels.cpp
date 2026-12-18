@@ -984,7 +984,17 @@ namespace NebulaApp
             HelpMarker("Göz uyumu: sahnenin ışıklılık histogramının log-ortalamasından (boşluk ve ışıksız yer dışarıda)\n"
                 "pozlama E = anahtar / L̄ (Reinhard 2002), üstel uyumla (Krawczyk 2005). Işık veren çizimler E ile\n"
                 "çarpılır (ön pozlama, Frostbite 2014); çizgi ve işaretler etkilenmez. Gece şehir ışıkları için gerekir.");
-            if (env.autoExposure) ImGui::SliderFloat("Anahtar (orta gri)", &env.exposureKey, 0.02f, 1.0f, "%.3f", ImGuiSliderFlags_Logarithmic);
+            if (env.autoExposure)
+            {
+                ImGui::SliderFloat("Anahtar (orta gri)", &env.exposureKey, 0.02f, 1.0f, "%.3f", ImGuiSliderFlags_Logarithmic);
+                ImGui::Checkbox("Merkez ağırlıklı ölçüm", &env.exposureCenterWeighted);
+                HelpMarker("Histogramda her pikselin ağırlığı exp(−r²/2σ²), r ekran merkezine uzaklık (Unity HDRP 'Center\n"
+                    "Weighted'). Uzayda sönük gök arka planı ölçümü ele geçirmez; merkezdeki araç doğru pozlanır.");
+                if (env.exposureCenterWeighted) ImGui::SliderFloat("σ (kısa kenara göre)", &env.exposureCenterSigma, 0.05f, 1.0f, "%.2f");
+                ImGui::SliderFloat("Yüzdelik alt", &env.exposureLowPercent, 0.0f, 0.99f, "%.2f");
+                ImGui::SliderFloat("Yüzdelik üst", &env.exposureHighPercent, 0.01f, 1.0f, "%.3f");
+                HelpMarker("Histogramın yalnız bu yüzdelik penceresi ölçülür (UE4 histogram pozlaması: 0,80–0,983).");
+            }
             ImGui::Checkbox("Yıldızlı gök", &env.stars);
             HelpMarker("Yale Parlak Yıldız Kataloğu (9096 yıldız, J2000). Parlaklık 10^(−0,4 m), Güneş'e (V = −26,74) göre\n"
                 "kalibre; renk B−V → sıcaklık → Planck × CIE 1931. Konum: dönme kutbu + enlem + yerel açı ile ufuk sistemine.\n"

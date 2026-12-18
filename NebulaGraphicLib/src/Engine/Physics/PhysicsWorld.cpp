@@ -1037,6 +1037,7 @@ namespace Nebula
     {
         const SceneEnvironment& env = scene.environment;
         const double h = env.fixedTimeStep > 1e-6 ? env.fixedTimeStep : 1e-6;
+        if (preStep) preStep(scene, m_diagnostics.time, h);
         if (env.mode != m_lastMode)
         {
             m_resting.clear();

@@ -1,0 +1,174 @@
+#include "FlybyTargeter.h"
+
+#include "Kepler.h"
+
+#include <algorithm>
+#include <cmath>
+
+namespace Nebula
+{
+    namespace Orbital
+    {
+        namespace
+        {
+            constexpr double Day = 86400.0;
+            constexpr double Pi = 3.14159265358979323846;
+
+            double Dot(const double a[3], const double b[3]) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
+            void Cross(const double a[3], const double b[3], double o[3])
+            {
+                o[0] = a[1] * b[2] - a[2] * b[1];
+                o[1] = a[2] * b[0] - a[0] * b[2];
+                o[2] = a[0] * b[1] - a[1] * b[0];
+            }
+            void Normalize(double a[3])
+            {
+                const double l = std::sqrt(Dot(a, a));
+                for (int k = 0; k < 3; ++k) a[k] /= l;
+            }
+
+            struct Basis { double e1[3], e2[3], h[3]; };
+
+            Basis PlaneBasis(const NBodyPropagator& p, double jd)
+            {
+                CartesianState m;
+                p.BodyState(Ephemeris::Body::Moon, jd, m);
+                Basis b;
+                Cross(m.r, m.v, b.h);
+                Normalize(b.h);
+                std::copy(m.r, m.r + 3, b.e1);
+                Normalize(b.e1);
+                Cross(b.h, b.e1, b.e2);
+                return b;
+            }
+
+            struct Evaluation
+            {
+                bool ok = false;
+                double residual[2] = { 0, 0 };   // zaman (s), işaretli uzaklık (m) farkı
+                Approach approach;
+                double signedDistance = 0.0;
+            };
+
+            Evaluation Evaluate(const NBodyPropagator& p, const FreeReturnTarget& t, const Basis& b, double alpha, double speed, int sign)
+            {
+                Evaluation e;
+                const CartesianState s0 = FreeReturnState(p, t, alpha, speed);
+                // Ay'a yaklaşma, hedef andan en çok 2 gün sonrasına dek aranır.
+                e.approach = p.ClosestApproach(t.jdPerigee, s0, t.jdClosest + 2.0, Ephemeris::Body::Moon);
+                if (!e.approach.found) return e;
+                double l[3];
+                Cross(e.approach.relative.r, e.approach.relative.v, l);
+                const double s = Dot(l, b.h) >= 0.0 ? 1.0 : -1.0;
+                e.signedDistance = s * e.approach.distance;
+                e.residual[0] = (e.approach.jd - t.jdClosest) * Day;
+                e.residual[1] = e.signedDistance - sign * t.closestRadius;
+                e.ok = true;
+                return e;
+            }
+        }
+
+        CartesianState FreeReturnState(const NBodyPropagator& propagator, const FreeReturnTarget& target, double alphaRad, double speed)
+        {
+            const Basis b = PlaneBasis(propagator, target.jdClosest);
+            CartesianState s;
+            const double c = std::cos(alphaRad), sn = std::sin(alphaRad);
+            double rh[3], vh[3];
+            for (int k = 0; k < 3; ++k) rh[k] = c * b.e1[k] + sn * b.e2[k];
+            Cross(b.h, rh, vh);
+            for (int k = 0; k < 3; ++k) { s.r[k] = target.perigeeRadius * rh[k]; s.v[k] = speed * vh[k]; }
+            return s;
+        }
+
+        FreeReturnSolution SolveFreeReturn(const NBodyPropagator& p, const FreeReturnTarget& t)
+        {
+            const Basis b = PlaneBasis(p, t.jdClosest);
+            const double mu = Ephemeris::Info(Ephemeris::Body::Earth).gm;
+            const double tof = (t.jdClosest - t.jdPerigee) * Day;
+            CartesianState moon;
+            p.BodyState(Ephemeris::Body::Moon, t.jdClosest, moon);
+            const double moonDistance = std::sqrt(Dot(moon.r, moon.r));
+
+            // İlk tahmin (iki cisim): tof sonunda yarıçap Ay uzaklığına eşit olan yerberi hızı (ikiye bölme), α ise varış
+            // açısı Ay yönüne gelecek biçimde.
+            auto keplerArrival = [&](double speed, double& radius, double& angle) {
+                Kepler::State s0;
+                s0.r[0] = t.perigeeRadius; s0.r[1] = 0.0; s0.r[2] = 0.0;
+                s0.v[0] = 0.0; s0.v[1] = speed; s0.v[2] = 0.0;
+                Kepler::State s1;
+                if (!Kepler::Propagate(mu, s0, tof, s1)) return false;
+                radius = std::sqrt(s1.r[0] * s1.r[0] + s1.r[1] * s1.r[1]);
+                angle = std::atan2(s1.r[1], s1.r[0]);
+                return true;
+            };
+            double lo = std::sqrt(mu / t.perigeeRadius) * 1.30, hi = std::sqrt(2.0 * mu / t.perigeeRadius) * 1.05;
+            for (int i = 0; i < 80; ++i)
+            {
+                const double mid = 0.5 * (lo + hi);
+                double radius = 0.0, angle = 0.0;
+                if (!keplerArrival(mid, radius, angle) || radius > moonDistance) hi = mid;
+                else lo = mid;
+            }
+            double guessRadius = 0.0, guessAngle = 0.0;
+            const double guessSpeed = 0.5 * (lo + hi);
+            keplerArrival(guessSpeed, guessRadius, guessAngle);
+
+            FreeReturnSolution best;
+            for (int sign : { +1, -1 })
+            {
+                // α: varış açısı, Ay yönü (e1, açı 0) + hedef uzaklık kadar yana kaydırılmış nişan.
+                double alpha = -guessAngle - sign * t.closestRadius / moonDistance;
+                double speed = guessSpeed;
+                Evaluation e = Evaluate(p, t, b, alpha, speed, sign);
+                int it = 0;
+                for (; it < 40 && e.ok; ++it)
+                {
+                    if (std::fabs(e.residual[0]) < 0.5 && std::fabs(e.residual[1]) < 50.0) break;
+                    // Sonlu farklarla Jacobi
+                    constexpr double Da = 1e-6, Dv = 1e-3;
+                    const Evaluation ea = Evaluate(p, t, b, alpha + Da, speed, sign);
+                    const Evaluation ev = Evaluate(p, t, b, alpha, speed + Dv, sign);
+                    if (!ea.ok || !ev.ok) { e.ok = false; break; }
+                    const double J[2][2] = { { (ea.residual[0] - e.residual[0]) / Da, (ev.residual[0] - e.residual[0]) / Dv },
+                                             { (ea.residual[1] - e.residual[1]) / Da, (ev.residual[1] - e.residual[1]) / Dv } };
+                    const double det = J[0][0] * J[1][1] - J[0][1] * J[1][0];
+                    if (std::fabs(det) < 1e-30) { e.ok = false; break; }
+                    double da = -(J[1][1] * e.residual[0] - J[0][1] * e.residual[1]) / det;
+                    double dv = -(-J[1][0] * e.residual[0] + J[0][0] * e.residual[1]) / det;
+                    // Sönümleme: adım sınırı (doğrusallık bölgesinde kal)
+                    const double scale = std::min({ 1.0, 0.01 / std::max(std::fabs(da), 1e-300), 5.0 / std::max(std::fabs(dv), 1e-300) });
+                    alpha += da * scale;
+                    speed += dv * scale;
+                    e = Evaluate(p, t, b, alpha, speed, sign);
+                }
+                if (!e.ok || std::fabs(e.residual[0]) > 5.0 || std::fabs(e.residual[1]) > 500.0) continue;
+
+                FreeReturnSolution s;
+                s.ok = true;
+                s.alphaDeg = alpha * 180.0 / Pi;
+                s.speed = speed;
+                s.sign = sign;
+                s.postBurn = FreeReturnState(p, t, alpha, speed);
+                s.approach = e.approach;
+                s.iterations = it;
+                s.timeError = e.residual[0];
+                s.distanceError = e.residual[1];
+                // Dönüş: en yakından sonraki 6 gün içinde Dünya'ya en yakın geçiş.
+                s.returnPerigeeRadius = HUGE_VAL;
+                CartesianState c = e.approach.state;
+                bool falling = false;
+                double prevRadius = std::sqrt(Dot(c.r, c.r));
+                p.Propagate(e.approach.jd, c, e.approach.jd + 6.0, [&](double jd, const CartesianState& x) {
+                    const double r = std::sqrt(Dot(x.r, x.r));
+                    if (r < prevRadius) falling = true;
+                    if (r < s.returnPerigeeRadius) { s.returnPerigeeRadius = r; s.returnPerigeeJd = jd; }
+                    const bool rising = falling && r > prevRadius;
+                    prevRadius = r;
+                    return !rising && r > 6.0e6;   // yerberiyi geçince ya da yüzeye inince dur
+                });
+                if (!best.ok || s.returnPerigeeRadius < best.returnPerigeeRadius) best = s;
+            }
+            return best;
+        }
+    }
+}

@@ -1,0 +1,122 @@
+{
+  "format": "NebulaMission 1",
+  "id": "apollo-17",
+  "title": "Apollo 17",
+  "missionWindowUtc": {
+    "start": "1972-12-07T05:33:00Z",
+    "end": "1972-12-19T19:24:59Z"
+  },
+  "trajectory": {
+    "fidelity": "event-timeline",
+    "referenceFrame": "NASA görev zaman çizelgesi; bu pakette sürekli durum vektörü yok",
+    "pathAsset": null,
+    "coverageStartUtc": null,
+    "coverageEndUtc": null,
+    "notes": "Olay zamanları NASA kronolojisinden alınmıştır. Uçuş hattı, motorla üretilmiş tarihsel efemeris değildir; 1972 tarihli Dünya/Ay konumları ve arşivlenmiş CSM/LM durum vektörleri edinilmeden kesintisiz rota çizilmemelidir."
+  },
+  "chapters": [
+    {
+      "id": "apollo17-01",
+      "title": "Apollo 17 Bölüm 1 — Kalkış ve Dünya yörüngesi",
+      "startUtc": "1972-12-07T05:33:00Z",
+      "endUtc": "1972-12-07T05:44:52Z",
+      "objective": "Saturn V kalkışını temsili kademe adımlarıyla tamamla ve Dünya park yörüngesine ulaş.",
+      "tasks": ["Kalkış geri sayımını tamamla.", "S-IC/S-II ve S-II/S-IVB ayrılmalarını doğru sırada doğrula.", "S-IVB ilk yanmasını tamamlayıp Dünya yörüngesine yerleş.", "Max-Q olayını görev günlüğünde işaretle."],
+      "events": [
+        { "label": "Kalkış", "atUtc": "1972-12-07T05:33:00Z", "sourceId": "apollo-timeline" },
+        { "label": "Maksimum dinamik basınç (Max-Q)", "atUtc": "1972-12-07T05:34:22Z", "sourceId": "apollo-timeline" },
+        { "label": "S-IC/S-II ayrılması", "atUtc": "1972-12-07T05:35:42Z", "sourceId": "apollo-timeline" },
+        { "label": "S-II/S-IVB ayrılması", "atUtc": "1972-12-07T05:42:20Z", "sourceId": "apollo-timeline" },
+        { "label": "Dünya yörüngesine giriş", "atUtc": "1972-12-07T05:44:52Z", "sourceId": "apollo-timeline" }
+      ]
+    },
+    {
+      "id": "apollo17-02",
+      "title": "Apollo 17 Bölüm 2 — TLI ve Ay Modülü ile kenetlenme",
+      "startUtc": "1972-12-07T05:44:52Z",
+      "endUtc": "1972-12-07T10:18:02Z",
+      "objective": "S-IVB ile Ay transferine çık, CSM'yi ayırıp LM'yi al ve birleşik aracı üçüncü kademeden ayır.",
+      "tasks": ["S-IVB ikinci yanmasını görev saatindeki doğru noktada başlat.", "TLI sonrasında CSM'yi çevirip LM ile kenetle.", "CSM/LM birleşimini S-IVB'den ayır; boşalan kademeyi görev aracından uzaklaştır."],
+      "events": [
+        { "label": "S-IVB ikinci yanma başlangıcı", "atUtc": "1972-12-07T08:45:36Z", "sourceId": "apollo-timeline" },
+        { "label": "TLI (Ay'a geçiş) olay kaydı", "atUtc": "1972-12-07T08:51:37Z", "sourceId": "apollo-timeline" },
+        { "label": "CSM, S-IVB'den ayrıldı", "atUtc": "1972-12-07T09:15:27Z", "sourceId": "apollo-timeline" },
+        { "label": "CSM, LM/S-IVB ile kenetlendi", "atUtc": "1972-12-07T09:30:10Z", "sourceId": "apollo-timeline" },
+        { "label": "CSM/LM, S-IVB'den çıkarıldı", "atUtc": "1972-12-07T10:18:02Z", "sourceId": "apollo-timeline" }
+      ]
+    },
+    {
+      "id": "apollo17-03",
+      "title": "Apollo 17 Bölüm 3 — Ay'a transfer seyri",
+      "startUtc": "1972-12-07T10:18:02Z",
+      "endUtc": "1972-12-10T19:47:22Z",
+      "objective": "Birleşik CSM/LM ile Ay'a seyri sürdür, düzeltme manevrasını tamamla ve Ay yörüngesine girişe hazırlan.",
+      "tasks": ["Birleşik CSM/LM durumunu ve sarf malzemelerini takip et.", "8 Aralık'taki seyir düzeltme manevrasını kaydet.", "LM sistem kontrolünü yap; LOI öncesi CSM/LM ayrılma hazırlığını tamamla."],
+      "events": [
+        { "label": "S-IVB uzaklaşma/çarpma rotası manevrası", "atUtc": "1972-12-07T10:36:01Z", "sourceId": "apollo-timeline" },
+        { "label": "Seyir düzeltme yanması", "atUtc": "1972-12-08T17:02:59Z", "sourceId": "apollo-timeline" },
+        { "label": "Ay yörüngesine giriş (LOI) yanması başlıyor", "atUtc": "1972-12-10T19:47:22Z", "sourceId": "apollo-timeline" }
+      ]
+    },
+    {
+      "id": "apollo17-04",
+      "title": "Apollo 17 Bölüm 4 — Ay yörüngesi ve Taurus-Littrow inişi",
+      "startUtc": "1972-12-10T19:47:22Z",
+      "endUtc": "1972-12-11T19:54:58Z",
+      "objective": "CSM'yi Ay yörüngesinde bırak, LM ile ayrıl ve Taurus-Littrow'a inişi tamamla.",
+      "tasks": ["LOI yanmasını tamamla ve Ay yörüngesini doğrula.", "CSM/LM ayrılma manevrasını yap; CSM'yi yörüngede tut.", "LM alçalmasını ve son yaklaşmayı yöneterek Taurus-Littrow'a in."],
+      "events": [
+        { "label": "LOI kesilmesi", "atUtc": "1972-12-10T19:53:55Z", "sourceId": "apollo-timeline" },
+        { "label": "CSM/LM ayrılma manevrası", "atUtc": "1972-12-11T17:20:56Z", "sourceId": "apollo-timeline" },
+        { "label": "LM motorlu alçalma başlangıcı", "atUtc": "1972-12-11T19:42:53Z", "sourceId": "apollo-timeline" },
+        { "label": "Taurus-Littrow inişi ve alçalma motoru kesilmesi", "atUtc": "1972-12-11T19:54:58Z", "sourceId": "apollo-timeline" }
+      ]
+    },
+    {
+      "id": "apollo17-05",
+      "title": "Apollo 17 Bölüm 5 — Yüzey keşfi ve Ay yörüngesinde buluşma",
+      "startUtc": "1972-12-11T19:54:58Z",
+      "endUtc": "1972-12-15T01:10:15Z",
+      "objective": "Üç EVA, Lunar Rover ve ALSEP görevlerini tamamla; LM kalkış kademesiyle CSM'ye dönüp kenetlen.",
+      "tasks": ["Üç yüzey EVA'sında örnek ve gözlem görevlerini tamamla; Rover ile istasyonlara git.", "ALSEP bilim paketini kur ve yüzey görevini kapat.", "14 Aralık'ta LM kalkış kademesini fırlat; CSM ile yörünge buluşması ve kenetlenmeyi tamamla.", "Örnekleri CSM'ye aktar ve LM kalkış kademesini bırak."],
+      "events": [
+        { "label": "Birinci EVA başlangıcı", "atUtc": "1972-12-11T23:54:49Z", "sourceId": "apollo-timeline" },
+        { "label": "Lunar Rover yüzeye indirildi", "atUtc": "1972-12-12T00:24:10Z", "sourceId": "apollo-timeline" },
+        { "label": "İkinci EVA başlangıcı", "atUtc": "1972-12-12T23:28:06Z", "sourceId": "apollo-timeline" },
+        { "label": "Üçüncü EVA başlangıcı", "atUtc": "1972-12-13T22:25:48Z", "sourceId": "apollo-timeline" },
+        { "label": "LM Ay yüzeyinden kalktı", "atUtc": "1972-12-14T22:54:37Z", "sourceId": "apollo-timeline" },
+        { "label": "CSM/LM yörünge kenetlenmesi", "atUtc": "1972-12-15T01:10:15Z", "sourceId": "apollo-timeline" }
+      ]
+    },
+    {
+      "id": "apollo17-06",
+      "title": "Apollo 17 Bölüm 6 — Dünya'ya dönüş ve denize iniş",
+      "startUtc": "1972-12-15T01:10:15Z",
+      "endUtc": "1972-12-19T19:24:59Z",
+      "objective": "LM'yi bırak, TEI ile Dünya'ya dön, komuta kapsülünü ayır ve Pasifik'te güvenli dönüşü tamamla.",
+      "tasks": ["Örnekleri ve ekipmanı komuta modülüne aktar; LM kalkış kademesini bırak.", "16 Aralık'ta transearth injection (TEI) yanmasını tamamla.", "Komuta modülünü hizmet modülünden ayır; giriş, paraşüt ve kurtarma dizisini tamamla."],
+      "events": [
+        { "label": "LM kalkış kademesi bırakıldı", "atUtc": "1972-12-15T04:51:31Z", "sourceId": "apollo-timeline" },
+        { "label": "TEI yanması", "atUtc": "1972-12-16T23:35:09Z", "sourceId": "apollo-timeline" },
+        { "label": "Komuta/hizmet modülü ayrılması", "atUtc": "1972-12-19T18:56:49Z", "sourceId": "apollo-timeline" },
+        { "label": "Atmosfere giriş", "atUtc": "1972-12-19T19:11:38Z", "sourceId": "apollo-timeline" },
+        { "label": "Pasifik'e iniş", "atUtc": "1972-12-19T19:24:59Z", "sourceId": "apollo-timeline" }
+      ]
+    }
+  ],
+  "sources": [
+    { "id": "apollo-timeline", "title": "NASA Apollo 17 Timeline", "url": "https://www.nasa.gov/wp-content/uploads/static/history/SP-4029/Apollo_17i_Timeline.htm" },
+    { "id": "apollo-nssdc", "title": "NASA NSSDC Apollo 17 mission facts", "url": "https://nssdc.gsfc.nasa.gov/planetary/lunar/apollo17info.html" },
+    { "id": "apollo-saturn-v-model", "title": "NASA Saturn V 3D model", "url": "https://science.nasa.gov/3d-resources/saturn-v/" },
+    { "id": "apollo-lm-model", "title": "NASA Apollo Lunar Module 3D model", "url": "https://science.nasa.gov/3d-resources/apollo-lunar-module/" }
+  ],
+  "vehicleModels": [
+    { "vehicle": "Saturn V", "file": null, "sourceUrl": "https://science.nasa.gov/3d-resources/saturn-v/", "status": "source-only" },
+    { "vehicle": "Apollo 17 CSM America", "file": null, "sourceUrl": "https://www.nasa.gov/missions/apollo/apollo-17-mission-details/", "status": "model-needed" },
+    { "vehicle": "Apollo 17 LM Challenger", "file": null, "sourceUrl": "https://science.nasa.gov/3d-resources/apollo-lunar-module/", "status": "source-only" }
+  ],
+  "runtime": {
+    "status": "data-only",
+    "note": "Tarihsel bölüm ve olay tanımlarıdır; henüz oynatıcıya bağlı sahne veya araç modeli değildir."
+  }
+}

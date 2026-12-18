@@ -224,7 +224,11 @@ namespace NebulaApp
         if (c.canResume && c.progress)
             for (size_t i = 0; i < c.project->levels.size(); ++i)
                 if (c.project->LevelId(i) == c.progress->lastLevel) resumeLevel = static_cast<int>(i);
-        const bool hasLevels = !c.project->levels.empty();
+        // "Başla": ilk oynanabilir bölüm (sahnesi henüz olmayan bölümler atlanır).
+        int firstLevel = -1;
+        for (size_t i = 0; i < c.project->levels.size() && firstLevel < 0; ++i)
+            if (c.project->levels[i].Playable()) firstLevel = static_cast<int>(i);
+        const bool hasLevels = firstLevel >= 0;
 
         if (resumeLevel >= 0)
         {
@@ -232,8 +236,9 @@ namespace NebulaApp
             if (MenuButton(label(GlyphResume, L.resume).c_str(), hint.c_str())) result = { MenuAction::PlayLevel, resumeLevel };
         }
         {
-            const std::string hint = hasLevels ? c.project->levels.front().title : std::string("Projede bölüm yok");
-            if (MenuButton((label(GlyphPlay, L.play) + "##play").c_str(), hint.c_str(), hasLevels)) result = { MenuAction::PlayLevel, 0 };
+            const GameLevel* first = hasLevels ? &c.project->levels[static_cast<size_t>(firstLevel)] : nullptr;
+            const std::string hint = first ? (first->chapter.empty() ? first->title : first->chapter + " · " + first->title) : std::string("Projede bölüm yok");
+            if (MenuButton((label(GlyphPlay, L.play) + "##play").c_str(), hint.c_str(), hasLevels)) result = { MenuAction::PlayLevel, firstLevel };
         }
         if (theme.showLevelSelect && c.project->levels.size() > 1 && MenuButton(label(GlyphList, L.levels).c_str(), nullptr)) Open(MenuScreen::Levels);
         if (theme.showSettings && MenuButton(label(GlyphSettings, L.settings).c_str(), nullptr)) Open(MenuScreen::Settings);
@@ -257,17 +262,34 @@ namespace NebulaApp
         MenuResult result;
         BeginScreen(c, theme.labels.levels.c_str());
         ImGui::BeginChild("##levels", ImVec2(0.0f, std::max(80.0f * c.dpiScale, ImGui::GetContentRegionAvail().y - 110.0f * c.dpiScale)), ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground);
+        std::string chapter = "\x01";   // ilk bölümde başlık yazılsın (hiçbir chapter adı bu değil)
+        int number = 0;
         for (size_t i = 0; i < c.project->levels.size(); ++i)
         {
             const GameLevel& level = c.project->levels[i];
-            const bool unlocked = !c.progress || c.progress->IsUnlocked(*c.project, i);
+            if (level.chapter != chapter)
+            {
+                // Chapter başlığı: aynı chapter'ın bölümleri altında, numara chapter içinde baştan sayılır.
+                chapter = level.chapter;
+                number = 0;
+                if (!chapter.empty())
+                {
+                    if (i > 0) ImGui::Dummy(ImVec2(0.0f, 8.0f * c.dpiScale));
+                    ImGui::PushStyleColor(ImGuiCol_Text, Vec(theme.accent));
+                    ImGui::TextUnformatted(chapter.c_str());
+                    ImGui::PopStyleColor();
+                }
+            }
+            ++number;
+            const bool unlocked = !c.progress ? level.Playable() : c.progress->IsUnlocked(*c.project, i);
             const LevelProgress* p = c.progress ? c.progress->Find(c.project->LevelId(i)) : nullptr;
-            std::string text = std::to_string(i + 1) + ".  " + level.title;
+            std::string text = std::to_string(number) + ".  " + level.title;
             if (icons && !unlocked) text = Glyph(GlyphLock) + "   " + text;
             else if (icons && p && p->completed) text = Glyph(GlyphCheck) + "   " + text;
             std::string hint = level.description;
             if (p && p->completed && p->bestTime > 0.0) hint += (hint.empty() ? "" : "   ·   ") + std::string("En iyi: ") + FormatTime(p->bestTime);
-            if (!unlocked) hint = "Önceki bölümü tamamlayın";
+            if (!level.Playable()) hint = level.description + (level.description.empty() ? "" : "   ·   ") + "Hazırlanıyor";
+            else if (!unlocked) hint = "Önceki bölümü tamamlayın";
             text += "##level" + std::to_string(i);
             if (MenuButton(text.c_str(), hint.c_str(), unlocked)) result = { MenuAction::PlayLevel, static_cast<int>(i) };
         }

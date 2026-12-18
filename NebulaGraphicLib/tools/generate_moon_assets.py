@@ -906,7 +906,7 @@ def convert_bsc(src, dst):
     rows = 0
     with opener(src, "rb") as f, open(dst, "w", encoding="utf-8", newline="\n") as out:
         out.write("# Yale Bright Star Catalogue, 5th Revised Ed. (Hoffleit & Warren 1991), NASA/ADC V/50\n")
-        out.write("# ra_deg,dec_deg (J2000), vmag, b_v\n")
+        out.write("# ra_deg,dec_deg (J2000), vmag, b_v, pm_ra_cosdec, pm_dec (arcsec/yr, FK5 J2000)\n")
         for raw in f:
             line = raw.decode("latin-1").rstrip("\n")
             if len(line) < 114 or not line[75:77].strip() or not line[102:107].strip():
@@ -919,7 +919,12 @@ def convert_bsc(src, dst):
             bv = float(bv) if bv else 0.6
             ra = 15.0 * (rah + ram / 60.0 + ras / 3600.0)
             dec = sign * (ded + dem / 60.0 + des / 3600.0)
-            out.write("%.5f,%.5f,%.2f,%.2f\n" % (ra, dec, vmag, bv))
+            # Özdevinim (ReadMe bayt 149–160): pmRA = μα·cosδ (büyük daire, Hipparcos kuralı; Arcturus −1,093″/yıl), pmDE.
+            pmra = line[148:154].strip()
+            pmde = line[154:160].strip()
+            pmra = float(pmra) if pmra else 0.0
+            pmde = float(pmde) if pmde else 0.0
+            out.write("%.5f,%.5f,%.2f,%.2f,%.3f,%.3f\n" % (ra, dec, vmag, bv, pmra, pmde))
             rows += 1
     print("  %s: %d yıldız" % (os.path.basename(dst), rows))
 

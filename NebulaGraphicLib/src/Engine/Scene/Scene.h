@@ -7,7 +7,12 @@
 
 #include "../Assets/SurfaceMaterial.h"
 #include "../Core/ComputeBackend.h"
+#include "../Physics/AirData.h"
 #include "../Geometry/PrimitiveFactory.h"
+#include "../Vehicle/ApsisManeuver.h"
+#include "../Vehicle/EntryTargeting.h"
+#include "../Vehicle/AscentGuidance.h"
+#include "../Vehicle/VehicleDynamics.h"
 
 #include <cstdint>
 #include <deque>
@@ -42,6 +47,9 @@ namespace Nebula
         // kapalıysa bu tek malzeme tüm alt mesh'lere uygulanır.
         SurfaceMaterial material;
         bool useModelMaterials = true;
+        // Modelin kendi yayıcı ışımasının çarpanı (dosyada "emissivescale"): aynı model farklı ışık düzeyli sahnelerde
+        // kullanılırken yayıcı birimi sahnenin fiziksel ölçeğine uydurulur (ör. kabin pencereleri). 1: değiştirme.
+        float emissiveScale = 1.0f;
         bool castShadows = true;
         bool receiveShadows = true;
     };
@@ -193,6 +201,7 @@ namespace Nebula
     {
         float color[4] = { 0.45f, 0.8f, 1.0f, 0.6f };
         int segments = 256;
+        double tunnelHalfWidth = 0.0; // m: 0 yalnızca yörünge çizgisi; pozitifse görsel yörünge koridoru da çizilir.
     };
 
     // Atmosfer (gök cismine bağlı): tek saçılmalı Rayleigh + Mie (Nishita ve ark. 1993, "Display of the Earth Taking
@@ -217,6 +226,48 @@ namespace Nebula
         std::string cloudMap;
         float cloudAltitude = 5000.0f;         // m
         float cloudAlbedo = 0.8f;              // kalın bulut tek saçılma albedosu (Lambert)
+    };
+
+    // Motorun sürdüğü uzay aracı (Engine/Vehicle/VehicleController): özellikler dosyaya yazılır; durum (yönelim, açısal
+    // hız, yakıt, bağlı katlar) oynatmada kurulur. Bu bileşeni taşıyan araç betik değil, ControlChannel komutuyla yönetilir.
+    struct VehicleComponent
+    {
+        VehicleSpec spec;
+        // Çalışma durumu (dosyaya yazılmaz)
+        VehicleState state;
+        bool initialized = false;
+        double appliedForce[3] = { 0, 0, 0 };   // son adımda externalForce'a eklenen itki (N)
+        VehicleCommand command;                  // bu karenin etkin komutu (fizik adımlarında sabit)
+        // Yönelim tutma (pilotsuz araç, ör. kenetlenme hedefi): LVLH çerçevesine göre ilk yönelimi korur (dosyada
+        // "attitudehold lvlh"). Çalışma durumu: LVLH'ye göre yönelim, kare başındaki referans ve dönme hızı.
+        bool holdLvlh = false;
+        bool holdCaptured = false;
+        double holdBodyToLvlh[9] = { 1, 0, 0, 0, 1, 0, 0, 0, 1 };
+        double holdReference[9] = { 1, 0, 0, 0, 1, 0, 0, 0, 1 };
+        double holdRate[3] = { 0, 0, 0 };        // referansın dünya ekseninde açısal hızı (r × v / |r|²)
+        double holdTime = 0.0;
+        // Sert kenetlenme: bu araç matedTo'ya bağlı; onun gövde ekseninde konum ve yönelimi sabit.
+        EntityId matedTo = InvalidEntity;
+        double mateOffset[3] = { 0, 0, 0 };
+        double mateRotation[9] = { 1, 0, 0, 0, 1, 0, 0, 0, 1 };
+        double mateMass = 0.0, mateInertia[3] = { 0, 0, 0 };   // taşıyıcıya eklenen (ayrılınca geri alınır)
+        bool dockArmed = true;
+        AirData air;                             // son fizik adımındaki hava verisi (StandardAtmosphere.h)
+        // Otonom tırmanma programı (AscentGuidance.h; dosyada "ascent …"): pilotlu araçta sahne başlarken güdüm açılır.
+        std::optional<AscentProgram> ascent;
+        // Otonom apsis manevraları (ApsisManeuver.h; dosyada "apsisprogram …" ve sıralı "apsisburn …"): sahne başında açılır.
+        std::optional<ManeuverProgram> maneuvers;
+        // Giriş koridoru hedeflemesi (EntryTargeting.h; dosyada "entryprogram …"): sahne başında açılır.
+        std::optional<EntryProgram> entry;
+        bool fineControl = false;                // elle kumanda hassas kipte (dönme hızı ve öteleme ölçeği küçük)                   // ayrılınca kapılar ~0,3 m açılana dek yeniden yakalama yok
+    };
+
+    // Kenetlenme kapısı (IDSS benzeri androjen halka): gövde ekseninde kapı merkezi ve dışa bakan ekseni (m, model
+    // ölçeksiz). İki kapı değince yakalama ölçütleri (Engine/Vehicle/VehicleController) denetlenir.
+    struct DockingPortComponent
+    {
+        float position[3] = { 0, 0, 0 };
+        float axis[3] = { 0, 1, 0 };
     };
 
     // Araç içi görünüm (kokpit): gözün gövde eksenlerindeki konumu (m, ölçeksiz) ve bakış/yukarı yönleri (gövde ekseni).
@@ -314,6 +365,8 @@ namespace Nebula
         std::optional<OrbitLineComponent> orbitLine;
         std::optional<AtmosphereComponent> atmosphere;
         std::optional<CockpitComponent> cockpit;
+        std::optional<VehicleComponent> vehicle;
+        std::optional<DockingPortComponent> dockingPort;
         std::optional<ThrusterComponent> thruster;
         std::optional<PlayerControllerComponent> playerController;
         std::optional<PickupComponent> pickup;
@@ -365,10 +418,19 @@ namespace Nebula
         float starLatitudeDeg = 0.0f;                      // gözlemcinin enlemi
         float starLocalAngleDeg = 0.0f;                    // yerel meridyenin kutup düğümünden açısı (yerel yıldız zamanı)
         std::string starCatalog = "Assets/Sky/bsc5_stars.csv";
+        // Gök arka planı (sönük yıldızlar + Samanyolu; StarField.h): J2000 eşdikdörtgen Radiance HDR, içerik köküne göreli.
+        // Boş: yok. Parlaklık kuzey gök kutbundaki tümleşik yıldız ışığına (V mag/arcsec²) kalibre edilir.
+        std::string starBackground;
+        float starBackgroundNcpMag = 23.28f;
         // Otomatik pozlama (göz uyumu; PostProcessChain): sahnenin ışıklılığına göre pozlama kendiliğinden ayarlanır.
         // Gece şehir ışıkları gibi gündüzden 10⁵ kat sönük kaynaklar ancak böyle görünür. exposureKey: orta gri.
         bool autoExposure = false;
         float exposureKey = 0.18f;
+        // Ölçüm: merkez ağırlıklı (σ, kısa kenara göre) ve yüzdelik penceresi [düşük, yüksek] (UE4 histogram pozlaması:
+        // en karanlık ve en parlak uçlar ölçüme girmez). Varsayılan: ortalama ölçüm, bütün pikseller.
+        bool exposureCenterWeighted = false;
+        float exposureCenterSigma = 0.25f;
+        float exposureLowPercent = 0.0f, exposureHighPercent = 1.0f;
 
         // Fizik
         SimulationMode mode = SimulationMode::Physics;
