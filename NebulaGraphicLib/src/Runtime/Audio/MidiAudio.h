@@ -62,6 +62,7 @@ namespace NebulaApp
 
         std::string m_track;
         Clock::time_point m_nextLoop{};
+        Clock::time_point m_lastClick{};
         uint64_t m_musicGeneration = 0;           // müzik değişince eski olaylar atılır
         std::multimap<Clock::time_point, std::pair<uint64_t, uint32_t>> m_musicQueue;
         int m_oneShotChannel = 10;

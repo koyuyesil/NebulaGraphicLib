@@ -92,7 +92,8 @@ namespace NebulaApp
         bool m_focusFirst = true;                      // yeni ekranda ilk düğmeye odaklan
         int m_focusDelay = 0;                          // odak isteği kaç kare ertelenir (ekranı açan Enter etkinleştirmesi bitsin)
         bool m_focusNow = false;
-        ImGuiID m_hotId = 0;                           // vurgulu düğme (değişince "click" sesi)
+        ImGuiID m_hotId = 0;                           // klavye/gamepad odağındaki düğme (değişince "click" sesi)
+        ImGuiID m_hoverId = 0;                         // farenin üstündeki düğme (değişince "click" sesi)
         bool m_silentHot = true;                       // ekran açılışındaki ilk vurgu sessiz                       // bu karede odak isteği verilecek
         PlayerSettings m_editing;                      // Ayarlar ekranındaki taslak
         bool m_editingLoaded = false;

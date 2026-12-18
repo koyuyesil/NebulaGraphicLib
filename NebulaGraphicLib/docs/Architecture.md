@@ -665,6 +665,9 @@ Engine/Orbital
   en alttaki katın (servis modülü) ayrılması ve kapsül öteleme iticileriyle ince ayar. Sahne satırı `entryprogram …`.
 - Otomatik pozlama ölçümü sahne ayarıdır: `exposureMetering merkez σ alt üst` (merkez ağırlıklı histogram, yüzdelik
   penceresi). `MeshRendererComponent::emissiveScale` (`emissivescale`): modelin yayıcı ışımasını sahnenin ölçeğine uydurur.
+- `Engine/Assets/ImageryPyramid` + `SurfaceMaterial::imagery` (`imagery "klasör"`): kademeli gezegen görüntüsü. Her LOD öbeği
+  kurulurken kendi çözünürlüğüne uyan paftalardan renk dokusu hazırlar (CPU), çizimde t6/t7 (öbek ve ebeveyn rengi).
+  Dünya: `Assets/Earth/Paftalar` (Blue Marble Nisan 2004 z0–z5, KSC çevresi USGS NAIP z7–z12), üretici `tools/build_imagery_pyramid.py`.
 - İçerik: `Editor/MissionPresets` (SLS Block 1, LC-39B, dönen Dünya çerçevesi), `Scripts/ArtemisII.cpp` (`ArtemisLaunch`:
   olay günlüğü, HUD, başarı). Test `artemis`: oyun fiziğiyle MECO'ya dek uçuş, NASA zaman çizelgesi ve ilk yörüngeyle.
 

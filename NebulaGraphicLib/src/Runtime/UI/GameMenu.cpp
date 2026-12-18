@@ -81,16 +81,23 @@ namespace NebulaApp
         ImGui::BeginDisabled(!enabled);
         const ImVec2 pos = ImGui::GetCursorScreenPos();
         const bool pressed = ImGui::InvisibleButton(label, ImVec2(width, height), ImGuiButtonFlags_EnableNav); // 1.92: görünmez düğme varsayılan olarak gezinmeye katılmaz
-        const bool hot = enabled && (ImGui::IsItemHovered() || ImGui::IsItemFocused());
+        const bool hovered = enabled && ImGui::IsItemHovered(), focused = enabled && ImGui::IsItemFocused();
+        const bool hot = hovered || focused;
         const bool held = ImGui::IsItemActive();
         const ImGuiID id = ImGui::GetItemID();
         ImGui::EndDisabled();
-        if (hot && id != m_hotId)
+        // Fare ve klavye odağı ayrı izlenir: ikisi farklı düğmelerdeyken tek bir "vurgulu düğme" kimliği her karede ikisi
+        // arasında gidip gelir ve her karede tık sesi çalardı (sürekli cızırtı). Ses yalnız fare yeni bir düğmeye girince ya
+        // da odak yeni bir düğmeye geçince çalar.
+        bool newlyHot = false;
+        if (hovered && id != m_hoverId) { m_hoverId = id; newlyHot = true; }
+        if (focused && id != m_hotId) { m_hotId = id; newlyHot = true; }
+        if (newlyHot)
         {
             if (!m_silentHot && m_context->audio) m_context->audio->PlayEffect("click");
-            m_hotId = id;
             m_silentHot = false;
         }
+        if (!hovered && id == m_hoverId && !ImGui::IsAnyItemHovered()) m_hoverId = 0;   // fare düğmeden çıktı
         if (pressed && enabled && m_context->audio) m_context->audio->PlayEffect("select");
 
         ImDrawList* dl = ImGui::GetWindowDrawList();

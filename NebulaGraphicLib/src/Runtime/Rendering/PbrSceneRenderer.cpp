@@ -285,7 +285,8 @@ namespace NebulaApp
                     if (other.name == source && other.collider && other.collider->IsTerrain()) { body = &other; break; }
                 if (!body) continue;
                 m_chunks.clear();
-                m_planets.Select(e.meshRenderer->mesh, *body, frame, m_chunks);
+                const std::string imagery = e.meshRenderer->material.imagery.empty() ? std::string() : ResolvePath(e.meshRenderer->material.imagery);
+                m_planets.Select(e.meshRenderer->mesh, *body, frame, m_chunks, imagery);
                 const Nebula::MeshRendererComponent& mr = *e.meshRenderer;
                 Nebula::Pbr::DrawItem item;
                 item.material = ToParams(mr.material, true);
@@ -301,6 +302,8 @@ namespace NebulaApp
                     item.material.textures[Nebula::Pbr::NormalSlot] = c.normalMap;
                     item.morph = float(c.morph);
                     item.parentNormalMap = c.parentNormalMap;
+                    item.chunkColor = c.colorMap;
+                    item.parentChunkColor = c.parentColorMap;
                     item.parentQuadrant[0] = float(c.quadrant & 1);
                     item.parentQuadrant[1] = float(c.quadrant >> 1);
                     // Model: öteleme × cismin dönüşü (c.rotation satır düzeninde gövde → dünya)

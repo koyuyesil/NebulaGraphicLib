@@ -277,6 +277,13 @@ namespace NebulaApp
             TextureSlot(c, "Normal", m.normalMap, "Teğet uzayı normal haritası (+Y yeşil yukarı, glTF/OpenGL kuralı).");
             TextureSlot(c, "Örtme (AO)", m.occlusionMap, "Ortam ışığı örtmesi (R kanalı).");
             TextureSlot(c, "Yayılım", m.emissiveMap, "sRGB; yayılım rengiyle çarpılır.");
+            {
+                char buf[512];
+                std::snprintf(buf, sizeof buf, "%s", m.imagery.c_str());
+                if (ImGui::InputText("Kademeli görüntü", buf, sizeof buf)) m.imagery = buf;
+                HelpMarker("Yalnız gezegen yüzeyi: pafta piramidi klasörü (pafta.txt + <z>/<x>_<y>.jpg). Her LOD öbeği kendi\n"
+                    "çözünürlüğüne uyan düzeyden renk alır; uzaklaştıkça kaba düzeylere geçilir.");
+            }
             if (c.textureError)
             {
                 const std::string err = c.textureError();

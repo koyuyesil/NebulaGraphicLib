@@ -27,5 +27,8 @@ namespace Nebula
         std::string normalMap;            // teğet uzayı, +Y yukarı (glTF kuralı)
         std::string occlusionMap;         // R
         std::string emissiveMap;
+        // Kademeli görüntü (yalnız gezegen yüzeyi, PlanetRenderer): pafta piramidi klasörü (Assets/ImageryPyramid.h).
+        // Doluysa her LOD öbeği kendi çözünürlüğüne uyan düzeyden renk dokusu alır; baseColorMap yalnız yedektir.
+        std::string imagery;
     };
 }

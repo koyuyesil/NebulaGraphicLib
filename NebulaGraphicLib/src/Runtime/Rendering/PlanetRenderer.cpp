@@ -1,5 +1,6 @@
 #include "PlanetRenderer.h"
 
+#include "../../Engine/Assets/ImageryPyramid.h"
 #include "../../Engine/Graphics/Mesh/LitMesh.h"
 #include "../../Engine/Math/Half.h"
 #include "../../Engine/Physics/CraterTerrain.h"
@@ -49,6 +50,7 @@ namespace NebulaApp
             Nebula::MeshDescription mesh;
             std::vector<float> normals;     // T² × 3, ortalama nesne uzayı normalleri (normalleştirilmemiş)
             std::vector<std::byte> normalPixels; // aynısı RGBA16F
+            std::vector<std::byte> colorPixels;  // kademeli görüntüden T² RGBA8 sRGB (yoksa boş)
             D3 center;              // cisim merkezine göre
             double radius = 0.0;    // sınır küresi
             double error = 0.0;     // geometrik hata ε (m)
@@ -58,7 +60,8 @@ namespace NebulaApp
         };
 
         // Bir öbeğin CPU verisi (arka iş parçacığı; yalnız okunan şekil ve harita).
-        std::unique_ptr<ChunkData> BuildChunk(const Nebula::CraterTerrain::Shape& planet, const double frame[9], int face, double s0, double t0, double size)
+        std::unique_ptr<ChunkData> BuildChunk(const Nebula::CraterTerrain::Shape& planet, const double frame[9], int face, double s0, double t0,
+            double size, const Nebula::ImageryPyramid* imagery = nullptr)
         {
             auto data = std::make_unique<ChunkData>();
             const double R = planet.radius;
@@ -185,6 +188,32 @@ namespace NebulaApp
                     }
             }
 
+            // Renk dokusu (kademeli görüntü): normal haritasıyla aynı teksel ızgarası (teksel (a, b) merkezi s0 + size a / (T − 1)),
+            // aynı UV. Pafta düzeyi teksel açısından seçilir (ImageryPyramid::LevelFor): öbek inceldikçe ince düzey, uzakta kaba
+            // düzey (Cozzi & Ring böl. 12–13, görüntü katmanının öbek başına dokuya hazırlanması). Gövde çerçevesindeki birim yön
+            // → boylam ve jeosentrik enlem → paftaların jeodezik enlemi.
+            if (imagery && imagery->Valid())
+            {
+                const double texel = size / (T - 1);
+                const double texelAngle = std::acos(std::clamp(Dot(Direction(face, s0, t0 + 0.5 * size),
+                    Direction(face, s0 + size, t0 + 0.5 * size)), -1.0, 1.0)) / (T - 1);
+                data->colorPixels.resize(size_t(T) * T * 4);
+                uint8_t* px = reinterpret_cast<uint8_t*>(data->colorPixels.data());
+                for (int b = 0; b < T; ++b)
+                    for (int a = 0; a < T; ++a)
+                    {
+                        const D3 u = Direction(face, s0 + texel * a, t0 + texel * b);
+                        const double bx = frame[0] * u.x + frame[1] * u.y + frame[2] * u.z;
+                        const double by = frame[3] * u.x + frame[4] * u.y + frame[5] * u.z;
+                        const double bz = frame[6] * u.x + frame[7] * u.y + frame[8] * u.z;
+                        float rgb[3] = { 0.0f, 0.0f, 0.0f };
+                        imagery->Sample(std::atan2(by, bx), imagery->GeodeticLatitude(std::asin(std::clamp(bz, -1.0, 1.0))), texelAngle, rgb);
+                        uint8_t* o = px + (size_t(b) * T + a) * 4;
+                        for (int k = 0; k < 3; ++k) o[k] = uint8_t(std::lround(rgb[k] * 255.0f));
+                        o[3] = 255;
+                    }
+            }
+
             // Merkez: orta köşe; sınır küresi tüm köşeleri (etekler dahil) kapsar.
             const D3 center = pos[size_t(N / 2) * V + N / 2];
             data->center = center;
@@ -300,6 +329,7 @@ namespace NebulaApp
         std::unique_ptr<ChunkData> data;      // kurulunca (mesh dışındaki bilgiler)
         std::shared_ptr<Nebula::Mesh> mesh;
         std::shared_ptr<Nebula::Texture> normalMap;
+        std::shared_ptr<Nebula::Texture> colorMap;   // kademeli görüntü (varsa)
         std::future<std::unique_ptr<ChunkData>> pending;
         std::unique_ptr<Node> children[4];
         uint64_t lastUsed = 0;
@@ -331,6 +361,7 @@ namespace NebulaApp
         uint64_t lastUsed = 0;
         Nebula::ColliderComponent collider;   // kopya: şekil buna işaret eder, arka iş parçacıkları güvenle okur
         Nebula::CraterTerrain::Shape shape;
+        std::shared_ptr<Nebula::ImageryPyramid> imagery;   // kademeli görüntü (yoksa boş)
         std::unique_ptr<Node> roots[6];
         std::vector<Node*> pending;
         std::string error;
@@ -387,7 +418,9 @@ namespace NebulaApp
             const double* frame = r.planet->collider.reliefFrame;
             const int face = node.face;
             const double s0 = node.s0, t0 = node.t0, size = node.size;
-            node.pending = std::async(std::launch::async, [shape, frame, face, s0, t0, size] { return BuildChunk(*shape, frame, face, s0, t0, size); });
+            std::shared_ptr<const Nebula::ImageryPyramid> imagery = r.planet->imagery;
+            node.pending = std::async(std::launch::async, [shape, frame, face, s0, t0, size, imagery] {
+                return BuildChunk(*shape, frame, face, s0, t0, size, imagery.get()); });
             r.planet->pending.push_back(&node);
             ++m_inFlight;
         }
@@ -473,19 +506,22 @@ namespace NebulaApp
         Chunk chunk;
         chunk.mesh = node.mesh;
         chunk.normalMap = node.normalMap;
+        chunk.colorMap = node.colorMap;
         chunk.center = world;
         chunk.radius = d.radius;
         std::copy(m_rotation, m_rotation + 9, chunk.rotation);
         if (parent.node)
         {
             chunk.parentNormalMap = parent.node->normalMap;
+            chunk.parentColorMap = parent.node->colorMap;
             chunk.morph = MorphFactor(parent.distance, parent.split, splitDistance);
             chunk.quadrant = parent.quadrant;
         }
         out.push_back(std::move(chunk));
     }
 
-    void PlanetRenderer::Select(const std::string& meshName, const Nebula::Entity& body, const FrameContext& frame, std::vector<Chunk>& out)
+    void PlanetRenderer::Select(const std::string& meshName, const Nebula::Entity& body, const FrameContext& frame, std::vector<Chunk>& out,
+        const std::string& imagery)
     {
         if (!m_renderer || !body.collider || !body.collider->IsTerrain()) return;
         const Nebula::ColliderComponent& collider = *body.collider;
@@ -503,6 +539,7 @@ namespace NebulaApp
         mix(&collider.reliefScale, sizeof collider.reliefScale);
         mix(collider.reliefFrame, sizeof collider.reliefFrame);
         for (const Nebula::CraterFeature& c : collider.craters) { mix(c.direction, sizeof c.direction); mix(&c.radius, sizeof c.radius); }
+        mix(imagery.data(), imagery.size());
         for (const Nebula::TerrainPad& p : collider.pads)
         {
             mix(p.direction, sizeof p.direction); mix(&p.radius, sizeof p.radius); mix(&p.blend, sizeof p.blend); mix(&p.height, sizeof p.height);
@@ -517,6 +554,13 @@ namespace NebulaApp
             planet->fingerprint = h;
             planet->collider = collider;
             planet->shape = Nebula::CraterTerrain::MakeShape(planet->collider, radius, &planet->error);
+            if (!imagery.empty())
+            {
+                auto pyramid = std::make_shared<Nebula::ImageryPyramid>();
+                std::string imageryError;
+                if (pyramid->Open(imagery, &imageryError)) planet->imagery = std::move(pyramid);
+                else planet->error = imageryError;
+            }
             for (int f = 0; f < 6; ++f)
             {
                 planet->roots[f] = std::make_unique<Node>();
@@ -544,6 +588,17 @@ namespace NebulaApp
                 td.clampToEdge = true;
                 td.debugName = "Planet chunk normals";
                 n->normalMap = m_renderer->CreateTexture(td);
+                if (!n->data->colorPixels.empty())
+                {
+                    Nebula::TextureDescription cd;
+                    cd.width = cd.height = uint32_t(T);
+                    cd.format = Nebula::TextureFormat::RGBA8_SRGB;
+                    cd.pixels = std::move(n->data->colorPixels);
+                    cd.generateMips = true;
+                    cd.clampToEdge = true;
+                    cd.debugName = "Planet chunk imagery";
+                    n->colorMap = m_renderer->CreateTexture(cd);
+                }
                 n->data->mesh = {};   // CPU kopyaları gerekmez
                 n->data->normals = {};
                 ++m_uploads;

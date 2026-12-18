@@ -171,6 +171,9 @@ namespace NebulaApp
             auto ms = [&](int m) { return t + std::chrono::milliseconds(m); };
             if (name == "click")
             {
+                // Tekrar sınırı: art arda gelen tıklar (ör. hızlı gezinme) 70 ms'den sık çalmaz; nota üst üste binip cızırdamaz.
+                if (t - m_lastClick < std::chrono::milliseconds(70)) return;
+                m_lastClick = t;
                 Send(Program(ChUi, GmWoodblock));
                 ScheduleNote(t, ChUi, 76, 45, 0.06f);
             }

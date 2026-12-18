@@ -85,6 +85,7 @@ namespace Nebula
             if (!m.baseColorMap.empty() || !m.metallicRoughnessMap.empty() || !m.normalMap.empty() || !m.occlusionMap.empty() || !m.emissiveMap.empty())
                 o << "  maps " << Quote(m.baseColorMap) << " " << Quote(m.metallicRoughnessMap) << " " << Quote(m.normalMap) << " "
                   << Quote(m.occlusionMap) << " " << Quote(m.emissiveMap) << "\n";
+            if (!m.imagery.empty()) o << "  imagery " << Quote(m.imagery) << "\n";
             if (!mr.castShadows || !mr.receiveShadows) o << "  shadows " << mr.castShadows << " " << mr.receiveShadows << "\n";
             if (mr.emissiveScale != 1.0f) o << "  emissivescale " << Number(mr.emissiveScale) << "\n";
             if (!mr.useModelMaterials) o << "  modelMaterials 0\n";
@@ -334,6 +335,7 @@ namespace Nebula
             ok = ReadQuoted(in, m.baseColorMap) && ReadQuoted(in, m.metallicRoughnessMap) && ReadQuoted(in, m.normalMap) &&
                 ReadQuoted(in, m.occlusionMap) && ReadQuoted(in, m.emissiveMap);
         }
+        else if (key == "imagery" && e.meshRenderer) ok = ReadQuoted(in, e.meshRenderer->material.imagery);
         else if (key == "modelMaterials" && e.meshRenderer) ok = static_cast<bool>(in >> e.meshRenderer->useModelMaterials);
         else if (key == "shadows" && e.meshRenderer) ok = static_cast<bool>(in >> e.meshRenderer->castShadows >> e.meshRenderer->receiveShadows);
         else if (key == "emissivescale" && e.meshRenderer) ok = static_cast<bool>(in >> e.meshRenderer->emissiveScale);

@@ -345,6 +345,15 @@ namespace Nebula
                 }
                 const double hl = Len(h);
                 m_orbit.inclinationDeg = hl > 0.0 ? std::acos(std::clamp(Dot(h, pole) / hl, -1.0, 1.0)) * 180.0 / Pi : 0.0;
+                // Yükseklik: atmosferli cisimde referans elipsoidinin üstünde (AirData ile aynı tanım: |r| − jeosentrik enlemdeki
+                // elipsoit yarıçapı R = ab / √(b² cos² φ + a² sin² φ)); ortalama yarıçap basık Dünya'da enleme göre ±11 km yanıltır.
+                if (a.entity && a.entity->atmosphere && index == 0)
+                {
+                    const double A = a.entity->atmosphere->equatorialRadius, B = a.entity->atmosphere->polarRadius;
+                    const double rl = Len(m_rOrbit);
+                    const double s = rl > 0.0 ? std::clamp(Dot(m_rOrbit, pole) / rl, -1.0, 1.0) : 0.0, c2 = 1.0 - s * s;
+                    m_orbit.altitude = rl - A * B / std::sqrt(B * B * c2 + A * A * s * s);
+                }
             }
             m_orbit.periapsisAltitude = rp - radius;
             m_orbit.apoapsisAltitude = ra == HUGE_VAL ? HUGE_VAL : ra - radius;

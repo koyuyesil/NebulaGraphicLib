@@ -47,6 +47,8 @@
 // Geomorph sırasında öbeğin ve ebeveynin ortalama normalleri m ile doğrusal karışır (ikisi de ortalama: karışım da ortalamadır).
 // Dokular: t0 taban (sRGB), t1 metal-pürüzlülük (G = pürüzlülük, B = metallik), t2 normal, t3 örtme (R),
 //          t4 yayılım (sRGB); t8 gölge haritası.
+// Kademeli görüntü (yalnız LOD öbeği): t6 öbeğin renk dokusu (sRGB, normal haritasıyla aynı UV1), t7 ebeveyninki;
+// d[15].x = var, .y = ebeveyn var. Geomorph sırasında normallerle aynı m ile karışır (PlanetRenderer.h).
 
 #include "../RenderCore/Resources.h"
 #include "AtmosphereShaders.h"
@@ -121,6 +123,8 @@ SamplerState MaterialSampler : register(s1);
 SamplerComparisonState ShadowSampler : register(s2);
 SamplerState MaterialClampSampler : register(s3);
 Texture2D TexParentNormal : register(t5);
+Texture2D TexChunkColor : register(t6);
+Texture2D TexParentColor : register(t7);
 
 static const float PI = 3.14159265358979f;
 
@@ -213,6 +217,23 @@ float4 PSMain(VSOutput input) : SV_TARGET
 
     float4 base = d[8];
     if (d[11].x > 0.5f) base *= SampleMaterial(TexBase, input.UV, input.Local, w, tri);
+#if OBJECT_NORMALS
+    if (d[15].x > 0.5f)
+    {
+        float3 cc = TexChunkColor.Sample(MaterialClampSampler, input.UV1).rgb;
+#if GEOMORPH
+        if (d[15].y > 0.5f)
+        {
+            float cw, chh;
+            TexChunkColor.GetDimensions(cw, chh);
+            float2 fr = (input.UV1 * cw - 0.5f) / (cw - 1.0f);
+            float2 up = (0.5f + (d[13].yz + fr) * 0.5f * (cw - 1.0f)) / cw;
+            cc = lerp(cc, TexParentColor.Sample(MaterialClampSampler, up).rgb, d[13].x);
+        }
+#endif
+        base = float4(d[8].rgb * cc, d[8].a);
+    }
+#endif
     if (d[12].z > 0.0f) clip(base.a - d[12].z);
     float metallic = d[10].x, roughness = d[10].y;
     if (d[11].y > 0.5f) { float4 mr = SampleMaterial(TexMetalRough, input.UV, input.Local, w, tri); roughness *= mr.g; metallic *= mr.b; }
@@ -421,6 +442,8 @@ uniform sampler2D u_Tex2; // normal
 uniform sampler2D u_Tex3; // örtme
 uniform sampler2D u_Tex4; // yayılım
 uniform sampler2D u_Tex5; // ebeveyn öbeğin normal haritası (geomorph)
+uniform sampler2D u_Tex6; // öbeğin kademeli görüntü rengi
+uniform sampler2D u_Tex7; // ebeveyn öbeğinki (geomorph)
 uniform sampler2DShadow u_ShadowMap;
 uniform sampler2D u_Exposure;
 uniform sampler2D u_Clouds;
@@ -515,6 +538,22 @@ void main()
 
     vec4 base = u_Data[8];
     if (u_Data[11].x > 0.5) base *= SampleMaterial(u_Tex0, v_UV, v_Local, w, tri);
+#if OBJECT_NORMALS
+    if (u_Data[15].x > 0.5)
+    {
+        vec3 cc = texture(u_Tex6, v_UV1).rgb;
+#if GEOMORPH
+        if (u_Data[15].y > 0.5)
+        {
+            float cw = float(textureSize(u_Tex6, 0).x);
+            vec2 fr = (v_UV1 * cw - 0.5) / (cw - 1.0);
+            vec2 up = (0.5 + (u_Data[13].yz + fr) * 0.5 * (cw - 1.0)) / cw;
+            cc = mix(cc, texture(u_Tex7, up).rgb, u_Data[13].x);
+        }
+#endif
+        base = vec4(u_Data[8].rgb * cc, u_Data[8].a);
+    }
+#endif
     if (u_Data[12].z > 0.0 && base.a < u_Data[12].z) discard;
     float metallic = u_Data[10].x, roughness = u_Data[10].y;
     if (u_Data[11].y > 0.5) { vec4 mr = SampleMaterial(u_Tex1, v_UV, v_Local, w, tri); roughness *= mr.g; metallic *= mr.b; }

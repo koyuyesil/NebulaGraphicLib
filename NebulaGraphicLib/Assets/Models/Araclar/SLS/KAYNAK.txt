@@ -1,0 +1,14 @@
+SLS Block 1 (Artemis II) parça modelleri
+
+Kaynak: Kanada Uzay Ajansı (CSA), "3D printing – model of the SLS rocket", Credit: NASA
+  https://www.asc-csa.gc.ca/eng/multimedia/search/image/19825
+  https://www.asc-csa.gc.ca/stl/Space_Launch_System_SLS_20cm.stl
+
+Dönüşüm (tools: stl_to_glb, köşe kümeleme ile seyreltme, Rossignac & Borrel 1993):
+- Ölçek: toplam yükseklik 98,1 m (SLS Block 1 Crew); +Y yukarı, metre.
+- Parçalar kalkış sahnesinin katlarına göre bölündü: SRB sol/sağ (bağlı bileşen), çekirdek kat (0–64,65 m),
+  ICPS + LVSA (64,65–78,3 m), Orion servis modülü (78,3–82,3 m), kaçış kulesi + BPC (82,3 m üstü).
+  Her dosyanın kökeni sahnedeki varlığın merkezidir.
+- Renkler modelde yok; malzemeler eklendi: yalıtım köpüğü turuncu, beyaz boya, motor bölümü gri, lüleler koyu metal.
+- Mürettebat modülü baskı modelinde BPC örtüsünün içinde bulunmadığından SLS_Orion.glb'ye basit kesik koni eklendi
+  (taban çapı 5,02 m, yükseklik 3,3 m; NASA Orion Reference Guide).

@@ -59,7 +59,7 @@ namespace Nebula
     struct OrbitSummary
     {
         bool valid = false;
-        double altitude = 0.0;               // m: ortalama yarıçapın üstünde
+        double altitude = 0.0;               // m: atmosferli merkez cisimde referans elipsoidinin, diğerlerinde ortalama yarıçapın üstünde
         double periapsisAltitude = 0.0, apoapsisAltitude = 0.0;   // m; kaçış yörüngesinde yeröte HUGE_VAL
         double eccentricity = 0.0, orbitalSpeed = 0.0, surfaceSpeed = 0.0;
         bool surfaceFrame = false;           // ileri/geri yönleri yüzeye göre hızdan

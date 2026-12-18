@@ -36,6 +36,9 @@
 // Konum ve dönüş: cisim nesnesinin konumu ve dönüşü (öbekler yerel eksende kurulur, çizimde model matrisi dönüşü taşır;
 // fizik de CraterTerrain::SetOrientation ile aynı dönüşü kullanır). Dönen gezegen (dönmeyen çerçevede Dünya) böyle çizilir.
 // Mesh nesnesinin kendi dönüşümü kullanılmaz; malzemesi kullanılır (renk haritası eşdikdörtgen UV ile örneklenir).
+// Kademeli görüntü (SurfaceMaterial::imagery, Assets/ImageryPyramid.h): verilmişse her öbek kurulurken normal haritasıyla aynı
+// ızgarada kendi renk dokusunu pafta piramidinden hazırlar; düzey öbeğin teksel açısından seçilir (yakında ince, uzakta kaba
+// paftalar; Google Earth benzeri). Geomorph sırasında ebeveyn öbeğin rengiyle aynı m ile karışır (geçişte sıçrama olmaz).
 
 #include "../../Engine/Graphics/Renderer/Renderer.h"
 #include "../../Engine/Scene/Scene.h"
@@ -68,6 +71,8 @@ namespace NebulaApp
             std::shared_ptr<Nebula::Mesh> mesh;
             std::shared_ptr<Nebula::Texture> normalMap;   // nesne uzayı, normalleştirilmemiş ortalama (RGBA16F)
             std::shared_ptr<Nebula::Texture> parentNormalMap; // geomorph: ebeveynin haritası (kökte yok)
+            std::shared_ptr<Nebula::Texture> colorMap;        // kademeli görüntüden renk (sRGB; normal haritasıyla aynı UV)
+            std::shared_ptr<Nebula::Texture> parentColorMap;  // geomorph: ebeveyninki
             double morph = 0.0;                           // geomorph katsayısı m (1: ebeveyn şekli)
             int quadrant = 0;                             // ebeveyn içindeki çeyrek: bit 0 s yönü, bit 1 t yönü
             DVec3 center;        // dünya
@@ -86,7 +91,9 @@ namespace NebulaApp
         void Shutdown();
 
         // Bu karede çizilecek öbekleri seçer (gerekirse yeni öbek kurulumu başlatır). body: çarpıştırıcılı cisim.
-        void Select(const std::string& meshName, const Nebula::Entity& body, const FrameContext& frame, std::vector<Chunk>& out);
+        // imagery: kademeli görüntü klasörü (çözülmüş yol; boşsa malzemenin eşdikdörtgen renk haritası kullanılır).
+        void Select(const std::string& meshName, const Nebula::Entity& body, const FrameContext& frame, std::vector<Chunk>& out,
+            const std::string& imagery = {});
         // Bu karede adı geçmeyen gezegenleri bırakır (kare sonunda çağrılır).
         void EndFrame();
         Stats GetStats() const;   // son tamamlanan karenin sayıları

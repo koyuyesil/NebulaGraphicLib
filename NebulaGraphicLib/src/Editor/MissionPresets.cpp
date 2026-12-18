@@ -86,6 +86,9 @@ namespace NebulaApp
                 m.emissive[0] = m.emissive[1] = m.emissive[2] = 1.0f;
                 constexpr double NightPeakRadiance = 2.0e-3, SolarConstant = 1361.0;
                 m.emissiveStrength = float(NightPeakRadiance * env.sunIntensity / SolarConstant);
+                // Kademeli görüntü (Assets/Earth/Paftalar/KAYNAK.txt): bulutsuz Blue Marble Nisan 2004 taban düzeyleri
+                // (z0–z5) + Kennedy Uzay Merkezi çevresinde USGS NAIP ortofotoları (z7–z12, ~10 m/piksel). Bulutlar ayrı katman.
+                m.imagery = "Assets/Earth/Paftalar";
                 env.autoExposure = true;
                 // Merkez ağırlıklı ölçüm + yüzdelik penceresi (PostProcessChain): kovalama kamerasının merkezindeki araç
                 // ölçülür; uzayın sönük arka planı ve Güneş diski/alev gibi aşırı parlak uçlar ölçümü ele geçirmez.
@@ -235,7 +238,11 @@ namespace NebulaApp
         void BuildArtemisLaunch(Nebula::Scene& scene, double epoch)
         {
             constexpr double PadLatitude = 28.6272, PadLongitude = -80.6208;   // LC-39B
-            const EarthFrame f = BuildEarthFrame(scene, epoch, true, PadLatitude, PadLongitude);
+            // Sahne çerçevesi yönü jeosentrik enlemle verilir (yüzey haritaları ve paftalar birim yönden okunur): jeodezik
+            // 28,6272° → jeosentrik ≈ 28,4529° (tan ψ = (b/a)² tan φ). Jeodezik değeri yön sanmak rampayı ~21 km kuzeye koyar.
+            constexpr double WgsA = 6378137.0, WgsB = 6356752.314245, Rad = 3.14159265358979323846 / 180.0;
+            const double padGeocentric = std::atan(WgsB * WgsB / (WgsA * WgsA) * std::tan(PadLatitude * Rad)) / Rad;
+            const EarthFrame f = BuildEarthFrame(scene, epoch, true, padGeocentric, PadLongitude);
             scene.environment.fixedTimeStep = 1.0 / 120.0;
             // Rampa: WGS 84 elipsoidinin jeosentrik enlemdeki yarıçapı (+15 m rampa yüksekliği).
             constexpr double A = 6378137.0, B = 6356752.3, D = 3.14159265358979323846 / 180.0;
@@ -245,11 +252,10 @@ namespace NebulaApp
 
             // Yığın yükseklikleri (zeminden): çekirdek 0–64,6; ICPS 64,6–78,3; Orion (SM) 78,3–82,3; LAS 82,3–98,1 m.
             constexpr double OrionCenter = 80.3;
-            Nebula::Entity& orion = MeshEntity(scene, "Orion", "Cylinder", 1.0);
+            // Görünüm: NASA SLS Block 1 baskı modeli (CSA "3D printing – model of the SLS rocket", Credit: NASA), parçalara
+            // bölünüp metreye ölçeklenmiş (Assets/Models/Araclar/SLS/KAYNAK.txt). Her parçanın kökeni varlığın merkezidir.
+            Nebula::Entity& orion = MeshEntity(scene, "Orion", "model:Assets/Models/Araclar/SLS/SLS_Orion.glb", 1.0);
             orion.transform.position = Nebula::Geometry::DVec3{ 0.0, ground + OrionCenter, 0.0 };
-            orion.transform.scale = { 2.5f, 2.0f, 2.5f };
-            orion.meshRenderer->useColor = true;
-            orion.meshRenderer->color[0] = 0.92f; orion.meshRenderer->color[1] = 0.92f; orion.meshRenderer->color[2] = 0.9f;
             orion.rigidBody = Nebula::RigidBodyComponent{};
             orion.rigidBody->useGravity = false;
             orion.rigidBody->mutualGravity = true;
@@ -319,11 +325,15 @@ namespace NebulaApp
             }
             const double srbEnd = 0.5 * (lo + hi);
             // Parçaların renkleri: çekirdek turuncu (yalıtım köpüğü), SRB ve üst katlar beyaz.
-            part("SRB sol", "Cylinder", 1.855, 27.0, 27.0, -SrbSide, 0.95f, 0.95f, 0.93f);
-            part("SRB sağ", "Cylinder", 1.855, 27.0, 27.0, SrbSide, 0.95f, 0.95f, 0.93f);
-            part("Kaçış kulesi", "Cone", 2.5, 7.9, 90.2, 0.0, 0.95f, 0.95f, 0.95f);
-            part("Çekirdek kat", "Cylinder", 4.2, 32.3, 32.3, 0.0, 0.85f, 0.45f, 0.15f);
-            part("ICPS", "Cylinder", 2.5, 6.85, 71.45, 0.0, 0.9f, 0.9f, 0.88f);
+            auto model = [&](const char* name, const char* file, double centerHeight, double sideX) {
+                Nebula::Entity& e = part(name, file, 1.0, 1.0, centerHeight, sideX, 1.0f, 1.0f, 1.0f);
+                e.meshRenderer->useColor = false;   // modelin kendi malzemeleri (köpük turuncu, boya beyaz, lüle koyu)
+            };
+            model("SRB sol", "model:Assets/Models/Araclar/SLS/SLS_SRB_sol.glb", 27.0, -SrbSide);
+            model("SRB sağ", "model:Assets/Models/Araclar/SLS/SLS_SRB_sag.glb", 27.0, SrbSide);
+            model("Kaçış kulesi", "model:Assets/Models/Araclar/SLS/SLS_LAS.glb", 90.2, 0.0);
+            model("Çekirdek kat", "model:Assets/Models/Araclar/SLS/SLS_cekirdek.glb", 32.3, 0.0);
+            model("ICPS", "model:Assets/Models/Araclar/SLS/SLS_ICPS.glb", 71.45, 0.0);
             stage("SRB sol", 98000.0, 631000.0, srbVac, 269.0, 27.0, 0.0, srbSea, true, true, -SrbSide, 4.0e7);
             stage("SRB sağ", 98000.0, 631000.0, srbVac, 269.0, 27.0, 0.0, srbSea, true, false, SrbSide, 4.0e7);
             for (Nebula::StageSpec& st : vehicleSpec().spec.stages) if (st.entity.rfind("SRB", 0) == 0) st.thrustEnd = srbEnd;

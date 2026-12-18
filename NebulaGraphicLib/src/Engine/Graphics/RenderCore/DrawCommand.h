@@ -52,7 +52,7 @@ namespace Nebula
 
     // Malzeme dokuları için yuva sayısı. HLSL: Texture2D t0..t5 + örnekleyici s1 (sarmalı, üç doğrusal + yönsüz);
     // GLSL: sampler2D u_Tex0..u_Tex5 (birim 0..5). Boş yuva bağlanmaz; shader bayrakla kullanılıp kullanılmadığını bilir.
-    constexpr size_t MaxMaterialTextures = 6;
+    constexpr size_t MaxMaterialTextures = 8;
 
     struct DrawCommand
     {
