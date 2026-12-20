@@ -1,0 +1,18 @@
+{
+  "name": "artemis_kalkis",
+  "scene": "Scenes/ArtemisII/Kalkis.nscene",
+  "output": "captures/artemis_kalkis",
+  "width": 1280, "height": 720,
+  "settleFrames": 30,
+  "exposureStep": 0.5,
+  "shots": [
+    { "name": "t000_rampa",   "time": 0.5,   "lead": 0.5, "camera": { "yaw": 30,  "pitch": 5,  "distance": 250 } },
+    { "name": "t006_kalkis",  "time": 6.0,   "lead": 1.0, "camera": { "yaw": 30,  "pitch": 5,  "distance": 250 } },
+    { "name": "t030_tirmanis","time": 30.0,  "lead": 1.0, "camera": { "yaw": 120, "pitch": 10, "distance": 300 } },
+    { "name": "t070_maxq",    "time": 70.0,  "lead": 1.0, "camera": { "yaw": 210, "pitch": 0,  "distance": 200 } },
+    { "name": "t126_bsm",     "time": 126.4, "lead": 1.0, "camera": { "yaw": 300, "pitch": 15, "distance": 120 } },
+    { "name": "t128_srbayr",  "time": 128.5, "lead": 1.0, "camera": { "yaw": 300, "pitch": 15, "distance": 160 } },
+    { "name": "t193_las",     "time": 193.6, "lead": 1.0, "camera": { "yaw": 60,  "pitch": 20, "distance": 80 } },
+    { "name": "t200_ust",     "time": 200.0, "lead": 1.0, "camera": { "yaw": 150, "pitch": -10,"distance": 120 } }
+  ]
+}

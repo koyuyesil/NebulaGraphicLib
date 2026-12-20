@@ -65,6 +65,7 @@ namespace Nebula
         double targetRelativeVelocity[3] = { 0, 0, 0 };  // hedefin hızı − aracın hızı (m/s)
         double targetDistance = 0.0, targetClosingSpeed = 0.0;
         bool hasOrbit = false;
+        double localUp[3] = { 0, 1, 0 };       // yerel düşey (sahne ekseni): basık cisimde elipsoit normali (jeodezik), yoksa radyal
         double altitude = 0.0, periapsisAltitude = 0.0, apoapsisAltitude = 0.0, eccentricity = 0.0, inclinationDeg = 0.0;
         int planPhase = 0;                     // Nebula::PlanPhase
         double planDv[3] = { 0, 0, 0 };
@@ -87,6 +88,7 @@ namespace Nebula
         bool boosterAttached = false;          // en alttaki bağlı kat itkili yan itici (parallel)
         double boosterFuel = 0.0;              // kg: bağlı yan iticilerin yakıtı
         bool inertStageNext = false;           // en alttaki bağlı kat itkisiz (kaçış kulesi, kaplama)
+        double inertStageTime = 0.0;           // s (kalkıştan): o katın atılma anı (StageSpec::jettisonTime; 0: güdüm programı)
         double timeWarp = 1.0;                 // zaman hızlandırma oranı (çalışma zamanı doldurur)
     };
 }

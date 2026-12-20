@@ -15,7 +15,7 @@ namespace NebulaApp
         bool antialiasing = true;
         bool vsync = true;
         std::string backend = "opengl";
-        std::string title = "Nebula Graphic Lib - Wireframe Viewer";
+        std::string title = "Nebula Graphic Lib - aerospace.tr | KoyuMavi team";
     };
 
 #if defined(_WIN32)

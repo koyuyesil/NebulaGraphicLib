@@ -2,6 +2,7 @@
 
 #include "CelestialFrame.h"
 #include "Ephemeris.h"
+#include "../Math/Geodesy.h"
 
 #include <cmath>
 
@@ -104,10 +105,9 @@ namespace Nebula
             const double rn = Norm(r);
             if (rn <= 0.0) return out;
             const double s = (r[0] * pole[0] + r[1] * pole[1] + r[2] * pole[2]) / rn;   // sin φ (jeosentrik)
-            const double c2 = 1.0 - s * s;
+            // Jeodezik yükseklik (elipsoit normali boyunca; Geodesy::FromCartesian).
             const double a = center->atmosphere->equatorialRadius, b = center->atmosphere->polarRadius;
-            const double re = a * b / std::sqrt(b * b * c2 + a * a * s * s);
-            out.altitude = rn - re;
+            out.altitude = Geodesy::FromCartesian(r, pole, a, b).height;
             out.geocentricLatitudeDeg = std::asin(std::fmax(-1.0, std::fmin(1.0, s))) / Deg;
             const StandardAtmosphere::Properties p = StandardAtmosphere::At(out.altitude);
             if (p.density <= 0.0) return out;

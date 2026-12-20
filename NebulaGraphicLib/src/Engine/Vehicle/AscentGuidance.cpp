@@ -235,6 +235,9 @@ namespace Nebula
         double rh[3], up[3], east[3], north[3], course[3];
         Unit(o.inertialPosition, rh);
         Apply(o.sceneFromInertial, rh, up);
+        // Yerel düşey = çekül doğrultusu: basık cisimde elipsoit normali (PilotAssist), yörünge özeti yoksa jeosentrik radyal.
+        // Dikey yükseliş ve yunuslama açısı buna göredir.
+        if (o.hasOrbit) for (int k = 0; k < 3; ++k) up[k] = o.localUp[k];
         Cross(o.centerPole, up, east);
         if (!Unit(east, east)) { east[0] = 1.0; east[1] = east[2] = 0.0; }
         Cross(up, east, north);
@@ -247,7 +250,8 @@ namespace Nebula
             c.separateStage = true;
             ++m_status.stagings;
         }
-        else if (!o.boosterAttached && o.inertStageNext && t >= m_program.jettisonTime && m_status.phase != AscentPhase::Coast)
+        else if (!o.boosterAttached && o.inertStageNext
+            && t >= (o.inertStageTime > 0.0 ? o.inertStageTime : m_program.jettisonTime) && m_status.phase != AscentPhase::Coast)
         {
             c.separateStage = true;
             ++m_status.stagings;

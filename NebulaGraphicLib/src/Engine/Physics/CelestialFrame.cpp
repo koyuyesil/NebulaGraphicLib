@@ -23,9 +23,8 @@ namespace Nebula
             {
                 const double a = poleRa * Deg, d = poleDec * Deg;
                 const double pole[3] = { std::cos(d) * std::cos(a), std::cos(d) * std::sin(a), std::sin(d) };
-                double node[3] = { -pole[1], pole[0], 0.0 };
-                const double nl = std::hypot(node[0], node[1]);
-                if (nl < 1e-9) { node[0] = 1.0; node[1] = 0.0; } else { node[0] /= nl; node[1] /= nl; }
+                // Q düğümü RA = α₀ + 90° (IAU WGCCRE; kutup tam ICRF kutbunda da: CelestialMath::EquatorialToHorizon).
+                const double node[3] = { -std::sin(a), std::cos(a), 0.0 };
                 const double ny[3] = { pole[1] * node[2] - pole[2] * node[1], pole[2] * node[0] - pole[0] * node[2], pole[0] * node[1] - pole[1] * node[0] };
                 const double w = W * Deg;
                 for (int k = 0; k < 3; ++k)
@@ -395,6 +394,34 @@ namespace Nebula
                 Normalize(d);
                 env.sunAzimuthDeg = float(std::atan2(d[0], d[2]) / Deg);
                 env.sunElevationDeg = float(std::asin(std::clamp(d[1], -1.0, 1.0)) / Deg);
+            }
+            // Ay ışığı (Ay merkezli çerçevede ve Güneş merkezli çerçevede yok): yön çerçeve cisminin merkezinden (Ay'a
+            // uzaklığın yanında araç konumunun ıraklık açısı < 0,5°). Aydınlık: Ay'ın görünür kadiri evre açısı α ile
+            // m(α) = −12,73 + 0,026|α| + 4·10⁻⁹ α⁴ (ortalama uzaklıkta, Güneş 1 AU; Allen 1973, Krisciunas & Schaefer 1991),
+            // uzaklıklarla ters kare düzeltmesi; Güneş'in kadiri −26,74. Oran E_Ay/E_Güneş = 10^(−0,4 (m_Ay − m_Güneş)).
+            env.moonIlluminanceRatio = 0.0f;
+            if (env.frameBody != static_cast<int>(Ephemeris::Body::Sun) && env.frameBody != static_cast<int>(Ephemeris::Body::Moon))
+            {
+                double moon[3], sun[3], d[3];
+                Ephemeris::Centric(static_cast<Ephemeris::Body>(env.frameBody), Ephemeris::Body::Moon, jd, moon);
+                Ephemeris::Centric(static_cast<Ephemeris::Body>(env.frameBody), Ephemeris::Body::Sun, jd, sun);
+                local(moon, d);
+                Normalize(d);
+                env.moonAzimuthDeg = float(std::atan2(d[0], d[2]) / Deg);
+                env.moonElevationDeg = float(std::asin(std::clamp(d[1], -1.0, 1.0)) / Deg);
+                const double toSun[3] = { sun[0] - moon[0], sun[1] - moon[1], sun[2] - moon[2] };
+                const double toObs[3] = { -moon[0], -moon[1], -moon[2] };
+                const double rs = std::sqrt(toSun[0] * toSun[0] + toSun[1] * toSun[1] + toSun[2] * toSun[2]);
+                const double ro = std::sqrt(toObs[0] * toObs[0] + toObs[1] * toObs[1] + toObs[2] * toObs[2]);
+                if (rs > 0.0 && ro > 0.0)
+                {
+                    const double cosAlpha = (toSun[0] * toObs[0] + toSun[1] * toObs[1] + toSun[2] * toObs[2]) / (rs * ro);
+                    const double alpha = std::acos(std::clamp(cosAlpha, -1.0, 1.0)) / Deg;
+                    constexpr double Au = 1.495978707e11, MeanMoon = 3.844e8;
+                    const double m = -12.73 + 0.026 * alpha + 4.0e-9 * alpha * alpha * alpha * alpha
+                        + 5.0 * std::log10((rs / Au) * (ro / MeanMoon));
+                    env.moonIlluminanceRatio = float(std::pow(10.0, -0.4 * (m + 26.74)));
+                }
             }
             FrameRotation(env, jd, env.frameOmega, env.frameOmegaDot);
 

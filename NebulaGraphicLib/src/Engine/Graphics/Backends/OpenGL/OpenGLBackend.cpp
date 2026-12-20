@@ -201,6 +201,7 @@ namespace Nebula
             case BlendMode::Alpha:    glEnable(GL_BLEND); glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA); break;
             case BlendMode::Additive: glEnable(GL_BLEND); glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE, GL_ONE, GL_ONE_MINUS_SRC_ALPHA); break;
             case BlendMode::Multiply: glEnable(GL_BLEND); glBlendFuncSeparate(GL_ZERO, GL_SRC_COLOR, GL_ZERO, GL_ONE); break;
+            case BlendMode::Premultiplied: glEnable(GL_BLEND); glBlendFuncSeparate(GL_ONE, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA); break;
             }
         }
 #endif
@@ -529,7 +530,7 @@ namespace Nebula
             }
             glBindTexture(GL_TEXTURE_2D, texture);
         }
-        glActiveTexture(GL_TEXTURE0 + static_cast<GLenum>(FullscreenPass::MaxInputs));   // u_Tex2
+        glActiveTexture(GL_TEXTURE0 + static_cast<GLenum>(FullscreenPass::MaxInputs));   // u_Tex3
         glBindTexture(GL_TEXTURE_2D, pass.texture
             ? std::static_pointer_cast<OpenGLTextureResource>(pass.texture->GetNativeResource())->texture : 0);
         glActiveTexture(GL_TEXTURE0);
@@ -563,6 +564,41 @@ namespace Nebula
     }
 
     bool OpenGLBackend::IsRenderTargetBottomUp() const { return true; }
+
+    bool OpenGLBackend::ReadRenderTarget(const std::shared_ptr<RenderTarget>& target, std::vector<float>& rgba, uint32_t& width, uint32_t& height)
+    {
+#if defined(NEBULA_ENABLE_OPENGL)
+        uint32_t framebuffer = 0;
+        if (target)
+        {
+            const auto rt = std::static_pointer_cast<OpenGLRenderTargetResource>(target->GetNativeResource());
+            if (rt->samples > 1 || rt->colorTexture == 0) return false;
+            framebuffer = rt->framebuffer;
+            width = rt->width;
+            height = rt->height;
+        }
+        else
+        {
+            width = m_width;
+            height = m_height;
+        }
+        if (width == 0 || height == 0) return false;
+        std::vector<float> flipped(size_t(width) * height * 4);
+        glBindFramebuffer(GL_READ_FRAMEBUFFER, framebuffer);
+        glPixelStorei(GL_PACK_ALIGNMENT, 4);
+        glReadPixels(0, 0, static_cast<GLsizei>(width), static_cast<GLsizei>(height), GL_RGBA, GL_FLOAT, flipped.data());
+        glBindFramebuffer(GL_FRAMEBUFFER, m_currentFramebuffer);
+        // OpenGL: ilk satır alttadır; arayüz ilk satırı üst ister.
+        rgba.resize(flipped.size());
+        const size_t rowFloats = size_t(width) * 4;
+        for (uint32_t y = 0; y < height; ++y)
+            std::copy_n(flipped.data() + size_t(height - 1 - y) * rowFloats, rowFloats, rgba.data() + size_t(y) * rowFloats);
+        return true;
+#else
+        (void)target; (void)rgba; (void)width; (void)height;
+        return false;
+#endif
+    }
 
     std::string OpenGLBackend::GetDeviceDescription() const
     {
@@ -783,6 +819,14 @@ namespace Nebula
             glActiveTexture(GL_TEXTURE0 + CloudSlot);
             glBindTexture(GL_TEXTURE_2D, m_frame.clouds
                 ? std::static_pointer_cast<OpenGLTextureResource>(m_frame.clouds->GetNativeResource())->texture : 0);
+            GLuint environmentTexture = 0;
+            if (m_frame.environment)
+            {
+                const auto rt = std::static_pointer_cast<OpenGLRenderTargetResource>(m_frame.environment->GetNativeResource());
+                if (rt->framebuffer != m_currentFramebuffer) environmentTexture = rt->colorTexture;
+            }
+            glActiveTexture(GL_TEXTURE0 + EnvironmentSlot);
+            glBindTexture(GL_TEXTURE_2D, environmentTexture);
             glActiveTexture(GL_TEXTURE0);
         }
 #endif
@@ -1039,6 +1083,8 @@ namespace Nebula
         if (exposureLocation >= 0) glUniform1i(exposureLocation, static_cast<GLint>(ExposureSlot));
         const GLint cloudLocation = glGetUniformLocation(resource->program, "u_Clouds");
         if (cloudLocation >= 0) glUniform1i(cloudLocation, static_cast<GLint>(CloudSlot));
+        const GLint environmentLocation = glGetUniformLocation(resource->program, "u_EnvSH");
+        if (environmentLocation >= 0) glUniform1i(environmentLocation, static_cast<GLint>(EnvironmentSlot));
         resource->frameLocation = glGetUniformLocation(resource->program, "u_Frame");
         glUseProgram(0);
 #endif

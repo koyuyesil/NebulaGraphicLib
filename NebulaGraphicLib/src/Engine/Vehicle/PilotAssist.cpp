@@ -1,6 +1,7 @@
 #include "PilotAssist.h"
 
 #include "../Math/CelestialMath.h"
+#include "../Math/Geodesy.h"
 #include "../Orbital/Kepler.h"
 #include "../Orbital/Lambert.h"
 #include "../Orbital/PatchedConic.h"
@@ -345,18 +346,26 @@ namespace Nebula
                 }
                 const double hl = Len(h);
                 m_orbit.inclinationDeg = hl > 0.0 ? std::acos(std::clamp(Dot(h, pole) / hl, -1.0, 1.0)) * 180.0 / Pi : 0.0;
-                // Yükseklik: atmosferli cisimde referans elipsoidinin üstünde (AirData ile aynı tanım: |r| − jeosentrik enlemdeki
-                // elipsoit yarıçapı R = ab / √(b² cos² φ + a² sin² φ)); ortalama yarıçap basık Dünya'da enleme göre ±11 km yanıltır.
+                // Yükseklik: atmosferli (basık) cisimde jeodezik (AirData ile aynı, Math/Geodesy); ortalama yarıçap basık Dünya'da
+                // enleme göre ±11 km yanıltır. Yerel düşey elipsoit normali. Apsis yükseklikleri ekvator yarıçapına göre.
+                const double rl = Len(m_rOrbit);
+                for (int k = 0; k < 3; ++k) m_orbit.up[k] = rl > 0.0 ? m_rOrbit[k] / rl : (k == 1 ? 1.0 : 0.0);
+                double apsisRadius = radius;
+                m_orbit.ellipsoid = false;
                 if (a.entity && a.entity->atmosphere && index == 0)
                 {
                     const double A = a.entity->atmosphere->equatorialRadius, B = a.entity->atmosphere->polarRadius;
-                    const double rl = Len(m_rOrbit);
-                    const double s = rl > 0.0 ? std::clamp(Dot(m_rOrbit, pole) / rl, -1.0, 1.0) : 0.0, c2 = 1.0 - s * s;
-                    m_orbit.altitude = rl - A * B / std::sqrt(B * B * c2 + A * A * s * s);
+                    const double pl = Len(pole);
+                    const double k[3] = { pole[0] / pl, pole[1] / pl, pole[2] / pl };
+                    const Geodesy::Geodetic g = Geodesy::FromCartesian(m_rOrbit, k, A, B);
+                    m_orbit.altitude = g.height;
+                    for (int j = 0; j < 3; ++j) m_orbit.up[j] = g.up[j];
+                    apsisRadius = A;
+                    m_orbit.ellipsoid = true;
                 }
+                m_orbit.periapsisAltitude = rp - apsisRadius;
+                m_orbit.apoapsisAltitude = ra == HUGE_VAL ? HUGE_VAL : ra - apsisRadius;
             }
-            m_orbit.periapsisAltitude = rp - radius;
-            m_orbit.apoapsisAltitude = ra == HUGE_VAL ? HUGE_VAL : ra - radius;
             m_orbit.eccentricity = e;
             m_orbit.orbitalSpeed = Len(m_vInertialLocal);
             m_orbit.surfaceSpeed = Len(m_vSurface);

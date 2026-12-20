@@ -1,0 +1,191 @@
+{
+ "name": "duman_izi_yer",
+ "scene": "Scenes/ArtemisII/Kalkis.nscene",
+ "output": "captures/duman_izi_yer",
+ "width": 960,
+ "height": 540,
+ "toneMapper": "agx",
+ "sensor": "camera",
+ "shots": [
+  {
+   "name": "yer_t010",
+   "time": 10,
+   "settleFrames": 6,
+   "site": {
+    "latitude": 28.61,
+    "longitude": -80.81,
+    "height": 2,
+    "utc": "2026-04-01T22:35:10Z"
+   },
+   "look": {
+    "azimuth": 80,
+    "altitude": 12
+   },
+   "camera": {
+    "fov": 60
+   }
+  },
+  {
+   "name": "yer_t030",
+   "time": 30,
+   "settleFrames": 6,
+   "site": {
+    "latitude": 28.61,
+    "longitude": -80.81,
+    "height": 2,
+    "utc": "2026-04-01T22:35:30Z"
+   },
+   "look": {
+    "azimuth": 80,
+    "altitude": 12
+   },
+   "camera": {
+    "fov": 60
+   }
+  },
+  {
+   "name": "yer_t060",
+   "time": 60,
+   "settleFrames": 6,
+   "site": {
+    "latitude": 28.61,
+    "longitude": -80.81,
+    "height": 2,
+    "utc": "2026-04-01T22:36:00Z"
+   },
+   "look": {
+    "azimuth": 80,
+    "altitude": 25
+   },
+   "camera": {
+    "fov": 60
+   }
+  },
+  {
+   "name": "yer_t090",
+   "time": 90,
+   "settleFrames": 6,
+   "site": {
+    "latitude": 28.61,
+    "longitude": -80.81,
+    "height": 2,
+    "utc": "2026-04-01T22:36:30Z"
+   },
+   "look": {
+    "azimuth": 80,
+    "altitude": 25
+   },
+   "camera": {
+    "fov": 60
+   }
+  },
+  {
+   "name": "yer_t120",
+   "time": 120,
+   "settleFrames": 6,
+   "site": {
+    "latitude": 28.61,
+    "longitude": -80.81,
+    "height": 2,
+    "utc": "2026-04-01T22:37:00Z"
+   },
+   "look": {
+    "azimuth": 80,
+    "altitude": 25
+   },
+   "camera": {
+    "fov": 60
+   }
+  },
+  {
+   "name": "yer_t150",
+   "time": 150,
+   "settleFrames": 6,
+   "site": {
+    "latitude": 28.61,
+    "longitude": -80.81,
+    "height": 2,
+    "utc": "2026-04-01T22:37:30Z"
+   },
+   "look": {
+    "azimuth": 80,
+    "altitude": 25
+   },
+   "camera": {
+    "fov": 60
+   }
+  },
+  {
+   "name": "yer_t200",
+   "time": 200,
+   "settleFrames": 6,
+   "site": {
+    "latitude": 28.61,
+    "longitude": -80.81,
+    "height": 2,
+    "utc": "2026-04-01T22:38:20Z"
+   },
+   "look": {
+    "azimuth": 80,
+    "altitude": 25
+   },
+   "camera": {
+    "fov": 60
+   }
+  },
+  {
+   "name": "yer_t300",
+   "time": 300,
+   "settleFrames": 6,
+   "site": {
+    "latitude": 28.61,
+    "longitude": -80.81,
+    "height": 2,
+    "utc": "2026-04-01T22:40:00Z"
+   },
+   "look": {
+    "azimuth": 80,
+    "altitude": 25
+   },
+   "camera": {
+    "fov": 60
+   }
+  },
+  {
+   "name": "yer_t500",
+   "time": 500,
+   "settleFrames": 6,
+   "site": {
+    "latitude": 28.61,
+    "longitude": -80.81,
+    "height": 2,
+    "utc": "2026-04-01T22:43:20Z"
+   },
+   "look": {
+    "azimuth": 80,
+    "altitude": 25
+   },
+   "camera": {
+    "fov": 60
+   }
+  },
+  {
+   "name": "yer_t900",
+   "time": 900,
+   "settleFrames": 6,
+   "site": {
+    "latitude": 28.61,
+    "longitude": -80.81,
+    "height": 2,
+    "utc": "2026-04-01T22:50:00Z"
+   },
+   "look": {
+    "azimuth": 80,
+    "altitude": 25
+   },
+   "camera": {
+    "fov": 60
+   }
+  }
+ ]
+}

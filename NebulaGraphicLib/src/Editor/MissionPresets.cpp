@@ -1,9 +1,12 @@
 #include "MissionPresets.h"
 
 #include "../Engine/Math/CelestialMath.h"
+#include "../Engine/Math/Geodesy.h"
 #include "../Engine/Physics/CelestialBodies.h"
 #include "../Engine/Physics/CelestialFrame.h"
+#include "../Engine/Orbital/Kepler.h"
 #include "../Engine/Physics/Ephemeris.h"
+#include "../Engine/Vehicle/Appendages.h"
 #include "../Runtime/Project/MissionPackage.h"
 #include "../Runtime/Scene/SceneRuntime.h"
 
@@ -17,7 +20,7 @@ namespace NebulaApp
         using Body = Nebula::Ephemeris::Body;
         namespace CF = Nebula::CelestialFrame;
         constexpr double Day = 86400.0;
-        constexpr double EarthEquatorialRadius = 6378137.0;   // WGS 84
+        constexpr double EarthEquatorialRadius = Nebula::Geodesy::Wgs84A;
 
         double Norm(const double a[3]) { return std::sqrt(a[0] * a[0] + a[1] * a[1] + a[2] * a[2]); }
         void Cross(const double a[3], const double b[3], double o[3])
@@ -54,6 +57,8 @@ namespace NebulaApp
             const float black[3] = { 0.0f, 0.0f, 0.0f };
             std::copy(black, black + 3, env.background);
             env.sunIntensity = 4.0f;
+            // Atmosfer dışı Güneş aydınlığı (güneş aydınlık sabiti, Darula, Kittler & Gueymard 2005): fiziksel pozlama ölçeği.
+            env.sunIlluminanceLux = 133800.0f;
             const float sky[3] = { 0.02f, 0.02f, 0.03f }, ground[3] = { 0.05f, 0.06f, 0.08f };
             std::copy(sky, sky + 3, env.skyColor);
             std::copy(ground, ground + 3, env.groundColor);
@@ -149,7 +154,7 @@ namespace NebulaApp
             orion.orbitLine->color[0] = 1.0f; orion.orbitLine->color[1] = 0.8f; orion.orbitLine->color[2] = 0.4f; orion.orbitLine->color[3] = 0.55f;
             const Nebula::Geometry::DVec3 at = orion.transform.position;
 
-            // İtici alevleri (Engine/Vehicle/Thrusters): grup 1 ESM ana motoru, grup 0 RCS (ESM üzerinde dört dörtlü).
+            // İtici alevleri (Engine/Vehicle/Thrusters): grup 1 ESM ana motoru (OMS-E), grup 0 RCS (dinamik bunlardan türetilir), grup 3 yardımcı iticiler.
             // Parlaklık (ışıma, sahne birimi; güneşli beyaz yüzey ≈ sunIntensity·0,9/π ≈ 1,15): boşluktaki MMH–NTO egzozu
             // gün ışığında neredeyse görünmez, gölgede sönük bir parıltıdır. Temsili değerler: ana motor 0,08, RCS 0,03.
             auto flame = [&](float cr, float cg, float cb, float strength) -> Nebula::Entity& {
@@ -174,23 +179,65 @@ namespace NebulaApp
                 esm.thruster->minLength = 1.0f;
                 esm.thruster->group = 1;
             }
+            // ESM tepki denetim iticileri (NASA NTRS 20170009574, 20180004488; NASA "Orion by the Numbers"): 24 × 220 N, altı
+            // kümede (pod) dörder. Kümede iki egzoz yönü, her yönde A/B yedek dizilerinden yan yana iki nozul (Şekil 6).
+            //  - Üst sıra (CMA altı) iki yuvarlanma kümesi Y, 0° ve 180°: egzoz ±teğet.
+            //  - Alt sıra dört küme P, 0°/90°/180°/270° (güneş kanatlarının arası): egzoz ileri+dışa ve geri+dışa, 45°.
+            // Açısal yerler ve 45° eğim görüntülerden (kullanıcı doğrulaması, 2026-12-20); yayımlanmış çizim yok.
+            // Tork referansı: yaklaşık kütle merkezi y = −1,1 m (CM 10,4 t, y ≈ 1,1; dolu SM 15,6 t, y ≈ −2,6).
+            constexpr double Pi = 3.14159265358979323846, Cant = 45.0 * Pi / 180.0, SmRadius = 2.15;
+            constexpr float PivotY = -1.1f;
+            auto rcs = [&](const double m[3], const double d[3]) {
+                Nebula::Entity& jet = flame(1.0f, 0.9f, 0.75f, 0.03f);
+                for (int i = 0; i < 3; ++i) { jet.thruster->mount[i] = float(m[i]); jet.thruster->direction[i] = float(d[i]); }
+                jet.thruster->pivot[1] = PivotY;
+                jet.thruster->thrust = 220.0f;
+                jet.thruster->radius = 0.05f;
+                jet.thruster->length = 0.8f;
+                jet.thruster->minLength = 0.2f;
+            };
             for (int k = 0; k < 4; ++k)
             {
-                const double a = (45.0 + 90.0 * k) * 3.14159265358979323846 / 180.0;
-                const float cx = float(2.15 * std::cos(a)), cz = float(2.15 * std::sin(a));
-                const float tx = float(-std::sin(a)), tz = float(std::cos(a));
-                const float dirs[4][3] = { { 0.0f, 1.0f, 0.0f }, { 0.0f, -1.0f, 0.0f }, { tx, 0.0f, tz }, { -tx, 0.0f, -tz } };
-                for (const auto& d : dirs)
+                const double a = 90.0 * k * Pi / 180.0;
+                const double u[3] = { std::cos(a), 0.0, std::sin(a) }, t[3] = { -std::sin(a), 0.0, std::cos(a) };
+                for (const double axial : { 1.0, -1.0 })
                 {
-                    Nebula::Entity& jet = flame(1.0f, 0.9f, 0.75f, 0.03f);
-                    jet.thruster->mount[0] = cx + 0.2f * d[0];
-                    jet.thruster->mount[1] = -2.6f + 0.2f * d[1];
-                    jet.thruster->mount[2] = cz + 0.2f * d[2];
-                    for (int i = 0; i < 3; ++i) jet.thruster->direction[i] = d[i];
-                    jet.thruster->radius = 0.07f;
-                    jet.thruster->length = 0.9f;
-                    jet.thruster->minLength = 0.25f;
+                    const double d[3] = { std::cos(Cant) * u[0], axial * std::sin(Cant), std::cos(Cant) * u[2] };
+                    for (const double side : { -0.12, 0.12 })
+                    {
+                        const double m[3] = { SmRadius * u[0] + side * t[0], -1.9 + 0.1 * axial, SmRadius * u[2] + side * t[2] };
+                        rcs(m, d);
+                    }
                 }
+            }
+            for (int k = 0; k < 2; ++k)
+            {
+                const double a = 180.0 * k * Pi / 180.0;
+                const double u[3] = { std::cos(a), 0.0, std::sin(a) }, t[3] = { -std::sin(a), 0.0, std::cos(a) };
+                for (const double sense : { 1.0, -1.0 })
+                {
+                    const double d[3] = { sense * t[0], 0.0, sense * t[2] };
+                    for (const double up : { -0.1, 0.1 })
+                    {
+                        const double m[3] = { SmRadius * u[0] + 0.1 * d[0], -1.15 + up, SmRadius * u[2] + 0.1 * d[2] };
+                        rcs(m, d);
+                    }
+                }
+            }
+            // Sekiz yardımcı itici (AUX, Aerojet R-4D-11, 490 N): alt yüzde 45° arayla, egzoz −Y; grup 3 (yedek, ileride
+            // ana motor yerine; grup 2 bağlı katın motorudur).
+            for (int k = 0; k < 8; ++k)
+            {
+                const double a = 45.0 * k * Pi / 180.0;
+                Nebula::Entity& aux = flame(1.0f, 0.75f, 0.45f, 0.05f);
+                aux.thruster->mount[0] = float(1.35 * std::cos(a));
+                aux.thruster->mount[1] = -4.7f;
+                aux.thruster->mount[2] = float(1.35 * std::sin(a));
+                aux.thruster->radius = 0.1f;
+                aux.thruster->length = 1.6f;
+                aux.thruster->minLength = 0.4f;
+                aux.thruster->group = 3;
+                aux.thruster->thrust = 490.0f;
             }
         }
     }
@@ -233,29 +280,39 @@ namespace NebulaApp
         //  - Orion: kuru 17,9 t, ESM yakıtı 8,6 t.
         //  - Sürükleme: sabit C_D = 0,5 (Curtis Örnek 11.3 varsayımı; Mach'a bağlı C_D yok: YAKLAŞIK YÖNTEM), başvuru alanı
         //    çekirdek + iki SRB kesiti 77 m² → C_D·A = 38,5 m².
-        //  - Denetim torku: itki yönlendirme (TVC) gövdeye saf tork olarak (YAKLAŞIK YÖNTEM: yanal itki bileşeni ihmal):
-        //    SRB ±5° × 12 MN × ~40 m ≈ 4·10⁷ N·m her biri, RS-25'ler ≈ 5·10⁷ N·m.
+        //  - İtki yönlendirme (TVC): her RS-25 ve her SRB lülesi iki eksende döner (Physics/Actuators yalpa dağıtımı; kuvvet ve
+        //    tork tam yönle). SLS çekirdek katı Orbiter TVC eyleyicilerini ve yalpa
+        //    bloğu/yatağını aynen kullanır (NASA SLS raporu NTRS 20230001017, Artemis I); bu yüzden Orbiter sınırları
+        //    (NASA TM, NTRS 19810002597; NAS-04-015): RS-25 ±10,5° yunuslama (SRB'lerden geçen X ekseni çevresinde),
+        //    ±8,5° sapma; SRB lülesi ±5° her eksende, 5°/s. RS-25 yalpa hızı kaynakta okunamadı: sınırsız. Kaynaklar:
+        //    docs/Kaynaklar/Kaynaklar.md.
         void BuildArtemisLaunch(Nebula::Scene& scene, double epoch)
         {
             constexpr double PadLatitude = 28.6272, PadLongitude = -80.6208;   // LC-39B
             // Sahne çerçevesi yönü jeosentrik enlemle verilir (yüzey haritaları ve paftalar birim yönden okunur): jeodezik
-            // 28,6272° → jeosentrik ≈ 28,4529° (tan ψ = (b/a)² tan φ). Jeodezik değeri yön sanmak rampayı ~21 km kuzeye koyar.
-            constexpr double WgsA = 6378137.0, WgsB = 6356752.314245, Rad = 3.14159265358979323846 / 180.0;
-            const double padGeocentric = std::atan(WgsB * WgsB / (WgsA * WgsA) * std::tan(PadLatitude * Rad)) / Rad;
+            // 28,6272° → jeosentrik ≈ 28,4656° (tan ψ = (b/a)² tan φ). Jeodezik değeri yön sanmak rampayı ~21 km kuzeye koyar.
+            constexpr double WgsA = Nebula::Geodesy::Wgs84A, WgsB = Nebula::Geodesy::Wgs84B, Rad = 3.14159265358979323846 / 180.0;
+            const double padGeocentric = Nebula::Geodesy::GeocentricFromGeodetic(PadLatitude * Rad, WgsA, WgsB) / Rad;
             const EarthFrame f = BuildEarthFrame(scene, epoch, true, padGeocentric, PadLongitude);
             scene.environment.fixedTimeStep = 1.0 / 120.0;
-            // Rampa: WGS 84 elipsoidinin jeosentrik enlemdeki yarıçapı (+15 m rampa yüksekliği).
-            constexpr double A = 6378137.0, B = 6356752.3, D = 3.14159265358979323846 / 180.0;
-            const double gc = std::atan(B * B / (A * A) * std::tan(PadLatitude * D));
-            const double s = std::sin(gc), c = std::cos(gc);
-            const double ground = f.center.y + A * B / std::sqrt(B * B * c * c + A * A * s * s) + 15.0;
+            // Rampa: WGS 84 elipsoidinin jeosentrik enlemdeki yarıçapı + 15 m (jeodezik yükseklik ≈ 15 m: yarıçap ile normal
+            // arasındaki açının yüksekliğe etkisi h·δ²/2 ≈ 0,1 mm).
+            const double ground = f.center.y + Nebula::Geodesy::RadiusAtGeocentric(padGeocentric * Rad, WgsA, WgsB) + 15.0;
+            // Yığın yerel düşeyde (elipsoit normali, çekül doğrultusu) durur, jeosentrik radyalde değil. Sahne çerçevesi +Y
+            // radyal, +X doğu, −Z kuzey; normal kuzeye δ = φ − ψ ≈ 0,16° eğiktir: n = (0, cos δ, −sin δ). Yığın rampa noktası
+            // çevresinde doğu ekseninde −δ döndürülür (Rx(−δ)·ŷ = n).
+            const double padTilt = PadLatitude - padGeocentric;   // derece
+            auto onPad = [&](double sideX, double height) {
+                return Nebula::Geometry::DVec3{ sideX, ground + height * std::cos(padTilt * Rad), -height * std::sin(padTilt * Rad) };
+            };
 
             // Yığın yükseklikleri (zeminden): çekirdek 0–64,6; ICPS 64,6–78,3; Orion (SM) 78,3–82,3; LAS 82,3–98,1 m.
             constexpr double OrionCenter = 80.3;
             // Görünüm: NASA SLS Block 1 baskı modeli (CSA "3D printing – model of the SLS rocket", Credit: NASA), parçalara
             // bölünüp metreye ölçeklenmiş (Assets/Models/Araclar/SLS/KAYNAK.txt). Her parçanın kökeni varlığın merkezidir.
-            Nebula::Entity& orion = MeshEntity(scene, "Orion", "model:Assets/Models/Araclar/SLS/SLS_Orion.glb", 1.0);
-            orion.transform.position = Nebula::Geometry::DVec3{ 0.0, ground + OrionCenter, 0.0 };
+            Nebula::Entity& orion = MeshEntity(scene, "Orion", "model:Assets/Models/Araclar/SLS/SLS_Orion_ESM.glb", 1.0);
+            orion.transform.position = onPad(0.0, OrionCenter);
+            orion.transform.rotationDeg.x = float(-padTilt);
             orion.rigidBody = Nebula::RigidBodyComponent{};
             orion.rigidBody->useGravity = false;
             orion.rigidBody->mutualGravity = true;
@@ -277,7 +334,8 @@ namespace NebulaApp
             auto part = [&](const char* name, const char* mesh, double radius, double halfHeight, double centerHeight, double sideX,
                             float r, float g, float b) -> Nebula::Entity& {
                 Nebula::Entity& e = MeshEntity(scene, name, mesh, 1.0);
-                e.transform.position = Nebula::Geometry::DVec3{ sideX, ground + centerHeight, 0.0 };
+                e.transform.position = onPad(sideX, centerHeight);
+                e.transform.rotationDeg.x = float(-padTilt);
                 e.transform.scale = { float(radius), float(halfHeight), float(radius) };
                 e.meshRenderer->useColor = true;
                 e.meshRenderer->color[0] = r; e.meshRenderer->color[1] = g; e.meshRenderer->color[2] = b;
@@ -331,18 +389,151 @@ namespace NebulaApp
             };
             model("SRB sol", "model:Assets/Models/Araclar/SLS/SLS_SRB_sol.glb", 27.0, -SrbSide);
             model("SRB sağ", "model:Assets/Models/Araclar/SLS/SLS_SRB_sag.glb", 27.0, SrbSide);
+            // Servis modülü kaplamaları (SAJ): ESM'yi saran üç 120°'lik silindir kabuk (tools/orion_launch_parts.py). Dış yarıçap
+            // 2,80 m, iç 2,74 m, boy 4,58 m (77,72–82,30 m); merkezleri 90°, 210°, 330° (gövde X'ten Z'ye). Kütle merkezi kabuk
+            // yayının ağırlık merkezinde: d = R sin α / α (R orta yarıçap, α yarı açı), yükseklik 80,01 m.
+            constexpr double SajR = 0.5 * (2.80 + 2.74), SajHalf = 59.8 * Rad, SajH = 4.58, SajCenter = 80.01, SajMass = 454.0 / 3.0;
+            const double sajD = SajR * std::sin(SajHalf) / SajHalf;
+            const double sajAz[3] = { 90.0 * Rad, 210.0 * Rad, 330.0 * Rad };
+            const char* sajName[3] = { "Kaplama 1", "Kaplama 2", "Kaplama 3" };
+            const char* sajMesh[3] = { "model:Assets/Models/Araclar/SLS/SLS_SAJ_1.glb", "model:Assets/Models/Araclar/SLS/SLS_SAJ_2.glb",
+                                       "model:Assets/Models/Araclar/SLS/SLS_SAJ_3.glb" };
+            for (int i = 0; i < 3; ++i)
+                model(sajName[i], sajMesh[i], SajCenter, 0.0);
             model("Kaçış kulesi", "model:Assets/Models/Araclar/SLS/SLS_LAS.glb", 90.2, 0.0);
             model("Çekirdek kat", "model:Assets/Models/Araclar/SLS/SLS_cekirdek.glb", 32.3, 0.0);
             model("ICPS", "model:Assets/Models/Araclar/SLS/SLS_ICPS.glb", 71.45, 0.0);
             stage("SRB sol", 98000.0, 631000.0, srbVac, 269.0, 27.0, 0.0, srbSea, true, true, -SrbSide, 4.0e7);
             stage("SRB sağ", 98000.0, 631000.0, srbVac, 269.0, 27.0, 0.0, srbSea, true, false, SrbSide, 4.0e7);
             for (Nebula::StageSpec& st : vehicleSpec().spec.stages) if (st.entity.rfind("SRB", 0) == 0) st.thrustEnd = srbEnd;
-            stage("Kaçış kulesi", 7500.0, 0.0, 0.0, 0.0, 90.2, 15.8, 0.0, true, false, 0.0, 0.0);
+            // LAS kütlesi 7 711 kg (17 000 lb, NASA "Orion by the Numbers" 2026): kalkıştaki; olağan uçuşta yalnız atma
+            // motorunun 159 kg yakıtı yanar (kütle sabit alınır, %2).
+            // Kaplamalar: 454 kg (üçü; NASA Artemis II kalkış akışı), T+3:13'te atılır; kaçış kulesi T+3:30.
+            // Eylemsizlik: ince silindir kabuk parçası (kütle yüzeye düzgün yayılı, kalınlık ihmal), panel ekseninde
+            // (u dışa, Y, t teğet) asal: I_u = m(H²/12 + R²⟨sin²θ⟩), I_t = m(H²/12 + R²⟨cos²θ⟩ − d²), I_Y = m(R² − d²);
+            // ⟨sin²θ⟩, ⟨cos²θ⟩ = ½ ∓ sin 2α / (4α). Gövde eksenine Ry dönüşüyle (I_xz çarpım terimi kalır).
+            for (int i = 0; i < 3; ++i)
+            {
+                const double c = std::cos(sajAz[i]), s = std::sin(sajAz[i]);
+                stage(sajName[i], SajMass, 0.0, 0.0, 0.0, SajCenter, 0.0, 0.0, true, i < 2, sajD * c, 0.0);
+                Nebula::StageSpec& st = vehicleSpec().spec.stages.back();
+                st.side[1] = sajD * s;
+                st.jettisonTime = 193.0;
+                const double sin2 = 0.5 - std::sin(2.0 * SajHalf) / (4.0 * SajHalf), cos2 = 0.5 + std::sin(2.0 * SajHalf) / (4.0 * SajHalf);
+                const double Iu = SajMass * (SajH * SajH / 12.0 + SajR * SajR * sin2);
+                const double It = SajMass * (SajH * SajH / 12.0 + SajR * SajR * cos2 - sajD * sajD);
+                st.inertia[0] = Iu * c * c + It * s * s;
+                st.inertia[1] = SajMass * (SajR * SajR - sajD * sajD);
+                st.inertia[2] = Iu * s * s + It * c * c;
+                st.inertia[4] = (Iu - It) * s * c;
+                // Ayırma: piroteknik kesme + yay itmesi, dışa. İtki değeri yayımlanmamış (varsayım): 0,1 s'de 5 kN → Δv ≈ 3,3 m/s;
+                // iki küme kütle merkezinin 2,0 m üstünde ve 1,0 m altında → üst kenar önce açılır (ω ≈ 0,9 rad/s), alt kenar da
+                // dışa gider (≈ 1,3 m/s), ICPS bağdaştırıcısına değmez.
+                st.sepThrust = 5000.0; st.sepDuration = 0.1; st.sepPoint = 0.5; st.sepArm = 1.5;
+                // Çarpışma: kabuk yayı boyunca beş ince kapsül (panel kütle merkezine göre).
+                for (int k = -2; k <= 2; ++k)
+                {
+                    const double a = sajAz[i] + k * 24.0 * Rad;
+                    st.hull.push_back({ -0.5 * SajH, 0.5 * SajH, 0.12, SajR * std::cos(a) - sajD * c, SajR * std::sin(a) - sajD * s });
+                }
+                for (Nebula::Entity& e : scene.Entities())
+                    if (e.name == sajName[i])
+                    {
+                        e.transform.position = onPad(sajD * c, SajCenter);
+                        e.transform.position.z += sajD * s;
+                    }
+            }
+            stage("Kaçış kulesi", 7711.0, 0.0, 0.0, 0.0, 90.2, 15.8, 0.0, true, false, 0.0, 0.0);
+            vehicleSpec().spec.stages.back().jettisonTime = 210.0;
             stage("Çekirdek kat", 85000.0, 979000.0, 4 * 2279000.0, 452.3, 32.3, 64.6, 4 * 1859000.0, false, false, 0.0, 5.0e7);
             stage("ICPS", 3490.0, 28600.0, 110100.0, 465.5, 71.45, 13.7, 0.0, false, false, 0.0, 0.0);
-            flame("SRB sol", -28.0, 1.9f, 60.0f);
-            flame("SRB sağ", -28.0, 1.9f, 60.0f);
-            flame("Çekirdek kat", -33.0, 3.4f, 45.0f);
+            // Ayrılma (fiziksel): SRB başına 8 ayırma motoru (BSM; 4'ü ön konide, 4'ü arka etekte; SLS Shuttle tasarımını
+            // devraldı), her biri 20 000 lbf, 0,8 s (NASA NTRS 20120001534); gövde 54 m × 3,71 m. LAS atma motoru
+            // 40 000 lbf, ~1,5 s (NASA, Launch Abort System); dört lülesinden biri küçük olduğu için kuleyi yana iter
+            // (eğim açısı yayımlanmamış: 5° varsayım).
+            for (Nebula::StageSpec& st : vehicleSpec().spec.stages)
+            {
+                if (st.entity.rfind("SRB", 0) == 0)
+                {
+                    st.sepThrust = 8 * 20000.0 * 4.4482216; st.sepDuration = 0.8; st.sepPoint = -1.5; st.sepArm = 23.5;
+                    st.bodyLength = 54.0; st.bodyDiameter = 3.71; st.noseLength = 7.0;
+                }
+                else if (st.entity == "Kaçış kulesi")
+                {
+                    st.sepThrust = 40000.0 * 4.4482216; st.sepDuration = 1.5; st.sepTilt = 5.0 * 3.14159265358979323846 / 180.0;
+                    st.sepPoint = 4.0;
+                    st.bodyLength = 15.8; st.bodyDiameter = 2.0; st.noseLength = 3.0;
+                }
+            }
+            // Çarpışma gövdeleri (kapsül; yaklaşık çarpışma geometrisi: dış kabuğu saran en küçük kapsüller). Yükseklikler
+            // katın merkezine göre, çaplar NASA SLS Reference Guide: çekirdek 8,4 m, ICPS 5,1 m, Orion SM 5,2 m.
+            for (Nebula::StageSpec& st : vehicleSpec().spec.stages)
+            {
+                if (st.entity == "Çekirdek kat") st.hull = { { -32.3, 32.3, 4.2 } };
+                else if (st.entity == "ICPS") st.hull = { { -6.85, -2.0, 3.6 }, { -2.0, 6.85, 2.6 } };   // LVSA konisi + ICPS
+                else if (st.entity == "Kaçış kulesi") st.hull = { { -7.9, -1.2, 2.6 }, { -1.2, 7.9, 0.55 } };   // ogive kabuk + kule
+            }
+            vehicleSpec().spec.hull = { { -2.0, 5.3, 2.6 } };   // Orion: SM (78,3–82,3 m) + CM (82,3–85,6 m)
+            // Motor yerleri modelden (NASA SLS baskı modeli): RS-25 lüleleri kare düzende (±2,05, ±2,05) m, çıkış yarıçapı
+            // 1,2 m, çıkış y = −32,0 (çekirdek merkezine göre); yalpa noktası çıkıştan 3,2 m yukarıda (yaklaşık: baskı modelinde
+            // motor kısaltılmış). SRB lülesi eksende, çıkış y = −27,0, esnek yatak çıkıştan ~2,5 m yukarıda (yaklaşık).
+            constexpr double Deg = 3.14159265358979323846 / 180.0;
+            for (Nebula::StageSpec& st : vehicleSpec().spec.stages)
+            {
+                if (st.entity.rfind("SRB", 0) == 0)
+                {
+                    Nebula::EngineMount m;
+                    m.position[1] = -24.5;
+                    m.maxAngle[0] = m.maxAngle[1] = 5.0 * Deg;
+                    m.maxRate = 5.0 * Deg;
+                    m.exitDistance = 2.5;
+                    st.engines = { m };
+                }
+                else if (st.entity == "Çekirdek kat")
+                {
+                    st.engines.clear();
+                    for (const double sx : { -2.05, 2.05 })
+                        for (const double sz : { -2.05, 2.05 })
+                        {
+                            Nebula::EngineMount m;
+                            m.position[0] = sx; m.position[1] = -28.8; m.position[2] = sz;
+                            m.maxAngle[0] = 10.5 * Deg; m.maxAngle[1] = 8.5 * Deg;
+                            m.exitDistance = 3.2;
+                            st.engines.push_back(m);
+                        }
+                }
+            }
+            flame("SRB sol", -27.0, 1.9f, 60.0f);
+            flame("SRB sağ", -27.0, 1.9f, 60.0f);
+            // Egzoz jeti görünümü (Effects/RocketPlume, Pbr/PlumeRenderer).
+            //  SRB: RSRM lülesi ε = 7,72 (NASA Shuttle SRB Overview §4.4); p₀ ≈ 6 MPa (en yüksek beklenen 1016 psia = 7,0 MPa'nın
+            //  altında ortalama, varsayım); γ = 1,14. Al₂O₃ bulutu optik olarak kalın (τ = 4). Işıklılık: 2500 K kara cisim
+            //  5,65·10⁶ cd/m² (Planck × CIE V(λ)), parçacık salım oranı ~0,25 ile 1,5·10⁶ cd/m² (YAKLAŞIK YÖNTEM).
+            //  RS-25 (SLS'teki geniş boğazlı SSME): ε = 69,5, %109 güçte p₀ = 3010 psia = 20,75 MPa (NTRS 19860012108); γ = 1,2.
+            //  H₂/O₂ alevi görünürde sönük ve saydam (τ = 0,02, 3·10³ cd/m²); Mach diskleri sıcak ve parlak (çarpan 30).
+            auto plume = [](Nebula::ThrusterComponent& t, float pc, float eps, float gamma, float lum, float r, float g, float b,
+                            float tau, float diamonds) {
+                Nebula::ThrusterComponent::Plume& p = t.plume;
+                p.enabled = true; p.chamberPressure = pc; p.areaRatio = eps; p.gamma = gamma; p.luminance = lum;
+                p.color[0] = r; p.color[1] = g; p.color[2] = b; p.opticalDepth = tau; p.diamonds = diamonds;
+                p.diamondColor[0] = 1.4f; p.diamondColor[1] = 0.95f; p.diamondColor[2] = 0.55f;
+            };
+            for (Nebula::Entity& e : scene.Entities())
+                if (e.thruster && e.thruster->vehicle.rfind("SRB", 0) == 0)
+                {
+                    e.thruster->smoke = 0.3f;   // egzozda Al₂O₃ kütle oranı (%16 Al → ~%30 Al₂O₃)
+                    plume(*e.thruster, 6.0e6f, 7.72f, 1.14f, 1.5e6f, 1.55f, 0.90f, 0.40f, 4.0f, 0.0f);
+                }
+            // Dört RS-25 alevi (egzoz LH₂/LOX: su buharı, duman yok); her biri kendi motorunun açısıyla döner (VehicleController).
+            for (const double sx : { -2.05, 2.05 })
+                for (const double sz : { -2.05, 2.05 })
+                {
+                    flame("Çekirdek kat", -32.0, 1.15f, 30.0f);
+                    Nebula::Entity& e = scene.Entities().back();
+                    e.thruster->mount[0] = float(sx);
+                    e.thruster->mount[2] = float(sz);
+                    plume(*e.thruster, 20.75e6f, 69.5f, 1.2f, 3.0e3f, 0.8f, 1.0f, 1.6f, 0.02f, 30.0f);
+                }
 
             Nebula::AscentProgram a;
             a.perigeeAltitude = ArtemisInsertionPerigee;
@@ -466,6 +657,16 @@ namespace NebulaApp
         if (!CorrectToFpa(out.start, mu, rEI, ArtemisReturnStartFpaDeg)) return out;
         out.ok = true;
         return out;
+    }
+
+    void BuildSkyValidationScene(Nebula::Scene& scene)
+    {
+        constexpr double Epoch = 2461395.25;                 // 2026-12-20 18:00 UTC (Meeus böl. 7)
+        constexpr double Latitude = 39.93, Longitude = 32.85; // Ankara (jeodezik)
+        constexpr double WgsA = Nebula::Geodesy::Wgs84A, WgsB = Nebula::Geodesy::Wgs84B, Rad = 3.14159265358979323846 / 180.0;
+        const double geocentric = Nebula::Geodesy::GeocentricFromGeodetic(Latitude * Rad, WgsA, WgsB) / Rad;
+        BuildEarthFrame(scene, Epoch, true, geocentric, Longitude);
+        scene.name = "Gökyüzü doğrulama";
     }
 
     void BuildArtemisScene(Nebula::Scene& scene, ArtemisSection section)
@@ -635,7 +836,99 @@ namespace NebulaApp
             m.separateAtEnd = true;
             m.separationDelay = 300.0;                         // tasarım değeri (Orion–ICPS ayrılma anı kaynakta yok)
             v.maneuvers = m;
+
+            // Güneş paneli kanatları (Vehicle/Appendages; parçalar tools/orion_launch_parts.py). NASA Artemis II kalkış günü
+            // akışı: açılma T+18 dk'da başlar, dört kanat T+24 dk'da tamamen açık (18:59 EDT, kalkış 18:35 EDT). Kök menteşesi
+            // 120 s'de katlıdan (−90°) açığa, ardından paneller 120 s'de Z katlamadan açılır (süreler NASA penceresi içinde
+            // varsayım). Açılınca her kanat uzun ekseni çevresinde Güneş'i izler (döndürme hızı yayımlanmamış: 0,5°/s varsayım).
+            scene.Find(orionId)->meshRenderer->mesh = "model:Assets/Models/Araclar/orion_govde.glb";
+            const double deployStart = 18.0 * 60.0 - ins.missionTime;
+            constexpr double RootSwing = 120.0, Unfold = 120.0;
+            constexpr double Rad = 3.14159265358979323846 / 180.0;
+            constexpr double WingRootR = 2.10, WingRootY = -1.0, Link1Hinge = 0.7 + 2.2 + 0.025, Link2Hinge = 0.025 + 2.2 + 0.025, Fold = 0.025;
+            for (int k = 0; k < 4; ++k)
+            {
+                const double az = 45.0 + 90.0 * k;
+                const std::string root = "Kanat " + std::to_string(k + 1) + " kök";
+                const std::string p2 = "Kanat " + std::to_string(k + 1) + " panel 2";
+                const std::string p3 = "Kanat " + std::to_string(k + 1) + " panel 3";
+                auto wing = [&](const std::string& name, const char* mesh, const std::string& parent, float px, float py, float pz,
+                                float mountYaw, float stowed, double start, double duration) -> Nebula::AppendageComponent& {
+                    Nebula::Entity& e = MeshEntity(scene, name, mesh, 1.0);
+                    e.appendage = Nebula::AppendageComponent{};
+                    Nebula::AppendageComponent& a = *e.appendage;
+                    a.parent = parent;
+                    a.pivot[0] = px; a.pivot[1] = py; a.pivot[2] = pz;
+                    a.mountDeg[1] = mountYaw;
+                    a.stowedDeg = stowed; a.deployedDeg = 0.0f;
+                    a.deployStart = start; a.deployDuration = duration;
+                    return a;
+                };
+                Nebula::AppendageComponent& a = wing(root, "model:Assets/Models/Araclar/orion_kanat_kok.glb", "Orion",
+                    float(WingRootR * std::cos(az * Rad)), float(WingRootY), float(WingRootR * std::sin(az * Rad)), float(-az), -90.0f,
+                    deployStart, RootSwing);
+                a.trackSun = true;
+                a.trackAxis[0] = 1.0f; a.trackAxis[1] = 0.0f; a.trackAxis[2] = 0.0f;
+                a.normal[0] = 0.0f; a.normal[1] = 1.0f; a.normal[2] = 0.0f;
+                a.trackRateDeg = 0.5f;
+                // Kütle (varsayım; kanat başına 100 kg, Dönüş bölümüyle aynı): kök kolu 10 kg (0,7 m çubuk) + panel 30 kg,
+                // paneller 30'ar kg. Panel ince levha 2,2 × 0,03 × 2,0 m: I = m/12 (t² + W², L² + W², L² + t²); kökte çubuk ve
+                // panel ortak kütle merkezine paralel eksen teoremiyle taşınır (x_c = 1,4375 m).
+                a.mass = 40.0; a.com[0] = 1.4375f;
+                a.inertia[0] = 10.0f; a.inertia[1] = 38.3f; a.inertia[2] = 28.3f;
+                for (int i = 0; i < 2; ++i)
+                {
+                    Nebula::AppendageComponent& pa = i == 0
+                        ? wing(p2, "model:Assets/Models/Araclar/orion_kanat_panel.glb", root, float(Link1Hinge), float(Fold), 0.0f, 0.0f, 180.0f,
+                            deployStart + RootSwing, Unfold)
+                        : wing(p3, "model:Assets/Models/Araclar/orion_kanat_panel.glb", p2, float(Link2Hinge), float(-Fold), 0.0f, 0.0f, -180.0f,
+                            deployStart + RootSwing, Unfold);
+                    pa.mass = 30.0; pa.com[0] = 1.125f;
+                    pa.inertia[0] = 10.0f; pa.inertia[1] = 22.1f; pa.inertia[2] = 12.1f;
+                }
+            }
+
+            // Şaka konuğu: kırık panelli Soyuz "PITIPITIPIW PIW PIW" (tools/soyuz_pitipiw.py). Kanatlar açılırken (kök menteşesi
+            // bitince) Orion'un 250 m yanında (yörünge düzlemine dik), 0,15 m/s yavaş: aynı yörüngeye çok yakın, yavaşça
+            // geride kalır. Durumu o an için kurulur, iki cisim (Kepler, Curtis Alg. 3.4) ile bölüm başına geri yayılır.
+            {
+                const double mu = Nebula::Ephemeris::Info(Body::Earth).gm;
+                const double tMeet = deployStart + RootSwing;
+                Nebula::Kepler::State s0, sd, guest, back;
+                for (int k = 0; k < 3; ++k) { s0.r[k] = ins.state.r[k]; s0.v[k] = ins.state.v[k]; }
+                if (Nebula::Kepler::Propagate(mu, s0, tMeet, sd))
+                {
+                    double h[3], rh[3], nh[3], th[3];
+                    Cross(sd.r, sd.v, h);
+                    const double hn = Norm(h), rn = Norm(sd.r);
+                    for (int k = 0; k < 3; ++k) { nh[k] = h[k] / hn; rh[k] = sd.r[k] / rn; }
+                    Cross(nh, rh, th);
+                    for (int k = 0; k < 3; ++k)
+                    {
+                        guest.r[k] = sd.r[k] + 250.0 * nh[k] + 40.0 * rh[k];
+                        guest.v[k] = sd.v[k] - 0.15 * th[k];
+                    }
+                    if (Nebula::Kepler::Propagate(mu, guest, -tMeet, back))
+                    {
+                        double rl[3], vl[3];
+                        Nebula::CelestialMath::Apply(f.site.toLocal, back.r, rl);
+                        Nebula::CelestialMath::Apply(f.site.toLocal, back.v, vl);
+                        Nebula::Entity& g = MeshEntity(scene, "PITIPITIPIW PIW PIW", "model:Assets/Models/Araclar/soyuz_kirik.glb", 1.0);
+                        g.transform.position = Nebula::Geometry::DVec3{ f.center.x + rl[0], f.center.y + rl[1], f.center.z + rl[2] };
+                        g.transform.rotationDeg = { 24.0f, 61.0f, -78.0f };   // başıboş, yan yatmış
+                        g.rigidBody = Nebula::RigidBodyComponent{};
+                        g.rigidBody->mass = 7080.0;   // Soyuz MS (RSC Energia)
+                        for (int k = 0; k < 3; ++k) g.rigidBody->velocity[k] = vl[k];
+                        g.rigidBody->useGravity = false;
+                        g.rigidBody->mutualGravity = true;
+                        g.marker = Nebula::MarkerComponent{};
+                        g.marker->label = "PITIPITIPIW PIW PIW";
+                        g.marker->color[0] = 0.55f; g.marker->color[1] = 1.0f; g.marker->color[2] = 0.45f;
+                    }
+                }
+            }
             CF::Update(scene, ins.jd);
+            Nebula::Appendages::Update(scene, 0.0, 0.0);
             return;
         }
         const ArtemisTrajectory traj = SolveArtemisTrajectory();

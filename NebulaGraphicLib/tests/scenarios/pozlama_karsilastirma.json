@@ -1,0 +1,20 @@
+{
+  "name": "pozlama_karsilastirma",
+  "scene": "Scenes/ArtemisII/Kalkis.nscene",
+  "output": "captures/pozlama",
+  "width": 1280, "height": 720,
+  "settleFrames": 40,
+  "exposureStep": 0.5,
+  "toneMapper": "agx",
+  "shots": [
+    { "name": "a_t006_eski",   "time": 6.0,   "sensor": "key", "camera": { "yaw": 30,  "pitch": 5,  "distance": 250 } },
+    { "name": "a_t006_kamera", "time": 6.0,   "sensor": "camera", "camera": { "yaw": 30,  "pitch": 5,  "distance": 250 } },
+    { "name": "a_t006_goz",    "time": 6.0,   "sensor": "eye", "camera": { "yaw": 30,  "pitch": 5,  "distance": 250 } },
+    { "name": "b_t070_kamera", "time": 70.0,  "sensor": "camera", "camera": { "yaw": 210, "pitch": 0,  "distance": 200 } },
+    { "name": "b_t070_goz",    "time": 70.0,  "sensor": "eye", "camera": { "yaw": 210, "pitch": 0,  "distance": 200 } },
+    { "name": "c_t126_kamera", "time": 126.4, "sensor": "camera", "camera": { "yaw": 300, "pitch": 15, "distance": 120 } },
+    { "name": "c_t126_goz",    "time": 126.4, "sensor": "eye", "camera": { "yaw": 300, "pitch": 15, "distance": 120 } },
+    { "name": "d_t200_kamera", "time": 200.0, "sensor": "camera", "camera": { "yaw": 150, "pitch": -10,"distance": 120 } },
+    { "name": "d_t200_goz",    "time": 200.0, "sensor": "eye", "camera": { "yaw": 150, "pitch": -10,"distance": 120 } }
+  ]
+}

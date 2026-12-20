@@ -25,6 +25,9 @@
 
 #include "../Renderer/Renderer.h"
 #include "StarField.h"
+#include "ParticleRenderer.h"
+#include "PlumeRenderer.h"
+#include "EnvironmentProbe.h"
 
 #include <array>
 #include <memory>
@@ -100,6 +103,11 @@ namespace Nebula::Pbr
         float sunElevationDeg = 50.0f;               // ufkun üstünde
         float sunColor[3] = { 1.0f, 0.96f, 0.90f };  // sRGB
         float sunIntensity = 3.0f;
+        // Ay ışığı: yön ve Güneş'e göre aydınlık oranı (0: kapalı). Işınım = güneş ışınımı × oran; atmosferde Güneş ışığı
+        // gibi süzülür (Dünya gölgesi dahil). Güneş noktada tutulmadaysa gölge haritası Ay yönünden çizilir.
+        float moonAzimuthDeg = 0.0f;
+        float moonElevationDeg = -90.0f;
+        float moonRatio = 0.0f;
         // YAKLAŞIK YÖNTEM: yarıküre ortam ışığı (gök / zemin).
         float skyColor[3] = { 0.55f, 0.65f, 0.85f }; // sRGB
         float groundColor[3] = { 0.30f, 0.26f, 0.22f };
@@ -110,6 +118,9 @@ namespace Nebula::Pbr
         float depthBias = 0.0005f;
         float fogDensity = 0.0f;                     // 1/m, 0: kapalı
         float fogColor[3] = { 0.6f, 0.68f, 0.8f };   // sRGB
+        // Atmosferli sahnede ortam ışığı yoklaması (EnvironmentProbe): gök + yerin yansıttığı ışık, SH9. Açıkken yarıküre
+        // ortam ışığının (skyColor/groundColor) yerini alır.
+        bool environmentProbe = true;
     };
 
     // Gök cisminin atmosferi (Scene AtmosphereComponent'ten; AtmosphereShaders.h).
@@ -126,6 +137,7 @@ namespace Nebula::Pbr
         // Bulut katmanı: örtü haritası (eşdikdörtgen, gövde çerçevesi), yükseklik, albedo; dünya → gövde dönüşümü (satır düzeni).
         std::shared_ptr<Texture> clouds;
         float cloudAltitude = 5000.0f, cloudAlbedo = 0.8f;
+        float groundAlbedo = 0.30f;                  // ortam yoklamasında yerin Bond albedosu (Dünya 0,30; YAKLAŞIK)
         float bodyFrame[9] = { 1, 0, 0, 0, 1, 0, 0, 0, 1 };
     };
 
@@ -143,6 +155,10 @@ namespace Nebula::Pbr
         StarSettings stars;                          // gök küresi yıldızları (uzak bölmeden önce çizilir)
         AtmosphereSettings atmosphere;               // yıldızlardan sonra gökyüzü geçişi + yüzeylerde havadan perspektif
         std::shared_ptr<RenderTarget> exposure;      // ön pozlama (PostProcessChain::Exposure); boşsa E = 1
+        const ParticleSystem* particles = nullptr;
+        std::vector<PlumeInstance> plumes;           // roket egzoz jetleri (PlumeRenderer; dumandan önce çizilir)
+        float viewportHeight = 1080.0f;   // piksel (piksel altı parçacıklar, kare sabiti 45.z)   // duman ve parlama (opak yüzeylerden sonra, ParticleRenderer.h)
+        bool orthographic = false;                   // dik izdüşüm: kırpma w'si derinlik değildir
     };
 
     struct FrameStats
@@ -165,6 +181,7 @@ namespace Nebula::Pbr
     float SrgbToLinear(float c);
     // Güneş yönü (yüzeyden ışığa doğru birim vektör).
     void SunDirection(const LightingSettings& lighting, float out[3]);
+    void MoonDirection(const LightingSettings& lighting, float out[3]);
 
     class PbrRenderer
     {
@@ -178,15 +195,24 @@ namespace Nebula::Pbr
         // Ana izdüşümün ötesindeki kesitler, yakından uzağa. Uzaktan yakına çizilir, aralarında derinlik temizlenir.
         void SetFarSlices(std::vector<FrustumSlice> slices) { m_slices = std::move(slices); }
         void RenderShadows(Renderer& renderer);
+        // Ortam ışığı yoklaması (atmosferli sahne): odak noktasında SH9 ışınım. RenderShadows'tan sonra, sahne geçişinden önce.
+        void RenderEnvironment(Renderer& renderer);
+        const EnvironmentProbe& Probe() const { return m_probe; }
         void DrawScene(Renderer& renderer);
         const FrameStats& Stats() const { return m_stats; }
         const std::shared_ptr<RenderTarget>& ShadowMap() const { return m_shadowMap; }
         const StarField& Stars() const { return m_stars; }
+        size_t ParticleCount() const { return m_particles.Count(); }
 
     private:
         void EnsureShadowMap(Renderer& renderer, int size);
+        bool PrepareAtmosphere(Renderer& renderer, float atmoVec[5][4]);
         void SubmitSurface(Renderer& renderer, const DrawItem& item, DepthMode depth);
 
+        ParticleRenderer m_particles;
+        PlumeRenderer m_plumes;
+        EnvironmentProbe m_probe;
+        bool m_probeValid = false;
         std::shared_ptr<Material> m_surfaceMaterial;
         std::shared_ptr<Material> m_shadowMaterial;
         std::shared_ptr<Material> m_chunkMaterial;        // LOD öbeği varyantı (nesne uzayı normal + geomorph)
@@ -201,6 +227,7 @@ namespace Nebula::Pbr
         float m_lightViewProjection[16] = {};
         std::vector<FrustumSlice> m_slices;
         bool m_shadowsRendered = false;
+        bool m_shadowFromMoon = false;   // gölge haritası Ay yönünden (odak Güneş'e göre gezegen gölgesinde)
         FrameStats m_stats;
         StarField m_stars;
     };

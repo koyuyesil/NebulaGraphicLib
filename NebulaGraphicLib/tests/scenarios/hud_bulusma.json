@@ -1,0 +1,23 @@
+{
+ "name": "hud_bulusma",
+ "scene": "Scenes/ArtemisII/Yorunge.nscene",
+ "output": "captures/hud_bulusma",
+ "width": 1600,
+ "height": 900,
+ "toneMapper": "agx",
+ "sensor": "camera",
+ "hud": true,
+ "shots": [
+  {
+   "name": "hud_bulusma_010",
+   "time": 10,
+   "settleFrames": 10,
+   "camera": {
+    "yaw": 180,
+    "pitch": -10,
+    "distance": 60,
+    "fov": 40
+   }
+  }
+ ]
+}

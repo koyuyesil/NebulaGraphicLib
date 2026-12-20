@@ -1,9 +1,13 @@
 #include "VehicleController.h"
+
+#include "Appendages.h"
+#include "../Effects/ExhaustEffects.h"
 #include "../Physics/StandardAtmosphere.h"
 
 #include "PilotAssist.h"
 #include "Thrusters.h"
 #include "../Physics/CelestialFrame.h"
+#include "../Physics/CapsuleContact.h"
 #include "../Physics/Ephemeris.h"
 
 #include <algorithm>
@@ -35,13 +39,13 @@ namespace Nebula::VehicleController
         // Otonom yaklaşma: kazanılacak hız → gövde ekseninde öteleme komutu (elle öteleme girdisi yoksa).
         void RendezvousTranslate(const VehicleComponent& v, const PilotAssist& pilot, const double R[9], double mass, VehicleCommand& cmd)
         {
-            double g[3];
-            if (cmd.HasTranslate() || v.spec.translateThrust <= 0.0 || !pilot.RendezvousCommand(g)) return;
-            const double scale = mass / (1.0 * v.spec.translateThrust);   // τ = 1 s
+            double g[3], thrust[3];
+            VehicleDynamics::TranslateThrustAxes(v.spec, thrust);
+            if (cmd.HasTranslate() || std::min({ thrust[0], thrust[1], thrust[2] }) <= 0.0 || !pilot.RendezvousCommand(g)) return;
             for (int k = 0; k < 3; ++k)
             {
                 const double body = R[k] * g[0] + R[3 + k] * g[1] + R[6 + k] * g[2];   // Rᵀ g
-                cmd.translate[k] = float(std::clamp(body * scale, -1.0, 1.0));
+                cmd.translate[k] = float(std::clamp(body * mass / (1.0 * thrust[k]), -1.0, 1.0));   // τ = 1 s
             }
         }
 
@@ -54,6 +58,26 @@ namespace Nebula::VehicleController
             v.state = VehicleDynamics::Initial(v.spec, R);
             v.initialized = true;
             for (double& f : v.appliedForce) f = 0.0;
+        }
+
+        // RCS eyleyicileri: araca bağlı grup 0 iticileri (konum kütle merkezine göre, itki yoksa rcsThruster, Isp rcsIsp).
+        // Bir kez kurulur; dinamik kuvvet ve torku bunlardan türetir, alevler aynı düzeylerle yanar.
+        void BindRcs(Scene& scene, Entity& e)
+        {
+            VehicleComponent& v = *e.vehicle;
+            if (v.rcsBound) return;
+            v.rcsBound = true;
+            std::vector<Actuators::Actuator> items;
+            v.rcsEntities.clear();
+            for (const Entity& t : scene.Entities())
+            {
+                if (!t.active || !t.thruster || t.thruster->group != 0 || t.thruster->vehicle != e.name) continue;
+                Actuators::Actuator a = Thrusters::ToActuator(*t.thruster, v.spec.rcsThruster);
+                a.isp = v.spec.rcsIsp;
+                items.push_back(a);
+                v.rcsEntities.push_back(t.id);
+            }
+            v.spec.rcs.Assign(std::move(items));
         }
 
         // Bağlı katları araca göre konumla: gövde −Y yönünde offset, aynı yönelim ve hız.
@@ -89,11 +113,165 @@ namespace Nebula::VehicleController
                 Entity* s = FindNamed(scene, st.entity);
                 if (!s || !s->rigidBody || !e.rigidBody) continue;
                 s->rigidBody->mass = st.dryMass + v.state.stageFuel[index];
+                if (VehicleDynamics::HasFreeFlight(st))
+                {
+                    // Fiziksel ayrılma: kat aracın hızı, yönelimi ve açısal hızıyla serbest kalır; ayırma motorları ve hava
+                    // kuvvetleri FreeStageStep'te (her fizik adımında).
+                    for (int k = 0; k < 3; ++k) s->rigidBody->velocity[k] = e.rigidBody->velocity[k];
+                    v.freeStages.push_back(VehicleDynamics::ReleaseStage(st, index, v.state));
+                    continue;
+                }
                 const double sn = std::hypot(st.side[0], st.side[1]);
                 const double ox = sn > 0.0 ? st.side[0] / sn : 0.0, oz = sn > 0.0 ? st.side[1] / sn : 0.0;
                 for (int k = 0; k < 3; ++k)
                     s->rigidBody->velocity[k] = e.rigidBody->velocity[k] - R[k * 3 + 1] * 0.5 + (R[k * 3] * ox + R[k * 3 + 2] * oz) * 0.5;
             }
+        }
+
+        // ---- Ayrılmış katların çarpışması (Physics/CapsuleContact.h) ----------------------------------------------------
+        // Gövdeler: araç (kendi kapsülleri + bağlı katlar; kütle merkezi varlığın kökeni, eylemsizlik VehicleDynamics::Inertia)
+        // ve her serbest kat (kendi kapsülleri; merkez katın merkezi, eylemsizlik FreeStageInertia). Dönme hızları gövde
+        // ekseninde saklanır; darbe dünya ekseninde hesaplanıp geri çevrilir.
+        void StageHull(const StageSpec& st, std::vector<HullCapsule>& out)
+        {
+            out = st.hull;
+            if (out.empty() && st.bodyDiameter > 0.0 && st.bodyLength > 0.0)
+                out.push_back(HullCapsule{ -0.5 * st.bodyLength, 0.5 * st.bodyLength, 0.5 * st.bodyDiameter, 0.0, 0.0 });
+        }
+
+        // Gövde eksenindeki kapsülü dünyaya: merkez c (gövde ekseninde kayma o), dönüş R.
+        CapsuleContact::Capsule ToWorld(const HullCapsule& h, const double o[3], const Geometry::DVec3& origin, const double R[9])
+        {
+            CapsuleContact::Capsule c;
+            c.radius = h.radius;
+            const double r = std::min(h.radius, 0.5 * std::fabs(h.y1 - h.y0));
+            const double ya = std::min(h.y0, h.y1) + r, yb = std::max(h.y0, h.y1) - r;   // eksen uçları (yarıküreler içeride)
+            const double pa[3] = { o[0] + h.x, o[1] + ya, o[2] + h.z }, pb[3] = { o[0] + h.x, o[1] + yb, o[2] + h.z };
+            const double base[3] = { origin.x, origin.y, origin.z };
+            for (int k = 0; k < 3; ++k)
+            {
+                c.a[k] = base[k] + R[k * 3] * pa[0] + R[k * 3 + 1] * pa[1] + R[k * 3 + 2] * pa[2];
+                c.b[k] = base[k] + R[k * 3] * pb[0] + R[k * 3 + 1] * pb[1] + R[k * 3 + 2] * pb[2];
+            }
+            return c;
+        }
+
+        struct HullBody
+        {
+            Entity* entity = nullptr;
+            FreeStageState* free = nullptr;   // nullptr: aracın kendisi
+            double R[9];
+            double inertia[3];
+            double inverseBody[9];            // serbest kat: tam ters tensör (gövde ekseni)
+            std::vector<CapsuleContact::Capsule> capsules;
+            CapsuleContact::Body body;
+        };
+
+        void StageContacts(Scene& scene, Entity& e)
+        {
+            VehicleComponent& v = *e.vehicle;
+            if (v.freeStages.empty() || !e.rigidBody) return;
+            std::vector<HullBody> bodies;
+            {
+                HullBody hb;
+                hb.entity = &e;
+                VehicleDynamics::BodyToWorld(v.state, hb.R);
+                VehicleDynamics::Inertia(v.spec, v.state, hb.inertia);
+                const double zero[3] = { 0, 0, 0 };
+                for (const HullCapsule& h : v.spec.hull) hb.capsules.push_back(ToWorld(h, zero, e.transform.position, hb.R));
+                std::vector<HullCapsule> hull;
+                for (size_t i = v.state.firstAttached; i < v.spec.stages.size(); ++i)
+                {
+                    const StageSpec& st = v.spec.stages[i];
+                    StageHull(st, hull);
+                    const double o[3] = { st.side[0], -st.offset, st.side[1] };
+                    for (const HullCapsule& h : hull) hb.capsules.push_back(ToWorld(h, o, e.transform.position, hb.R));
+                }
+                bodies.push_back(std::move(hb));
+            }
+            for (FreeStageState& fs : v.freeStages)
+            {
+                const StageSpec& st = v.spec.stages[fs.stage];
+                Entity* s = FindNamed(scene, st.entity);
+                if (!s || !s->active || !s->rigidBody) continue;
+                HullBody hb;
+                hb.entity = s;
+                hb.free = &fs;
+                VehicleState tmp;
+                for (int k = 0; k < 4; ++k) tmp.q[k] = fs.q[k];
+                VehicleDynamics::BodyToWorld(tmp, hb.R);
+                double Ib[9];
+                VehicleDynamics::FreeStageInertiaTensor(st, s->rigidBody->mass, Ib, hb.inverseBody);
+                std::vector<HullCapsule> hull;
+                StageHull(st, hull);
+                const double zero[3] = { 0, 0, 0 };
+                for (const HullCapsule& h : hull) hb.capsules.push_back(ToWorld(h, zero, s->transform.position, hb.R));
+                if (!hb.capsules.empty()) bodies.push_back(std::move(hb));
+            }
+            for (HullBody& b : bodies)
+            {
+                const RigidBodyComponent& rb = *b.entity->rigidBody;
+                const double omega[3] = { b.free ? b.free->omega[0] : v.state.omega[0], b.free ? b.free->omega[1] : v.state.omega[1],
+                    b.free ? b.free->omega[2] : v.state.omega[2] };
+                const Geometry::DVec3& p = b.entity->transform.position;
+                b.body.x[0] = p.x; b.body.x[1] = p.y; b.body.x[2] = p.z;
+                for (int k = 0; k < 3; ++k)
+                {
+                    b.body.v[k] = rb.velocity[k];
+                    b.body.w[k] = b.R[k * 3] * omega[0] + b.R[k * 3 + 1] * omega[1] + b.R[k * 3 + 2] * omega[2];
+                }
+                b.body.invMass = rb.mass > 0.0 && !rb.kinematic ? 1.0 / rb.mass : 0.0;
+                if (b.body.invMass > 0.0)
+                {
+                    if (b.free) CapsuleContact::WorldInverseInertiaTensor(b.R, b.inverseBody, b.body.invInertia);
+                    else CapsuleContact::WorldInverseInertia(b.R, b.inertia, b.body.invInertia);
+                }
+            }
+            const double restitution = std::clamp(scene.environment.restitution, 0.0, 1.0);
+            constexpr double Friction = 0.3, Slop = 0.005;   // μ (metal–metal, kuru), sızma toleransı (m)
+            for (size_t i = 0; i < bodies.size(); ++i)
+                for (size_t j = i + 1; j < bodies.size(); ++j)
+                {
+                    HullBody& a = bodies[i];
+                    HullBody& b = bodies[j];
+                    if (a.body.invMass == 0.0 && b.body.invMass == 0.0) continue;
+                    bool touching = false;
+                    for (const auto& ca : a.capsules)
+                        for (const auto& cb : b.capsules)
+                        {
+                            const CapsuleContact::Contact c = CapsuleContact::Test(ca, cb);
+                            if (!c.hit) continue;
+                            touching = true;
+                            // Ayrılırken iç içe olan kat (araçla çifti) bir kez ayrılana dek denenmez.
+                            if (a.free == nullptr && !b.free->clearOfParent) continue;
+                            const double jn = CapsuleContact::ResolveImpulse(a.body, b.body, c, restitution, Friction);
+                            double da[3], db[3];
+                            CapsuleContact::SeparationShift(a.body, b.body, c, Slop, da, db);
+                            for (int k = 0; k < 3; ++k) { a.body.x[k] += da[k]; b.body.x[k] += db[k]; }
+                            for (HullBody* hb : { &a, &b })
+                            {
+                                const double* d = hb == &a ? da : db;
+                                Geometry::DVec3& pos = hb->entity->transform.position;
+                                pos.x += d[0]; pos.y += d[1]; pos.z += d[2];
+                                if (hb->free)
+                                {
+                                    ++hb->free->contacts;
+                                    hb->free->contactImpulse = std::max(hb->free->contactImpulse, jn);
+                                }
+                            }
+                        }
+                    if (a.free == nullptr && !touching) b.free->clearOfParent = true;
+                }
+            // Hızları geri yaz (açısal: dünya → gövde, ωᵦ = Rᵀ ω).
+            for (HullBody& b : bodies)
+            {
+                if (b.body.invMass == 0.0) continue;
+                for (int k = 0; k < 3; ++k) b.entity->rigidBody->velocity[k] = b.body.v[k];
+                double* omega = b.free ? b.free->omega : v.state.omega;
+                for (int k = 0; k < 3; ++k) omega[k] = b.R[k] * b.body.w[0] + b.R[3 + k] * b.body.w[1] + b.R[6 + k] * b.body.w[2];
+            }
+            // Araç gövdesi kaydıysa bağlı katları yeniden konumla.
+            PlaceStages(scene, e, bodies.front().R);
         }
 
         void SeparateStage(Scene& scene, Entity& e)
@@ -170,9 +348,11 @@ namespace Nebula::VehicleController
             if (pilot && pilot->vehicle == e.id) RendezvousTranslate(v, *pilot, R, VehicleDynamics::TotalMass(v.spec, v.state), cmd);
             if (v.fineControl) for (float& t : cmd.translate) t *= float(FineTranslateFraction);
             const bool ownFuel = v.state.fuel > 0.0;
-            const double tt = ownFuel ? v.spec.translateThrust : 0.0;
+            double tt[3];
+            VehicleDynamics::TranslateThrustAxes(v.spec, tt);
+            if (!ownFuel) tt[0] = tt[1] = tt[2] = 0.0;
             const double main = std::clamp(double(cmd.throttle), 0.0, 1.0) * VehicleDynamics::EngineThrust(v.spec, v.state);
-            const double fb[3] = { cmd.translate[0] * tt, main + cmd.translate[1] * tt, cmd.translate[2] * tt };
+            const double fb[3] = { cmd.translate[0] * tt[0], main + cmd.translate[1] * tt[1], cmd.translate[2] * tt[2] };
             for (int i = 0; i < 3; ++i)
             {
                 const double f = R[i * 3] * fb[0] + R[i * 3 + 1] * fb[1] + R[i * 3 + 2] * fb[2];
@@ -415,7 +595,12 @@ namespace Nebula::VehicleController
         {
             if (!e.active || !e.vehicle) continue;
             Initialize(e);
-            for (double& f : e.vehicle->appliedForce) f = 0.0;   // GameplaySystem::PrePhysics dış kuvvetleri sıfırladı
+            BindRcs(scene, e);
+            // GameplaySystem::PrePhysics dış kuvvetleri sıfırladı: aracın ve ayrılmış katlarının defteri de sıfırlanır (yoksa
+            // sabit kuvvet f − f = 0 olur: ayırma motoru itkisi ve katın hava kuvveti ilk kareden sonra kaybolurdu).
+            for (double& f : e.vehicle->appliedForce) f = 0.0;
+            for (FreeStageState& fs : e.vehicle->freeStages)
+                for (double& f : fs.applied) f = 0.0;
             any = any || e.vehicle->holdLvlh;
         }
         if (!any) return;
@@ -464,6 +649,17 @@ namespace Nebula::VehicleController
             const double mass = VehicleDynamics::TotalMass(v.spec, v.state);
             const bool assisted = pilot && pilot->vehicle == e.id;
 
+            // Hareketli eklentiler (güneş paneli kanatları): adımın ortasındaki eylemsizlik, türevi ve göreli momentum.
+            {
+                Appendages::MassProperties mp;
+                if (Appendages::BodyProperties(scene, e.name, time + 0.5 * h, mp))
+                {
+                    v.state.appendageMass = mp.mass;
+                    for (int k = 0; k < 9; ++k) { v.state.appendageInertia[k] = mp.inertia[k]; v.state.appendageInertiaRate[k] = mp.inertiaRate[k]; }
+                    for (int k = 0; k < 3; ++k) { v.state.appendageMomentum[k] = mp.momentum[k]; v.state.appendageMomentumRate[k] = mp.momentumRate[k]; }
+                }
+                else v.state.appendageMass = 0.0;
+            }
             if (assisted) RendezvousTranslate(v, *pilot, R, mass, cmd);
             if (v.fineControl) for (float& t : cmd.translate) t *= float(FineTranslateFraction);   // hassas öteleme (ortalama itki)
 
@@ -473,7 +669,8 @@ namespace Nebula::VehicleController
             AttitudeControlInput in;
             for (int k = 0; k < 9; ++k) in.bodyToWorld[k] = R[k];
             VehicleDynamics::Inertia(v.spec, v.state, in.inertia);
-            for (int k = 0; k < 3; ++k) { in.omega[k] = v.state.omega[k]; in.maxTorque[k] = VehicleDynamics::ControlTorque(v.spec, v.state); }
+            VehicleDynamics::ControlTorqueAxes(v.spec, v.state, in.maxTorque, v.air.valid ? v.air.pressure : 0.0);
+            for (int k = 0; k < 3; ++k) in.omega[k] = v.state.omega[k];
             in.axis[0] = 0.0; in.axis[1] = 1.0; in.axis[2] = 0.0;
             in.maxRate = v.spec.maxRate;
             if (cmd.HasRotate())
@@ -521,6 +718,35 @@ namespace Nebula::VehicleController
             e.transform.rotationDeg = EulerZYX(Rn);
             PlaceStages(scene, e, Rn);
         }
+        // Ayrılmış katların serbest uçuşu: kuvvet rijit cismin dış kuvvetine (öncekinin yerine), yönelim Transform'a.
+        for (Entity& e : scene.Entities())
+        {
+            if (!e.active || !e.vehicle) continue;
+            for (FreeStageState& fs : e.vehicle->freeStages)
+            {
+                const StageSpec& st = e.vehicle->spec.stages[fs.stage];
+                Entity* s = FindNamed(scene, st.entity);
+                if (!s || !s->rigidBody || !s->active) continue;
+                const AirData air = Aerodynamics::Air(scene, *s, time);
+                double f[3];
+                VehicleDynamics::FreeStageStep(st, fs, s->rigidBody->mass, air.airVelocity, air.valid ? air.density : 0.0, h, f);
+                for (int k = 0; k < 3; ++k)
+                {
+                    s->rigidBody->externalForce[k] += f[k] - fs.applied[k];
+                    fs.applied[k] = f[k];
+                }
+                VehicleState tmp;
+                for (int k = 0; k < 4; ++k) tmp.q[k] = fs.q[k];
+                double Rs[9];
+                VehicleDynamics::BodyToWorld(tmp, Rs);
+                s->transform.rotationDeg = EulerZYX(Rs);
+            }
+        }
+        // Ayrılmış katlar ile araç arasındaki temaslar (kapsül gövdeler, dönmeli darbe).
+        for (Entity& e : scene.Entities())
+            if (e.active && e.vehicle && !e.vehicle->freeStages.empty()) StageContacts(scene, e);
+        // Görsel efektler (duman, ayırma motorları): fiziği etkilemez.
+        ExhaustEffects::Step(scene, time + h, h);
         // Kapı teması, ardından bağlı araçlar taşıyıcının bu adımdaki durumunu izler.
         PortContacts(scene, pilot);
         for (Entity& e : scene.Entities())
@@ -585,15 +811,47 @@ namespace Nebula::VehicleController
             {
                 const bool burning = i >= v.state.firstAttached && i <= last && v.state.stageFuel[i] > 0.0 && v.spec.stages[i].thrust > 0.0;
                 Thrusters::SetGroupLevel(scene, v.spec.stages[i].entity, 1, burning ? v.state.throttle : 0.0f);
+                // Yönlendirilebilir motorların alevleri: katın j. alevi j. motorun lülesinde, egzoz motor açısıyla döner.
+                const StageSpec& st = v.spec.stages[i];
+                if (st.engines.empty()) continue;
+                size_t j = 0;
+                for (Entity& f : scene.Entities())
+                {
+                    if (!f.thruster || f.thruster->group != 1 || f.thruster->vehicle != st.entity) continue;
+                    if (j >= st.engines.size()) break;
+                    const EngineMount& em = st.engines[j];
+                    Actuators::GimbalEngine g;
+                    const std::vector<double>& ang = i < static_cast<int>(v.state.gimbal.size()) ? v.state.gimbal[i] : std::vector<double>{};
+                    double d[3];
+                    Actuators::GimbalDirection(g, 2 * j < ang.size() ? ang[2 * j] : 0.0, 2 * j + 1 < ang.size() ? ang[2 * j + 1] : 0.0, d);
+                    for (int k = 0; k < 3; ++k)
+                    {
+                        f.thruster->direction[k] = float(-d[k]);
+                        f.thruster->mount[k] = float(em.position[k] - d[k] * em.exitDistance);
+                    }
+                    ++j;
+                }
             }
         }
-        const double t[3] = { v.state.translate[0], v.state.translate[1], v.state.translate[2] };
-        const double r[3] = { v.state.rotate[0], v.state.rotate[1], v.state.rotate[2] };
-        Thrusters::Select(scene, e.name, t, r);
+        if (v.rcsBound && !v.rcsEntities.empty())
+        {
+            // Alevler dinamiğin son adımda uyguladığı düzeylerle yanar (aynı iticiler).
+            for (size_t i = 0; i < v.rcsEntities.size(); ++i)
+                if (Entity* t = scene.Find(v.rcsEntities[i]); t && t->thruster)
+                    t->thruster->level = i < v.state.rcsLevels.size() ? v.state.rcsLevels[i] : 0.0f;
+        }
+        else
+        {
+            const double t[3] = { v.state.translate[0], v.state.translate[1], v.state.translate[2] };
+            const double r[3] = { v.state.rotate[0], v.state.rotate[1], v.state.rotate[2] };
+            Thrusters::Select(scene, e.name, t, r);
+        }
         if (pilot && pilot->vehicle == e.id)
         {
             const double mass = VehicleDynamics::TotalMass(v.spec, v.state);
-            pilot->limits.rcsAccel = v.spec.translateThrust / mass;
+            double tt[3];
+            VehicleDynamics::TranslateThrustAxes(v.spec, tt);
+            pilot->limits.rcsAccel = std::min({ tt[0], tt[1], tt[2] }) / mass;
             pilot->limits.mainAccel = VehicleDynamics::MainAccel(v.spec, v.state);
             pilot->limits.deltaV = infiniteFuel ? 0.0 : std::max(VehicleDynamics::DeltaV(v.spec, v.state), 1e-3);
             pilot->limits.maxRate = v.spec.maxRate;
@@ -618,7 +876,9 @@ namespace Nebula::VehicleController
             o.fuelFraction = start > 0.0 ? o.fuel / start : 0.0;
             o.deltaV = VehicleDynamics::DeltaV(v.spec, v.state);
             o.mainAccel = VehicleDynamics::MainAccel(v.spec, v.state);
-            o.rcsAccel = v.spec.translateThrust / o.mass;
+            double tt[3];
+            VehicleDynamics::TranslateThrustAxes(v.spec, tt);
+            o.rcsAccel = std::min({ tt[0], tt[1], tt[2] }) / o.mass;
             o.throttle = v.state.throttle;
             o.stagesAttached = static_cast<int>(v.spec.stages.size()) - v.state.firstAttached;
             o.fineControl = v.fineControl;
@@ -632,6 +892,7 @@ namespace Nebula::VehicleController
                 const StageSpec& st = v.spec.stages[first];
                 o.boosterAttached = st.parallel && st.thrust > 0.0;
                 o.inertStageNext = st.thrust <= 0.0;
+                o.inertStageTime = st.jettisonTime;
                 for (int i = first; i < static_cast<int>(v.spec.stages.size()) && v.spec.stages[i].parallel; ++i)
                     if (v.spec.stages[i].thrust > 0.0) o.boosterFuel += v.state.stageFuel[i];
             }
@@ -655,6 +916,7 @@ namespace Nebula::VehicleController
             o.hasOrbit = orb.valid;
             o.altitude = orb.altitude; o.periapsisAltitude = orb.periapsisAltitude; o.apoapsisAltitude = orb.apoapsisAltitude;
             o.eccentricity = orb.eccentricity; o.inclinationDeg = orb.inclinationDeg;
+            for (int k = 0; k < 3; ++k) o.localUp[k] = orb.up[k];
             o.planPhase = static_cast<int>(pilot->Plan().phase);
             for (int k = 0; k < 3; ++k) o.planDv[k] = pilot->Plan().dv[k];
             const RendezvousStatus& rv = pilot->Rendezvous();

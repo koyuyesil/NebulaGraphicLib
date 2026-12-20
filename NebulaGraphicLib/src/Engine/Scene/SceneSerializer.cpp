@@ -192,6 +192,7 @@ namespace Nebula
               << Number(v.radius) << " " << Number(v.height) << " " << Number(v.translateThrust) << " " << Number(v.maxTorque) << " "
               << Number(v.maxRate) << " " << Number(v.rcsThruster) << " " << Number(v.rcsIsp) << " " << (v.autoStage ? 1 : 0) << "\n";
             for (const StageSpec& st : v.stages)
+            {
                 o << "  stage " << Quote(st.entity) << " " << Number(st.dryMass) << " " << Number(st.fuel) << " " << Number(st.thrust)
                   << " " << Number(st.isp) << " " << Number(st.offset) << " " << Number(st.length)
                   << ((st.seaLevelThrust != 0.0 || st.parallel || st.withNext || st.side[0] != 0.0 || st.side[1] != 0.0 || st.controlTorque != 0.0 || st.thrustEnd != 0.0)
@@ -199,6 +200,25 @@ namespace Nebula
                                 + Number(st.side[0]) + " " + Number(st.side[1]) + " " + Number(st.controlTorque) + " " + Number(st.thrustEnd)
                           : std::string())
                   << "\n";
+                if (VehicleDynamics::HasFreeFlight(st))
+                    o << "  stagesep " << Number(st.sepThrust) << " " << Number(st.sepDuration) << " " << Number(st.sepTilt) << " "
+                      << Number(st.sepPoint) << " " << Number(st.sepArm) << " " << Number(st.bodyLength) << " "
+                      << Number(st.bodyDiameter) << " " << Number(st.noseLength) << " " << Number(st.axialCd) << " "
+                      << Number(st.crossflowCd) << "\n";
+                if (st.inertia[0] > 0.0)
+                    o << "  stageinertia " << Number(st.inertia[0]) << " " << Number(st.inertia[1]) << " " << Number(st.inertia[2]) << " "
+                      << Number(st.inertia[3]) << " " << Number(st.inertia[4]) << " " << Number(st.inertia[5]) << "\n";
+                if (st.jettisonTime > 0.0) o << "  stagejettison " << Number(st.jettisonTime) << "\n";
+                for (const HullCapsule& c : st.hull)
+                    o << "  stagehull " << Number(c.y0) << " " << Number(c.y1) << " " << Number(c.radius) << " " << Number(c.x) << " "
+                      << Number(c.z) << "\n";
+                for (const EngineMount& m : st.engines)
+                    o << "  stageengine " << Number(m.position[0]) << " " << Number(m.position[1]) << " " << Number(m.position[2]) << " "
+                      << Number(m.maxAngle[0]) << " " << Number(m.maxAngle[1]) << " " << Number(m.maxRate) << " " << Number(m.exitDistance) << "\n";
+            }
+            for (const HullCapsule& c : v.hull)
+                o << "  hull " << Number(c.y0) << " " << Number(c.y1) << " " << Number(c.radius) << " " << Number(c.x) << " "
+                  << Number(c.z) << "\n";
             if (v.dragArea > 0.0) o << "  aero " << Number(v.dragArea) << "\n";
             if (const auto& a = e.vehicle->ascent)
                 o << "  ascent " << Number(a->perigeeAltitude) << " " << Number(a->apogeeAltitude) << " " << Number(a->cutoffAltitude) << " "
@@ -216,6 +236,15 @@ namespace Nebula
                   << Number(p->correctionTime) << " " << Number(p->separationLead) << " " << Number(p->raiseLead) << " "
                   << Number(p->raiseThresholdDeg) << " " << Number(p->leadTime) << "\n";
             if (e.vehicle->holdLvlh) o << "  attitudehold lvlh\n";
+            if (!e.vehicle->hudLeft.empty() || !e.vehicle->hudRight.empty())
+            {
+                auto list = [](const std::vector<std::string>& v) {
+                    std::string s;
+                    for (const std::string& x : v) s += (s.empty() ? "" : ",") + x;
+                    return s.empty() ? std::string("-") : s;
+                };
+                o << "  hud left " << list(e.vehicle->hudLeft) << " right " << list(e.vehicle->hudRight) << "\n";
+            }
         }
         if (e.dockingPort)
         {
@@ -232,7 +261,44 @@ namespace Nebula
             for (float x : th.direction) o << " " << Number(x);
             o << " " << Number(th.radius) << " " << Number(th.length) << " " << Number(th.minLength) << " " << th.group;
             for (float x : th.pivot) o << " " << Number(x);
+            if (th.smoke > 0.0f) o << " " << Number(th.smoke);
             o << "\n";
+            if (th.thrust > 0.0f || th.reactionTorque != 0.0f)
+                o << "  thrusterforce " << Number(th.thrust) << " " << Number(th.reactionTorque) << "\n";
+            if (th.plume.enabled)
+            {
+                const ThrusterComponent::Plume& pl = th.plume;
+                o << "  thrusterplume " << Number(pl.chamberPressure) << " " << Number(pl.areaRatio) << " " << Number(pl.gamma) << " "
+                  << Number(pl.luminance);
+                for (float x : pl.color) o << " " << Number(x);
+                o << " " << Number(pl.opticalDepth) << " " << Number(pl.diamonds);
+                for (float x : pl.diamondColor) o << " " << Number(x);
+                o << "\n";
+            }
+        }
+        if (e.appendage)
+        {
+            const AppendageComponent& a = *e.appendage;
+            o << "  appendage " << Quote(a.parent);
+            for (float x : a.pivot) o << " " << Number(x);
+            for (float x : a.mountDeg) o << " " << Number(x);
+            for (float x : a.axis) o << " " << Number(x);
+            o << " " << Number(a.stowedDeg) << " " << Number(a.deployedDeg) << " " << Number(a.deployStart) << " "
+              << Number(a.deployDuration) << "\n";
+            if (a.trackSun)
+            {
+                o << "  appendagetrack";
+                for (float x : a.trackAxis) o << " " << Number(x);
+                for (float x : a.normal) o << " " << Number(x);
+                o << " " << Number(a.trackRateDeg) << "\n";
+            }
+            if (a.mass > 0.0)
+            {
+                o << "  appendagemass " << Number(a.mass);
+                for (float x : a.com) o << " " << Number(x);
+                for (float x : a.inertia) o << " " << Number(x);
+                o << "\n";
+            }
         }
         if (e.playerController)
         {
@@ -278,6 +344,7 @@ namespace Nebula
         if (!env.starBackground.empty())
             o << "  skybackground " << QuoteText(env.starBackground) << " " << Number(env.starBackgroundNcpMag) << "\n";
         if (env.autoExposure) o << "  autoExposure " << Number(env.exposureKey) << "\n";
+        if (env.sunIlluminanceLux > 0.0f) o << "  sunIlluminance " << Number(env.sunIlluminanceLux) << "\n";
         if (env.exposureCenterWeighted || env.exposureLowPercent != 0.0f || env.exposureHighPercent != 1.0f)
             o << "  exposureMetering " << (env.exposureCenterWeighted ? 1 : 0) << " " << Number(env.exposureCenterSigma) << " "
               << Number(env.exposureLowPercent) << " " << Number(env.exposureHighPercent) << "\n";
@@ -517,6 +584,34 @@ namespace Nebula
             }
             if (ok) e.vehicle->spec.stages.push_back(st);
         }
+        else if (key == "stagesep" && e.vehicle && !e.vehicle->spec.stages.empty())
+        {
+            // Son katın ayrılma ve serbest uçuş değerleri (VehicleDynamics.h StageSpec).
+            StageSpec& st = e.vehicle->spec.stages.back();
+            ok = static_cast<bool>(in >> st.sepThrust >> st.sepDuration >> st.sepTilt >> st.sepPoint >> st.sepArm >> st.bodyLength
+                >> st.bodyDiameter >> st.noseLength >> st.axialCd >> st.crossflowCd);
+        }
+        else if (key == "stageinertia" && e.vehicle && !e.vehicle->spec.stages.empty())
+        {
+            double* t = e.vehicle->spec.stages.back().inertia;
+            ok = static_cast<bool>(in >> t[0] >> t[1] >> t[2] >> t[3] >> t[4] >> t[5]);
+        }
+        else if (key == "stagejettison" && e.vehicle && !e.vehicle->spec.stages.empty())
+            ok = static_cast<bool>(in >> e.vehicle->spec.stages.back().jettisonTime);
+        else if ((key == "stagehull" && e.vehicle && !e.vehicle->spec.stages.empty()) || (key == "hull" && e.vehicle))
+        {
+            HullCapsule c;
+            ok = static_cast<bool>(in >> c.y0 >> c.y1 >> c.radius);
+            if (ok && !(in >> c.x >> c.z)) c.x = c.z = 0.0;
+            if (ok) (key == "hull" ? e.vehicle->spec.hull : e.vehicle->spec.stages.back().hull).push_back(c);
+        }
+        else if (key == "stageengine" && e.vehicle && !e.vehicle->spec.stages.empty())
+        {
+            EngineMount m;
+            ok = static_cast<bool>(in >> m.position[0] >> m.position[1] >> m.position[2] >> m.maxAngle[0] >> m.maxAngle[1] >> m.maxRate
+                >> m.exitDistance);
+            if (ok) e.vehicle->spec.stages.back().engines.push_back(m);
+        }
         else if (key == "aero" && e.vehicle)
         {
             ok = static_cast<bool>(in >> e.vehicle->spec.dragArea);
@@ -561,6 +656,27 @@ namespace Nebula
             ok = static_cast<bool>(in >> kind);
             e.vehicle->holdLvlh = kind == "lvlh";
         }
+        else if (key == "hud")
+        {
+            // hud left a,b right c,d   ("-": boş)
+            std::string side, names;
+            ok = e.vehicle.has_value();
+            while (ok && in >> side >> names)
+            {
+                std::vector<std::string>* target = side == "left" ? &e.vehicle->hudLeft : (side == "right" ? &e.vehicle->hudRight : nullptr);
+                if (!target) { ok = false; break; }
+                target->clear();
+                size_t start = 0;
+                while (names != "-" && start <= names.size())
+                {
+                    const size_t comma = names.find(',', start);
+                    const std::string item = names.substr(start, comma == std::string::npos ? std::string::npos : comma - start);
+                    if (!item.empty()) target->push_back(item);
+                    if (comma == std::string::npos) break;
+                    start = comma + 1;
+                }
+            }
+        }
         else if (key == "dockport")
         {
             DockingPortComponent d;
@@ -574,8 +690,55 @@ namespace Nebula
                 >> t.direction[1] >> t.direction[2] >> t.radius >> t.length >> t.minLength >> t.group);
             // Kütle merkezi sonradan eklendi: eski sahnelerde yoksa (0, 0, 0).
             float pv[3];
-            if (ok && in >> pv[0] >> pv[1] >> pv[2]) for (int k = 0; k < 3; ++k) t.pivot[k] = pv[k];
+            if (ok && in >> pv[0] >> pv[1] >> pv[2])
+            {
+                for (int k = 0; k < 3; ++k) t.pivot[k] = pv[k];
+                float smoke = 0.0f;
+                if (in >> smoke) t.smoke = smoke;   // isteğe bağlı: egzoz dumanı
+            }
             e.thruster = t;
+        }
+        else if (key == "appendage")
+        {
+            AppendageComponent a;
+            ok = ReadQuoted(in, a.parent) && static_cast<bool>(in >> a.pivot[0] >> a.pivot[1] >> a.pivot[2] >> a.mountDeg[0] >> a.mountDeg[1]
+                >> a.mountDeg[2] >> a.axis[0] >> a.axis[1]
+                >> a.axis[2] >> a.stowedDeg >> a.deployedDeg >> a.deployStart >> a.deployDuration);
+            if (ok) e.appendage = a;
+        }
+        else if (key == "appendagemass")
+        {
+            ok = e.appendage.has_value();
+            if (ok)
+            {
+                AppendageComponent& a = *e.appendage;
+                ok = static_cast<bool>(in >> a.mass >> a.com[0] >> a.com[1] >> a.com[2] >> a.inertia[0] >> a.inertia[1] >> a.inertia[2]);
+            }
+        }
+        else if (key == "appendagetrack")
+        {
+            ok = e.appendage.has_value();
+            if (ok)
+            {
+                AppendageComponent& a = *e.appendage;
+                ok = static_cast<bool>(in >> a.trackAxis[0] >> a.trackAxis[1] >> a.trackAxis[2] >> a.normal[0] >> a.normal[1] >> a.normal[2]
+                    >> a.trackRateDeg);
+                a.trackSun = ok;
+            }
+        }
+        else if (key == "thrusterforce")
+        {
+            float f = 0.0f, k = 0.0f;
+            ok = e.thruster.has_value() && static_cast<bool>(in >> f >> k);
+            if (ok) { e.thruster->thrust = f; e.thruster->reactionTorque = k; }
+        }
+        else if (key == "thrusterplume")
+        {
+            ThrusterComponent::Plume pl;
+            ok = e.thruster.has_value() && static_cast<bool>(in >> pl.chamberPressure >> pl.areaRatio >> pl.gamma >> pl.luminance
+                >> pl.color[0] >> pl.color[1] >> pl.color[2] >> pl.opticalDepth >> pl.diamonds
+                >> pl.diamondColor[0] >> pl.diamondColor[1] >> pl.diamondColor[2]);
+            if (ok) { pl.enabled = true; e.thruster->plume = pl; }
         }
         return ok;
     }
@@ -655,6 +818,7 @@ namespace Nebula
                     ok = ReadQuotedText(in, env.starBackground) && static_cast<bool>(in >> env.starBackgroundNcpMag);
                 }
                 else if (key == "autoExposure") { env.autoExposure = true; ok = static_cast<bool>(in >> env.exposureKey); }
+                else if (key == "sunIlluminance") ok = static_cast<bool>(in >> env.sunIlluminanceLux);
                 else if (key == "exposureMetering")
                 {
                     int center = 0;

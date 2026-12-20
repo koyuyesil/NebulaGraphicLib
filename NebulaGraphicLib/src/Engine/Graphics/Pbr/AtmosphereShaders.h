@@ -28,7 +28,7 @@
 //   A0 = merkez (çizim uzayı), w = açık (1)        A1 = (a ekvator, b kutup, üst sınır yarıçapı, H_R)
 //   A2 = (H_M, g, βM saçılma, βM sönüm)             A3 = βR (rgb)            A4 = kutup ekseni (birim, çizim uzayı)
 // Güneş yönü ve ışınımı: yüzeyde f[9], f[10]; gökyüzü geçişinde d[10], d[11].
-// Geçirgenlik tablosu: ATMO_LUT(uv) makrosuyla okunur (yüzeyde t9 / u_AtmoLut, gökyüzü geçişinde t2 / u_Tex2).
+// Geçirgenlik tablosu: ATMO_LUT(uv) makrosuyla okunur (yüzeyde t9 / u_AtmoLut, gökyüzü geçişinde t3 / u_Tex3).
 
 #include "../RenderCore/Resources.h"
 
@@ -223,7 +223,7 @@ VSOutput VSMain(uint id : SV_VertexID)
 }
 )hlsl";
             d.vertexSource = common;
-            d.fragmentOrPixelSource = common + "Texture2D AtmoLutTex : register(t2);\nSamplerState AtmoLutSampler : register(s0);\n"
+            d.fragmentOrPixelSource = common + "Texture2D AtmoLutTex : register(t3);\nSamplerState AtmoLutSampler : register(s0);\n"
                 "#define ATMO_LUT(uv) AtmoLutTex.SampleLevel(AtmoLutSampler, uv, 0).rgb\n" + AtmosphereLibrarySource() + R"hlsl(
 float4 PSMain(VSOutput input) : SV_TARGET
 {
@@ -256,9 +256,9 @@ void main()
 in vec2 v_UV;
 out vec4 FragColor;
 uniform vec4 u_Data[16];
-uniform sampler2D u_Tex2;
+uniform sampler2D u_Tex3;
 uniform sampler2D u_Tex0;
-#define ATMO_LUT(uv) textureLod(u_Tex2, uv, 0.0).rgb
+#define ATMO_LUT(uv) textureLod(u_Tex3, uv, 0.0).rgb
 )glsl" + AtmosphereLibrarySource() + R"glsl(
 void main()
 {

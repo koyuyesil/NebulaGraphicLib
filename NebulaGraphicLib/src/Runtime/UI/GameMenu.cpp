@@ -387,8 +387,37 @@ namespace NebulaApp
         ImGui::Checkbox("##msaa", &s.antialiasing);
         row("Parlama (bloom)");
         ImGui::Checkbox("##bloom", &s.bloom);
-        row("Pozlama");
-        ImGui::SliderFloat("##exposure", &s.exposure, 0.25f, 4.0f, "%.2f", ImGuiSliderFlags_Logarithmic);
+        row("Algılayıcı");
+        {
+            // Sahne bir kameraya ya da insan gözüne göre pozlanır (Graphics/PostProcess SensorModel).
+            int sensor = s.sensor == "eye" ? 1 : 0;
+            if (ImGui::Combo("##sensor", &sensor, "Kamera\0İnsan gözü\0")) s.sensor = sensor == 1 ? "eye" : "camera";
+        }
+        row("Ton eşleme");
+        {
+            const char* ids[] = { "agx", "pbrneutral", "aces", "reinhard" };
+            int tm = 0;
+            for (int i = 0; i < 4; ++i) if (s.toneMapper == ids[i]) tm = i;
+            if (ImGui::Combo("##tonemap", &tm, "AgX (film)\0Khronos PBR Neutral\0ACES\0Reinhard\0")) s.toneMapper = ids[tm];
+        }
+        row("Pozlama dengelemesi");
+        {
+            float ev = std::log2(std::max(s.exposure, 0.01f));
+            if (ImGui::SliderFloat("##exposure", &ev, -3.0f, 3.0f, "%+.1f EV")) s.exposure = std::exp2(ev);
+        }
+        row("Göz parlaması");
+        ImGui::Checkbox("##glare", &s.glare);
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("Ekranın gösteremediği parlaklığın (Güneş) gözdeki saçılımı (Spencer ve ark. 1995)");
+        row("Gerçek ölçek görüş açısı");
+        ImGui::Checkbox("##realscale", &s.realScaleFov);
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("Görüş açısı ekranın gözünüzde kapladığı açıya eşit olur: Güneş ve Ay gerçek boyunda görünür");
+        if (s.realScaleFov)
+        {
+            row("Ekrana uzaklık");
+            ImGui::SliderFloat("##eyedist", &s.eyeDistanceCm, 25.0f, 300.0f, "%.0f cm");
+            row("Ekran yüksekliği");
+            ImGui::SliderFloat("##screenh", &s.screenHeightCm, 0.0f, 150.0f, s.screenHeightCm > 0.0f ? "%.1f cm" : "ekrandan oku");
+        }
         row("FPS göster");
         ImGui::Checkbox("##fps", &s.showFps);
         section("Ses");

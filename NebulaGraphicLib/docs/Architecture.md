@@ -643,6 +643,46 @@ Engine/Orbital
 - Sırada: betik API v6, otonomi düğümleri, TCP köprüsü.
 
 **Fırlatma aracı ve otonom tırmanma (2026-12-18, Artemis II kalkış bölümü):**
+- `Engine/Physics/CapsuleContact`: kapsül–kapsül temas (Ericson §5.1.9) ve dönmeli rijit cisim darbesi (Mirtich 1996). Araç
+  `VehicleSpec::hull`, katlar `StageSpec::hull` kapsülleriyle; `VehicleController` her fizik adımında araç ile ayrılmış katları
+  ve katları birbiriyle çarpıştırır (ayrılırken iç içe olan çift, bir kez açılana dek denenmez).
+- `Runtime/Camera/RealScale`: ekranın fiziksel boyu ve göz uzaklığından gerçek ölçek görüş açısı (oyuncu ayarı, varsayılan
+  açık); oyuncuda Shift + tekerlek yakınlaştırma (görüş açısını ×1–×64 daraltır, orta tuş sıfırlar).
+- `Engine/Effects/RocketPlume` + `Engine/Graphics/Pbr/PlumeRenderer`: egzoz jeti. İtici bileşeninde `thrusterplume` (p₀, ε,
+  γ, ışıklılık, renk, optik kalınlık, Mach diski) varsa koni yerine ışın yürütmeli jet çizilir; `Thrusters::Update` dış
+  basıncı yazar, `PbrSceneRenderer` jet örneklerini kurar. Yeni karışım kipi `BlendMode::Premultiplied` (D3D11 ve OpenGL).
+- `Runtime/UI/HudDock`: göstergeler için sol/sağ kenar sütunları. `PilotHud` göstergeleri (ufuk, yorunge, konum,
+  eslestirme, kenetlenme) bağımsız; yerleşim `VehicleComponent::hudLeft/hudRight` (dosyada `hud left … right …`).
+- `Engine/Math/Geodesy.h`: WGS 84 sabitleri ve jeodezik dönüşüm; atmosfer verisi, pilot yardımı (irtifa, yerel düşey,
+  apsisler r − a) ve gök cismi işaretleri (irtifa, elipsoidin ufuk eğrisi) aynı tanımı kullanır (MatematikselModeller.md,
+  "Uzaklık ve yükseklik referansları").
+- Kat ayırma: `StageSpec::jettisonTime` her itkisiz kata ayrı atılma anı verir (kaplamalar T+3:13, LAS T+3:30);
+  `StageSpec::inertia` asal eksenleri gövdeyle çakışmayan serbest parçalar için tam tensör. Sahne anahtarları
+  `stagejettison`, `stageinertia`. Kalkış Orion'u `SLS_Orion_ESM.glb` (kanatlar katlı), kaplamalar `SLS_SAJ_1..3.glb`
+  (`tools/orion_launch_parts.py`).
+- `Engine/Vehicle/Appendages`: menteşeli eklentiler (`AppendageComponent`, sahne anahtarları `appendage`, `appendagetrack`):
+  ebeveyne bağlı kinematik zincir, açılma programı, Güneş izleme (SADM). Orion'un dört kanadı (kök + iki Z katlı panel,
+  `orion_kanat_kok.glb`, `orion_kanat_panel.glb`) Yörünge bölümünde T+18 dk'da açılır. Şaka konuğu: kırık panelli Soyuz
+  "PITIPITIPIW PIW PIW" (`tools/soyuz_pitipiw.py`), 250 m yanda, 0,15 m/s yavaş. Kütleli eklentiler (`appendagemass`
+  m cx cy cz Ixx Iyy Izz) araç dinamiğine katılır: `Appendages::BodyProperties` her fizik adımında eylemsizlik tensörünü,
+  türevini ve göreli açısal momentumu verir; `VehicleDynamics` tam tensörle çözer (açılırken gövde tepki torku alır).
+- Ay ışığı: `SceneEnvironment::moonAzimuthDeg/moonElevationDeg/moonIlluminanceRatio` (`CelestialFrame` doldurur),
+  `LightingSettings::moon*`; PBR kare sabitleri 32 (yön + bayrak) ve 33 (ışınım).
+- Bölüm bitişi: başarıda benzetim sürer, alt ortada sonuç ve "Sonraki bölüm (N)" düğmesi; 3 dk sonra kendiliğinden duraklar.
+  Sonraki bölüm kendi sahnesinden açılır, sonradan akan benzetimden etkilenmez.
+- Oyuncuda duraklat/devam: K ya da Pause, üst ortada düğme (`DrawPauseButton`); benzetim durur, kamera serbest.
+- Yakalama senaryosunda `"hud": true`: kare arayüz çizildikten sonra alınır (göstergelerin görsel doğrulaması).
+- `Engine/Physics/Actuators`: eyleyici kümesi — gövdede sabit noktadan kuvvet veren her şey (RCS nozulu, motor, drone
+  pervanesi; pervanede tepki torku κ). Kuvvet/tork toplamı, kütle akışı, eksen kapasitesi ve önbellekli denetim dağıtımı (NNLS).
+  `VehicleDynamics` aracın RCS'ini `spec.rcs` kümesinden türetir (yoksa soyut eksen modeli); `VehicleController` kümeyi sahnedeki
+  grup 0 iticilerinden kurar (`ThrusterComponent::thrust`, dosyada `thrusterforce`), alevler dinamiğin düzeyleriyle yanar.
+  Yönlendirilebilir motorlar (`GimbalEngine`): iki eksenli açı, tam kuvvet/tork, ağırlıklı sahte ters ile tork dağıtımı ve
+  denge açısı. `StageSpec::engines` (dosyada `stageengine`) kat motorlarını tanımlar; itki varken araç dönüşünü motorlar yapar,
+  alevler motorun açısıyla döner.
+  SAS ve buluşma kazançları eksen kapasitesinden (`ControlTorqueAxes`, `TranslateThrustAxes`).
+- `Runtime/Capture`: görsel test yakalaması (`NebulaPlayer --capture senaryo.json`): `CaptureSession` (ileri sarma, canlı adım,
+  pozlama oturması, PNG/PFM + telemetri JSON), `SkyTelemetry` (gözlem yeri/anı, gök cisimleri ve yıldızlar için az/yük ve piksel).
+  Senaryolar `tests/scenarios/`.
 - `Engine/Physics/StandardAtmosphere`: U.S. Standard Atmosphere 1976 ve `Aerodynamics::Air` (merkez cismin elipsoidine göre
   yükseklik, havaya göre hız, Mach, q). `AirData` (`Physics/AirData.h`) her fizik adımında `VehicleComponent::air`'e yazılır.
 - `VehicleDynamics`: paralel katlar (`parallel`: üstündeki katla birlikte yanar), birlikte ayrılma (`withNext`), yan konum
@@ -668,6 +708,10 @@ Engine/Orbital
 - `Engine/Assets/ImageryPyramid` + `SurfaceMaterial::imagery` (`imagery "klasör"`): kademeli gezegen görüntüsü. Her LOD öbeği
   kurulurken kendi çözünürlüğüne uyan paftalardan renk dokusu hazırlar (CPU), çizimde t6/t7 (öbek ve ebeveyn rengi).
   Dünya: `Assets/Earth/Paftalar` (Blue Marble Nisan 2004 z0–z5, KSC çevresi USGS NAIP z7–z12), üretici `tools/build_imagery_pyramid.py`.
+- `Engine/Effects`: `ParticleSystem` (sahnede `Scene::particles`, durumsuz parçacıklar: konum/yarıçap/optik kalınlık
+  zamanın kapalı fonksiyonu), `ExhaustEffects::Step` (fizik adımında: `ThrusterComponent::smoke` > 0 iticilerin izi ve jeti,
+  rampa bulutu, serbest katların ayırma motorları). Çizim `Engine/Graphics/Pbr/ParticleRenderer` (duman: alfa, uzaktan
+  yakına sıralı; parlama: toplamalı; her derinlik diliminde). Oynatıcıda F1 arayüzü gizler.
 - İçerik: `Editor/MissionPresets` (SLS Block 1, LC-39B, dönen Dünya çerçevesi), `Scripts/ArtemisII.cpp` (`ArtemisLaunch`:
   olay günlüğü, HUD, başarı). Test `artemis`: oyun fiziğiyle MECO'ya dek uçuş, NASA zaman çizelgesi ve ilk yörüngeyle.
 

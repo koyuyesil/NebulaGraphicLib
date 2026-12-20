@@ -13,6 +13,7 @@
 #include "../Vehicle/EntryTargeting.h"
 #include "../Vehicle/AscentGuidance.h"
 #include "../Vehicle/VehicleDynamics.h"
+#include "../Effects/ParticleSystem.h"
 
 #include <cstdint>
 #include <deque>
@@ -213,7 +214,7 @@ namespace Nebula
     struct AtmosphereComponent
     {
         double equatorialRadius = 6378137.0;   // m
-        double polarRadius = 6356752.3;        // m
+        double polarRadius = 6356752.314245;   // m (WGS 84: a (1 − f), 1/f = 298,257223563; Math/Geodesy.h)
         float height = 100000.0f;              // m: atmosferin üst sınırı (yoğunluk orada e⁻¹²)
         float rayleigh[3] = { 5.802e-6f, 13.558e-6f, 33.1e-6f };
         float rayleighHeight = 8000.0f;        // m
@@ -241,6 +242,9 @@ namespace Nebula
         // Yönelim tutma (pilotsuz araç, ör. kenetlenme hedefi): LVLH çerçevesine göre ilk yönelimi korur (dosyada
         // "attitudehold lvlh"). Çalışma durumu: LVLH'ye göre yönelim, kare başındaki referans ve dönme hızı.
         bool holdLvlh = false;
+        // Gösterge yerleşimi (Runtime/UI/HudDock; dosyada "hud left a,b right c,d"): ekranın sol ve sağ kenarına yukarıdan
+        // aşağı dizilecek göstergelerin adları. Boşsa arayüzün varsayılanı. Araç türüne göre seçilir (roket, drone, uçak).
+        std::vector<std::string> hudLeft, hudRight;
         bool holdCaptured = false;
         double holdBodyToLvlh[9] = { 1, 0, 0, 0, 1, 0, 0, 0, 1 };
         double holdReference[9] = { 1, 0, 0, 0, 1, 0, 0, 0, 1 };
@@ -259,6 +263,10 @@ namespace Nebula
         std::optional<ManeuverProgram> maneuvers;
         // Giriş koridoru hedeflemesi (EntryTargeting.h; dosyada "entryprogram …"): sahne başında açılır.
         std::optional<EntryProgram> entry;
+        std::vector<FreeStageState> freeStages;  // ayrılmış, serbest uçuştaki katlar (VehicleDynamics::FreeStageStep)
+        // RCS eyleyicilerinin itici varlıkları (spec.rcs sırası; VehicleController sahne başında kurar).
+        std::vector<EntityId> rcsEntities;
+        bool rcsBound = false;
         bool fineControl = false;                // elle kumanda hassas kipte (dönme hızı ve öteleme ölçeği küçük)                   // ayrılınca kapılar ~0,3 m açılana dek yeniden yakalama yok
     };
 
@@ -283,6 +291,38 @@ namespace Nebula
     // İtici (motor ya da tepki denetim iticisi) alevi: bu varlığın mesh'i (koni, tepe +Y) `vehicle` adlı aracın gövdesine
     // bağlanır; ağız gövdede `mount`, egzoz yönü `direction` (gövde ekseni). Düzey 0…1: grup 0 (RCS) Vehicle/Thrusters
     // seçicisinden, diğer gruplar doğrudan ayarlanır. Yalnız görseldir; itkinin kendisini araç dinamiği uygular.
+    // Menteşeli eklenti (Vehicle/Appendages): ebeveyn varlığa (ad) bağlı, kinematik sürülen parça: güneş paneli kanadı, anten,
+    // kol, kapak. Varlığın kökeni menteşe noktasıdır. Dönüş: ebeveyn · bağlantı · Rot(axis, açı) · Rot(trackAxis, izleme açısı); konum:
+    // ebeveyn + ebeveyn dönüşü · pivot. Zincir kurulabilir (ebeveyn başka bir eklenti). Kütle (mass > 0) aracınkine
+    // dahildir; açılırken eylemsizliğin değişimi ve gövdeye tepki torku araç dinamiğinde hesaplanır (Appendages::BodyProperties).
+    struct AppendageComponent
+    {
+        std::string parent;
+        float pivot[3] = { 0.0f, 0.0f, 0.0f };     // ebeveyn gövde ekseninde (m)
+        float mountDeg[3] = { 0.0f, 0.0f, 0.0f };  // bağlantı çerçevesi (ebeveyne göre sabit Euler, Transform ile aynı sıra)
+        float axis[3] = { 0.0f, 0.0f, 1.0f };      // menteşe ekseni (bağlantı çerçevesinde, birim)
+        float stowedDeg = 0.0f, deployedDeg = 0.0f;
+        double deployStart = -1.0;                 // s (sahne zamanı): açılma başlangıcı; < 0 katlı kalır
+        double deployDuration = 0.0;               // s
+        // Güneş izleme (güneş paneli döndürme mekanizması, SADM): açılma bitince parça trackAxis (menteşeden sonraki
+        // eksen) çevresinde, normal'i Güneş'e en yakın olacak açıya trackRateDeg (°/s) hızla döner.
+        bool trackSun = false;
+        float trackAxis[3] = { 1.0f, 0.0f, 0.0f };
+        float normal[3] = { 0.0f, 1.0f, 0.0f };
+        float trackRateDeg = 0.0f;
+        // Kütle özellikleri (araç dinamiği; Vehicle/Appendages::BodyProperties): kütle (kg, aracın kuru kütlesine dahil),
+        // kütle merkezi (parça çerçevesinde, m) ve orada asal eylemsizlik (parça eksenlerinde, kg·m²). Kütle 0 ise parça
+        // dinamiğe katılmaz.
+        double mass = 0.0;
+        float com[3] = { 0.0f, 0.0f, 0.0f };
+        float inertia[3] = { 0.0f, 0.0f, 0.0f };
+        // Durum (kaydedilmez)
+        float angleDeg = 0.0f, trackDeg = 0.0f;
+        float trackSpeedDeg = 0.0f;    // son izleme hızı (°/s)
+        double trackTime = 0.0;        // trackDeg'in ait olduğu an
+        bool initialized = false;
+    };
+
     struct ThrusterComponent
     {
         std::string vehicle;
@@ -294,7 +334,29 @@ namespace Nebula
         float length = 0.5f;        // tam düzeyde alev boyu (m)
         float minLength = 0.1f;     // düzey 0'a yaklaşırken alev boyu (m)
         int group = 0;              // 0: RCS (komuttan seçilir), 1: ana motor, 2+: serbest
+        // Egzoz dumanı (Engine/Effects/ExhaustEffects): egzozdaki katı parçacık kütle oranı; 0 yok (sıvı H₂/O₂),
+        // ~0,3 alüminyumlu katı yakıt (Al₂O₃).
+        float smoke = 0.0f;
+        // Fiziksel itki (Physics/Actuators; dosyada "thrusterforce N κ"): tam düzeydeki itki (N; 0: aracın rcsThruster
+        // değeri) ve tepki torkunun itkiye oranı κ (m; pervanede ±k_Q/k_T, nozulda 0).
+        float thrust = 0.0f;
+        float reactionTorque = 0.0f;
+        // Egzoz jeti görünümü (dosyada "thrusterplume"; Effects/RocketPlume, Pbr/PlumeRenderer). Açıksa koni yerine
+        // ışın yürütmeli jet çizilir: lüle gaz dinamiği (p₀, ε, γ; çıkış yarıçapı = radius) ve ışıma.
+        struct Plume
+        {
+            bool enabled = false;
+            float chamberPressure = 0.0f;   // Pa, tam düzeyde
+            float areaRatio = 1.0f;
+            float gamma = 1.2f;
+            float luminance = 0.0f;         // cd/m²: çıkışta eksenden geçen kirişin ışıklılığı (tam düzey)
+            float color[3] = { 1.0f, 1.0f, 1.0f };          // doğrusal, ışıklılığı 1'e oranlı
+            float opticalDepth = 0.02f;     // çıkışta eksen kirişinin optik kalınlığı (ince gaz ~0, Al₂O₃ dumanlı > 1)
+            float diamonds = 0.0f;          // deniz seviyesinde Mach diski ışıma çarpanı (0: yok)
+            float diamondColor[3] = { 1.0f, 0.75f, 0.5f };
+        } plume;
         float level = 0.0f;         // çalışma anı düzeyi (kaydedilmez)
+        float ambientPressure = 0.0f;   // Pa, aracın bulunduğu yerde dış basınç (çalışma anı, kaydedilmez)
     };
 
     // Oyun mantığı bileşenleri (davranışı GameplaySystem çalıştırır; yalnızca Oynat sırasında).
@@ -368,6 +430,7 @@ namespace Nebula
         std::optional<VehicleComponent> vehicle;
         std::optional<DockingPortComponent> dockingPort;
         std::optional<ThrusterComponent> thruster;
+        std::optional<AppendageComponent> appendage;
         std::optional<PlayerControllerComponent> playerController;
         std::optional<PickupComponent> pickup;
         std::optional<TriggerComponent> trigger;
@@ -399,8 +462,18 @@ namespace Nebula
         // Aydınlatma ("Gerçekçi (PBR)" görünüm modu)
         float sunAzimuthDeg = 35.0f;                       // +Z'den +X'e doğru
         float sunElevationDeg = 50.0f;                     // ufkun üstünde
+        // Ay ışığı (gök çerçeveli sahnede CelestialFrame doldurur): yön ve Güneş'e göre aydınlık oranı E_Ay / E_Güneş
+        // (0: kapalı). Evre: Allen (1973) kadir–evre bağıntısı, Krisciunas & Schaefer (1991).
+        float moonAzimuthDeg = 0.0f;
+        float moonElevationDeg = -90.0f;
+        float moonIlluminanceRatio = 0.0f;
         float sunColor[3] = { 1.0f, 0.96f, 0.90f };        // sRGB
         float sunIntensity = 3.0f;
+        // Fotometrik ölçek: güneş şiddetinin karşılığı olan aydınlık (lx, güneşe dik yüzeyde, atmosfer dışında). Sahne
+        // ışıklılığı × (sunIlluminanceLux / sunIntensity) = cd/m². Kamera ve göz algılayıcıları (PostProcessChain) bununla
+        // fiziksel pozlama yapar. 0: bilinmiyor → 100 000 lx varsayılır (açık gün; YAKLAŞIK).
+        float sunIlluminanceLux = 0.0f;
+        float LuminanceScale() const { return (sunIlluminanceLux > 0.0f ? sunIlluminanceLux : 100000.0f) / (sunIntensity > 0.0f ? sunIntensity : 1.0f); }
         bool shadows = true;
         int shadowMapSize = 2048;
         float shadowDistance = 30.0f;                      // m
@@ -483,6 +556,7 @@ namespace Nebula
 
         std::string name = "Sahne";
         SceneEnvironment environment;
+        ParticleSystem particles;      // çalışma durumu: duman ve parlama (dosyaya yazılmaz)
 
         // Döndürülen referans bir sonraki CreateEntity/Destroy çağrısına kadar geçerlidir.
         Entity& CreateEntity(const std::string& entityName);

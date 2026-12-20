@@ -1,0 +1,108 @@
+{
+ "name": "kanat",
+ "scene": "Scenes/ArtemisII/Yorunge.nscene",
+ "output": "captures/kanat",
+ "width": 960,
+ "height": 540,
+ "toneMapper": "agx",
+ "sensor": "camera",
+ "hud": true,
+ "shots": [
+  {
+   "name": "a_katli",
+   "time": 5,
+   "settleFrames": 4,
+   "camera": {
+    "target": "Orion",
+    "yaw": 140,
+    "pitch": 15,
+    "distance": 22,
+    "fov": 40
+   }
+  },
+  {
+   "name": "b_kok",
+   "time": 667,
+   "settleFrames": 4,
+   "camera": {
+    "target": "Orion",
+    "yaw": 140,
+    "pitch": 15,
+    "distance": 24,
+    "fov": 40
+   }
+  },
+  {
+   "name": "c_kok_bitti",
+   "time": 727,
+   "settleFrames": 4,
+   "camera": {
+    "target": "Orion",
+    "yaw": 140,
+    "pitch": 20,
+    "distance": 30,
+    "fov": 40
+   }
+  },
+  {
+   "name": "d_soyuz",
+   "time": 735,
+   "settleFrames": 4,
+   "camera": {
+    "target": "PITIPITIPIW PIW PIW",
+    "yaw": 200,
+    "pitch": 10,
+    "distance": 22,
+    "fov": 40
+   }
+  },
+  {
+   "name": "e_birlikte",
+   "time": 745,
+   "settleFrames": 4,
+   "camera": {
+    "target": "Orion",
+    "yaw": 200,
+    "pitch": 8,
+    "distance": 120,
+    "fov": 40
+   }
+  },
+  {
+   "name": "f_acilma",
+   "time": 790,
+   "settleFrames": 4,
+   "camera": {
+    "target": "Orion",
+    "yaw": 140,
+    "pitch": 20,
+    "distance": 32,
+    "fov": 40
+   }
+  },
+  {
+   "name": "g_acik",
+   "time": 860,
+   "settleFrames": 4,
+   "camera": {
+    "target": "Orion",
+    "yaw": 140,
+    "pitch": 25,
+    "distance": 40,
+    "fov": 40
+   }
+  },
+  {
+   "name": "h_izleme",
+   "time": 1100,
+   "settleFrames": 4,
+   "camera": {
+    "target": "Orion",
+    "yaw": 60,
+    "pitch": 30,
+    "distance": 40,
+    "fov": 40
+   }
+  }
+ ]
+}

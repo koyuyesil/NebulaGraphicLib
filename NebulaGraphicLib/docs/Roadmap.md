@@ -378,3 +378,18 @@ sonra menü o chapter'ın sahnesini (yer ve tarih) gösterir.
 - **Jeoit (EGM96 / EGM2008):** Dünya yüksekliği şimdilik elipsoide göre; GEBCO deniz seviyesine (jeoide) göredir, aradaki
   ±~100 m fark eklenmiyor (yaklaşık yöntem, kullanıcı kararı 2026-12-14: şimdilik eklenmeyecek). Dünya'ya iniş görevi
   eklenince NGA jeoit ızgarası `tools/prepare_earth_maps.py`'de yüksekliğe eklenir.
+
+## İyileştirme görevi (plan notları, 2026-12-20; henüz yapılmadı)
+Görüntü kalitesi bir standarda bağlanacak (kabul ölçütleri + yakalama senaryolarıyla karşılaştırma). Notlar:
+- **Güneş diski:** kamera algılayıcısında diskin içinde siyah pikseller, göz algılayıcısında mavi pikseller görülüyor.
+  Olası nedenler: L = E/Ω ışıklılığı RGBA16F sınırına (6·10⁴) kırpılırken pozlama/ton eşlemede NaN ya da taşma, parlama
+  (glare) geçişinin yakın alanında renk kanallarının ayrı ayrı doyması. Yapılacak: NaN/taşma denetimi ve HDR değerleri
+  için duyarlık (RGBA32F ya da ön pozlamalı saklama), disk renginin kanal oranını koruyarak kırpma.
+- **Güneş'in çehresi:** disk düz renkli değil, "solid" ve tanınır olmalı: kenar kararması (limb darkening, Neckel & Labs
+  1994 katsayıları), granülasyon ve leke dokusu; görünür boyu gerçek açısal çaptan (0,53°), parlama ayrı katman.
+- **Uzaklığa göre gösterim standardı (LOD):** belli bir uzaklıktan sonra cisim yerine sabit ayrıntılı bir tel kafes
+  (wireframe) ya da sabit ekran boyutlu sembol gösterimi; geçiş uzaklıkları piksel ölçütüyle (ekrandaki çap) seçilir,
+  sıçrama olmadan karışır (mevcut geomorph geçişleriyle aynı kural). Hangi cisimlerin (araç, uydu, gezegen) hangi kipte
+  çizileceği tek bir tabloda tanımlanır.
+- **Önceden var olan iki görüntü hatası:** SRB ayrılması anında (T+126 s) ekranda keskin kenarlı büyük beyaz disk
+  (büyük olasılıkla kameraya çok yakın duman parçacığı); T+150 s'de çekirdek katın aşırı parlak görünmesi.

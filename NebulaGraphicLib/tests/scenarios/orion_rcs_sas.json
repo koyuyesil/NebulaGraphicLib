@@ -1,0 +1,311 @@
+{
+ "name": "orion_rcs_sas",
+ "scene": "Scenes/ArtemisII/Yorunge.nscene",
+ "output": "captures/orion_rcs_sas2",
+ "width": 640,
+ "height": 360,
+ "toneMapper": "agx",
+ "sensor": "camera",
+ "shots": [
+  {
+   "name": "t2600.0",
+   "time": 2600.0,
+   "settleFrames": 1,
+   "camera": {
+    "target": "Orion",
+    "yaw": 60,
+    "pitch": -10,
+    "distance": 11,
+    "fov": 45
+   }
+  },
+  {
+   "name": "t2604.0",
+   "time": 2604.0,
+   "settleFrames": 1,
+   "camera": {
+    "target": "Orion",
+    "yaw": 60,
+    "pitch": -10,
+    "distance": 11,
+    "fov": 45
+   }
+  },
+  {
+   "name": "t2608.0",
+   "time": 2608.0,
+   "settleFrames": 1,
+   "camera": {
+    "target": "Orion",
+    "yaw": 60,
+    "pitch": -10,
+    "distance": 11,
+    "fov": 45
+   }
+  },
+  {
+   "name": "t2612.0",
+   "time": 2612.0,
+   "settleFrames": 1,
+   "camera": {
+    "target": "Orion",
+    "yaw": 60,
+    "pitch": -10,
+    "distance": 11,
+    "fov": 45
+   }
+  },
+  {
+   "name": "t2616.0",
+   "time": 2616.0,
+   "settleFrames": 1,
+   "camera": {
+    "target": "Orion",
+    "yaw": 60,
+    "pitch": -10,
+    "distance": 11,
+    "fov": 45
+   }
+  },
+  {
+   "name": "t2620.0",
+   "time": 2620.0,
+   "settleFrames": 1,
+   "camera": {
+    "target": "Orion",
+    "yaw": 60,
+    "pitch": -10,
+    "distance": 11,
+    "fov": 45
+   }
+  },
+  {
+   "name": "t2624.0",
+   "time": 2624.0,
+   "settleFrames": 1,
+   "camera": {
+    "target": "Orion",
+    "yaw": 60,
+    "pitch": -10,
+    "distance": 11,
+    "fov": 45
+   }
+  },
+  {
+   "name": "t2628.0",
+   "time": 2628.0,
+   "settleFrames": 1,
+   "camera": {
+    "target": "Orion",
+    "yaw": 60,
+    "pitch": -10,
+    "distance": 11,
+    "fov": 45
+   }
+  },
+  {
+   "name": "t2632.0",
+   "time": 2632.0,
+   "settleFrames": 1,
+   "camera": {
+    "target": "Orion",
+    "yaw": 60,
+    "pitch": -10,
+    "distance": 11,
+    "fov": 45
+   }
+  },
+  {
+   "name": "t2636.0",
+   "time": 2636.0,
+   "settleFrames": 1,
+   "camera": {
+    "target": "Orion",
+    "yaw": 60,
+    "pitch": -10,
+    "distance": 11,
+    "fov": 45
+   }
+  },
+  {
+   "name": "t2640.0",
+   "time": 2640.0,
+   "settleFrames": 1,
+   "camera": {
+    "target": "Orion",
+    "yaw": 60,
+    "pitch": -10,
+    "distance": 11,
+    "fov": 45
+   }
+  },
+  {
+   "name": "t2644.0",
+   "time": 2644.0,
+   "settleFrames": 1,
+   "camera": {
+    "target": "Orion",
+    "yaw": 60,
+    "pitch": -10,
+    "distance": 11,
+    "fov": 45
+   }
+  },
+  {
+   "name": "t2648.0",
+   "time": 2648.0,
+   "settleFrames": 1,
+   "camera": {
+    "target": "Orion",
+    "yaw": 60,
+    "pitch": -10,
+    "distance": 11,
+    "fov": 45
+   }
+  },
+  {
+   "name": "t2652.0",
+   "time": 2652.0,
+   "settleFrames": 1,
+   "camera": {
+    "target": "Orion",
+    "yaw": 60,
+    "pitch": -10,
+    "distance": 11,
+    "fov": 45
+   }
+  },
+  {
+   "name": "t2656.0",
+   "time": 2656.0,
+   "settleFrames": 1,
+   "camera": {
+    "target": "Orion",
+    "yaw": 60,
+    "pitch": -10,
+    "distance": 11,
+    "fov": 45
+   }
+  },
+  {
+   "name": "t2660.0",
+   "time": 2660.0,
+   "settleFrames": 1,
+   "camera": {
+    "target": "Orion",
+    "yaw": 60,
+    "pitch": -10,
+    "distance": 11,
+    "fov": 45
+   }
+  },
+  {
+   "name": "t2664.0",
+   "time": 2664.0,
+   "settleFrames": 1,
+   "camera": {
+    "target": "Orion",
+    "yaw": 60,
+    "pitch": -10,
+    "distance": 11,
+    "fov": 45
+   }
+  },
+  {
+   "name": "t2668.0",
+   "time": 2668.0,
+   "settleFrames": 1,
+   "camera": {
+    "target": "Orion",
+    "yaw": 60,
+    "pitch": -10,
+    "distance": 11,
+    "fov": 45
+   }
+  },
+  {
+   "name": "t2672.0",
+   "time": 2672.0,
+   "settleFrames": 1,
+   "camera": {
+    "target": "Orion",
+    "yaw": 60,
+    "pitch": -10,
+    "distance": 11,
+    "fov": 45
+   }
+  },
+  {
+   "name": "t2676.0",
+   "time": 2676.0,
+   "settleFrames": 1,
+   "camera": {
+    "target": "Orion",
+    "yaw": 60,
+    "pitch": -10,
+    "distance": 11,
+    "fov": 45
+   }
+  },
+  {
+   "name": "t2680.0",
+   "time": 2680.0,
+   "settleFrames": 1,
+   "camera": {
+    "target": "Orion",
+    "yaw": 60,
+    "pitch": -10,
+    "distance": 11,
+    "fov": 45
+   }
+  },
+  {
+   "name": "t2684.0",
+   "time": 2684.0,
+   "settleFrames": 1,
+   "camera": {
+    "target": "Orion",
+    "yaw": 60,
+    "pitch": -10,
+    "distance": 11,
+    "fov": 45
+   }
+  },
+  {
+   "name": "t2688.0",
+   "time": 2688.0,
+   "settleFrames": 1,
+   "camera": {
+    "target": "Orion",
+    "yaw": 60,
+    "pitch": -10,
+    "distance": 11,
+    "fov": 45
+   }
+  },
+  {
+   "name": "t2692.0",
+   "time": 2692.0,
+   "settleFrames": 1,
+   "camera": {
+    "target": "Orion",
+    "yaw": 60,
+    "pitch": -10,
+    "distance": 11,
+    "fov": 45
+   }
+  },
+  {
+   "name": "t2696.0",
+   "time": 2696.0,
+   "settleFrames": 1,
+   "camera": {
+    "target": "Orion",
+    "yaw": 60,
+    "pitch": -10,
+    "distance": 11,
+    "fov": 45
+   }
+  }
+ ]
+}

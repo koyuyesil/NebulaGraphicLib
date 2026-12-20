@@ -59,4 +59,9 @@ namespace NebulaApp
     ArtemisReturnState SolveArtemisReturn();
 
     void BuildArtemisScene(Nebula::Scene& scene, ArtemisSection section);
+
+    // Gökyüzü doğrulama sahnesi (görsel test): Dünya yüzeyinde gözlemci, atmosfer, Güneş, Ay, gezegenler, yıldızlar ve
+    // Samanyolu; dönen gök çerçevesi. Yer ve an yakalama senaryosunda değiştirilir (Runtime/Capture/SkyTelemetry.h).
+    // Varsayılan: Ankara, 2026-12-20 18:00 UTC.
+    void BuildSkyValidationScene(Nebula::Scene& scene);
 }

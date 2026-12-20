@@ -1282,4 +1282,4 @@ int Run([[maybe_unused]] int argc, [[maybe_unused]] char** argv)
 }
 }
 
-NEBULA_TEST(moon, "Ay Görevi: fizik, arazi, yıldızlar, serileştirme, betikler (Visual Studio gerekir)", Run, true)
+NEBULA_TEST_LEGACY(moon, "Ay Görevi: fizik, arazi, yıldızlar, serileştirme, betikler (Visual Studio gerekir)", Run, true)

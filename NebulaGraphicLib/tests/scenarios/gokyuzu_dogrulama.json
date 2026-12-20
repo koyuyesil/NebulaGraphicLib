@@ -1,0 +1,24 @@
+{
+  "name": "gokyuzu_dogrulama",
+  "scene": "Scenes/Test/GokyuzuDogrulama.nscene",
+  "output": "captures/gokyuzu",
+  "width": 1280, "height": 720,
+  "settleFrames": 40,
+  "exposureStep": 1.0,
+  "toneMapper": "agx",
+  "shots": [
+    { "name": "01_gunduz_gunes",    "sensor": "camera", "site": { "latitude": 40.6796312, "longitude": 37.4189435, "utc": "2026-12-19T09:30:00Z", "label": "40.6796N 37.4189E" }, "look": { "body": "Güneş" }, "camera": { "fov": 40 } },
+    { "name": "02_gunduz_guney",    "sensor": "eye",    "site": { "latitude": 40.6796312, "longitude": 37.4189435, "utc": "2026-12-19T09:30:00Z", "label": "40.6796N 37.4189E" }, "look": { "azimuth": 180, "altitude": 20 }, "camera": { "fov": 90 } },
+    { "name": "03_gunbatimi_bati",  "sensor": "eye",    "site": { "latitude": 40.6796312, "longitude": 37.4189435, "utc": "2026-12-19T14:15:00Z", "label": "40.6796N 37.4189E" }, "look": { "azimuth": 235, "altitude": 8 }, "camera": { "fov": 80 } },
+    { "name": "04_aksam_ay",        "sensor": "eye",    "site": { "latitude": 40.6796312, "longitude": 37.4189435, "utc": "2026-12-19T17:00:00Z", "label": "40.6796N 37.4189E" }, "look": { "body": "Ay" }, "camera": { "fov": 40 } },
+    { "name": "05_gece_guney_goz",  "sensor": "eye",    "site": { "latitude": 40.6796312, "longitude": 37.4189435, "utc": "2026-12-19T19:00:00Z", "label": "40.6796N 37.4189E" }, "look": { "azimuth": 180, "altitude": 35 }, "camera": { "fov": 90 } },
+    { "name": "06_gece_guney_kamera","sensor": "camera","site": { "latitude": 40.6796312, "longitude": 37.4189435, "utc": "2026-12-19T19:00:00Z", "label": "40.6796N 37.4189E" }, "look": { "azimuth": 180, "altitude": 35 }, "camera": { "fov": 90 } },
+    { "name": "07_gece_dogu",       "sensor": "eye",    "site": { "latitude": 40.6796312, "longitude": 37.4189435, "utc": "2026-12-19T19:00:00Z", "label": "40.6796N 37.4189E" }, "look": { "azimuth": 90, "altitude": 30 }, "camera": { "fov": 90 } },
+    { "name": "08_gece_kuzey",      "sensor": "eye",    "site": { "latitude": 40.6796312, "longitude": 37.4189435, "utc": "2026-12-19T19:00:00Z", "label": "40.6796N 37.4189E" }, "look": { "azimuth": 0, "altitude": 40 }, "camera": { "fov": 90 } },
+    { "name": "09_gece_basucu",     "sensor": "eye",    "site": { "latitude": 40.6796312, "longitude": 37.4189435, "utc": "2026-12-19T19:00:00Z", "label": "40.6796N 37.4189E" }, "look": { "azimuth": 180, "altitude": 89 }, "camera": { "fov": 100 } },
+    { "name": "10_jupiter",         "sensor": "eye",    "site": { "latitude": 40.6796312, "longitude": 37.4189435, "utc": "2026-12-19T19:00:00Z", "label": "40.6796N 37.4189E" }, "look": { "body": "Jüpiter" }, "camera": { "fov": 30 } },
+    { "name": "11_saturn",          "sensor": "eye",    "site": { "latitude": 40.6796312, "longitude": 37.4189435, "utc": "2026-12-19T17:00:00Z", "label": "40.6796N 37.4189E" }, "look": { "body": "Satürn" }, "camera": { "fov": 30 } },
+    { "name": "12_mars",            "sensor": "eye",    "site": { "latitude": 40.6796312, "longitude": 37.4189435, "utc": "2026-12-19T19:00:00Z", "label": "40.6796N 37.4189E" }, "look": { "body": "Mars" }, "camera": { "fov": 30 } },
+    { "name": "13_venus_sabah",     "sensor": "eye",    "site": { "latitude": 40.6796312, "longitude": 37.4189435, "utc": "2026-12-20T03:30:00Z", "label": "40.6796N 37.4189E" }, "look": { "body": "Venüs" }, "camera": { "fov": 30 } }
+  ]
+}

@@ -15,6 +15,8 @@
 //               --windowed           tam ekran ayarı olsa da pencerede başlat (ayar dosyası değişmez)
 //               --developer          geliştirici modunu bu oturum için aç (ayar dosyası değişmez)
 //               --skymap             gök haritası (M) açık başlar
+//               --capture <json>     yakalama senaryosu: arayüzsüz görüntü + telemetri yazar, bitince çıkar
+//                                    (Runtime/Capture/CaptureSession.h)
 
 #include "../Engine/Gameplay/GameplaySystem.h"
 #include "../Engine/Physics/CelestialFrame.h"
@@ -23,12 +25,17 @@
 #include "../Engine/Scene/SceneSerializer.h"
 #include "../Engine/Scripting/ScriptSystem.h"
 
+#include "../Runtime/Camera/RealScale.h"
 #include "../Runtime/App/AppSettings.h"
 #include "../Runtime/App/BackendFactory.h"
 #include "../Runtime/App/Win32Window.h"
 #include "../Runtime/Assets/ModelLibrary.h"
 #include "../Runtime/Audio/MidiAudio.h"
 #include "../Runtime/Camera/OrbitCamera.h"
+#include "../Runtime/Capture/CaptureSession.h"
+#include "../Runtime/Capture/SkyTelemetry.h"
+#include "../Engine/Vehicle/Thrusters.h"
+#include "../Engine/Vehicle/VehicleController.h"
 #include "../Runtime/Core/Paths.h"
 #include "../Runtime/Input/InputReader.h"
 #include "../Runtime/Project/GameProject.h"
@@ -78,6 +85,7 @@ namespace
         std::string content;
         std::string scene;
         std::string scripts;
+        std::string capture;
         int level = -1;
         bool windowed = false;
         bool developer = false;
@@ -97,6 +105,7 @@ namespace
             else if (a == "--windowed") cl.windowed = true;
             else if (a == "--developer") cl.developer = true;
             else if (a == "--skymap") cl.skyMap = true;
+            else if (a == "--capture") cl.capture = next();
             else if (a == "--level") { try { cl.level = std::stoi(next()); } catch (...) {} }
         }
         return cl;
@@ -141,7 +150,24 @@ int main(int argc, char** argv)
 {
     try
     {
-        const CommandLine cl = ParseCommandLine(argc, argv);
+        CommandLine cl = ParseCommandLine(argc, argv);
+
+        // Yakalama senaryosu: yol içerik köküne girmeden önce çözülür (göreli yollar başlatılan klasöre göredir).
+        CaptureScenario captureScenario;
+        CaptureSession capture;
+        std::string captureOutput;
+        if (!cl.capture.empty())
+        {
+            std::string e;
+            const fs::path file = fs::absolute(fs::u8path(cl.capture));
+            if (!captureScenario.Load(file.u8string(), &e))
+            {
+                std::cerr << "[Yakalama] " << e << "\n";
+                return 2;
+            }
+            if (cl.scene.empty()) cl.scene = captureScenario.scene;
+            cl.windowed = true;
+        }
 
         // ---- İçerik kökü ve proje ----
         fs::path content = cl.content.empty() ? Paths::ExecutableDirectory() / "Game" : fs::u8path(cl.content);
@@ -151,6 +177,11 @@ int main(int argc, char** argv)
         {
             ShowFatal("Oyun içeriği bulunamadı: " + content.u8string());
             return 1;
+        }
+        if (!cl.capture.empty())
+        {
+            const fs::path out = fs::u8path(captureScenario.output);
+            captureOutput = (out.is_absolute() ? out : Paths::ContentRoot() / out).u8string();
         }
 
         GameProject project;
@@ -174,7 +205,9 @@ int main(int argc, char** argv)
 
         const fs::path userDir = Paths::UserDataDirectory(project.name);
         const std::string settingsPath = (userDir / "settings.json").u8string();
-        const std::string progressPath = (userDir / "progress.json").u8string();
+        // Yakalama oyuncunun ilerlemesini değiştirmez: ilerleme geçici klasöre yazılır.
+        const std::string progressPath = cl.capture.empty() ? (userDir / "progress.json").u8string()
+            : (fs::temp_directory_path() / "nebula_capture_progress.json").u8string();
         PlayerSettings settings = project.defaults;
         {
             Json j;
@@ -213,7 +246,22 @@ int main(int argc, char** argv)
         bool restart = false;
         bool firstRun = true;
 
-        auto saveSettings = [&]() { std::string e; settings.ToJson().SaveFile(settingsPath, &e); };
+        // Yakalamada oyuncu ayarları dosyaya yazılmaz (pencere boyutu, dikey eşitleme yalnız bu oturum için değişir).
+        float viewZoom = 1.0f, lastBaseFov = 50.0f, lastAppliedFov = -1.0f;   // Shift + tekerlek yakınlaştırması
+        bool simPaused = false;   // oyun içi duraklatma (menü açmadan)
+        // Görev başarıyla bitince benzetim durmaz: sonuç alt ortada bildirilir, "Sonraki bölüm" düğmesi çıkar. Sonraki bölüm
+        // kendi sahnesinden açılır; bitişten sonra akan benzetim onu etkilemez. Bitişten AutoPauseSeconds (gerçek zaman) sonra
+        // benzetim kendiliğinden duraklar (devam: K).
+        struct LevelDone { bool active = false; std::string detail; bool hasNext = false; float elapsed = 0.0f; bool autoPaused = false; } levelDone;
+        constexpr float AutoPauseSeconds = 180.0f;
+        bool captureFinishLogged = false;
+        auto saveSettings = [&]() { if (!cl.capture.empty()) return; std::string e; settings.ToJson().SaveFile(settingsPath, &e); };
+        if (!cl.capture.empty())
+        {
+            if (captureScenario.width > 0) settings.width = captureScenario.width;
+            if (captureScenario.height > 0) settings.height = captureScenario.height;
+            settings.vsync = false;
+        }
 
         do
         {
@@ -224,7 +272,7 @@ int main(int argc, char** argv)
 #if defined(_WIN32)
             ImGui_ImplWin32_EnableDpiAwareness();
             g_windowEvents = WindowEvents{};
-            AppWindow window(settings.width, settings.height, Widen(project.DisplayTitle()));
+            AppWindow window(settings.width, settings.height, Widen(project.WindowTitle()));
             if (settings.fullscreen && !cl.windowed) window.SetFullscreen(true);
             uint32_t width = settings.width, height = settings.height;
             window.GetClientSize(width, height);
@@ -268,6 +316,8 @@ int main(int argc, char** argv)
                 // ---- Sahne geçişleri ----
                 // Yükleme isteği: asıl iş döngüde adım adım yapılır (stepLoading); her adımdan sonra kare sunulur.
                 auto beginLoad = [&](int index) {
+                    levelDone = LevelDone{};
+                    simPaused = false;
                     std::string title, description;
                     if (index >= 0)
                     {
@@ -429,6 +479,14 @@ int main(int argc, char** argv)
                         p.bestScore = std::max(p.bestScore, g.score);
                         progress.Save(progressPath);
                     }
+                    std::cout << "[Görev] " << (success ? "tamamlandı" : "başarısız") << ": " << detail << "\n";
+                    if (success)
+                    {
+                        levelDone.active = true;
+                        levelDone.detail = detail;
+                        levelDone.hasNext = currentLevel + 1 < static_cast<int>(project.levels.size());
+                        return;   // benzetim sürer (sonuç ekranı yok)
+                    }
                     LevelResult r;
                     r.success = success;
                     r.title = success ? "Görev tamamlandı" : "Görev başarısız";
@@ -474,6 +532,141 @@ int main(int argc, char** argv)
                 int fpsFrames = 0;
                 bool quit = false;
 
+                // ---- Yakalama senaryosu (--capture) ----
+                Nebula::EntityId captureTarget = Nebula::InvalidEntity;
+                bool captureObserverSet = false;
+                DVec3 captureObserver{ 0, 0, 0 };
+                std::string captureNote;
+                CaptureSession::FrameDirective captureDirective;
+                Nebula::PostProcessSettings lastPostSettings;
+                CaptureHost captureHost;
+                captureHost.simulationTime = [&]() { return runtime.physics.GetDiagnostics().time; };
+                captureHost.step = [&](double h) {
+                    FrameInput none;
+                    runtime.Update(scene, none, static_cast<float>(h), scripts.IsLoaded() ? &scripts : nullptr);
+                };
+                captureHost.applyShot = [&](const CaptureShot& shot) {
+                    captureTarget = Nebula::InvalidEntity;
+                    captureNote.clear();
+                    Nebula::Thrusters::SetPreviewGroup(shot.thrusterPreview);
+                    if (shot.site.set)
+                    {
+                        // Gözlemci: yer ve an değişir, kamera gözlemcinin başında.
+                        const double t = runtime.physics.GetDiagnostics().time;
+                        captureObserverSet = ApplyObserverSite(scene, shot.site.latitudeDeg, shot.site.longitudeDeg, shot.site.heightM,
+                            shot.site.utcJd, t, captureObserver);
+                        if (!captureObserverSet) captureNote = "sahne gök çerçeveli Dünya sahnesi değil: site uygulanmadı";
+                        runtime.gameplay.SetCameraFree(true);
+                        camera.distance = 0.5f;
+                        camera.target = captureObserver;
+                    }
+                    if (shot.camera.fovDeg > 0.0f) camera.fovDeg = shot.camera.fovDeg;
+                    if (shot.look.set)
+                    {
+                        const DVec3 eye = captureObserverSet ? captureObserver : camera.EyeWorld();
+                        double az = shot.look.azimuthDeg, alt = shot.look.altitudeDeg;
+                        if (!shot.look.body.empty() && !BodyHorizon(scene, shot.look.body, eye, az, alt))
+                            captureNote = "cisim bulunamadı: " + shot.look.body;
+                        else if (!shot.look.body.empty() && alt < 0.0)
+                            captureNote = shot.look.body + " ufkun altında (" + std::to_string(alt) + "°)";
+                        LookAtHorizon(camera, az, alt);
+                        runtime.gameplay.SetCameraFree(true);
+                    }
+                    if (!shot.camera.set) return;
+                    runtime.gameplay.SetCameraFree(true);
+                    if (!shot.look.set)   // bakış (look) verildiyse yön ondan gelir
+                    {
+                        camera.yawDeg = shot.camera.yawDeg;
+                        camera.pitchDeg = std::clamp(shot.camera.pitchDeg, -89.0f, 89.0f);
+                    }
+                    if (shot.camera.distance > 0.0f && !shot.site.set) camera.distance = shot.camera.distance;
+                    if (shot.camera.fovDeg > 0.0f) camera.fovDeg = shot.camera.fovDeg;
+                    if (!shot.camera.target.empty())
+                        for (const Nebula::Entity& e : scene.Entities())
+                            if (e.name == shot.camera.target) { captureTarget = e.id; break; }
+                };
+                captureHost.streamingIdle = [&]() { return view.Pbr().PlanetStats().pending == 0; };
+                captureHost.grab = [&](const CaptureShot& shot, bool wantHdr, std::vector<float>& ldr, std::vector<float>& hdr, uint32_t& w,
+                                       uint32_t& h, Json& t) {
+                    if (!renderer.ReadRenderTarget(nullptr, ldr, w, h)) return false;
+                    if (wantHdr)
+                    {
+                        uint32_t hw = 0, hh = 0;
+                        if (!renderer.ReadRenderTarget(post.SceneColor(), hdr, hw, hh) || hw != w || hh != h) hdr.clear();
+                    }
+                    const double simTime = runtime.physics.GetDiagnostics().time;
+                    t.Set("time", simTime);
+                    t.Set("backend", backendName);
+                    t.Set("device", deviceName);
+                    Json cam = Json::MakeObject();
+                    const DVec3 eye = camera.EyeWorld();
+                    const Vec3 fwd = camera.Forward();
+                    Json eyeJ = Json::MakeArray(); eyeJ.Push(eye.x); eyeJ.Push(eye.y); eyeJ.Push(eye.z);
+                    Json tgtJ = Json::MakeArray(); tgtJ.Push(camera.target.x); tgtJ.Push(camera.target.y); tgtJ.Push(camera.target.z);
+                    Json fwdJ = Json::MakeArray(); fwdJ.Push(fwd.x); fwdJ.Push(fwd.y); fwdJ.Push(fwd.z);
+                    cam.Set("eye", eyeJ);
+                    cam.Set("target", tgtJ);
+                    cam.Set("forward", fwdJ);
+                    cam.Set("yawDeg", camera.yawDeg);
+                    cam.Set("pitchDeg", camera.pitchDeg);
+                    cam.Set("distance", camera.distance);
+                    cam.Set("fovDeg", camera.fovDeg);
+                    cam.Set("firstPerson", camera.firstPerson);
+                    t.Set("camera", cam);
+                    Json ex = Json::MakeObject();
+                    ex.Set("auto", lastPostSettings.autoExposure);
+                    ex.Set("compensation", lastPostSettings.exposure);
+                    float logE = 0.0f, logL = 0.0f;
+                    if (lastPostSettings.autoExposure && post.ReadExposure(logE, logL))
+                    {
+                        ex.Set("log2E", logE);
+                        ex.Set("log2MeasuredLuminance", logL);
+                    }
+                    if (lastPostSettings.autoExposure && post.ReadExposure(logE, logL))
+                        ex.Set("ev100", Nebula::PostProcessChain::EV100FromLog2E(logE, lastPostSettings.luminanceScale));
+                    ex.Set("luminanceScale", lastPostSettings.luminanceScale);
+                    ex.Set("sensor", Nebula::SensorModelName(lastPostSettings.sensor));
+                    ex.Set("toneMapper", Nebula::ToneMapperName(lastPostSettings.toneMapper));
+                    ex.Set("bloom", lastPostSettings.bloomEnabled);
+                    t.Set("exposure", ex);
+                    if (!captureNote.empty()) t.Set("note", captureNote);
+                    if (scene.environment.celestialFrame)
+                    {
+                        Json sky = SkyToJson(scene, camera, simTime, w, h, scene.environment.starCatalog);
+                        if (shot.site.set)
+                        {
+                            Json site = Json::MakeObject();
+                            site.Set("label", shot.site.label);
+                            site.Set("latitudeDeg", shot.site.latitudeDeg);
+                            site.Set("longitudeDeg", shot.site.longitudeDeg);
+                            site.Set("heightM", shot.site.heightM);
+                            site.Set("utcJulianDate", shot.site.utcJd);
+                            sky.Set("site", site);
+                        }
+                        t.Set("sky", sky);
+                    }
+                    if (Nebula::Entity* v = scene.Find(runtime.pilot.vehicle))
+                        if (v->active && v->vehicle)
+                        {
+                            Nebula::VehicleObservation o = Nebula::VehicleController::Observe(scene, *v, &runtime.pilot, simTime);
+                            o.timeWarp = runtime.timeWarp.Rate();
+                            Json obs = ObservationToJson(o);
+                            obs.Set("entity", v->name);
+                            obs.Set("freeStages", FreeStagesToJson(scene, *v));
+                            // RCS eyleyicileri (Physics/Actuators): son adımda yanan nozul sayısı ve toplam düzey.
+                            int lit = 0;
+                            double sum = 0.0;
+                            for (float l : v->vehicle->state.rcsLevels) { lit += l > 0.0f; sum += l; }
+                            obs.Set("rcsActuators", static_cast<double>(v->vehicle->spec.rcs.Size()));
+                            obs.Set("rcsLit", static_cast<double>(lit));
+                            obs.Set("rcsLevelSum", sum);
+                            t.Set("vehicle", obs);
+                            t.Set("particles", static_cast<double>(scene.particles.Items().size()));
+                            t.Set("particleCapacity", static_cast<double>(scene.particles.capacity));
+                        }
+                    return true;
+                };
+
                 while (!quit && !restart)
                 {
 #if defined(_WIN32)
@@ -510,7 +703,45 @@ int main(int argc, char** argv)
                     SceneRuntime::UpdateDerivedProperties(scene, meshVolume);
 
                     // ---- Oyun ----
-                    if (mode == Mode::Playing)
+                    captureDirective = CaptureSession::FrameDirective{};
+                    if (mode == Mode::Playing && !cl.capture.empty() && !capture.Active() && !capture.Finished())
+                    {
+                        capture.Start(captureScenario, captureOutput);
+                        std::cout << "[Yakalama] " << captureScenario.name << ": " << captureScenario.shots.size() << " çekim -> " << captureOutput << "\n";
+                    }
+                    if (mode == Mode::Playing && capture.Active())
+                    {
+                        // Simülasyonu yalnız oturum ilerletir; girdi ve menü yok.
+                        captureDirective = capture.BeginFrame(captureHost);
+                        // Başarılı bitiş yakalamada da bildirilir (benzetim sürer; arayüzlü çekimde bildirim görünür).
+                        if ((runtime.gameplay.State().finished || runtime.gameplay.State().failed) && !levelDone.active && currentLevel >= 0 && !captureFinishLogged)
+                        {
+                            captureFinishLogged = true;
+                            if (runtime.gameplay.State().failed) std::cout << "[Görev] başarısız: " << runtime.gameplay.State().message << "\n";
+                        }
+                        if (runtime.gameplay.State().finished && !levelDone.active)
+                            finishLevel(true, runtime.gameplay.State().message);
+                        SceneRuntime::FollowCamera(scene, camera, dt, &runtime.gameplay);
+                        if (captureObserverSet)
+                        {
+                            camera.target = captureObserver;
+                            camera.followId = 0;
+                            camera.followOffset = Vec3{ 0, 0, 0 };
+                        }
+                        else if (const Nebula::Entity* e = scene.Find(captureTarget))
+                        {
+                            camera.target = e->transform.position;
+                            camera.followId = e->id;
+                            camera.followOffset = Vec3{ 0, 0, 0 };
+                        }
+                        Nebula::UpdateTrails(scene);
+                    }
+                    else if (mode == Mode::Playing && capture.Finished())
+                    {
+                        for (const std::string& line : capture.Log()) std::cout << "[Yakalama] " << line << "\n";
+                        quit = true;
+                    }
+                    else if (mode == Mode::Playing)
                     {
                         FrameInput input;
 #if defined(_WIN32)
@@ -518,9 +749,13 @@ int main(int argc, char** argv)
 #endif
                         input.game = ReadPlayerInput(camera, &input.keys);
                         if (HasCelestialMarkers(scene)) UpdateSkyMap(skyMap, input.keys);
-                        runtime.Update(scene, input, dt, scripts.IsLoaded() ? &scripts : nullptr);
-                        SceneRuntime::FollowCamera(scene, camera, dt, &runtime.gameplay);
-                        Nebula::UpdateTrails(scene);
+                        // Duraklat / devam (K ya da Pause; üstteki düğme): benzetim zamanı durur, kamera serbest kalır.
+                        if (!io.WantTextInput && (ImGui::IsKeyPressed(ImGuiKey_K, false) || ImGui::IsKeyPressed(ImGuiKey_Pause, false)))
+                            simPaused = !simPaused;
+                        if (simPaused) audio.StopAllTones();
+                        else runtime.Update(scene, input, dt, scripts.IsLoaded() ? &scripts : nullptr);
+                        SceneRuntime::FollowCamera(scene, camera, simPaused ? 0.0f : dt, &runtime.gameplay);
+                        if (!simPaused) Nebula::UpdateTrails(scene);
 
                         // Kamera: sol sürükleme döndürür, tekerlek yaklaştırır (oyuncu kontrolü klavyede).
                         if (!io.WantCaptureMouse)
@@ -533,7 +768,10 @@ int main(int argc, char** argv)
                                 camera.yawDeg -= io.MouseDelta.x * k;
                                 camera.pitchDeg = std::clamp(camera.pitchDeg + io.MouseDelta.y * k, -85.0f, 85.0f);
                             }
-                            if (io.MouseWheel != 0.0f && !skyMap.open) camera.distance = std::clamp(camera.distance * std::pow(0.88f, io.MouseWheel), 0.5f, 2000.0f);
+                            // Shift + tekerlek: yakınlaştırma (dürbün gibi görüş açısını daraltır, ×1–×64); orta tuş sıfırlar.
+                            if (io.MouseWheel != 0.0f && io.KeyShift) viewZoom = std::clamp(viewZoom * std::pow(1.25f, io.MouseWheel), 1.0f, 64.0f);
+                            else if (io.MouseWheel != 0.0f && !skyMap.open) camera.distance = std::clamp(camera.distance * std::pow(0.88f, io.MouseWheel), 0.5f, 2000.0f);
+                            if (ImGui::IsMouseClicked(ImGuiMouseButton_Middle)) viewZoom = 1.0f;
                         }
                         if (ImGui::IsKeyPressed(ImGuiKey_Escape, false) || ImGui::IsKeyPressed(ImGuiKey_GamepadStart, false) || input.keys.padPressed[7])
                         {
@@ -542,7 +780,12 @@ int main(int argc, char** argv)
                             menu.Open(MenuScreen::Pause);
                         }
                         const Nebula::GameplayState& g = runtime.gameplay.State();
-                        if (g.finished || g.failed)
+                        if (levelDone.active && !simPaused)
+                        {
+                            levelDone.elapsed += dt;
+                            if (levelDone.elapsed >= AutoPauseSeconds && !levelDone.autoPaused) { simPaused = true; levelDone.autoPaused = true; }
+                        }
+                        if ((g.finished || g.failed) && !levelDone.active)
                         {
                             char detail[320];
                             std::snprintf(detail, sizeof(detail), "%s%sSüre %.1f s   ·   Puan %d", g.message.c_str(), g.message.empty() ? "" : "\n",
@@ -554,6 +797,11 @@ int main(int argc, char** argv)
                     else if (mode == Mode::Loading)
                     {
                         stepLoading(dt);
+                    }
+                    else if (mode == Mode::Result && !cl.capture.empty())
+                    {
+                        std::cerr << "[Yakalama] bölüm açılamadı\n";
+                        quit = true;
                     }
                     else if (mode == Mode::Menu)
                     {
@@ -592,14 +840,50 @@ int main(int argc, char** argv)
                     // ---- Çizim ----
                     Nebula::PostProcessSettings postSettings;
                     postSettings.bloomEnabled = settings.bloom;
-                    postSettings.bloomThreshold = 1.0f;   // HDR: yalnız gerçekten parlak yüzeyler (ışık, yayıcı) parlar
-                    postSettings.bloomIntensity = 0.8f;
+                    // Algılayıcı ve ton eşleme (oyuncu ayarı; yakalamada çekimin/senaryonun değeri öncelikli).
+                    std::string sensorName = settings.sensor, toneName = settings.toneMapper;
+                    if (const CaptureShot* shot = capture.CurrentShot())
+                    {
+                        if (!shot->sensor.empty()) sensorName = shot->sensor;
+                        else if (!captureScenario.sensor.empty()) sensorName = captureScenario.sensor;
+                        if (!captureScenario.toneMapper.empty()) toneName = captureScenario.toneMapper;
+                    }
+                    Nebula::ParseSensorModel(sensorName, postSettings.sensor);
+                    Nebula::ParseToneMapper(toneName, postSettings.toneMapper);
+                    postSettings.luminanceScale = scene.environment.LuminanceScale();
+                    // Enerji korunumlu bloom: mercek (kamera) ya da göz içi saçılım (göz) çekirdeği; eşik yok.
+                    postSettings.bloomEnergyConserving = true;
+                    postSettings.bloomStrength = postSettings.sensor == Nebula::SensorModel::Eye ? 0.05f : 0.012f;   // kamera: iyi merceğin örtü parlaması ~%1
+                    // Göz parlaması (gözün nokta yayılım işlevi): yalnız göz algılayıcısında; göz içi saçılımın Gauss yaklaşığı
+                    // (bloom) kapanır. Kamerada merceğin saçılımı bloom'dur.
+                    postSettings.glare = settings.glare && postSettings.sensor == Nebula::SensorModel::Eye;
+                    if (postSettings.glare) postSettings.bloomEnabled = false;
                     postSettings.exposure = settings.exposure;
                     postSettings.autoExposure = scene.environment.autoExposure;
                     postSettings.exposureKey = scene.environment.exposureKey; postSettings.exposureCenterWeighted = scene.environment.exposureCenterWeighted; postSettings.exposureCenterSigma = scene.environment.exposureCenterSigma; postSettings.exposureLowPercent = scene.environment.exposureLowPercent; postSettings.exposureHighPercent = scene.environment.exposureHighPercent;
-                    postSettings.deltaTime = dt;
+                    postSettings.deltaTime = capture.Active() ? captureDirective.exposureDt : dt;
+                    lastPostSettings = postSettings;
                     view.Pbr().SetExposure(post.Exposure(postSettings));
                     const float aspect = static_cast<float>(width) / static_cast<float>(std::max(1u, height));
+                    if (!capture.Active())
+                    {
+                        // Temel görüş açısı: başkası (kokpit, betik) değiştirdiyse onun değeri, değilse önceki temel; gerçek ölçek
+                        // açıksa (kokpit dışında) ekrandan. Yakınlaştırmaya bölünür.
+                        float baseFov = camera.fovDeg != lastAppliedFov ? camera.fovDeg : lastBaseFov;
+                        if (settings.realScaleFov && !camera.firstPerson)
+                        {
+                            double screenM = 0.0, screenPx = 0.0;
+                            const bool known = Nebula::RealScale::MonitorHeight(window.GetHandle(), screenM, screenPx);
+                            if (settings.screenHeightCm > 0.0f) { screenM = settings.screenHeightCm / 100.0; if (!known) screenPx = height; }
+                            if (screenM > 0.0 && screenPx > 0.0)
+                                baseFov = static_cast<float>(Nebula::RealScale::VerticalFovDeg(height, screenPx, screenM, settings.eyeDistanceCm / 100.0));
+                        }
+                        lastBaseFov = baseFov;
+                        camera.fovDeg = baseFov / viewZoom;
+                        lastAppliedFov = camera.fovDeg;
+                    }
+                    postSettings.tanHalfFovY = std::tan(camera.fovDeg * 0.5f * 3.14159265f / 180.0f);
+                    postSettings.tanHalfFovX = postSettings.tanHalfFovY * aspect;
                     const float radius = SceneView::SceneRadius(scene, primitives, fx.creaseAngle);
                     SceneViewParams vp;
                     vp.scene = &scene;
@@ -621,20 +905,37 @@ int main(int argc, char** argv)
                     if (!sceneHidden) view.Draw(renderer, vp);
                     renderer.Flush();
                     post.Finish(postSettings, nullptr);
+                    const bool captureHud = capture.Scenario().hud;
+                    if (captureDirective.grabAfterDraw && !captureHud) capture.EndFrame(captureHost);
 
                     ImVec4 hudBounds(0.0f, 0.0f, -1.0f, 0.0f);
-                    if (mode == Mode::Playing && (Nebula::GameplaySystem::HasGameplay(scene) || !scripts.Hud().empty()))
+                    // F1: arayüzü gizle (fotoğraf kipi; oyun ve kumanda sürer).
+                    static bool hideHud = false;
+                    if (ImGui::IsKeyPressed(ImGuiKey_F1, false)) hideHud = !hideHud;
+                    const bool sceneOnly = (hideHud && mode == Mode::Playing) || (!cl.capture.empty() && !captureHud);
+                    if (sceneOnly) { /* yalnız sahne (F1 ya da yakalama) */ }
+                    else if (mode == Mode::Playing && (Nebula::GameplaySystem::HasGameplay(scene) || !scripts.Hud().empty()))
                         hudBounds = DrawGameHud(ImGui::GetForegroundDrawList(), ImVec2(0.0f, 0.0f), runtime.gameplay.State(), dpiScale, "Esc / Start: menü",
                             &scripts.Hud());
-                    if (mode == Mode::Playing)
+                    if (mode == Mode::Playing && !sceneOnly)
                     {
                         // Gök cisimleri ve işaretler (▼; HUD panelinden kaçınır), gök haritası (M) en üstte.
                         ImDrawList* fg = ImGui::GetForegroundDrawList();
                         DrawSceneMarkers(fg, ImVec2(0.0f, 0.0f), io.DisplaySize, scene, vp.frame, dpiScale, &hudBounds);
                         DrawSkyMap(fg, ImVec2(0.0f, 0.0f), io.DisplaySize, scene, skyMap, dpiScale);
                         DrawTimeWarpHud(fg, ImVec2(0.0f, 0.0f), io.DisplaySize, runtime.timeWarp, dpiScale);
+                        if (DrawPauseButton(fg, ImVec2(0.0f, 0.0f), io.DisplaySize, simPaused, dpiScale)) simPaused = !simPaused;
+                        if (levelDone.active)
+                        {
+                            const float left = std::max(0.0f, AutoPauseSeconds - levelDone.elapsed);
+                            const bool next = DrawLevelDoneBanner(fg, ImVec2(0.0f, 0.0f), io.DisplaySize, levelDone.detail, levelDone.hasNext,
+                                levelDone.autoPaused ? -1.0f : left, dpiScale);
+                            if (levelDone.hasNext && (next || (!io.WantTextInput && ImGui::IsKeyPressed(ImGuiKey_N, false))))
+                                startLevel(currentLevel + 1);
+                        }
                         if (!skyMap.open)
-                            DrawPilotHud(fg, ImVec2(0.0f, 0.0f), io.DisplaySize, scene, vp.frame, runtime.pilot, runtime.physics.GetDiagnostics().time, dpiScale);
+                            DrawPilotHud(fg, ImVec2(0.0f, 0.0f), io.DisplaySize, scene, vp.frame, runtime.pilot, runtime.physics.GetDiagnostics().time, dpiScale,
+                                hudBounds.z >= hudBounds.x ? hudBounds.w + 8.0f * dpiScale : 0.0f);
                         if (HasCelestialMarkers(scene) && !skyMap.open)
                         {
                             const char* hint = "M: gök haritası";
@@ -643,7 +944,7 @@ int main(int argc, char** argv)
                         }
                     }
                     DrawLoadingScreen(ImGui::GetForegroundDrawList(), io.DisplaySize, loading, project.menu, project.DisplayTitle(), fonts, dpiScale, dt);
-                    if (settings.showFps)
+                    if (settings.showFps && cl.capture.empty())
                     {
                         char text[32];
                         std::snprintf(text, sizeof(text), "%.0f FPS", fps);
@@ -662,6 +963,7 @@ int main(int argc, char** argv)
                         }
                     }
                     ui.Render();
+                    if (captureDirective.grabAfterDraw && captureHud) capture.EndFrame(captureHost);   // göstergelerle birlikte
                     renderer.EndFrame();
                 }
 
@@ -683,6 +985,7 @@ int main(int argc, char** argv)
 
         saveSettings();
         progress.Save(progressPath);
+        if (!cl.capture.empty()) return capture.Finished() && capture.Failures() == 0 ? 0 : 3;
         return 0;
     }
     catch (const std::exception& e)

@@ -49,6 +49,7 @@ namespace Nebula
         std::string GetDeviceDescription() const override;
         uint64_t GetRenderTargetUITexture(const std::shared_ptr<RenderTarget>& target) const override;
         bool IsRenderTargetBottomUp() const override;
+        bool ReadRenderTarget(const std::shared_ptr<RenderTarget>& target, std::vector<float>& rgba, uint32_t& width, uint32_t& height) override;
 
         std::shared_ptr<Mesh> CreateMesh(const MeshDescription& description) override;
         std::shared_ptr<Texture> CreateTexture(const TextureDescription& description) override;

@@ -67,6 +67,8 @@ namespace Nebula
         std::string GetDeviceDescription() const;
         uint64_t GetRenderTargetUITexture(const std::shared_ptr<RenderTarget>& target) const;
         bool IsRenderTargetBottomUp() const;
+        // Hedefin (nullptr: back buffer) rengi, ilk satır üstte (bkz. IRenderBackend::ReadRenderTarget).
+        bool ReadRenderTarget(const std::shared_ptr<RenderTarget>& target, std::vector<float>& rgba, uint32_t& width, uint32_t& height);
 
         BackendType GetBackendType() const;
         BackendNativeHandles GetNativeHandles() const;

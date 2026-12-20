@@ -1,0 +1,169 @@
+{
+ "name": "las_ayrilma",
+ "scene": "Scenes/ArtemisII/Kalkis.nscene",
+ "output": "captures/las",
+ "width": 1280,
+ "height": 720,
+ "step": 0.05,
+ "settleFrames": 30,
+ "toneMapper": "agx",
+ "sensor": "camera",
+ "shots": [
+  {
+   "name": "las_192.00",
+   "time": 192.0,
+   "lead": 2,
+   "camera": {
+    "target": "Orion",
+    "yaw": 60,
+    "pitch": -10,
+    "distance": 60,
+    "fov": 45
+   }
+  },
+  {
+   "name": "las_193.05",
+   "time": 193.05,
+   "lead": 2,
+   "camera": {
+    "target": "Orion",
+    "yaw": 60,
+    "pitch": -10,
+    "distance": 60,
+    "fov": 45
+   }
+  },
+  {
+   "name": "las_193.30",
+   "time": 193.3,
+   "lead": 2,
+   "camera": {
+    "target": "Orion",
+    "yaw": 60,
+    "pitch": -10,
+    "distance": 60,
+    "fov": 45
+   }
+  },
+  {
+   "name": "las_193.60",
+   "time": 193.6,
+   "lead": 2,
+   "camera": {
+    "target": "Orion",
+    "yaw": 60,
+    "pitch": -10,
+    "distance": 70,
+    "fov": 45
+   }
+  },
+  {
+   "name": "las_194.00",
+   "time": 194.0,
+   "lead": 2,
+   "camera": {
+    "target": "Orion",
+    "yaw": 60,
+    "pitch": -10,
+    "distance": 80,
+    "fov": 45
+   }
+  },
+  {
+   "name": "las_yan_194.00",
+   "time": 194.0,
+   "lead": 2,
+   "camera": {
+    "target": "Orion",
+    "yaw": 150,
+    "pitch": 0,
+    "distance": 90,
+    "fov": 45
+   }
+  },
+  {
+   "name": "las_194.50",
+   "time": 194.5,
+   "lead": 2,
+   "camera": {
+    "target": "Orion",
+    "yaw": 60,
+    "pitch": -10,
+    "distance": 100,
+    "fov": 45
+   }
+  },
+  {
+   "name": "las_195.50",
+   "time": 195.5,
+   "lead": 2,
+   "camera": {
+    "target": "Orion",
+    "yaw": 60,
+    "pitch": -10,
+    "distance": 140,
+    "fov": 45
+   }
+  },
+  {
+   "name": "las_yan_196.00",
+   "time": 196.0,
+   "lead": 2,
+   "camera": {
+    "target": "Orion",
+    "yaw": 150,
+    "pitch": 0,
+    "distance": 90,
+    "fov": 45
+   }
+  },
+  {
+   "name": "las_196.00",
+   "time": 196.0,
+   "lead": 2,
+   "camera": {
+    "target": "Orion",
+    "yaw": 60,
+    "pitch": -10,
+    "distance": 120,
+    "fov": 45
+   }
+  },
+  {
+   "name": "las_197.00",
+   "time": 197.0,
+   "lead": 2,
+   "camera": {
+    "target": "Orion",
+    "yaw": 60,
+    "pitch": -10,
+    "distance": 200,
+    "fov": 45
+   }
+  },
+  {
+   "name": "las_198.50",
+   "time": 198.5,
+   "lead": 2,
+   "camera": {
+    "target": "Orion",
+    "yaw": 60,
+    "pitch": -10,
+    "distance": 120,
+    "fov": 45
+   }
+  },
+  {
+   "name": "las_200.00",
+   "time": 200.0,
+   "lead": 2,
+   "camera": {
+    "target": "Orion",
+    "yaw": 60,
+    "pitch": -10,
+    "distance": 300,
+    "fov": 45
+   }
+  }
+ ]
+}

@@ -52,6 +52,15 @@ namespace
                 if (scene.Entities().empty() || !SceneSerializer::Save(scene, it.file, &e)) { std::printf("sahne: %s %s\n", it.file, e.c_str()); return 1; }
                 std::printf("%s yazıldı\n", it.file);
             }
+            // Görsel test sahnesi: gökyüzü doğrulama (tests/scenarios/gokyuzu_dogrulama.json).
+            {
+                std::filesystem::create_directories("Scenes/Test");
+                Scene scene;
+                NebulaApp::BuildSkyValidationScene(scene);
+                std::string e;
+                if (!SceneSerializer::Save(scene, "Scenes/Test/GokyuzuDogrulama.nscene", &e)) { std::printf("sahne: %s\n", e.c_str()); return 1; }
+                std::printf("Scenes/Test/GokyuzuDogrulama.nscene yazıldı\n");
+            }
             return 0;
         }
 

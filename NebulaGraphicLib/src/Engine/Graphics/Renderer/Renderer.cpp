@@ -263,6 +263,11 @@ namespace Nebula
         return m_backend->GetRenderTargetUITexture(target);
     }
 
+    bool Renderer::ReadRenderTarget(const std::shared_ptr<RenderTarget>& target, std::vector<float>& rgba, uint32_t& width, uint32_t& height)
+    {
+        return m_backend->ReadRenderTarget(target, rgba, width, height);
+    }
+
     bool Renderer::IsRenderTargetBottomUp() const
     {
         return m_backend->IsRenderTargetBottomUp();

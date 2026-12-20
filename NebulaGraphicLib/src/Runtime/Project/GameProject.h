@@ -75,7 +75,13 @@ namespace NebulaApp
         bool vsync = true;
         bool antialiasing = true;       // MSAA (sahne hedefinin örnek sayısı)
         bool bloom = true;
-        float exposure = 1.0f;
+        float exposure = 1.0f;          // pozlama dengelemesi (çarpan; menüde EV olarak)
+        std::string sensor = "camera";  // camera | eye (Graphics/PostProcess SensorModel)
+        std::string toneMapper = "agx"; // agx | pbrneutral | aces | reinhard
+        bool glare = true;              // göz parlaması (Spencer ve ark. 1995; PostProcessChain)
+        bool realScaleFov = true;       // görüş açısı ekranın gözde kapladığı açıya eşit (Camera/RealScale)
+        float eyeDistanceCm = 60.0f;    // gözün ekrana uzaklığı
+        float screenHeightCm = 0.0f;    // ekranın görüntü yüksekliği; 0: ekrandan oku
         float masterVolume = 1.0f;
         float musicVolume = 0.7f;
         float mouseSensitivity = 1.0f;
@@ -108,6 +114,8 @@ namespace NebulaApp
         bool Save(const std::string& path, std::string* error) const;
 
         std::string DisplayTitle() const { return menu.title.empty() ? name : menu.title; }
+        // Pencere başlığı: oyun adı ve yapımcı ("developer", ör. "aerospace.tr | KoyuMavi team").
+        std::string WindowTitle() const { return developer.empty() ? DisplayTitle() : DisplayTitle() + " - " + developer; }
         std::string LevelId(size_t index) const;
         // Bir bölüm adı/yolu için tekrar etmeyen kimlik.
         static std::string MakeId(const std::string& text);

@@ -1,4 +1,5 @@
 #include "PilotHud.h"
+#include "HudDock.h"
 
 #include <algorithm>
 #include <cmath>
@@ -519,7 +520,7 @@ namespace NebulaApp
     }
 
     void DrawPilotHud(ImDrawList* list, ImVec2 origin, ImVec2 size, const Nebula::Scene& scene, const FrameContext& frame,
-        const Nebula::PilotAssist& pilot, double physicsTime, float dpi)
+        const Nebula::PilotAssist& pilot, double physicsTime, float dpi, float leftTop)
     {
         using namespace Nebula;
         const Entity* vehicle = scene.Find(pilot.vehicle);
@@ -559,9 +560,10 @@ namespace NebulaApp
             std::copy(m.omega, m.omega + 3, omega);
         }
 
-        // Yerel ufuk çerçevesi: yukarı = radyal; kuzey = cismin kutbunun ufka izdüşümü (kutup bilinmiyorsa yörünge normali)
-        double up[3] = { rOrb[0], rOrb[1], rOrb[2] }, north[3] = { 0, 1, 0 };
-        Normalize(up);
+        // Yerel ufuk çerçevesi: yukarı = yerel düşey (basık cisimde elipsoit normali, PilotAssist); kuzey = cismin kutbunun
+        // ufka izdüşümü (kutup bilinmiyorsa yörünge normali)
+        double up[3] = { orbit.up[0], orbit.up[1], orbit.up[2] }, north[3] = { 0, 1, 0 };
+        if (!Normalize(up)) { up[0] = rOrb[0]; up[1] = rOrb[1]; up[2] = rOrb[2]; Normalize(up); }
         {
             double h[3];
             Cross(rOrb, vOrb, h);
@@ -657,98 +659,116 @@ namespace NebulaApp
             }
         }
 
-        // ================= Seyir küresi, bantlar, dönme hızı =================
-        const float R = std::clamp(0.13f * size.y, 64.0f * dpi, 132.0f * dpi);
-        Navball nb{ ImVec2(origin.x + 0.5f * size.x, origin.y + size.y - R - 46.0f * dpi), R, {} };
-        std::copy(B, B + 9, nb.B);
-        DrawNavball(list, nb, up, north, dpi);
-        {
-            auto mark = [&](const double w[3], int style, ImU32 col) {
-                ImVec2 p;
-                double ww[3] = { w[0], w[1], w[2] };
-                if (!Normalize(ww)) return;
-                if (nb.Project(ww, p)) Symbol(list, p, style, col, 0.075f * R, dpi);
-            };
-            double v[3] = { vOrb[0], vOrb[1], vOrb[2] };
-            if (pilot.VelocityDirection(v)) { mark(v, 0, Prograde); const double b[3] = { -v[0], -v[1], -v[2] }; mark(b, 1, Prograde); }
-            double h[3];
-            Cross(rOrb, vOrb, h);
-            if (Normalize(h)) { mark(h, 3, NormalC); const double a[3] = { -h[0], -h[1], -h[2] }; mark(a, 4, NormalC); }
-            mark(up, 5, RadialC);
-            { const double dn[3] = { -up[0], -up[1], -up[2] }; mark(dn, 6, RadialC); }
-            if (pilot.Relative().valid)
-            {
-                mark(pilot.Relative().r, 7, TargetC);
-                const double* rr = pilot.Relative().r;
-                const double away[3] = { -rr[0], -rr[1], -rr[2] };
-                mark(away, 8, TargetC);
-            }
-            if (pilot.Plan().phase == PlanPhase::Transfer && Len(pilot.Plan().dv) > 1e-2) mark(pilot.Plan().dv, 2, ManeuverC);
-            if (Len(rv.velocityToGain) > 0.0) mark(rv.velocityToGain, 9, GuidanceC);
-        }
-        // Yön, yunuslama, yatış
-        {
-            const double nose[3] = { B[1], B[4], B[7] }, top[3] = { -B[2], -B[5], -B[8] }, right[3] = { B[0], B[3], B[6] };
-            double east[3];
-            Cross(north, up, east);
-            const double pitch = std::asin(std::clamp(Dot(nose, up), -1.0, 1.0)) * 180.0 / Pi;
-            // yön: burun ufukta değilse tepe ekseninin (ileri bakış) izdüşümü
-            const double* hd = std::fabs(pitch) > 80.0 ? top : nose;
-            double heading = std::atan2(Dot(hd, east), Dot(hd, north)) * 180.0 / Pi;
-            if (heading < 0.0) heading += 360.0;
-            const double roll = std::atan2(-Dot(right, up), Dot(std::fabs(pitch) > 80.0 ? nose : top, up)) * 180.0 / Pi;
-            char b[96];
-            std::snprintf(b, sizeof b, "YÖN %03.0f°   YUNUS %+05.1f°   YATIŞ %+05.1f°", heading, pitch, roll);
-            const ImVec2 ts = TextSize(b, 0.95f);
-            BigText(list, ImVec2(nb.center.x - 0.5f * ts.x, nb.center.y - R - 14.0f * dpi - ts.y), Text, b, 0.95f);
-            const Nebula::Entity* craft = scene.Find(pilot.vehicle);
-            const bool fine = craft && craft->vehicle && craft->vehicle->fineControl;
-            const bool docked = craft && craft->vehicle && craft->vehicle->matedTo != Nebula::InvalidEntity;
-            std::snprintf(b, sizeof b, "Yönelim: %s%s%s", AttitudeModeName(pilot.mode), fine ? "  ·  hassas kumanda (Caps)" : "",
-                docked ? "  ·  KENETLİ (G: ayrıl)" : "");
-            const ImVec2 ms = TextSize(b, 0.85f);
-            SmallText(list, ImVec2(nb.center.x - 0.5f * ms.x, nb.center.y - R - 30.0f * dpi - ts.y), Accent, b);
-        }
-        // Bantlar: solda irtifa, sağda dikey hız
-        {
-            const float tw = 74.0f * dpi, th = 2.0f * R;
-            const double vertical = Dot(vOrb, up);
-            Tape(list, ImVec2(nb.center.x - R - 22.0f * dpi - tw, nb.center.y - 0.5f * th), ImVec2(nb.center.x - R - 22.0f * dpi, nb.center.y + 0.5f * th),
-                orbit.altitude, "İRTİFA", orbit.altitude >= 10000.0 ? "%.1f km" : "%.0f m", dpi, false);
-            Tape(list, ImVec2(nb.center.x + R + 22.0f * dpi, nb.center.y - 0.5f * th), ImVec2(nb.center.x + R + 22.0f * dpi + tw, nb.center.y + 0.5f * th),
-                vertical, "DİKEY HIZ", "%+.1f", dpi, true);
-        }
-        // Dönme hızı çubukları (jiroskop): gövde x yunuslama, y sapma, z yatış; ±10°/s
-        {
-            const char* names[3] = { "yunuslama", "sapma", "yatış" };
-            const float bw = 2.0f * R, bh = 7.0f * dpi;
-            float y = nb.center.y + R + 12.0f * dpi;
-            for (int k = 0; k < 3; ++k)
-            {
-                const double degs = omega[k] * 180.0 / Pi;
-                const float x0 = nb.center.x - 0.5f * bw;
-                list->AddRectFilled(ImVec2(x0, y), ImVec2(x0 + bw, y + bh), IM_COL32(0, 0, 0, 150), 2.0f);
-                list->AddLine(ImVec2(nb.center.x, y - 2), ImVec2(nb.center.x, y + bh + 2), Text, 1.0f);
-                const float f = float(std::clamp(degs / 10.0, -1.0, 1.0));
-                const ImU32 c = std::fabs(degs) < 0.2 ? Good : (std::fabs(degs) < 3.0 ? Warn : Bad);
-                list->AddRectFilled(ImVec2(std::min(nb.center.x, nb.center.x + f * 0.5f * bw), y + 1), ImVec2(std::max(nb.center.x, nb.center.x + f * 0.5f * bw), y + bh - 1), c, 2.0f);
-                char lb[48];
-                std::snprintf(lb, sizeof lb, "%s %+.2f°/s", names[k], degs);
-                SmallText(list, ImVec2(x0 + bw + 6.0f * dpi, y - 4.0f * dpi), Muted, lb);
-                y += bh + 5.0f * dpi;
-            }
-        }
+        // ================= Göstergeler: ekranın sol ve sağ kenar sütunları (HudDock) =================
+        // Her gösterge bağımsız: sütundan yükseklik ister, sığmazsa çizilmez. Yerleşim aracın bileşeninden
+        // (VehicleComponent::hudLeft/hudRight), yoksa varsayılan: solda ufuk ve yörünge eşleştirme, sağda yörünge özeti,
+        // hedefe göre konum ve kenetlenme.
+        HudDock dock(origin, size, dpi, leftTop, origin.y + 44.0f * dpi);
+        const float pad = 10.0f * dpi;
+        const Nebula::RendezvousSettings& cfg = pilot.RendezvousConfig();
 
-        // ================= Sağ üst: yörünge ve hedef özeti =================
-        float rightY = origin.y + 44.0f * dpi;
-        const float rightW = std::clamp(0.27f * size.x, 300.0f * dpi, 420.0f * dpi);
-        const float rightX = origin.x + size.x - rightW - 12.0f * dpi;
-        {
+        // ---- Ufuk: seyir küresi, yönelim açıları, irtifa ve dikey hız bantları, dönme hızı ----
+        auto gaugeAttitude = [&](HudSide side) {
+            const float W = dock.Width();
+            const float tw = 68.0f * dpi, tg = 8.0f * dpi;
+            const float R = std::clamp(std::min(0.085f * size.y, 0.5f * (W - 2.0f * pad) - tw - tg), 40.0f * dpi, 84.0f * dpi);
+            const float textH = 74.0f * dpi, rowH = 15.0f * dpi;
+            const float h = textH + 2.0f * R + 12.0f * dpi + 3.0f * rowH + 8.0f * dpi;
+            ImVec2 a; float w;
+            if (!dock.Take(side, h, a, w)) return;
+            Panel(list, a, ImVec2(a.x + w, a.y + h), dpi, "UFUK");
+            const float cx = a.x + 0.5f * w;
+            Navball nb{ ImVec2(cx, a.y + textH + R), R, {} };
+            std::copy(B, B + 9, nb.B);
+            DrawNavball(list, nb, up, north, dpi);
+            {
+                auto mark = [&](const double wv[3], int style, ImU32 col) {
+                    ImVec2 p;
+                    double ww[3] = { wv[0], wv[1], wv[2] };
+                    if (!Normalize(ww)) return;
+                    if (nb.Project(ww, p)) Symbol(list, p, style, col, 0.075f * R, dpi);
+                };
+                double v[3] = { vOrb[0], vOrb[1], vOrb[2] };
+                if (pilot.VelocityDirection(v)) { mark(v, 0, Prograde); const double b[3] = { -v[0], -v[1], -v[2] }; mark(b, 1, Prograde); }
+                double hn[3];
+                Cross(rOrb, vOrb, hn);
+                if (Normalize(hn)) { mark(hn, 3, NormalC); const double an[3] = { -hn[0], -hn[1], -hn[2] }; mark(an, 4, NormalC); }
+                mark(up, 5, RadialC);
+                { const double dn[3] = { -up[0], -up[1], -up[2] }; mark(dn, 6, RadialC); }
+                if (pilot.Relative().valid)
+                {
+                    mark(pilot.Relative().r, 7, TargetC);
+                    const double* rr = pilot.Relative().r;
+                    const double away[3] = { -rr[0], -rr[1], -rr[2] };
+                    mark(away, 8, TargetC);
+                }
+                if (pilot.Plan().phase == PlanPhase::Transfer && Len(pilot.Plan().dv) > 1e-2) mark(pilot.Plan().dv, 2, ManeuverC);
+                if (Len(rv.velocityToGain) > 0.0) mark(rv.velocityToGain, 9, GuidanceC);
+            }
+            // Yön, yunuslama, yatış ve yönelim kipi
+            {
+                const double nose[3] = { B[1], B[4], B[7] }, top[3] = { -B[2], -B[5], -B[8] }, right[3] = { B[0], B[3], B[6] };
+                double east[3];
+                Cross(north, up, east);
+                const double pitch = std::asin(std::clamp(Dot(nose, up), -1.0, 1.0)) * 180.0 / Pi;
+                // yön: burun ufukta değilse tepe ekseninin (ileri bakış) izdüşümü
+                const double* hd = std::fabs(pitch) > 80.0 ? top : nose;
+                double heading = std::atan2(Dot(hd, east), Dot(hd, north)) * 180.0 / Pi;
+                if (heading < 0.0) heading += 360.0;
+                const double roll = std::atan2(-Dot(right, up), Dot(std::fabs(pitch) > 80.0 ? nose : top, up)) * 180.0 / Pi;
+                char b[160];
+                const Nebula::Entity* craft = scene.Find(pilot.vehicle);
+                const bool fine = craft && craft->vehicle && craft->vehicle->fineControl;
+                const bool docked = craft && craft->vehicle && craft->vehicle->matedTo != Nebula::InvalidEntity;
+                std::snprintf(b, sizeof b, "%s%s%s", AttitudeModeName(pilot.mode), fine ? " · hassas (Caps)" : "", docked ? " · KENETLİ (G)" : "");
+                const ImVec2 ms = TextSize(b, 0.85f);
+                SmallText(list, ImVec2(cx - 0.5f * std::min(ms.x, w - 2.0f * pad), a.y + 20.0f * dpi), Accent, b);
+                std::snprintf(b, sizeof b, "YÖN %03.0f°  YUNUS %+05.1f°  YATIŞ %+05.1f°", heading, pitch, roll);
+                const ImVec2 ts = TextSize(b, 0.9f);
+                BigText(list, ImVec2(cx - 0.5f * ts.x, a.y + 36.0f * dpi), Text, b, 0.9f);
+            }
+            // Bantlar: solda irtifa, sağda dikey hız
+            {
+                const float th = 2.0f * R;
+                const double vertical = Dot(vOrb, up);
+                Tape(list, ImVec2(cx - R - tg - tw, nb.center.y - 0.5f * th), ImVec2(cx - R - tg, nb.center.y + 0.5f * th),
+                    orbit.altitude, "İRTİFA", orbit.altitude >= 10000.0 ? "%.1f km" : "%.0f m", dpi, false);
+                Tape(list, ImVec2(cx + R + tg, nb.center.y - 0.5f * th), ImVec2(cx + R + tg + tw, nb.center.y + 0.5f * th),
+                    vertical, "DİKEY HIZ", "%+.1f", dpi, true);
+            }
+            // Dönme hızı çubukları (jiroskop): gövde x yunuslama, y sapma, z yatış; ±10°/s
+            {
+                const char* names[3] = { "yunuslama", "sapma", "yatış" };
+                const float labelW = 118.0f * dpi, bh = 7.0f * dpi;
+                const float x0 = a.x + pad + labelW, x1 = a.x + w - pad, mid = 0.5f * (x0 + x1), bw = x1 - x0;
+                float y = nb.center.y + R + 12.0f * dpi;
+                for (int k = 0; k < 3; ++k)
+                {
+                    const double degs = omega[k] * 180.0 / Pi;
+                    char lb[48];
+                    std::snprintf(lb, sizeof lb, "%s %+.2f°/s", names[k], degs);
+                    SmallText(list, ImVec2(a.x + pad, y - 3.0f * dpi), Muted, lb);
+                    list->AddRectFilled(ImVec2(x0, y), ImVec2(x1, y + bh), IM_COL32(0, 0, 0, 150), 2.0f);
+                    list->AddLine(ImVec2(mid, y - 2), ImVec2(mid, y + bh + 2), Text, 1.0f);
+                    const float f = float(std::clamp(degs / 10.0, -1.0, 1.0));
+                    const ImU32 c = std::fabs(degs) < 0.2 ? Good : (std::fabs(degs) < 3.0 ? Warn : Bad);
+                    list->AddRectFilled(ImVec2(std::min(mid, mid + f * 0.5f * bw), y + 1), ImVec2(std::max(mid, mid + f * 0.5f * bw), y + bh - 1), c, 2.0f);
+                    y += rowH;
+                }
+            }
+        };
+
+        // ---- Yörünge ve hedef özeti ----
+        auto gaugeOrbit = [&](HudSide side) {
             std::vector<std::pair<std::string, ImU32>> lines;
             char b[200];
             std::snprintf(b, sizeof b, "%s   Pe %s   Ap %s", orbit.body.c_str(), Distance(orbit.periapsisAltitude).c_str(),
                 orbit.apoapsisAltitude == HUGE_VAL ? "kaçış" : Distance(orbit.apoapsisAltitude).c_str());
             lines.emplace_back(b, Text);
+            // Referanslar: Pe/Ap yörünge yarıçapı eksi ekvator yarıçapı (basık cisim) ya da ortalama yarıçap; irtifa jeodezik.
+            std::snprintf(b, sizeof b, "Pe/Ap = r − %s  ·  irtifa %s", orbit.ellipsoid ? "a (ekvator)" : "R (ortalama)",
+                orbit.ellipsoid ? "jeodezik" : "R üstü");
+            lines.emplace_back(b, Fade(Muted, 0.8f));
             std::snprintf(b, sizeof b, "i %.2f°   e %.4f   v %.1f m/s   yüzey %.1f m/s", orbit.inclinationDeg, orbit.eccentricity, orbit.orbitalSpeed, orbit.surfaceSpeed);
             lines.emplace_back(b, Muted);
             if (target)
@@ -803,166 +823,191 @@ namespace NebulaApp
                     std::snprintf(b, sizeof b, "ara noktaya %s   v_g %.2f m/s   (O: durdur)", Clock(rv.timeToWaypoint).c_str(), Len(rv.velocityToGain));
                     lines.emplace_back(b, Muted);
                 }
-                else lines.emplace_back("P manevra yardımı (Shift+P kapat)  ·  O otonom yaklaşma ve kenetlenme", Muted);
+                else lines.emplace_back("P manevra yardımı (Shift+P kapat) · O otonom yanaşma", Muted);
             }
             else lines.emplace_back("Tab: hedef seç", Muted);
             if (!pilot.Notice().empty()) lines.emplace_back(pilot.Notice(), Warn);
-            lines.emplace_back("T SAS · 1/2 ileri/geri · 3/4 normal · 5/6 radyal · 7/8 hedef · 9 göreli · 0 manevra · V kokpit", Fade(Muted, 0.8f));
+            lines.emplace_back("T SAS · 1/2 ileri/geri · 3/4 normal · 5/6 radyal", Fade(Muted, 0.8f));
+            lines.emplace_back("7/8 hedef · 9 göreli · 0 manevra · V kokpit", Fade(Muted, 0.8f));
             const float lh = ImGui::GetTextLineHeight() * 0.9f + 3.0f * dpi;
-            const ImVec2 a(rightX, rightY), bb(rightX + rightW, rightY + 20.0f * dpi + lines.size() * lh + 6.0f * dpi);
+            ImVec2 a; float w;
+            if (!dock.Take(side, 20.0f * dpi + lines.size() * lh + 6.0f * dpi, a, w)) return;
+            const ImVec2 bb(a.x + w, a.y + 20.0f * dpi + lines.size() * lh + 6.0f * dpi);
             Panel(list, a, bb, dpi, "UÇUŞ · YÖRÜNGE");
+            list->PushClipRect(a, bb, true);
             float y = a.y + 20.0f * dpi;
-            for (const auto& l : lines) { SmallText(list, ImVec2(a.x + 10.0f * dpi, y), l.second, l.first.c_str()); y += lh; }
-            rightY = bb.y + 8.0f * dpi;
-        }
+            for (const auto& l : lines) { SmallText(list, ImVec2(a.x + pad, y), l.second, l.first.c_str()); y += lh; }
+            list->PopClipRect();
+        };
 
-        // ================= Buluşma: konum özeti + LVLH çizimleri =================
-        if (target && geo.valid)
-        {
-            const double* d = geo.lvlh.r;
-            // Büyük ve açık özet: hedefe göre üstte/altta, ileride/geride, normal yönü
+        // ---- Hedefe göre konum: LVLH özeti ve yandan/üstten çizim (yörüngede hedef) ya da yüzey hedefi özeti ----
+        auto gaugeRelative = [&](HudSide side) {
+            if (!target) return;
+            if (geo.valid)
             {
-                const ImVec2 a(rightX, rightY), bb(rightX + rightW, rightY + 62.0f * dpi);
-                Panel(list, a, bb, dpi, "HEDEFE GÖRE KONUM");
-                char l1[96], l2[96], l3[96];
-                std::snprintf(l1, sizeof l1, "%s %s", Distance(std::fabs(d[0])).c_str(), d[0] >= 0 ? "ÜSTTE" : "ALTTA");
-                std::snprintf(l2, sizeof l2, "%s %s", Distance(std::fabs(d[1])).c_str(), d[1] >= 0 ? "İLERİDE" : "GERİDE");
-                std::snprintf(l3, sizeof l3, "%s %s", Distance(std::fabs(d[2])).c_str(), d[2] >= 0 ? "NORMAL+" : "NORMAL−");
-                const float col = (rightW - 20.0f * dpi) / 3.0f;
-                BigText(list, ImVec2(a.x + 10.0f * dpi, a.y + 24.0f * dpi), RBarC, l1, 1.1f);
-                BigText(list, ImVec2(a.x + 10.0f * dpi + col, a.y + 24.0f * dpi), VBarC, l2, 1.1f);
-                BigText(list, ImVec2(a.x + 10.0f * dpi + 2.0f * col, a.y + 24.0f * dpi), HBarC, l3, 1.1f);
-                rightY = bb.y + 8.0f * dpi;
-            }
-            double gainL[3] = { 0, 0, 0 };
-            const bool haveGain = Len(rv.velocityToGain) > 0.0;
-            for (int i = 0; i < 3; ++i) gainL[i] = geo.axes[i * 3] * rv.velocityToGain[0] + geo.axes[i * 3 + 1] * rv.velocityToGain[1] + geo.axes[i * 3 + 2] * rv.velocityToGain[2];
-            // ölçek: aracın konumu ve CW öngörüsünün yarım turu sığsın
-            double extent = std::max({ 20.0, std::fabs(d[0]), std::fabs(d[1]), std::fabs(d[2]) });
-            if (geo.meanMotion > 0.0)
-                for (int i = 1; i <= 16; ++i)
+                const double* d = geo.lvlh.r;
                 {
-                    const RelativeMotion::State s = RelativeMotion::CwPropagate(geo.meanMotion, geo.lvlh, Pi / geo.meanMotion * i / 16.0);
-                    extent = std::max({ extent, std::fabs(s.r[0]), std::fabs(s.r[1]), std::fabs(s.r[2]) });
+                    ImVec2 a; float w;
+                    if (!dock.Take(side, 62.0f * dpi, a, w)) return;
+                    const ImVec2 bb(a.x + w, a.y + 62.0f * dpi);
+                    Panel(list, a, bb, dpi, "HEDEFE GÖRE KONUM");
+                    char l1[96], l2[96], l3[96];
+                    std::snprintf(l1, sizeof l1, "%s %s", Distance(std::fabs(d[0])).c_str(), d[0] >= 0 ? "ÜSTTE" : "ALTTA");
+                    std::snprintf(l2, sizeof l2, "%s %s", Distance(std::fabs(d[1])).c_str(), d[1] >= 0 ? "İLERİDE" : "GERİDE");
+                    std::snprintf(l3, sizeof l3, "%s %s", Distance(std::fabs(d[2])).c_str(), d[2] >= 0 ? "NORMAL+" : "NORMAL−");
+                    const float col = (w - 2.0f * pad) / 3.0f;
+                    BigText(list, ImVec2(a.x + pad, a.y + 24.0f * dpi), RBarC, l1, 1.0f);
+                    BigText(list, ImVec2(a.x + pad + col, a.y + 24.0f * dpi), VBarC, l2, 1.0f);
+                    BigText(list, ImVec2(a.x + pad + 2.0f * col, a.y + 24.0f * dpi), HBarC, l3, 1.0f);
                 }
-            const double scale = NiceCeil(extent * 1.15);
-            const float ph = std::min(0.24f * size.y, rightW * 0.62f);
-            const Nebula::RendezvousSettings& cfg = pilot.RendezvousConfig();
-            LvlhPlot side{ ImVec2(rightX, rightY), ImVec2(rightX + rightW, rightY + ph), scale, 0 };
-            DrawLvlhPlot(list, side, geo, rv, gainL, haveGain, cfg, "HEDEFE GÖRE KONUM: YANDAN", dpi);
-            rightY += ph + 6.0f * dpi;
-            LvlhPlot topv{ ImVec2(rightX, rightY), ImVec2(rightX + rightW, rightY + ph), scale, 2 };
-            DrawLvlhPlot(list, topv, geo, rv, gainL, haveGain, cfg, "HEDEFE GÖRE KONUM: ÜSTTEN", dpi);
-            rightY += ph + 6.0f * dpi;
-
-            // ================= Sol alt: yörünge parametre eşleştirme =================
-            {
-                const RelativeMotion::Comparison& c = geo.compare;
-                const float w = std::clamp(0.30f * size.x, 320.0f * dpi, 460.0f * dpi);
-                const float lh = ImGui::GetTextLineHeight() * 0.9f + 4.0f * dpi;
-                const int rows = 8;
-                const ImVec2 a(origin.x + 12.0f * dpi, origin.y + size.y - 12.0f * dpi - (rows + 2) * lh - 26.0f * dpi);
-                const ImVec2 bb(a.x + w, origin.y + size.y - 12.0f * dpi);
-                Panel(list, a, bb, dpi, "YÖRÜNGE EŞLEŞTİRME");
-                ImVec2 at(a.x + 10.0f * dpi, a.y + 22.0f * dpi);
-                const float iw = w - 20.0f * dpi;
-                SmallText(list, ImVec2(at.x + 0.30f * iw, at.y), Muted, "araç");
-                SmallText(list, ImVec2(at.x + 0.55f * iw, at.y), Muted, "hedef");
-                SmallText(list, ImVec2(at.x + 0.80f * iw, at.y), Muted, "sapma");
-                at.y += lh;
-                char x1[48], x2[48];
-                MatchRow(list, at, iw, "Yeriberi", Distance(orbit.periapsisAltitude), Distance(geo.targetPeriapsisAltitude), c.deltaPeriapsis, 1000.0, dpi);
-                MatchRow(list, at, iw, "Yeröte", orbit.apoapsisAltitude == HUGE_VAL ? "kaçış" : Distance(orbit.apoapsisAltitude),
-                    geo.targetApoapsisAltitude == HUGE_VAL ? "kaçış" : Distance(geo.targetApoapsisAltitude), c.deltaApoapsis, 1000.0, dpi);
-                std::snprintf(x1, sizeof x1, "%+.0f m", c.deltaSemiMajorAxis);
-                MatchRow(list, at, iw, "Δa (+ yavaş)", x1, c.deltaSemiMajorAxis > 0 ? "araç yüksekte" : "araç alçakta", c.deltaSemiMajorAxis, 200.0, dpi);
-                std::snprintf(x1, sizeof x1, "%.3f°", orbit.inclinationDeg);
-                std::snprintf(x2, sizeof x2, "%.3f°", geo.targetInclinationDeg);
-                MatchRow(list, at, iw, "Eğim", x1, x2, orbit.inclinationDeg - geo.targetInclinationDeg, 0.05, dpi);
-                std::snprintf(x1, sizeof x1, "%.3f°", c.relativeInclinationDeg);
-                std::snprintf(x2, sizeof x2, "düğüm %s", Clock(c.timeToNode).c_str());
-                MatchRow(list, at, iw, "Göreli eğim", x1, x2, c.relativeInclinationDeg, 0.05, dpi);
-                std::snprintf(x1, sizeof x1, "%+.2f°", c.phaseAngleDeg);
-                std::snprintf(x2, sizeof x2, "sıfıra %s", Clock(c.timeToPhaseZero).c_str());
-                MatchRow(list, at, iw, "Faz açısı", x1, x2, c.phaseAngleDeg, 0.1, dpi);
-                std::snprintf(x1, sizeof x1, "%.1f m/s", c.planeChangeDv);
-                MatchRow(list, at, iw, "Düzlem Δv", x1, "düğümde yak", c.planeChangeDv, 0.5, dpi);
-                std::snprintf(x1, sizeof x1, "%+.0f m", c.radialOffset);
-                MatchRow(list, at, iw, "Radyal fark", x1, c.radialOffset >= 0 ? "araç üstte" : "araç altta", c.radialOffset, 50.0, dpi);
-            }
-
-            // ================= Sağ alt: kenetlenme (500 m içinde) =================
-            const double range = Len(d);
-            if (range < 500.0)
-            {
-                const float s = std::min(0.22f * size.y, 230.0f * dpi);
-                const ImVec2 a(nb.center.x + R + 120.0f * dpi, origin.y + size.y - s - 40.0f * dpi), bb(a.x + s, a.y + s);
-                if (bb.x < origin.x + size.x - 8.0f * dpi)
-                {
-                    Panel(list, a, bb, dpi, "KENETLENME");
-                    const ImVec2 c(0.5f * (a.x + bb.x), 0.5f * (a.y + bb.y) + 6.0f * dpi);
-                    const float half = 0.5f * s - 22.0f * dpi;
-                    const double lat = NiceCeil(std::max({ 1.0, std::fabs(d[0]), std::fabs(d[2]) }) * 1.2);
-                    list->AddLine(ImVec2(c.x - half, c.y), ImVec2(c.x + half, c.y), Fade(HBarC, 0.6f), 1.0f);
-                    list->AddLine(ImVec2(c.x, c.y - half), ImVec2(c.x, c.y + half), Fade(RBarC, 0.6f), 1.0f);
-                    const float tol = float(cfg.dockLateralLimit / lat) * half;
-                    list->AddCircle(c, tol, Good, 32, 1.5f * dpi);
-                    list->AddCircle(c, half, AccentDim, 48, 1.0f);
-                    // araç: yatay = normal (z), düşey = radyal (x)
-                    const ImVec2 me(c.x + float(d[2] / lat) * half, c.y - float(d[0] / lat) * half);
-                    const ImVec2 ve(me.x + float(geo.lvlh.v[2] * 20.0 / lat) * half, me.y - float(geo.lvlh.v[0] * 20.0 / lat) * half);
-                    list->AddLine(me, ve, Text, 1.5f * dpi);
-                    const bool aligned = std::hypot(d[0], d[2]) <= cfg.dockLateralLimit;
-                    list->AddCircleFilled(me, 5.0f * dpi, aligned ? Good : Warn);
-                    char b[96];
-                    std::snprintf(b, sizeof b, "±%s", Distance(lat).c_str());
-                    SmallText(list, ImVec2(a.x + 8.0f * dpi, bb.y - 18.0f * dpi), Muted, b);
-                    // kapanma hızı zarfı: |ρ̇| ≤ |a| ρ + |ρ̇_T| (kayma eğimi)
-                    const double closing = -(d[0] * geo.lvlh.v[0] + d[1] * geo.lvlh.v[1] + d[2] * geo.lvlh.v[2]) / std::max(range, 1e-6);
-                    const double aSlope = (cfg.glideslopeStartRate - cfg.glideslopeEndRate) / std::max(1.0, cfg.holdDistance - cfg.contactDistance);
-                    const double allowed = aSlope * std::max(0.0, range - cfg.contactDistance) + cfg.glideslopeEndRate;
-                    std::snprintf(b, sizeof b, "menzil %s  kapanma %.2f m/s (≤ %.2f)", Distance(range).c_str(), closing, allowed);
-                    SmallText(list, ImVec2(a.x + 8.0f * dpi, a.y + 18.0f * dpi), closing <= allowed ? Good : Bad, b);
-                    // yönelim hatası: gövde +Y ile hedef yönü arası
-                    if (pilot.Relative().valid)
+                double gainL[3] = { 0, 0, 0 };
+                const bool haveGain = Len(rv.velocityToGain) > 0.0;
+                for (int i = 0; i < 3; ++i) gainL[i] = geo.axes[i * 3] * rv.velocityToGain[0] + geo.axes[i * 3 + 1] * rv.velocityToGain[1] + geo.axes[i * 3 + 2] * rv.velocityToGain[2];
+                // ölçek: aracın konumu ve CW öngörüsünün yarım turu sığsın
+                double extent = std::max({ 20.0, std::fabs(d[0]), std::fabs(d[1]), std::fabs(d[2]) });
+                if (geo.meanMotion > 0.0)
+                    for (int i = 1; i <= 16; ++i)
                     {
-                        double tdir[3] = { pilot.Relative().r[0], pilot.Relative().r[1], pilot.Relative().r[2] };
-                        if (Normalize(tdir))
-                        {
-                            const double nose[3] = { B[1], B[4], B[7] };
-                            const double err = std::acos(std::clamp(Dot(nose, tdir), -1.0, 1.0)) * 180.0 / Pi;
-                            std::snprintf(b, sizeof b, "yönelim hatası %.1f°", err);
-                            SmallText(list, ImVec2(a.x + 8.0f * dpi, a.y + 32.0f * dpi), err < 2.0 ? Good : (err < 10.0 ? Warn : Bad), b);
-                        }
+                        const RelativeMotion::State st = RelativeMotion::CwPropagate(geo.meanMotion, geo.lvlh, Pi / geo.meanMotion * i / 16.0);
+                        extent = std::max({ extent, std::fabs(st.r[0]), std::fabs(st.r[1]), std::fabs(st.r[2]) });
                     }
+                const double scale = NiceCeil(extent * 1.15);
+                const float ph = std::min(0.22f * size.y, dock.Width() * 0.62f);
+                for (int view = 0; view < 2; ++view)
+                {
+                    ImVec2 a; float w;
+                    if (!dock.Take(side, ph, a, w)) return;
+                    LvlhPlot pl{ a, ImVec2(a.x + w, a.y + ph), scale, view == 0 ? 0 : 2 };
+                    DrawLvlhPlot(list, pl, geo, rv, gainL, haveGain, cfg, view == 0 ? "HEDEFE GÖRE KONUM: YANDAN" : "HEDEFE GÖRE KONUM: ÜSTTEN", dpi);
                 }
             }
-        }
-        else if (target && pilot.Orbit().bodyRadius > 0.0)
-        {
-            // Yörüngede olmayan hedef (yüzeydeki pist, balistik araç): LVLH yerine cismin yüzeyine göre özet.
-            // Yükseklik farkı hedefin yerel dikeyinde, uzaklık büyük çember boyunca (ortalama yarıçapta) ölçülür.
-            const OrbitSummary& o = pilot.Orbit();
-            const double c[3] = { o.bodyCenter[0], o.bodyCenter[1], o.bodyCenter[2] };
-            const double pv[3] = { vehicle->transform.position.x - c[0], vehicle->transform.position.y - c[1], vehicle->transform.position.z - c[2] };
-            const double pt[3] = { target->transform.position.x - c[0], target->transform.position.y - c[1], target->transform.position.z - c[2] };
-            const double lv = Len(pv), lt = Len(pt);
-            if (lv > 0.0 && lt > 0.0)
+            else if (pilot.Orbit().bodyRadius > 0.0)
             {
+                // Yörüngede olmayan hedef (yüzeydeki pist, balistik araç): LVLH yerine cismin yüzeyine göre özet.
+                // Yükseklik farkı hedefin yerel dikeyinde, uzaklık büyük çember boyunca (ortalama yarıçapta) ölçülür.
+                const OrbitSummary& o = pilot.Orbit();
+                const double c[3] = { o.bodyCenter[0], o.bodyCenter[1], o.bodyCenter[2] };
+                const double pv[3] = { vehicle->transform.position.x - c[0], vehicle->transform.position.y - c[1], vehicle->transform.position.z - c[2] };
+                const double pt[3] = { target->transform.position.x - c[0], target->transform.position.y - c[1], target->transform.position.z - c[2] };
+                const double lv = Len(pv), lt = Len(pt);
+                if (lv <= 0.0 || lt <= 0.0) return;
                 const double above = lv - lt;   // küresel: hedefin yarıçapına göre
                 const double angle = std::acos(std::clamp(Dot(pv, pt) / (lv * lt), -1.0, 1.0));
                 const double ground = angle * o.bodyRadius;
-                const ImVec2 a(rightX, rightY), bb(rightX + rightW, rightY + 62.0f * dpi);
+                ImVec2 a; float w;
+                if (!dock.Take(side, 62.0f * dpi, a, w)) return;
+                const ImVec2 bb(a.x + w, a.y + 62.0f * dpi);
                 Panel(list, a, bb, dpi, "HEDEFE GÖRE KONUM  (yüzey hedefi)");
                 char l1[96], l2[96];
                 std::snprintf(l1, sizeof l1, "%s %s", Distance(std::fabs(above)).c_str(), above >= 0 ? "ÜSTTE" : "ALTTA");
                 std::snprintf(l2, sizeof l2, "yüzeyde %s  (%.1f°)", Distance(ground).c_str(), angle * 180.0 / Pi);
-                const float col = (rightW - 20.0f * dpi) / 2.0f;
-                BigText(list, ImVec2(a.x + 10.0f * dpi, a.y + 24.0f * dpi), RBarC, l1, 1.1f);
-                BigText(list, ImVec2(a.x + 10.0f * dpi + col, a.y + 24.0f * dpi), VBarC, l2, 1.1f);
-                rightY = bb.y + 8.0f * dpi;
+                const float col = (w - 2.0f * pad) / 2.0f;
+                BigText(list, ImVec2(a.x + pad, a.y + 24.0f * dpi), RBarC, l1, 1.0f);
+                BigText(list, ImVec2(a.x + pad + col, a.y + 24.0f * dpi), VBarC, l2, 1.0f);
             }
-        }
+        };
+
+        // ---- Yörünge parametre eşleştirme (yörüngede hedef) ----
+        auto gaugeMatch = [&](HudSide side) {
+            if (!target || !geo.valid) return;
+            const RelativeMotion::Comparison& c = geo.compare;
+            const float lh = ImGui::GetTextLineHeight() * 0.9f + 4.0f * dpi;
+            const int rows = 8;
+            const float h = (rows + 1) * lh + 30.0f * dpi;
+            ImVec2 a; float w;
+            if (!dock.Take(side, h, a, w)) return;
+            Panel(list, a, ImVec2(a.x + w, a.y + h), dpi, "YÖRÜNGE EŞLEŞTİRME");
+            ImVec2 at(a.x + pad, a.y + 22.0f * dpi);
+            const float iw = w - 2.0f * pad;
+            SmallText(list, ImVec2(at.x + 0.30f * iw, at.y), Muted, "araç");
+            SmallText(list, ImVec2(at.x + 0.55f * iw, at.y), Muted, "hedef");
+            SmallText(list, ImVec2(at.x + 0.80f * iw, at.y), Muted, "sapma");
+            at.y += lh;
+            char x1[48], x2[48];
+            MatchRow(list, at, iw, "Yeriberi", Distance(orbit.periapsisAltitude), Distance(geo.targetPeriapsisAltitude), c.deltaPeriapsis, 1000.0, dpi);
+            MatchRow(list, at, iw, "Yeröte", orbit.apoapsisAltitude == HUGE_VAL ? "kaçış" : Distance(orbit.apoapsisAltitude),
+                geo.targetApoapsisAltitude == HUGE_VAL ? "kaçış" : Distance(geo.targetApoapsisAltitude), c.deltaApoapsis, 1000.0, dpi);
+            std::snprintf(x1, sizeof x1, "%+.0f m", c.deltaSemiMajorAxis);
+            MatchRow(list, at, iw, "Δa (+ yavaş)", x1, c.deltaSemiMajorAxis > 0 ? "araç yüksekte" : "araç alçakta", c.deltaSemiMajorAxis, 200.0, dpi);
+            std::snprintf(x1, sizeof x1, "%.3f°", orbit.inclinationDeg);
+            std::snprintf(x2, sizeof x2, "%.3f°", geo.targetInclinationDeg);
+            MatchRow(list, at, iw, "Eğim", x1, x2, orbit.inclinationDeg - geo.targetInclinationDeg, 0.05, dpi);
+            std::snprintf(x1, sizeof x1, "%.3f°", c.relativeInclinationDeg);
+            std::snprintf(x2, sizeof x2, "düğüm %s", Clock(c.timeToNode).c_str());
+            MatchRow(list, at, iw, "Göreli eğim", x1, x2, c.relativeInclinationDeg, 0.05, dpi);
+            std::snprintf(x1, sizeof x1, "%+.2f°", c.phaseAngleDeg);
+            std::snprintf(x2, sizeof x2, "sıfıra %s", Clock(c.timeToPhaseZero).c_str());
+            MatchRow(list, at, iw, "Faz açısı", x1, x2, c.phaseAngleDeg, 0.1, dpi);
+            std::snprintf(x1, sizeof x1, "%.1f m/s", c.planeChangeDv);
+            MatchRow(list, at, iw, "Düzlem Δv", x1, "düğümde yak", c.planeChangeDv, 0.5, dpi);
+            std::snprintf(x1, sizeof x1, "%+.0f m", c.radialOffset);
+            MatchRow(list, at, iw, "Radyal fark", x1, c.radialOffset >= 0 ? "araç üstte" : "araç altta", c.radialOffset, 50.0, dpi);
+        };
+
+        // ---- Kenetlenme (hedefe 500 m içinde) ----
+        auto gaugeDocking = [&](HudSide side) {
+            if (!target || !geo.valid) return;
+            const double* d = geo.lvlh.r;
+            const double range = Len(d);
+            if (range >= 500.0) return;
+            const float s = std::min(0.22f * size.y, dock.Width());
+            ImVec2 a; float w;
+            if (!dock.Take(side, s, a, w)) return;
+            const ImVec2 bb(a.x + w, a.y + s);
+            Panel(list, a, bb, dpi, "KENETLENME");
+            const ImVec2 c(0.5f * (a.x + bb.x), 0.5f * (a.y + bb.y) + 6.0f * dpi);
+            const float half = 0.5f * s - 22.0f * dpi;
+            const double lat = NiceCeil(std::max({ 1.0, std::fabs(d[0]), std::fabs(d[2]) }) * 1.2);
+            list->AddLine(ImVec2(c.x - half, c.y), ImVec2(c.x + half, c.y), Fade(HBarC, 0.6f), 1.0f);
+            list->AddLine(ImVec2(c.x, c.y - half), ImVec2(c.x, c.y + half), Fade(RBarC, 0.6f), 1.0f);
+            const float tol = float(cfg.dockLateralLimit / lat) * half;
+            list->AddCircle(c, tol, Good, 32, 1.5f * dpi);
+            list->AddCircle(c, half, AccentDim, 48, 1.0f);
+            // araç: yatay = normal (z), düşey = radyal (x)
+            const ImVec2 me(c.x + float(d[2] / lat) * half, c.y - float(d[0] / lat) * half);
+            const ImVec2 ve(me.x + float(geo.lvlh.v[2] * 20.0 / lat) * half, me.y - float(geo.lvlh.v[0] * 20.0 / lat) * half);
+            list->AddLine(me, ve, Text, 1.5f * dpi);
+            const bool aligned = std::hypot(d[0], d[2]) <= cfg.dockLateralLimit;
+            list->AddCircleFilled(me, 5.0f * dpi, aligned ? Good : Warn);
+            char b[96];
+            std::snprintf(b, sizeof b, "±%s", Distance(lat).c_str());
+            SmallText(list, ImVec2(a.x + 8.0f * dpi, bb.y - 18.0f * dpi), Muted, b);
+            // kapanma hızı zarfı: |ρ̇| ≤ |a| ρ + |ρ̇_T| (kayma eğimi)
+            const double closing = -(d[0] * geo.lvlh.v[0] + d[1] * geo.lvlh.v[1] + d[2] * geo.lvlh.v[2]) / std::max(range, 1e-6);
+            const double aSlope = (cfg.glideslopeStartRate - cfg.glideslopeEndRate) / std::max(1.0, cfg.holdDistance - cfg.contactDistance);
+            const double allowed = aSlope * std::max(0.0, range - cfg.contactDistance) + cfg.glideslopeEndRate;
+            std::snprintf(b, sizeof b, "menzil %s  kapanma %.2f m/s (≤ %.2f)", Distance(range).c_str(), closing, allowed);
+            SmallText(list, ImVec2(a.x + 8.0f * dpi, a.y + 18.0f * dpi), closing <= allowed ? Good : Bad, b);
+            // yönelim hatası: gövde +Y ile hedef yönü arası
+            if (pilot.Relative().valid)
+            {
+                double tdir[3] = { pilot.Relative().r[0], pilot.Relative().r[1], pilot.Relative().r[2] };
+                if (Normalize(tdir))
+                {
+                    const double nose[3] = { B[1], B[4], B[7] };
+                    const double err = std::acos(std::clamp(Dot(nose, tdir), -1.0, 1.0)) * 180.0 / Pi;
+                    std::snprintf(b, sizeof b, "yönelim hatası %.1f°", err);
+                    SmallText(list, ImVec2(a.x + 8.0f * dpi, a.y + 32.0f * dpi), err < 2.0 ? Good : (err < 10.0 ? Warn : Bad), b);
+                }
+            }
+        };
+
+        // Yerleşim: aracın listesi, yoksa varsayılan. Bilinmeyen ad atlanır.
+        static const std::vector<std::string> DefaultLeft = { "ufuk", "eslestirme" };
+        static const std::vector<std::string> DefaultRight = { "yorunge", "konum", "kenetlenme" };
+        const bool custom = vehicle->vehicle && (!vehicle->vehicle->hudLeft.empty() || !vehicle->vehicle->hudRight.empty());
+        auto drawColumn = [&](HudSide side, const std::vector<std::string>& names) {
+            for (const std::string& n : names)
+            {
+                if (n == "ufuk") gaugeAttitude(side);
+                else if (n == "yorunge") gaugeOrbit(side);
+                else if (n == "konum") gaugeRelative(side);
+                else if (n == "eslestirme") gaugeMatch(side);
+                else if (n == "kenetlenme") gaugeDocking(side);
+            }
+        };
+        drawColumn(HudSide::Left, custom ? vehicle->vehicle->hudLeft : DefaultLeft);
+        drawColumn(HudSide::Right, custom ? vehicle->vehicle->hudRight : DefaultRight);
         list->PopClipRect();
     }
 }

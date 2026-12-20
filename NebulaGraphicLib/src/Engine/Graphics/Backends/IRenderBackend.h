@@ -5,6 +5,7 @@
 
 #include <memory>
 #include <string>
+#include <vector>
 
 namespace Nebula
 {
@@ -63,6 +64,10 @@ namespace Nebula
         // true: dokunun ilk satırı görüntünün altıdır (OpenGL çerçeve tamponu kuralı, glReadPixels/glTexImage2D);
         // false: ilk satır üsttür (D3D). UI'da gösterirken v koordinatı buna göre çevrilir.
         virtual bool IsRenderTargetBottomUp() const = 0;
+        // Tek örnekli bir hedefin (nullptr: back buffer) rengini CPU'ya okur: rgba = genişlik×yükseklik×4 float, ilk satır
+        // görüntünün üstü (backend farkı burada giderilir). Eşzamanlıdır (GPU beklenir): yalnız yakalama ve tanı için.
+        // MSAA hedef ya da desteklenmeyen format: false.
+        virtual bool ReadRenderTarget(const std::shared_ptr<RenderTarget>& target, std::vector<float>& rgba, uint32_t& width, uint32_t& height) = 0;
 
         // --- GPU hesaplama (compute) ---
         virtual bool SupportsCompute() const = 0;

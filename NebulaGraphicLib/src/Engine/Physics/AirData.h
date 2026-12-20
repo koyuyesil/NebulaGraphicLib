@@ -10,8 +10,7 @@ namespace Nebula
     struct AirData
     {
         bool valid = false;            // merkez cismin atmosferi var ve araç 1000 km'nin altında
-        double altitude = 0.0;         // m: |r| − elipsoit yarıçapı (jeosentrik enlemde); geodezik yükseklikten farkı
-                                       // h·δ²/2 mertebesinde (δ ≤ e²/2 ≈ 0,0034 rad: normal ile yarıçap arası açı): 200 km'de ~1 m
+        double altitude = 0.0;         // m: jeodezik yükseklik (referans elipsoidinin normali boyunca; Math/Geodesy.h)
         double geocentricLatitudeDeg = 0.0;
         double pressure = 0.0, density = 0.0, speedOfSound = 0.0;
         double airVelocity[3] = { 0, 0, 0 };   // aracın havaya göre hızı (sahne ekseni, m/s)

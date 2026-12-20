@@ -101,7 +101,24 @@ namespace
                 const double m0 = VehicleDynamics::TotalMass(o.vehicle->spec, VehicleDynamics::Initial(o.vehicle->spec, nullptr));
                 std::printf("  kalkış kütlesi %.0f t (NASA 2 608 t), SRB son itkisi %.2f MN\n", m0 / 1000.0, o.vehicle->spec.stages[0].thrustEnd / 1e6);
             }
-            double srbSep = -1.0, lasSep = -1.0, maxQ = 0.0, maxQTime = 0.0, maxAccel = 0.0;
+            double srbSep = -1.0, lasSep = -1.0, sajSep = -1.0, maxQ = 0.0, maxQTime = 0.0, maxAccel = 0.0;
+            // Ayrılmış katlar (SceneRuntime yolu: ayırma motoru itkisi her karede uygulanmalı): LAS'ın araca göre en büyük
+            // eksenel önü, SRB'nin 2 s sonraki yanal uzaklığı, temaslar.
+            double lasLead = -1e9, srbLateral2 = 0.0;
+            int stageContacts = 0;
+            auto relative = [&](const Entity& o, const char* name, double& axial, double& lateral) {
+                const EntityId id = FindNamed(s, name);
+                if (!id) return false;
+                const Entity& p = *s.Find(id);
+                double R[9];
+                VehicleDynamics::BodyToWorld(o.vehicle->state, R);
+                const double d[3] = { p.transform.position.x - o.transform.position.x, p.transform.position.y - o.transform.position.y,
+                    p.transform.position.z - o.transform.position.z };
+                const double b[3] = { R[0] * d[0] + R[3] * d[1] + R[6] * d[2], R[1] * d[0] + R[4] * d[1] + R[7] * d[2], R[2] * d[0] + R[5] * d[1] + R[8] * d[2] };
+                axial = b[1];
+                lateral = std::hypot(b[0], b[2]);
+                return true;
+            };
             int lastStage = 0;
             AscentPhase lastPhase = AscentPhase::Idle;
             double vPrev = 0.0;
@@ -115,9 +132,49 @@ namespace
                 if (first != lastStage)
                 {
                     std::printf("  T+%6.1f s: kat ayrıldı → bağlı ilk kat %d, yükseklik %.1f km\n", t, first, o.vehicle->air.altitude / 1e3);
+                    const std::string& gone = o.vehicle->spec.stages[lastStage].entity;
                     if (lastStage == 0) srbSep = t;
-                    if (lastStage == 2) lasSep = t;
+                    if (gone.rfind("Kaplama", 0) == 0) sajSep = t;
+                    if (gone == "Kaçış kulesi") lasSep = t;
                     lastStage = first;
+                }
+                if (lasSep > 0.0 && t < lasSep + 8.0)
+                {
+                    double ax = 0.0, lat = 0.0;
+                    if (relative(o, "Kaçış kulesi", ax, lat)) lasLead = std::fmax(lasLead, ax);
+                }
+                if (srbSep > 0.0 && srbLateral2 == 0.0 && t >= srbSep + 2.0)
+                {
+                    double ax = 0.0, lat = 0.0;
+                    if (relative(o, "SRB sol", ax, lat)) srbLateral2 = lat;
+                }
+                if (frame == int(10.0f / dt))
+                {
+                    // Egzoz dumanı (ExhaustEffects): T+10 s'de iz ve yer bulutu var, değerler sonlu.
+                    const auto& items = s.particles.Items();
+                    bool finite = !items.empty();
+                    double maxTau = 0.0;
+                    for (const Particle& p : items)
+                    {
+                        const double v[] = { p.position[0], p.position[1], p.position[2], p.velocity[0], p.velocity[1], p.velocity[2],
+                            p.air[0], p.air[1], p.air[2], p.life, p.tau, p.radius, p.diffusion, p.opticalDepth, p.color[0] };
+                        for (double x : v) finite = finite && std::isfinite(x);
+                        maxTau = std::fmax(maxTau, p.opticalDepth);
+                    }
+                    if (!items.empty())
+                    {
+                        const Particle& q = items.back();
+                        const Entity& ov = *s.Find(orion);
+                        const double* vv = ov.rigidBody->velocity;
+                        const double vn = std::sqrt(vv[0] * vv[0] + vv[1] * vv[1] + vv[2] * vv[2]);
+                        double below = 0.0;
+                        for (int k = 0; k < 3; ++k) below += (q.position[k] - ((&ov.transform.position.x)[k])) * vv[k] / vn;
+                        Check(below < -20.0, "egzoz dumanı aracın arkasında (hız yönünde uzaklık, m)", below, -20.0);
+                        std::printf("  duman: %zu parçacık, en son: r0 %.1f m, K %.1f m²/s, τ0 %.1f, ömür %.0f s, v %.0f m/s, hava %.1f m/s\n", items.size(),
+                            q.radius, q.diffusion, q.opticalDepth, q.life, std::sqrt(q.velocity[0] * q.velocity[0] + q.velocity[1] * q.velocity[1] + q.velocity[2] * q.velocity[2]),
+                            std::sqrt(q.air[0] * q.air[0] + q.air[1] * q.air[1] + q.air[2] * q.air[2]));
+                    }
+                    Check(finite, "egzoz dumanı parçacıkları var ve sonlu (T+10 s)", double(items.size()), maxTau);
                 }
                 if (st.phase != lastPhase)
                 {
@@ -146,12 +203,20 @@ namespace
             const double e = std::sqrt(std::fmax(0.0, 1.0 - Norm(h) * Norm(h) / (mu * a)));
             const double pe = (a * (1.0 - e) - 6378137.0) / 1e3, ap = (a * (1.0 + e) - 6378137.0) / 1e3;
             const double inc = std::acos(h[2] / Norm(h)) * 57.29577951308232;
-            std::printf("  MECO T+%.1f s (NASA 8:01 = 481 s), SRB ayrılması T+%.1f s (NASA 2:09), LAS T+%.1f s (NASA 3:13)\n", st.cutoffTime, srbSep, lasSep);
+            std::printf("  MECO T+%.1f s (NASA 8:01 = 481 s), SRB ayrılması T+%.1f s (NASA 2:09), kaplamalar T+%.1f s (NASA 3:13), LAS T+%.1f s (NASA 3:30)\n",
+                st.cutoffTime, srbSep, sajSep, lasSep);
             std::printf("  en büyük dinamik basınç %.1f kPa (T+%.0f s), en büyük ivme %.2f g\n", maxQ / 1e3, maxQTime, maxAccel / 9.80665);
             std::printf("  ilk yörünge %.1f × %.1f km, eğim %.2f° (NASA 27,9 × 2 220,9 km)\n", pe, ap, inc);
             Check(st.phase == AscentPhase::Done, "güdüm MECO ve çekirdek ayrılmasını tamamladı", double(int(st.phase)), double(int(AscentPhase::Done)));
             Check(std::fabs(srbSep - 129.0) < 15.0, "SRB ayrılma anı (s)", srbSep, 129);
-            Check(std::fabs(lasSep - 193.0) < 5.0, "LAS atılma anı (s)", lasSep, 193);
+            Check(std::fabs(sajSep - 193.0) < 5.0, "servis modülü kaplamaları atılma anı (s)", sajSep, 193);
+            Check(std::fabs(lasSep - 210.0) < 5.0, "LAS atılma anı (s)", lasSep, 210);
+            for (const FreeStageState& fs : o.vehicle->freeStages) stageContacts += fs.contacts;
+            // LAS: atma motoru 178 kN / 7 711 kg = 23 m/s², yığın ~12,6 m/s² → 1,5 s'de ~15 m/s bağıl, önde ≥ 20 m (bağlıyken 9,9 m).
+            Check(lasLead > 20.0, "LAS atma motoruyla araçtan öne çıkar (eksenel, m)", lasLead, 20.0);
+            // SRB: 8 × 89 kN × 0,8 s / 98 t ≈ 5,8 m/s yanal → 2 s'de bağlı konumdan (6,4 m) en az ~5 m uzak.
+            Check(srbLateral2 > 11.0, "SRB ayırma motorlarıyla yana açılır (2 s sonra yanal, m)", srbLateral2, 11.0);
+            Check(stageContacts == 0, "ayrılan katlar araca çarpmaz (temas sayısı)", stageContacts, 0);
             Check(std::fabs(st.cutoffTime - 481.0) < 40.0, "MECO anı (s)", st.cutoffTime, 481);
             Check(std::fabs(pe - 27.91) < 10.0, "yerberi (km)", pe, 27.91);
             Check(std::fabs(ap - 2220.9) < 50.0, "yeröte (km)", ap, 2220.9);

@@ -1,0 +1,36 @@
+{
+ "name": "ufuk",
+ "scene": "Scenes/ArtemisII/Kalkis.nscene",
+ "output": "captures/ufuk",
+ "width": 1600,
+ "height": 900,
+ "toneMapper": "agx",
+ "sensor": "camera",
+ "hud": true,
+ "shots": [
+  {
+   "name": "ufuk_002",
+   "time": 2,
+   "settleFrames": 10,
+   "camera": {
+    "target": "Çekirdek kat",
+    "yaw": 180,
+    "pitch": -2,
+    "distance": 250,
+    "fov": 40
+   }
+  },
+  {
+   "name": "ufuk_030",
+   "time": 30,
+   "settleFrames": 10,
+   "camera": {
+    "target": "Çekirdek kat",
+    "yaw": 180,
+    "pitch": -5,
+    "distance": 250,
+    "fov": 40
+   }
+  }
+ ]
+}

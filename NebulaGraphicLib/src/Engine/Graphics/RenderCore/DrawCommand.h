@@ -21,7 +21,9 @@ namespace Nebula
         Opaque,
         Alpha,
         Additive,
-        Multiply    // hedef × kaynak rengi (geçirgenlik: arkadaki ışığı süzer); hedef alfası korunur
+        Multiply,   // hedef × kaynak rengi (geçirgenlik: arkadaki ışığı süzer); hedef alfası korunur
+        Premultiplied   // önçarpımlı "over" (Porter & Duff 1984): kaynak + hedef × (1 − α_kaynak). Işıyan ve soğuran ortam:
+                        // renk = yayılan ışık, α = 1 − geçirgenlik
     };
 
     // Arka yüz ayıklama. Ön yüz: ekranda saat yönünün tersine (CCW) dizilen üçgen (her iki API'de aynı kural).
@@ -84,11 +86,14 @@ namespace Nebula
         // Bulut örtüsü (eşdikdörtgen, gövde çerçevesi): HLSL Texture2D t11 (malzeme örnekleyicisi s1, sarmalı);
         // GLSL sampler2D u_Clouds (birim 11). Yoksa bağlanmaz.
         std::shared_ptr<Texture> clouds;
+        // Ortam ışığı SH9 katsayıları (EnvironmentProbe, 9×1 RGBA32F): HLSL Texture2D t12, GLSL u_EnvSH (birim 12).
+        std::shared_ptr<RenderTarget> environment;
     };
     constexpr uint32_t ShadowMapSlot = 8;
     constexpr uint32_t AtmosphereSlot = 9;
     constexpr uint32_t ExposureSlot = 10;
     constexpr uint32_t CloudSlot = 11;
+    constexpr uint32_t EnvironmentSlot = 12;
 
     // Buffer bağlama düzeni (her iki API'de aynı):
     //   HLSL: okunan buffer'lar StructuredBuffer t0..t3, yazılanlar RWStructuredBuffer u0..u3, sabitler cbuffer b0.
@@ -123,10 +128,10 @@ namespace Nebula
     // ve u_Tex0/u_Tex1 (GLSL) olarak, doğrusal filtreli + kenara kenetli örnekleyiciyle okunur.
     struct FullscreenPass
     {
-        static constexpr size_t MaxInputs = 2;
+        static constexpr size_t MaxInputs = 3;
         std::shared_ptr<Shader> shader;
         std::array<std::shared_ptr<RenderTarget>, MaxInputs> inputs{};
-        std::shared_ptr<Texture> texture;   // isteğe bağlı doku (ör. arama tablosu): HLSL t2, GLSL u_Tex2
+        std::shared_ptr<Texture> texture;   // isteğe bağlı doku (ör. arama tablosu): HLSL t3, GLSL u_Tex3
         DrawConstants constants{};
         BlendMode blend = BlendMode::Opaque;
     };

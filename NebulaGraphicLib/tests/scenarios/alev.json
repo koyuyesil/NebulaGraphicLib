@@ -1,0 +1,59 @@
+{
+ "name": "alev",
+ "scene": "Scenes/ArtemisII/Kalkis.nscene",
+ "output": "captures/alev",
+ "width": 960,
+ "height": 540,
+ "toneMapper": "agx",
+ "sensor": "camera",
+ "shots": [
+  {
+   "name": "alev_008",
+   "time": 8,
+   "settleFrames": 6,
+   "camera": {
+    "target": "Çekirdek kat",
+    "yaw": 180,
+    "pitch": -5,
+    "distance": 220,
+    "fov": 40
+   }
+  },
+  {
+   "name": "alev_030",
+   "time": 30,
+   "settleFrames": 6,
+   "camera": {
+    "target": "Çekirdek kat",
+    "yaw": 200,
+    "pitch": -10,
+    "distance": 250,
+    "fov": 40
+   }
+  },
+  {
+   "name": "alev_050",
+   "time": 50,
+   "settleFrames": 6,
+   "camera": {
+    "target": "Çekirdek kat",
+    "yaw": 180,
+    "pitch": -25,
+    "distance": 200,
+    "fov": 40
+   }
+  },
+  {
+   "name": "alev_118",
+   "time": 118,
+   "settleFrames": 6,
+   "camera": {
+    "target": "Çekirdek kat",
+    "yaw": 180,
+    "pitch": -10,
+    "distance": 200,
+    "fov": 40
+   }
+  }
+ ]
+}

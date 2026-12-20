@@ -101,6 +101,15 @@ namespace Nebula::Pbr
         return c <= 0.04045f ? c / 12.92f : std::pow((c + 0.055f) / 1.055f, 2.4f);
     }
 
+    void MoonDirection(const LightingSettings& lighting, float out[3])
+    {
+        const float az = lighting.moonAzimuthDeg * Pi / 180.0f;
+        const float el = std::clamp(lighting.moonElevationDeg, -89.9f, 89.9f) * Pi / 180.0f;
+        out[0] = std::cos(el) * std::sin(az);
+        out[1] = std::sin(el);
+        out[2] = std::cos(el) * std::cos(az);
+    }
+
     void SunDirection(const LightingSettings& lighting, float out[3])
     {
         const float az = lighting.sunAzimuthDeg * Pi / 180.0f;
@@ -172,11 +181,19 @@ namespace Nebula::Pbr
         m_shadowMap.reset();
         m_shadowMapSize = 0;
         m_stars.Initialize(renderer);
+        m_particles.Initialize(renderer);
+        m_plumes.Initialize(renderer);
+        m_probe.Initialize(renderer);
+        m_probeValid = false;
     }
 
     void PbrRenderer::Shutdown()
     {
         m_stars.Shutdown();
+        m_particles.Shutdown();
+        m_plumes.Shutdown();
+        m_probe.Shutdown();
+        m_probeValid = false;
         m_items.clear();
         m_shadowMap.reset();
         m_surfaceMaterial.reset();
@@ -241,8 +258,24 @@ namespace Nebula::Pbr
 
         // Işık görüşü: yalnız dönme (göz orijinde); merkez ışık uzayında texel katlarına yuvarlanır, böylece kamera
         // hareket ederken gölge kenarları kaymaz (Real-Time Rendering 4. bs. §7.4.2, "texel snapping").
+        // Gölge haritasının ışığı: Güneş; odak noktası Güneş'e göre gezegenin gölgesindeyse (ışın elipsoidin ekvator
+        // küresini keser) ve Ay ışığı açıksa Ay. Güneş görünürken Ay'ın payı ~10⁻⁶ olduğundan Ay gölgesi görünmez.
         float dir[3];
         SunDirection(lighting, dir);
+        m_shadowFromMoon = false;
+        if (lighting.moonRatio > 0.0f && m_frame.atmosphere.enabled)
+        {
+            const AtmosphereSettings& at = m_frame.atmosphere;
+            const double o[3] = { m_frame.origin[0] + m_frame.focus[0] - at.center[0], m_frame.origin[1] + m_frame.focus[1] - at.center[1],
+                m_frame.origin[2] + m_frame.focus[2] - at.center[2] };
+            const double b = o[0] * dir[0] + o[1] * dir[1] + o[2] * dir[2];
+            const double c = o[0] * o[0] + o[1] * o[1] + o[2] * o[2] - at.equatorialRadius * at.equatorialRadius;
+            if (b < 0.0 && b * b - c > 0.0)
+            {
+                MoonDirection(lighting, dir);
+                m_shadowFromMoon = true;
+            }
+        }
         const float forward[3] = { -dir[0], -dir[1], -dir[2] };
         float up[3] = { 0, 1, 0 };
         if (std::abs(forward[1]) > 0.99f) { up[0] = 0; up[1] = 0; up[2] = 1; }
@@ -324,6 +357,66 @@ namespace Nebula::Pbr
         renderer.Submit(std::move(command));
     }
 
+    bool PbrRenderer::PrepareAtmosphere(Renderer& renderer, float atmoVec[5][4])
+    {
+        const AtmosphereSettings& atmo = m_frame.atmosphere;
+        if (!atmo.enabled) return false;
+        atmoVec[0][0] = float(atmo.center[0] - m_frame.origin[0]);
+        atmoVec[0][1] = float(atmo.center[1] - m_frame.origin[1]);
+        atmoVec[0][2] = float(atmo.center[2] - m_frame.origin[2]);
+        atmoVec[0][3] = 1.0f;
+        atmoVec[1][0] = float(atmo.equatorialRadius);
+        atmoVec[1][1] = float(atmo.polarRadius);
+        atmoVec[1][2] = float(atmo.equatorialRadius + atmo.height);
+        atmoVec[1][3] = atmo.rayleighHeight;
+        atmoVec[2][0] = atmo.mieHeight;
+        atmoVec[2][1] = atmo.mieG;
+        atmoVec[2][2] = atmo.mieScattering;
+        atmoVec[2][3] = atmo.mieExtinction;
+        for (int k = 0; k < 3; ++k) { atmoVec[3][k] = atmo.rayleigh[k]; atmoVec[4][k] = atmo.pole[k]; }
+
+        // Geçirgenlik tablosu: yalnız tabloyu belirleyen parametreler değişince yeniden hesaplanır.
+        const std::array<double, 12> key = { atmo.equatorialRadius, double(atmo.height), double(atmo.rayleigh[0]),
+            double(atmo.rayleigh[1]), double(atmo.rayleigh[2]), double(atmo.rayleighHeight), double(atmo.mieExtinction),
+            double(atmo.mieHeight), 0, 0, 0, 1 };
+        if (!m_atmosphereTable || key != m_atmosphereTableKey)
+        {
+            std::vector<float> rgb;
+            ComputeTransmittanceTable(atmo, rgb);
+            TextureDescription td;
+            td.width = AtmosphereLutWidth;
+            td.height = AtmosphereLutHeight;
+            td.format = TextureFormat::RGBA16F;
+            td.generateMips = false;
+            td.clampToEdge = true;
+            td.debugName = "Atmosphere Transmittance";
+            td.pixels.resize(size_t(td.width) * td.height * 8);
+            for (size_t p = 0; p < size_t(td.width) * td.height; ++p)
+            {
+                const uint16_t half[4] = { Nebula::FloatToHalf(rgb[p * 3]), Nebula::FloatToHalf(rgb[p * 3 + 1]), Nebula::FloatToHalf(rgb[p * 3 + 2]), Nebula::FloatToHalf(1.0f) };
+                std::memcpy(td.pixels.data() + p * 8, half, 8);
+            }
+            m_atmosphereTable = renderer.CreateTexture(td);
+            m_atmosphereTableKey = key;
+        }
+        return true;
+    }
+
+    void PbrRenderer::RenderEnvironment(Renderer& renderer)
+    {
+        m_probeValid = false;
+        if (!IsReady() || !m_frame.lighting.environmentProbe) return;
+        float atmoVec[5][4] = {};
+        if (!PrepareAtmosphere(renderer, atmoVec)) return;
+        const LightingSettings& L = m_frame.lighting;
+        float dir[3];
+        SunDirection(L, dir);
+        const float sun[3] = { SrgbToLinear(L.sunColor[0]) * L.sunIntensity, SrgbToLinear(L.sunColor[1]) * L.sunIntensity,
+            SrgbToLinear(L.sunColor[2]) * L.sunIntensity };
+        m_probe.Render(renderer, atmoVec, dir, sun, m_frame.focus, m_frame.atmosphere.groundAlbedo, m_atmosphereTable);
+        m_probeValid = true;
+    }
+
     void PbrRenderer::DrawScene(Renderer& renderer)
     {
         if (!IsReady()) return;
@@ -346,6 +439,15 @@ namespace Nebula::Pbr
         // Normal ofseti: bir gölge texel'inin dünya boyu kadar (Holbert 2011).
         const float normalOffset = m_stats.shadowRadius * 2.0f * texel * 1.5f;
         SetVec4(frame.data, 13, texel, normalOffset, L.depthBias, 0.0f);
+        // Ay ışığı (32: yön, bayrak 0 kapalı / 1 açık / 2 açık ve gölge haritası Ay'ın; 33: ışınım).
+        {
+            float md[3];
+            MoonDirection(L, md);
+            const float flag = L.moonRatio > 0.0f ? (m_shadowFromMoon && m_shadowsRendered ? 2.0f : 1.0f) : 0.0f;
+            SetVec4(frame.data, 32, md[0], md[1], md[2], flag);
+            SetVec4(frame.data, 33, SrgbToLinear(L.sunColor[0]) * L.sunIntensity * L.moonRatio,
+                SrgbToLinear(L.sunColor[1]) * L.sunIntensity * L.moonRatio, SrgbToLinear(L.sunColor[2]) * L.sunIntensity * L.moonRatio, 0.0f);
+        }
         SetVec4(frame.data, 14, SrgbToLinear(L.fogColor[0]), SrgbToLinear(L.fogColor[1]), SrgbToLinear(L.fogColor[2]), std::max(0.0f, L.fogDensity));
         for (size_t i = 0; i < lights; ++i)
         {
@@ -358,49 +460,13 @@ namespace Nebula::Pbr
         // Atmosfer sabitleri (40..44): merkez çizim uzayında (çift duyarlıkla çıkarılır).
         const AtmosphereSettings& atmo = m_frame.atmosphere;
         float atmoVec[5][4] = {};
-        if (atmo.enabled)
+        if (PrepareAtmosphere(renderer, atmoVec))
         {
-            atmoVec[0][0] = float(atmo.center[0] - m_frame.origin[0]);
-            atmoVec[0][1] = float(atmo.center[1] - m_frame.origin[1]);
-            atmoVec[0][2] = float(atmo.center[2] - m_frame.origin[2]);
-            atmoVec[0][3] = 1.0f;
-            atmoVec[1][0] = float(atmo.equatorialRadius);
-            atmoVec[1][1] = float(atmo.polarRadius);
-            atmoVec[1][2] = float(atmo.equatorialRadius + atmo.height);
-            atmoVec[1][3] = atmo.rayleighHeight;
-            atmoVec[2][0] = atmo.mieHeight;
-            atmoVec[2][1] = atmo.mieG;
-            atmoVec[2][2] = atmo.mieScattering;
-            atmoVec[2][3] = atmo.mieExtinction;
-            for (int k = 0; k < 3; ++k) { atmoVec[3][k] = atmo.rayleigh[k]; atmoVec[4][k] = atmo.pole[k]; }
             for (int i = 0; i < 5; ++i) SetVec4(frame.data, 40 + i, atmoVec[i][0], atmoVec[i][1], atmoVec[i][2], atmoVec[i][3]);
-
-            // Geçirgenlik tablosu: yalnız tabloyu belirleyen parametreler değişince yeniden hesaplanır.
-            const std::array<double, 12> key = { atmo.equatorialRadius, double(atmo.height), double(atmo.rayleigh[0]),
-                double(atmo.rayleigh[1]), double(atmo.rayleigh[2]), double(atmo.rayleighHeight), double(atmo.mieExtinction),
-                double(atmo.mieHeight), 0, 0, 0, 1 };
-            if (!m_atmosphereTable || key != m_atmosphereTableKey)
-            {
-                std::vector<float> rgb;
-                ComputeTransmittanceTable(atmo, rgb);
-                TextureDescription td;
-                td.width = AtmosphereLutWidth;
-                td.height = AtmosphereLutHeight;
-                td.format = TextureFormat::RGBA16F;
-                td.generateMips = false;
-                td.clampToEdge = true;
-                td.debugName = "Atmosphere Transmittance";
-                td.pixels.resize(size_t(td.width) * td.height * 8);
-                for (size_t p = 0; p < size_t(td.width) * td.height; ++p)
-                {
-                    const uint16_t half[4] = { Nebula::FloatToHalf(rgb[p * 3]), Nebula::FloatToHalf(rgb[p * 3 + 1]), Nebula::FloatToHalf(rgb[p * 3 + 2]), Nebula::FloatToHalf(1.0f) };
-                    std::memcpy(td.pixels.data() + p * 8, half, 8);
-                }
-                m_atmosphereTable = renderer.CreateTexture(td);
-                m_atmosphereTableKey = key;
-            }
             frame.atmosphere = m_atmosphereTable;
         }
+        // Ortam ışığı yoklaması (EnvironmentProbe): SH9 ışınım, t12; 45.y bayrağı.
+        frame.environment = m_probeValid ? m_probe.Coefficients() : nullptr;
 
         // Bulut katmanı (46..49, t11): atmosferli cismin örtü haritası.
         const bool clouds = atmo.enabled && atmo.clouds != nullptr;
@@ -411,7 +477,7 @@ namespace Nebula::Pbr
 
         // Ön pozlama (otomatik pozlama açıkken): ışık veren bütün çizimler E ile çarpar (45.x bayrağı, t10).
         frame.exposure = m_frame.exposure;
-        SetVec4(frame.data, 45, m_frame.exposure ? 1.0f : 0.0f, 0.0f, 0.0f, 0.0f);
+        SetVec4(frame.data, 45, m_frame.exposure ? 1.0f : 0.0f, m_probeValid ? 1.0f : 0.0f, m_frame.viewportHeight, 0.0f);
         renderer.SetFrameConstants(frame);   // yıldızlar ve gökyüzü pozlama dokusunu kare sabitlerinden okur
 
         // Gök küresi: yıldızlar sonsuz uzaklıkta; her şeyden önce, derinliksiz ve toplamalı çizilir (StarField.h).
@@ -462,6 +528,7 @@ namespace Nebula::Pbr
         // ve derinlik testiyle çizilir, aralarında derinlik temizlenir. Bir nesne kestiği her kesitte çizilir; donanım
         // kırpması onu kesit sınırında böler. Ay yüzeyinden gezegenlere 10¹³ oranındaki derinlik aralığı böylece
         // birkaç kesite sığar. Ana kesit dışındakiler gölge almaz (gölge haritası odak çevresindedir).
+        m_particles.Prepare(renderer, m_frame.particles, m_frame.origin, m_frame.cameraPosition);
         m_stats.distantItems = 0;
         for (const DrawItem& item : m_items) if (item.distant) ++m_stats.distantItems;
         for (size_t s = m_slices.size(); s-- > 0;)
@@ -470,6 +537,9 @@ namespace Nebula::Pbr
             FrameConstants far = frame;
             SetMatrix(far.data, 0, slice.viewProjection);
             SetVec4(far.data, 9, dir[0], dir[1], dir[2], 0.0f); // gölge kapalı
+            // Parçacıklar kesitlerin bindiği bölgede iki kez çizilmesin: her geçiş yalnız kendi kesişmeyen derinlik
+            // aralığındaki parçacık piksellerini yazar, [bu kesitin yakını, bir uzak kesitin yakını).
+            SetVec4(far.data, 15, slice.nearPlane, s + 1 < m_slices.size() ? m_slices[s + 1].nearPlane : 3.0e38f, 1.0f, 0.0f);
             far.shadowMap = nullptr;
             renderer.SetFrameConstants(far);
             bool any = false;
@@ -479,15 +549,20 @@ namespace Nebula::Pbr
                 SubmitSurface(renderer, item, DepthMode::TestWrite);
                 any = true;
             }
+            m_plumes.Submit(renderer, m_frame.plumes);
+            m_particles.Submit(renderer);
             if (any) renderer.ClearDepth();
         }
 
+        SetVec4(frame.data, 15, -3.0e38f, m_slices.empty() ? 3.0e38f : m_slices[0].nearPlane, m_frame.orthographic ? 0.0f : 1.0f, 0.0f);
         renderer.SetFrameConstants(frame);
         for (const DrawItem& item : m_items)
         {
             if (!item.mesh || item.distant) continue;
             SubmitSurface(renderer, item, DepthMode::TestWrite);
         }
+        m_plumes.Submit(renderer, m_frame.plumes);   // saydam: opak yüzeylerden sonra, dumandan önce
+        m_particles.Submit(renderer);
         renderer.Flush();
         // Sonraki çizimler (ızgara, izler, arayüz) gölge haritasını bağlamasın.
         renderer.SetFrameConstants(FrameConstants{});

@@ -1,0 +1,271 @@
+#include "EnvironmentProbe.h"
+
+#include "AtmosphereShaders.h"
+
+#include <cmath>
+#include <string>
+
+namespace Nebula
+{
+    namespace
+    {
+        // İki dilde ortak (GLSL'de AtmosphereGlslPrelude ile): gerçek SH tabanı l ≤ 2 (Ramamoorthi & Hanrahan 2001, denk. 3)
+        // ve piksel → yön eşlemesi (eşdikdörtgen, kutup +Y; θ satır, φ sütun).
+        const char* ProbeCommon = R"probe(
+#define PROBE_W 64.0
+#define PROBE_H 32.0
+float3 ProbeDirection(float x, float y)
+{
+    float phi = 6.2831853 * (x + 0.5) / PROBE_W;
+    float theta = 3.1415927 * (y + 0.5) / PROBE_H;
+    return float3(sin(theta) * cos(phi), cos(theta), sin(theta) * sin(phi));
+}
+float ShBasisK(float3 n, int k)
+{
+    if (k == 0) return 0.282095;
+    if (k == 1) return 0.488603 * n.y;
+    if (k == 2) return 0.488603 * n.z;
+    if (k == 3) return 0.488603 * n.x;
+    if (k == 4) return 1.092548 * n.x * n.y;
+    if (k == 5) return 1.092548 * n.y * n.z;
+    if (k == 6) return 0.315392 * (3.0 * n.z * n.z - 1.0);
+    if (k == 7) return 1.092548 * n.x * n.z;
+    return 0.546274 * (n.x * n.x - n.y * n.y);
+}
+)probe";
+
+        // Işınım geçişi. Sabitler: d[0] = yoklama noktası; d[1..5] = atmosfer A0..A4; d[6] = güneş yönü; d[7] = güneş
+        // ışınımı (rgb), w = yer albedosu ρ.
+        const char* RadianceBody = R"probe(
+float3 ProbeRadiance(float2 pixel)
+{
+    float3 dir = ProbeDirection(floor(pixel.x), floor(pixel.y));
+    Atmo A = AtmoLoad(PD(1), PD(2), PD(3), PD(4), PD(5), normalize(PD(6).xyz), PD(7).rgb);
+    float3 o = PD(0).xyz;
+    float tGround = AtmoGroundDistance(A, o, dir);
+    float3 T;
+    float3 L = AtmoScatter(A, o, dir, tGround, T);
+    if (tGround < 1e29)
+    {
+        // Yerin yansıttığı güneş (Lambert, Bond albedosu; YAKLAŞIK: her yerde aynı).
+        float3 g = o + dir * tGround;
+        float3 n = normalize(g - A.c);
+        float3 e = A.sun * max(dot(n, A.sunDir), 0.0) * AtmoSunTransmittance(A, g);
+        L += T * (PD(7).w / ATMO_PI) * e;
+    }
+    return L;
+}
+)probe";
+
+        // İzdüşüm geçişi (9×1): texel k = Σ L Y_k ΔΩ.
+        const char* ProjectBody = R"probe(
+float3 ProbeProject(float2 pixel)
+{
+    int k = int(floor(pixel.x));
+    float3 sum = float3(0.0, 0.0, 0.0);
+    float dPhi = 6.2831853 / PROBE_W, dTheta = 3.1415927 / PROBE_H;
+    for (int y = 0; y < int(PROBE_H); ++y)
+    {
+        float theta = 3.1415927 * (float(y) + 0.5) / PROBE_H;
+        float dOmega = dPhi * dTheta * sin(theta);
+        for (int x = 0; x < int(PROBE_W); ++x)
+        {
+            float3 dir = ProbeDirection(float(x), float(y));
+            sum += PROBE_LOAD(x, y) * (ShBasisK(dir, k) * dOmega);
+        }
+    }
+    return sum;
+}
+)probe";
+
+        const char* HlslVertex = R"hlsl(
+cbuffer DrawData : register(b0) { float4 d[16]; };
+Texture2D t0 : register(t0);
+struct VSOutput { float4 Position : SV_POSITION; float2 UV : TEXCOORD0; };
+VSOutput VSMain(uint id : SV_VertexID)
+{
+    float2 p = float2((id << 1) & 2, id & 2);
+    VSOutput o;
+    o.Position = float4(p * float2(2.0f, -2.0f) + float2(-1.0f, 1.0f), 0.0f, 1.0f);
+    o.UV = p;
+    return o;
+}
+#define PD(i) d[i]
+#define PROBE_LOAD(x, y) t0.Load(int3(x, y, 0)).rgb
+)hlsl";
+
+        const char* GlslVertex = R"glsl(#version 330 core
+void main()
+{
+    vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2));
+    gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);
+}
+)glsl";
+
+        std::string GlslFragmentHeader()
+        {
+            return std::string("#version 330 core\n") + Pbr::AtmosphereGlslPrelude() + R"glsl(
+out vec4 FragColor;
+uniform vec4 u_Data[16];
+uniform sampler2D u_Tex0;
+uniform sampler2D u_Tex3;
+#define PD(i) u_Data[i]
+#define PROBE_LOAD(x, y) texelFetch(u_Tex0, ivec2(x, y), 0).rgb
+#define ATMO_LUT(uv) textureLod(u_Tex3, uv, 0.0).rgb
+)glsl";
+        }
+
+        ShaderDescription MakeRadianceShader(bool hlsl)
+        {
+            ShaderDescription d;
+            d.usesVertexInput = false;
+            d.debugName = "Environment Probe Radiance";
+            if (hlsl)
+            {
+                d.language = ShaderLanguage::HLSL;
+                d.vertexSource = HlslVertex;
+                d.fragmentOrPixelSource = std::string(HlslVertex) + "Texture2D AtmoLutTex : register(t3);\nSamplerState AtmoLutSampler : register(s0);\n"
+                    "#define ATMO_LUT(uv) AtmoLutTex.SampleLevel(AtmoLutSampler, uv, 0).rgb\n" + Pbr::AtmosphereLibrarySource() + ProbeCommon + RadianceBody +
+                    "float4 PSMain(VSOutput i) : SV_TARGET { return float4(ProbeRadiance(i.Position.xy), 1.0f); }\n";
+            }
+            else
+            {
+                d.language = ShaderLanguage::GLSL;
+                d.vertexSource = GlslVertex;
+                d.fragmentOrPixelSource = GlslFragmentHeader() + Pbr::AtmosphereLibrarySource() + ProbeCommon + RadianceBody +
+                    "void main() { FragColor = vec4(ProbeRadiance(gl_FragCoord.xy), 1.0); }\n";
+            }
+            return d;
+        }
+
+        ShaderDescription MakeProjectShader(bool hlsl)
+        {
+            ShaderDescription d;
+            d.usesVertexInput = false;
+            d.debugName = "Environment Probe SH Projection";
+            if (hlsl)
+            {
+                d.language = ShaderLanguage::HLSL;
+                d.vertexSource = HlslVertex;
+                d.fragmentOrPixelSource = std::string(HlslVertex) + ProbeCommon + ProjectBody +
+                    "float4 PSMain(VSOutput i) : SV_TARGET { return float4(ProbeProject(i.Position.xy), 1.0f); }\n";
+            }
+            else
+            {
+                d.language = ShaderLanguage::GLSL;
+                d.vertexSource = GlslVertex;
+                d.fragmentOrPixelSource = GlslFragmentHeader() + ProbeCommon + ProjectBody +
+                    "void main() { FragColor = vec4(ProbeProject(gl_FragCoord.xy), 1.0); }\n";
+            }
+            return d;
+        }
+
+        void Set(DrawConstants& c, int slot, float x, float y, float z, float w)
+        {
+            float* p = c.data.data() + slot * 4;
+            p[0] = x; p[1] = y; p[2] = z; p[3] = w;
+        }
+
+        double Basis(const double n[3], int k)
+        {
+            switch (k)
+            {
+            case 0: return 0.282095;
+            case 1: return 0.488603 * n[1];
+            case 2: return 0.488603 * n[2];
+            case 3: return 0.488603 * n[0];
+            case 4: return 1.092548 * n[0] * n[1];
+            case 5: return 1.092548 * n[1] * n[2];
+            case 6: return 0.315392 * (3.0 * n[2] * n[2] - 1.0);
+            case 7: return 1.092548 * n[0] * n[2];
+            default: return 0.546274 * (n[0] * n[0] - n[1] * n[1]);
+            }
+        }
+    }
+
+    void EnvironmentProbe::Initialize(Renderer& renderer)
+    {
+        const bool hlsl = renderer.GetBackendType() == BackendType::DirectX11;
+        m_radianceShader = renderer.CreateShader(MakeRadianceShader(hlsl));
+        m_projectShader = renderer.CreateShader(MakeProjectShader(hlsl));
+        RenderTargetDescription r{};
+        r.width = Width;
+        r.height = Height;
+        r.format = TextureFormat::RGBA32F;
+        r.debugName = "Environment Probe Radiance";
+        m_radiance = renderer.CreateRenderTarget(r);
+        RenderTargetDescription c{};
+        c.width = 9;
+        c.height = 1;
+        c.format = TextureFormat::RGBA32F;
+        c.debugName = "Environment Probe SH9";
+        m_coefficients = renderer.CreateRenderTarget(c);
+    }
+
+    void EnvironmentProbe::Shutdown()
+    {
+        m_radianceShader.reset();
+        m_projectShader.reset();
+        m_radiance.reset();
+        m_coefficients.reset();
+    }
+
+    void EnvironmentProbe::Render(Renderer& renderer, const float atmoVec[5][4], const float sunDir[3], const float sun[3], const float origin[3],
+        float groundAlbedo, const std::shared_ptr<Texture>& lut)
+    {
+        if (!m_radianceShader || !m_projectShader) return;
+        FullscreenPass radiance;
+        radiance.shader = m_radianceShader;
+        radiance.texture = lut;
+        Set(radiance.constants, 0, origin[0], origin[1], origin[2], 0.0f);
+        for (int i = 0; i < 5; ++i) Set(radiance.constants, 1 + i, atmoVec[i][0], atmoVec[i][1], atmoVec[i][2], atmoVec[i][3]);
+        Set(radiance.constants, 6, sunDir[0], sunDir[1], sunDir[2], 0.0f);
+        Set(radiance.constants, 7, sun[0], sun[1], sun[2], groundAlbedo);
+        renderer.BeginRenderPass(m_radiance, nullptr, false);
+        renderer.DrawFullscreen(radiance);
+
+        FullscreenPass project;
+        project.shader = m_projectShader;
+        project.inputs[0] = m_radiance;
+        renderer.BeginRenderPass(m_coefficients, nullptr, false);
+        renderer.DrawFullscreen(project);
+    }
+
+    void ProjectSh9(const float* radianceRgba, uint32_t width, uint32_t height, float coefficients[9][3])
+    {
+        double sum[9][3] = {};
+        const double pi = 3.14159265358979323846;
+        const double dPhi = 2.0 * pi / width, dTheta = pi / height;
+        for (uint32_t y = 0; y < height; ++y)
+        {
+            const double theta = pi * (y + 0.5) / height;
+            const double dOmega = dPhi * dTheta * std::sin(theta);
+            for (uint32_t x = 0; x < width; ++x)
+            {
+                const double phi = 2.0 * pi * (x + 0.5) / width;
+                const double n[3] = { std::sin(theta) * std::cos(phi), std::cos(theta), std::sin(theta) * std::sin(phi) };
+                const float* L = radianceRgba + (size_t(y) * width + x) * 4;
+                for (int k = 0; k < 9; ++k)
+                {
+                    const double w = Basis(n, k) * dOmega;
+                    for (int c = 0; c < 3; ++c) sum[k][c] += L[c] * w;
+                }
+            }
+        }
+        for (int k = 0; k < 9; ++k)
+            for (int c = 0; c < 3; ++c) coefficients[k][c] = static_cast<float>(sum[k][c]);
+    }
+
+    void EvaluateShIrradiance(const float coefficients[9][3], const float n[3], float out[3])
+    {
+        const double pi = 3.14159265358979323846;
+        const double a[9] = { pi, 2.0 * pi / 3.0, 2.0 * pi / 3.0, 2.0 * pi / 3.0, pi / 4.0, pi / 4.0, pi / 4.0, pi / 4.0, pi / 4.0 };
+        const double nd[3] = { n[0], n[1], n[2] };
+        for (int c = 0; c < 3; ++c)
+        {
+            double e = 0.0;
+            for (int k = 0; k < 9; ++k) e += a[k] * Basis(nd, k) * coefficients[k][c];
+            out[c] = static_cast<float>(e);
+        }
+    }
+}

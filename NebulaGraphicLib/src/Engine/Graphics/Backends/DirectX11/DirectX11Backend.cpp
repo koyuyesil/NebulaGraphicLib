@@ -135,13 +135,14 @@ namespace Nebula
         std::shared_ptr<Texture> g_frameAtmosphere;                       // t9
         std::shared_ptr<RenderTarget> g_frameExposure;                    // t10
         std::shared_ptr<Texture> g_frameClouds;                           // t11
+        std::shared_ptr<RenderTarget> g_frameEnvironment;                 // t12
 
         // [aa][depthBias][cull]
         Microsoft::WRL::ComPtr<ID3D11RasterizerState> g_rasterizerStates[2][2][3];
         // DepthMode sırasıyla: TestWrite, TestOnly, Disabled, Occluded
         Microsoft::WRL::ComPtr<ID3D11DepthStencilState> g_depthStates[4];
-        // BlendMode sırasıyla: Opaque, Alpha, Additive, Multiply
-        Microsoft::WRL::ComPtr<ID3D11BlendState> g_blendStates[4];
+        // BlendMode sırasıyla: Opaque, Alpha, Additive, Multiply, Premultiplied
+        Microsoft::WRL::ComPtr<ID3D11BlendState> g_blendStates[5];
 
         // Aktif render pass'in hedefi (ImGui gibi katmanlar durumu değiştirse de geri yüklenebilsin diye).
         ID3D11RenderTargetView* g_currentRtv = nullptr;
@@ -191,7 +192,7 @@ namespace Nebula
                     "ID3D11Device::CreateDepthStencilState failed.");
             }
 
-            for (int i = 0; i < 4; ++i)
+            for (int i = 0; i < 5; ++i)
             {
                 D3D11_BLEND_DESC bd{};
                 auto& rt = bd.RenderTarget[0];
@@ -209,6 +210,11 @@ namespace Nebula
                     rt.DestBlend = D3D11_BLEND_SRC_COLOR;
                     rt.SrcBlendAlpha = D3D11_BLEND_ZERO;
                     rt.DestBlendAlpha = D3D11_BLEND_ONE;
+                }
+                if (i == 4)
+                {
+                    rt.SrcBlend = D3D11_BLEND_ONE;
+                    rt.DestBlend = D3D11_BLEND_INV_SRC_ALPHA;
                 }
                 ThrowIfFailed(g_device->CreateBlendState(&bd, &g_blendStates[i]),
                     "ID3D11Device::CreateBlendState failed.");
@@ -270,8 +276,8 @@ namespace Nebula
         // Piksel shader'ın tüm doku yuvaları (malzeme t0..t5, gölge t8, atmosfer t9) çözülür: bir doku aynı anda okunup yazılamaz.
         void UnbindShaderResources()
         {
-            ID3D11ShaderResourceView* nullViews[CloudSlot + 1] = {};
-            g_context->PSSetShaderResources(0, CloudSlot + 1, nullViews);
+            ID3D11ShaderResourceView* nullViews[EnvironmentSlot + 1] = {};
+            g_context->PSSetShaderResources(0, EnvironmentSlot + 1, nullViews);
         }
 
         void BindCurrentTarget()
@@ -634,7 +640,7 @@ namespace Nebula
         g_context->PSSetShaderResources(0, FullscreenPass::MaxInputs, views);
         ID3D11ShaderResourceView* extraView = pass.texture
             ? std::static_pointer_cast<DirectX11TextureResource>(pass.texture->GetNativeResource())->shaderResourceView.Get() : nullptr;
-        g_context->PSSetShaderResources(FullscreenPass::MaxInputs, 1, &extraView);   // t2
+        g_context->PSSetShaderResources(FullscreenPass::MaxInputs, 1, &extraView);   // t3
         g_context->PSSetSamplers(0, 1, g_linearClampSampler.GetAddressOf());
         g_context->Draw(3, 0);
 
@@ -667,6 +673,86 @@ namespace Nebula
     }
 
     bool DirectX11Backend::IsRenderTargetBottomUp() const { return false; }
+
+    namespace
+    {
+        // IEEE 754 binary16 -> binary32 (DXGI_FORMAT_R16G16B16A16_FLOAT okuması).
+        float HalfToFloat(uint16_t h)
+        {
+            const uint32_t sign = (h & 0x8000u) << 16, exponent = (h >> 10) & 0x1Fu, mantissa = h & 0x3FFu;
+            uint32_t bits;
+            if (exponent == 0)
+            {
+                if (mantissa == 0) bits = sign;
+                else
+                {
+                    // Alt normal: normalleştir.
+                    int e = -1;
+                    uint32_t m = mantissa;
+                    do { m <<= 1; ++e; } while ((m & 0x400u) == 0);
+                    bits = sign | (uint32_t(127 - 15 - e) << 23) | ((m & 0x3FFu) << 13);
+                }
+            }
+            else if (exponent == 31) bits = sign | 0x7F800000u | (mantissa << 13);
+            else bits = sign | ((exponent + 127 - 15) << 23) | (mantissa << 13);
+            float f;
+            std::memcpy(&f, &bits, sizeof(f));
+            return f;
+        }
+    }
+
+    bool DirectX11Backend::ReadRenderTarget(const std::shared_ptr<RenderTarget>& target, std::vector<float>& rgba, uint32_t& width, uint32_t& height)
+    {
+#if defined(_WIN32) && defined(NEBULA_ENABLE_D3D11)
+        Microsoft::WRL::ComPtr<ID3D11Texture2D> source;
+        if (target)
+        {
+            if (target->GetDescription().sampleCount > 1) return false;
+            const auto rt = std::static_pointer_cast<DirectX11RenderTargetResource>(target->GetNativeResource());
+            source = rt->color;
+        }
+        else if (g_swapChain)
+        {
+            if (FAILED(g_swapChain->GetBuffer(0, __uuidof(ID3D11Texture2D), reinterpret_cast<void**>(source.GetAddressOf())))) return false;
+        }
+        if (!source) return false;
+        D3D11_TEXTURE2D_DESC td{};
+        source->GetDesc(&td);
+        if (td.SampleDesc.Count > 1) return false;
+        const DXGI_FORMAT f = td.Format;
+        const bool unorm8 = f == DXGI_FORMAT_R8G8B8A8_UNORM || f == DXGI_FORMAT_R8G8B8A8_UNORM_SRGB;
+        if (!unorm8 && f != DXGI_FORMAT_R16G16B16A16_FLOAT && f != DXGI_FORMAT_R32G32B32A32_FLOAT) return false;
+        D3D11_TEXTURE2D_DESC sd = td;
+        sd.Usage = D3D11_USAGE_STAGING;
+        sd.BindFlags = 0;
+        sd.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+        sd.MiscFlags = 0;
+        Microsoft::WRL::ComPtr<ID3D11Texture2D> staging;
+        if (FAILED(g_device->CreateTexture2D(&sd, nullptr, &staging))) return false;
+        g_context->CopyResource(staging.Get(), source.Get());
+        D3D11_MAPPED_SUBRESOURCE mapped{};
+        if (FAILED(g_context->Map(staging.Get(), 0, D3D11_MAP_READ, 0, &mapped))) return false;
+        width = td.Width;
+        height = td.Height;
+        rgba.resize(size_t(width) * height * 4);
+        for (uint32_t y = 0; y < height; ++y)
+        {
+            const uint8_t* row = static_cast<const uint8_t*>(mapped.pData) + size_t(y) * mapped.RowPitch;
+            float* out = rgba.data() + size_t(y) * width * 4;
+            for (uint32_t i = 0; i < width * 4; ++i)
+            {
+                if (unorm8) out[i] = row[i] / 255.0f;
+                else if (f == DXGI_FORMAT_R16G16B16A16_FLOAT) { uint16_t h; std::memcpy(&h, row + i * 2, 2); out[i] = HalfToFloat(h); }
+                else std::memcpy(out + i, row + i * 4, 4);
+            }
+        }
+        g_context->Unmap(staging.Get(), 0);
+        return true;
+#else
+        (void)target; (void)rgba; (void)width; (void)height;
+        return false;
+#endif
+    }
 
     std::string DirectX11Backend::GetDeviceDescription() const
     {
@@ -921,6 +1007,13 @@ namespace Nebula
         ID3D11ShaderResourceView* cloudView = g_frameClouds
             ? std::static_pointer_cast<DirectX11TextureResource>(g_frameClouds->GetNativeResource())->shaderResourceView.Get() : nullptr;
         g_context->PSSetShaderResources(CloudSlot, 1, &cloudView);
+        ID3D11ShaderResourceView* environmentView = nullptr;
+        if (g_frameEnvironment)
+        {
+            const auto rt = std::static_pointer_cast<DirectX11RenderTargetResource>(g_frameEnvironment->GetNativeResource());
+            if (rt->rtv.Get() != g_currentRtv) environmentView = rt->srv.Get();
+        }
+        g_context->PSSetShaderResources(EnvironmentSlot, 1, &environmentView);
 #endif
         for (const DrawCommand& command : commandBuffer.GetCommands())
         {
@@ -985,6 +1078,7 @@ namespace Nebula
         g_frameAtmosphere = frame.atmosphere;
         g_frameExposure = frame.exposure;
         g_frameClouds = frame.clouds;
+        g_frameEnvironment = frame.environment;
 #else
         (void)frame;
 #endif
@@ -1056,6 +1150,7 @@ namespace Nebula
         g_frameAtmosphere.reset();
         g_frameExposure.reset();
         g_frameClouds.reset();
+        g_frameEnvironment.reset();
         g_frameConstantBuffer.Reset();
         g_materialSampler.Reset();
         g_shadowSampler.Reset();

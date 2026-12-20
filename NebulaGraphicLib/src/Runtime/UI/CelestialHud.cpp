@@ -2,6 +2,7 @@
 
 #include "../../Engine/Gameplay/GameplaySystem.h"
 #include "../../Engine/Physics/CelestialFrame.h"
+#include "../../Engine/Math/Geodesy.h"
 
 #include <algorithm>
 #include <cmath>
@@ -140,18 +141,43 @@ namespace NebulaApp
             std::string text = LabelOf(e);
             // Gök cisminde (yarıçapı bilinen) yakındayken yüzeyden irtifa, uzakta merkez uzaklığı.
             const double bodyRadius = e.marker->bodyRadius;
+            // Basık cisim (atmosfer bileşeninde elipsoit): irtifa jeodezik, ufuk elipsoide göre. Kutup cismin +Y ekseni.
+            const bool oblate = e.atmosphere && e.atmosphere->equatorialRadius > 0.0 && e.atmosphere->polarRadius > 0.0;
+            const double ea = oblate ? e.atmosphere->equatorialRadius : bodyRadius, eb = oblate ? e.atmosphere->polarRadius : bodyRadius;
+            double pole[3] = { 0, 1, 0 };
+            if (oblate)
+            {
+                double Rm[9];
+                Nebula::RotationMatrix(e.transform, Rm);
+                pole[0] = Rm[1]; pole[1] = Rm[4]; pole[2] = Rm[7];
+            }
             if (e.marker->showDistance)
             {
-                if (bodyRadius > 0.0 && distance < 200.0 * bodyRadius) text += "  irtifa " + FormatDistance(std::max(0.0, distance - bodyRadius));
+                if (bodyRadius > 0.0 && distance < 200.0 * bodyRadius)
+                {
+                    const double eyeRel[3] = { -d[0], -d[1], -d[2] };
+                    const double h = oblate ? Nebula::Geodesy::FromCartesian(eyeRel, pole, ea, eb).height : distance - bodyRadius;
+                    text += "  irtifa " + FormatDistance(std::max(0.0, h));
+                }
                 else text += "  " + FormatDistance(distance);
             }
-            // Ufuk çemberi (geometrik): gözden cisme teğet koninin değme çemberi. Merkez C + (R²/d²)(E − C), yarıçap
-            // ρ = R √(1 − R²/d²), düzlemi (E − C)'ye dik. Kameraya göreli çift duyarlıkla örneklenir, ekrana izdüşürülür.
-            if (bodyRadius > 0.0 && distance > bodyRadius * 1.000001 && distance < 50.0 * bodyRadius)
+            // Ufuk eğrisi (geometrik): gözden cisme teğet koninin değme eğrisi. Küre: merkez C + (R²/d²)(E − C), yarıçap
+            // ρ = R √(1 − R²/d²), düzlemi (E − C)'ye dik. Basık cisim: kutup ekseni boyunca a/b ile ölçeklenince a yarıçaplı küre
+            // olur; küredeki değme çemberi geri ölçeklenir (doğrusal dönüşüm teğetliği korur; Math/Geodesy.h). Kameraya göreli
+            // çift duyarlıkla örneklenir, ekrana izdüşürülür.
+            const double stretch = oblate ? ea / eb : 1.0;   // kutup ekseninde ölçek (elipsoit → küre)
+            double ds[3] = { -d[0], -d[1], -d[2] };           // cisimden göze, ölçekli uzayda
             {
-                const double u[3] = { -d[0] / distance, -d[1] / distance, -d[2] / distance };   // cisimden göze
-                const double k = bodyRadius * bodyRadius / distance;                             // merkezden çember düzlemine
-                const double rho = bodyRadius * std::sqrt(1.0 - (bodyRadius / distance) * (bodyRadius / distance));
+                const double z = ds[0] * pole[0] + ds[1] * pole[1] + ds[2] * pole[2];
+                for (int j = 0; j < 3; ++j) ds[j] += (stretch - 1.0) * z * pole[j];
+            }
+            const double sphereR = oblate ? ea : bodyRadius;
+            const double scaledDistance = std::sqrt(ds[0] * ds[0] + ds[1] * ds[1] + ds[2] * ds[2]);
+            if (bodyRadius > 0.0 && scaledDistance > sphereR * 1.000001 && scaledDistance < 50.0 * sphereR)
+            {
+                const double u[3] = { ds[0] / scaledDistance, ds[1] / scaledDistance, ds[2] / scaledDistance };
+                const double k = sphereR * sphereR / scaledDistance;
+                const double rho = sphereR * std::sqrt(1.0 - (sphereR / scaledDistance) * (sphereR / scaledDistance));
                 double a[3] = { 0, 1, 0 };
                 if (std::fabs(u[1]) > 0.9) { a[0] = 1; a[1] = 0; }
                 double e1[3] = { a[1] * u[2] - a[2] * u[1], a[2] * u[0] - a[0] * u[2], a[0] * u[1] - a[1] * u[0] };
@@ -165,8 +191,10 @@ namespace NebulaApp
                 for (int i = 0; i <= segments; ++i)
                 {
                     const double t = 2.0 * 3.14159265358979323846 * i / segments, ct = std::cos(t) * rho, st = std::sin(t) * rho;
-                    double q[3];   // göze göre
-                    for (int j = 0; j < 3; ++j) q[j] = d[j] + u[j] * k + e1[j] * ct + e2[j] * st;
+                    double q[3];   // cisme göre (ölçekli), sonra geri ölçek, sonra göze göre
+                    for (int j = 0; j < 3; ++j) q[j] = u[j] * k + e1[j] * ct + e2[j] * st;
+                    const double qz = q[0] * pole[0] + q[1] * pole[1] + q[2] * pole[2];
+                    for (int j = 0; j < 3; ++j) q[j] += (1.0 / stretch - 1.0) * qz * pole[j] + d[j];
                     double cq[3];
                     for (int r = 0; r < 3; ++r) cq[r] = frame.view.At(r, 0) * q[0] + frame.view.At(r, 1) * q[1] + frame.view.At(r, 2) * q[2];
                     const bool ok = cq[2] < -1e-6;

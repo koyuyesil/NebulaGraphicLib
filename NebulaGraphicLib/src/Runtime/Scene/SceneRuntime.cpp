@@ -1,6 +1,7 @@
 #include "SceneRuntime.h"
 
 #include "../../Engine/Physics/CelestialFrame.h"
+#include "../../Engine/Vehicle/Appendages.h"
 #include "../../Engine/Vehicle/Thrusters.h"
 #include "../../Engine/Vehicle/VehicleController.h"
 
@@ -152,7 +153,8 @@ namespace NebulaApp
         gameplay.PostPhysics(scene, dt);
         if (scripts) scripts->PostPhysics(scene, physics.Contacts(), gameplay.TriggerEvents(), &gameplay, dt);
         if (vehicle) Nebula::VehicleController::EndFrame(scene, *vehicle, &pilot, infiniteFuel);
-        // İtici alevleri: aracın bu adımdaki son konum ve yönelimine (fizik ve betiklerden sonra).
+        // Menteşeli eklentiler (güneş panelleri) ve itici alevleri: aracın bu adımdaki son konum ve yönelimine.
+        Nebula::Appendages::Update(scene, physics.GetDiagnostics().time, dt);
         Nebula::Thrusters::Update(scene, clock);
 
         const Nebula::GameplayState& g = gameplay.State();

@@ -593,10 +593,14 @@ namespace NebulaApp
                 ImGui::DragFloat3("Ağız (gövde, m)", t.mount, 0.01f);
                 ImGui::DragFloat3("Egzoz yönü (gövde)", t.direction, 0.01f, -1.0f, 1.0f);
                 ImGui::DragFloat3("Kütle merkezi (gövde, m)", t.pivot, 0.01f);
+                ImGui::DragFloat("İtki (N, 0: araç RCS değeri)", &t.thrust, 1.0f, 0.0f, 1e7f);
+                ImGui::DragFloat("Tepki torku / itki (m)", &t.reactionTorque, 0.001f, -1.0f, 1.0f);
                 ImGui::DragFloat("Taban yarıçapı (m)", &t.radius, 0.005f, 0.001f, 20.0f);
                 ImGui::DragFloat("Tam düzey boyu (m)", &t.length, 0.01f, 0.0f, 200.0f);
                 ImGui::DragFloat("En küçük boy (m)", &t.minLength, 0.01f, 0.0f, 200.0f);
                 ImGui::SliderInt("Grup (0: RCS, 1: ana motor)", &t.group, 0, 7);
+                ImGui::SliderFloat("Egzoz dumanı", &t.smoke, 0.0f, 1.0f);
+                HelpMarker("Egzozdaki katı parçacık kütle oranı. 0: dumansız (sıvı H₂/O₂), ~0,3: alüminyumlu katı yakıt (Al₂O₃). Havada iz bırakır, yerde bulut oluşturur.");
                 ImGui::TextDisabled("Mesh: koni (tepe +Y). Düzey betikten ya da RCS seçicisinden gelir.");
             }
             if (!keep) e.thruster.reset();
@@ -987,6 +991,10 @@ namespace NebulaApp
             ImGui::SliderFloat("Sis yoğunluğu", &env.fogDensity, 0.0f, 0.5f, "%.3f /m", ImGuiSliderFlags_Logarithmic);
             if (env.fogDensity > 0.0f) { ImGui::SameLine(); ImGui::ColorEdit3("##fog", env.fogColor, ImGuiColorEditFlags_NoInputs); }
             HelpMarker("Üstel sis: görünürlük = e^(−ρ d) (Real-Time Rendering 4. bs. §14.4).");
+            ImGui::DragFloat("Güneş aydınlığı (lx)", &env.sunIlluminanceLux, 500.0f, 0.0f, 200000.0f, env.sunIlluminanceLux > 0.0f ? "%.0f lx" : "varsayılan");
+            HelpMarker("Güneş şiddetinin fiziksel karşılığı (güneşe dik yüzeyde aydınlık). Kamera ve göz algılayıcıları\n"
+                "sahne ışıklılığını bununla cd/m²'ye çevirir. Atmosfer dışı: 133 800 lx (Darula, Kittler & Gueymard 2005).\n"
+                "0: 100 000 lx varsayılır.");
             ImGui::Checkbox("Otomatik pozlama", &env.autoExposure);
             HelpMarker("Göz uyumu: sahnenin ışıklılık histogramının log-ortalamasından (boşluk ve ışıksız yer dışarıda)\n"
                 "pozlama E = anahtar / L̄ (Reinhard 2002), üstel uyumla (Krawczyk 2005). Işık veren çizimler E ile\n"

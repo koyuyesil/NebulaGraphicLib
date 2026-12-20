@@ -18,10 +18,10 @@ namespace Nebula
         {
             const double a = poleRaDeg * Deg, d = poleDecDeg * Deg;
             const double p[3] = { std::cos(d) * std::cos(a), std::cos(d) * std::sin(a), std::sin(d) };
-            double q[3] = { -p[1], p[0], 0.0 };
-            double ql = std::sqrt(q[0] * q[0] + q[1] * q[1]);
-            if (ql < 1e-9) { q[0] = 1.0; q[1] = 0.0; ql = 1.0; } // kutup ekvator kutbunda: düğüm +X (ilkbahar noktası)
-            q[0] /= ql; q[1] /= ql;
+            // Q düğümü (IAU WGCCRE): cismin ekvatorunun ICRF ekvatorunu kestiği çıkış düğümü, RA = α₀ + 90°. Asal meridyen
+            // açısı W bu düğümden ölçülür. Kutup tam ICRF kutbundaysa (Dünya: α₀ = 0, δ₀ = 90°) kesişim tanımsızdır; düğüm
+            // yine α₀ + 90° alınır (+X değil: o 90° = 6 sa yerel saat kaydırır; Greenwich RA = 90° + W ≈ GMST).
+            const double q[3] = { -std::sin(a), std::cos(a), 0.0 };   // = (−p_y, p_x, 0) / cos δ₀
             const double y[3] = { p[1] * q[2] - p[2] * q[1], p[2] * q[0] - p[0] * q[2], p[0] * q[1] - p[1] * q[0] };
             const double t = localAngleDeg * Deg, ct = std::cos(t), st = std::sin(t);
             double m[3][3];

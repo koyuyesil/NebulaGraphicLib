@@ -109,4 +109,4 @@ int Run(int, char**)
 }
 }
 
-NEBULA_TEST(scenarios, "Orion bölümleri: sahne kararlılığı ve gerçek sahnede plan", Run, true)
+NEBULA_TEST_LEGACY(scenarios, "Orion bölümleri: sahne kararlılığı ve gerçek sahnede plan", Run, true)

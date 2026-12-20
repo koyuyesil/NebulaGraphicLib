@@ -733,7 +733,8 @@ int main(int argc, char** argv)
 					DrawSkyMap(list, origin, size, editorScene, skyMap, dpiScale);
 					DrawTimeWarpHud(list, origin, size, sceneRuntime.timeWarp, dpiScale);
 					if (!skyMap.open)
-						DrawPilotHud(list, origin, size, editorScene, hudFrame, sceneRuntime.pilot, sceneRuntime.physics.GetDiagnostics().time, dpiScale);
+						DrawPilotHud(list, origin, size, editorScene, hudFrame, sceneRuntime.pilot, sceneRuntime.physics.GetDiagnostics().time, dpiScale,
+							hudBounds.z >= hudBounds.x ? hudBounds.w + 8.0f * dpiScale : 0.0f);
 				};
 				if (firstRun)
 				{

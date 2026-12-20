@@ -35,7 +35,7 @@ namespace NebulaApp
         void Prepare(const Nebula::Scene& scene, PrimitiveCache& primitives, const FrameContext& frame, const Vec3& focus);
         // Ön pozlama değeri (PostProcessChain::Exposure): sonraki Prepare'lerde kare girdisine konur; boşsa E = 1.
         void SetExposure(std::shared_ptr<Nebula::RenderTarget> exposure) { m_exposure = std::move(exposure); }
-        void RenderShadows(Nebula::Renderer& renderer) { m_pbr.RenderShadows(renderer); }
+        void RenderShadows(Nebula::Renderer& renderer) { m_pbr.RenderShadows(renderer); m_pbr.RenderEnvironment(renderer); }
         void Draw(Nebula::Renderer& renderer) { m_pbr.DrawScene(renderer); }
 
         const Nebula::Pbr::FrameStats& Stats() const { return m_pbr.Stats(); }

@@ -346,7 +346,16 @@ namespace NebulaApp
             if (!std::isfinite(m_number)) { out += "null"; break; }
             char buf[32];
             if (std::fabs(m_number) < 1e15 && m_number == std::floor(m_number)) std::snprintf(buf, sizeof(buf), "%.0f", m_number);
-            else std::snprintf(buf, sizeof(buf), "%.9g", m_number);
+            else
+            {
+                // Gidiş-dönüşte değeri koruyan en kısa yazım (≤ 17 anlamlı basamak; Jülyen günü gibi büyük sayılarda %.9g
+                // dakikaları keser).
+                for (int digits = 9; digits <= 17; ++digits)
+                {
+                    std::snprintf(buf, sizeof(buf), "%.*g", digits, m_number);
+                    if (std::strtod(buf, nullptr) == m_number) break;
+                }
+            }
             out += buf;
             break;
         }

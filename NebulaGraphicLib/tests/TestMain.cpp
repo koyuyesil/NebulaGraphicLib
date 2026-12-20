@@ -1,6 +1,7 @@
 // NebulaTests: motor testlerinin çalıştırıcısı.
 //   NebulaTests                  hızlı testlerin hepsi
-//   NebulaTests all              hepsi (yavaşlar dahil)
+//   NebulaTests all              hepsi (yavaşlar dahil, eski bölümler hariç)
+//   NebulaTests legacy           plansız eski bölümlerin testleri (önemsiz; silinmedi)
 //   NebulaTests list             testlerin listesi
 //   NebulaTests <ad> [ek…]       tek test (ek bağımsız değişkenler teste geçer)
 //   --root <klasör>              içerik kökü (varsayılan: exe'nin iki üstü, NebulaGraphicLib)
@@ -50,7 +51,8 @@ int main(int argc, char** argv)
     const std::string command = positional.empty() ? std::string() : positional.front();
     if (command == "list")
     {
-        for (const auto& t : tests) std::printf("%-16s %s%s\n", t.name, t.description, t.slow ? "  (yavaş)" : "");
+        for (const auto& t : tests)
+            std::printf("%-16s %s%s%s\n", t.name, t.description, t.slow ? "  (yavaş)" : "", t.legacy ? "  (eski, önemsiz)" : "");
         return 0;
     }
 
@@ -58,7 +60,11 @@ int main(int argc, char** argv)
     std::vector<std::string> extra;
     if (command.empty() || command == "all")
     {
-        for (const auto& t : tests) if (command == "all" || !t.slow) selected.push_back(&t);
+        for (const auto& t : tests) if (!t.legacy && (command == "all" || !t.slow)) selected.push_back(&t);
+    }
+    else if (command == "legacy")
+    {
+        for (const auto& t : tests) if (t.legacy) selected.push_back(&t);
     }
     else
     {

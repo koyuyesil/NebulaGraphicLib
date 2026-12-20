@@ -1,0 +1,123 @@
+{
+ "name": "orion_rcs",
+ "scene": "Scenes/ArtemisII/Yorunge.nscene",
+ "output": "captures/orion_rcs",
+ "width": 1280,
+ "height": 720,
+ "toneMapper": "agx",
+ "sensor": "camera",
+ "shots": [
+  {
+   "name": "rcs_0_y0_p0_g0",
+   "time": 2.0,
+   "lead": 1,
+   "settleFrames": 20,
+   "thrusterPreview": 0,
+   "camera": {
+    "target": "Orion",
+    "yaw": 0,
+    "pitch": 0,
+    "distance": 9,
+    "fov": 45
+   }
+  },
+  {
+   "name": "rcs_1_y45_p0_g0",
+   "time": 2.1,
+   "lead": 1,
+   "settleFrames": 20,
+   "thrusterPreview": 0,
+   "camera": {
+    "target": "Orion",
+    "yaw": 45,
+    "pitch": 0,
+    "distance": 9,
+    "fov": 45
+   }
+  },
+  {
+   "name": "rcs_2_y90_p0_g0",
+   "time": 2.2,
+   "lead": 1,
+   "settleFrames": 20,
+   "thrusterPreview": 0,
+   "camera": {
+    "target": "Orion",
+    "yaw": 90,
+    "pitch": 0,
+    "distance": 9,
+    "fov": 45
+   }
+  },
+  {
+   "name": "rcs_3_y0_p70_g0",
+   "time": 2.3,
+   "lead": 1,
+   "settleFrames": 20,
+   "thrusterPreview": 0,
+   "camera": {
+    "target": "Orion",
+    "yaw": 0,
+    "pitch": 70,
+    "distance": 11,
+    "fov": 45
+   }
+  },
+  {
+   "name": "rcs_4_y0_p-70_g0",
+   "time": 2.4,
+   "lead": 1,
+   "settleFrames": 20,
+   "thrusterPreview": 0,
+   "camera": {
+    "target": "Orion",
+    "yaw": 0,
+    "pitch": -70,
+    "distance": 11,
+    "fov": 45
+   }
+  },
+  {
+   "name": "rcs_5_y22_p-25_g2",
+   "time": 2.5,
+   "lead": 1,
+   "settleFrames": 20,
+   "thrusterPreview": 2,
+   "camera": {
+    "target": "Orion",
+    "yaw": 22,
+    "pitch": -25,
+    "distance": 10,
+    "fov": 45
+   }
+  },
+  {
+   "name": "rcs_6_y60_p25_g0",
+   "time": 2.6,
+   "lead": 1,
+   "settleFrames": 20,
+   "thrusterPreview": 0,
+   "camera": {
+    "target": "Orion",
+    "yaw": 60,
+    "pitch": 25,
+    "distance": 9,
+    "fov": 45
+   }
+  },
+  {
+   "name": "rcs_7_y180_p0_g0",
+   "time": 2.7,
+   "lead": 1,
+   "settleFrames": 20,
+   "thrusterPreview": 0,
+   "camera": {
+    "target": "Orion",
+    "yaw": 180,
+    "pitch": 0,
+    "distance": 9,
+    "fov": 45
+   }
+  }
+ ]
+}

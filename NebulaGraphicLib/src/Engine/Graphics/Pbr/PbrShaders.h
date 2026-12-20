@@ -118,6 +118,17 @@ Texture2D TexOcclusion : register(t3);
 Texture2D TexEmissive  : register(t4);
 Texture2D<float> ShadowMap : register(t8);
 Texture2D ExposureTex : register(t10);
+Texture2D EnvShTex : register(t12);
+// Ortam ışığı (EnvironmentProbe.h): E(n) = Σ Â_l L_lm Y_lm(n) (Ramamoorthi & Hanrahan 2001).
+float3 ShIrradiance(float3 n)
+{
+    float b[9] = { 0.282095f, 0.488603f * n.y, 0.488603f * n.z, 0.488603f * n.x, 1.092548f * n.x * n.y, 1.092548f * n.y * n.z,
+                   0.315392f * (3.0f * n.z * n.z - 1.0f), 1.092548f * n.x * n.z, 0.546274f * (n.x * n.x - n.y * n.y) };
+    float3 e = 3.1415927f * b[0] * EnvShTex.Load(int3(0, 0, 0)).rgb;
+    [unroll] for (int k = 1; k < 4; ++k) e += 2.0943951f * b[k] * EnvShTex.Load(int3(k, 0, 0)).rgb;
+    [unroll] for (int j = 4; j < 9; ++j) e += 0.7853982f * b[j] * EnvShTex.Load(int3(j, 0, 0)).rgb;
+    return max(e, 0.0f);
+}
 Texture2D TexClouds : register(t11);
 SamplerState MaterialSampler : register(s1);
 SamplerComparisonState ShadowSampler : register(s2);
@@ -337,7 +348,17 @@ float4 PSMain(VSOutput input) : SV_TARGET
             }
         }
     }
-    color += Brdf(N, V, L, base.rgb, metallic, a, F0) * sunLight * ShadowFactor(input.World, Ng, L);
+    color += Brdf(N, V, L, base.rgb, metallic, a, F0) * sunLight * (f[32].w > 1.5f ? 1.0f : ShadowFactor(input.World, Ng, L));
+
+    // Ay ışığı (f[32] yön + bayrak, f[33] ışınım): ikinci yönlü ışık; atmosferde Güneş ışığı gibi süzülür, gezegen
+    // gölgesi dahil (aynı geçirgenlik, Ay yönüyle). Gölge haritası yalnız Güneş tutulmadayken Ay'ındır (bayrak 2).
+    if (f[32].w > 0.5f)
+    {
+        float3 M = normalize(f[32].xyz);
+        float3 moonLight = f[33].rgb;
+        if (atmo.on > 0.5f) { Atmo am = atmo; am.sunDir = M; moonLight *= AtmoSunTransmittance(am, input.World); }
+        color += Brdf(N, V, M, base.rgb, metallic, a, F0) * moonLight * (f[32].w > 1.5f ? ShadowFactor(input.World, Ng, M) : 1.0f);
+    }
 
     // Nokta ışıklar
     int count = (int)(f[10].w + 0.5f);
@@ -358,6 +379,12 @@ float4 PSMain(VSOutput input) : SV_TARGET
     float3 R = reflect(-V, N);
     float3 hemiN = lerp(f[12].rgb, f[11].rgb, N.y * 0.5f + 0.5f);
     float3 hemiR = lerp(f[12].rgb, f[11].rgb, R.y * 0.5f + 0.5f);
+    if (f[45].y > 0.5f)
+    {
+        // Ortam yoklaması: yayınık ışıklılık = (taban/π)·E(n); aynasal ≈ E(R)/π (pürüzlü yaklaşım).
+        hemiN = ShIrradiance(N) * (1.0f / 3.1415927f);
+        hemiR = ShIrradiance(R) * (1.0f / 3.1415927f);
+    }
     float3 ambient = hemiN * base.rgb * (1.0f - metallic) + hemiR * EnvBrdfApprox(F0, roughness, NoV);
     color += ambient * occlusion + emissive;
     color = lerp(color, cloudColor, cloudAlpha);   // bulut yüzeyin (ve gece ışıklarının) önünde
@@ -378,6 +405,7 @@ float4 PSMain(VSOutput input) : SV_TARGET
         color = color * atmoT + atmoIn;
     }
     if (f[45].x > 0.5f) color *= exp2(ExposureTex.Load(int3(0, 0, 0)).r);
+    color = min(color, 6.0e4f);   // RGBA16F hedefin üst sınırı (65 504): taşma sonsuz/NaN üretmesin (Güneş diski)
     return float4(color, base.a);
 }
 )hlsl";
@@ -447,6 +475,16 @@ uniform sampler2D u_Tex7; // ebeveyn öbeğinki (geomorph)
 uniform sampler2DShadow u_ShadowMap;
 uniform sampler2D u_Exposure;
 uniform sampler2D u_Clouds;
+uniform sampler2D u_EnvSH;
+vec3 ShIrradiance(vec3 n)
+{
+    float b[9] = float[9](0.282095, 0.488603 * n.y, 0.488603 * n.z, 0.488603 * n.x, 1.092548 * n.x * n.y, 1.092548 * n.y * n.z,
+                          0.315392 * (3.0 * n.z * n.z - 1.0), 1.092548 * n.x * n.z, 0.546274 * (n.x * n.x - n.y * n.y));
+    vec3 e = 3.1415927 * b[0] * texelFetch(u_EnvSH, ivec2(0, 0), 0).rgb;
+    for (int k = 1; k < 4; ++k) e += 2.0943951 * b[k] * texelFetch(u_EnvSH, ivec2(k, 0), 0).rgb;
+    for (int j = 4; j < 9; ++j) e += 0.7853982 * b[j] * texelFetch(u_EnvSH, ivec2(j, 0), 0).rgb;
+    return max(e, vec3(0.0));
+}
 out vec4 FragColor;
 
 const float PI = 3.14159265358979;
@@ -650,7 +688,16 @@ void main()
             }
         }
     }
-    color += Brdf(N, V, L, base.rgb, metallic, a, F0) * sunLight * ShadowFactor(v_World, Ng, L);
+    color += Brdf(N, V, L, base.rgb, metallic, a, F0) * sunLight * (u_Frame[32].w > 1.5 ? 1.0 : ShadowFactor(v_World, Ng, L));
+
+    // Ay ışığı (HLSL ile aynı).
+    if (u_Frame[32].w > 0.5)
+    {
+        vec3 M = normalize(u_Frame[32].xyz);
+        vec3 moonLight = u_Frame[33].rgb;
+        if (atmo.on > 0.5) { Atmo am = atmo; am.sunDir = M; moonLight *= AtmoSunTransmittance(am, v_World); }
+        color += Brdf(N, V, M, base.rgb, metallic, a, F0) * moonLight * (u_Frame[32].w > 1.5 ? ShadowFactor(v_World, Ng, M) : 1.0);
+    }
 
     int count = int(u_Frame[10].w + 0.5);
     for (int i = 0; i < 8; ++i)
@@ -670,6 +717,11 @@ void main()
     vec3 R = reflect(-V, N);
     vec3 hemiN = mix(u_Frame[12].rgb, u_Frame[11].rgb, N.y * 0.5 + 0.5);
     vec3 hemiR = mix(u_Frame[12].rgb, u_Frame[11].rgb, R.y * 0.5 + 0.5);
+    if (u_Frame[45].y > 0.5)
+    {
+        hemiN = ShIrradiance(N) * (1.0 / 3.1415927);
+        hemiR = ShIrradiance(R) * (1.0 / 3.1415927);
+    }
     vec3 ambient = hemiN * base.rgb * (1.0 - metallic) + hemiR * EnvBrdfApprox(F0, roughness, NoV);
     color += ambient * occlusion + emissive;
     color = mix(color, cloudColor, cloudAlpha);
@@ -688,6 +740,7 @@ void main()
         color = color * atmoT + atmoIn;
     }
     if (u_Frame[45].x > 0.5) color *= exp2(texelFetch(u_Exposure, ivec2(0, 0), 0).r);
+    color = min(color, vec3(6.0e4));   // RGBA16F üst sınırı
     FragColor = vec4(color, base.a);
 }
 )glsl";

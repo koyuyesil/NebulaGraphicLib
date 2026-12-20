@@ -382,3 +382,6 @@ __pycache__/
 
 # Model içe aktarıcının modelden çıkardığı doku önbelleği (ModelImporter, "<model>_dokular")
 *_dokular/
+
+# Yakalama çıktıları (NebulaPlayer --capture)
+NebulaGraphicLib/captures/

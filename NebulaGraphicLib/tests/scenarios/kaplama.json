@@ -1,0 +1,95 @@
+{
+ "name": "saj",
+ "scene": "Scenes/ArtemisII/Kalkis.nscene",
+ "output": "captures/saj",
+ "width": 960,
+ "height": 540,
+ "toneMapper": "agx",
+ "sensor": "camera",
+ "shots": [
+  {
+   "name": "saj_190.0",
+   "time": 190,
+   "settleFrames": 4,
+   "camera": {
+    "target": "Orion",
+    "yaw": 125,
+    "pitch": 12,
+    "distance": 45,
+    "fov": 40
+   }
+  },
+  {
+   "name": "saj_193.6",
+   "time": 193.6,
+   "settleFrames": 4,
+   "camera": {
+    "target": "Orion",
+    "yaw": 125,
+    "pitch": 12,
+    "distance": 45,
+    "fov": 40
+   }
+  },
+  {
+   "name": "saj_194.5",
+   "time": 194.5,
+   "settleFrames": 4,
+   "camera": {
+    "target": "Orion",
+    "yaw": 125,
+    "pitch": 12,
+    "distance": 50,
+    "fov": 40
+   }
+  },
+  {
+   "name": "saj_196.0",
+   "time": 196,
+   "settleFrames": 4,
+   "camera": {
+    "target": "Orion",
+    "yaw": 125,
+    "pitch": 12,
+    "distance": 60,
+    "fov": 40
+   }
+  },
+  {
+   "name": "saj_199.0",
+   "time": 199,
+   "settleFrames": 4,
+   "camera": {
+    "target": "Orion",
+    "yaw": 125,
+    "pitch": 12,
+    "distance": 90,
+    "fov": 40
+   }
+  },
+  {
+   "name": "saj_210.3",
+   "time": 210.3,
+   "settleFrames": 4,
+   "camera": {
+    "target": "Orion",
+    "yaw": 125,
+    "pitch": 12,
+    "distance": 60,
+    "fov": 40
+   }
+  },
+  {
+   "name": "saj_212.0",
+   "time": 212,
+   "settleFrames": 4,
+   "camera": {
+    "target": "Orion",
+    "yaw": 125,
+    "pitch": 12,
+    "distance": 90,
+    "fov": 40
+   }
+  }
+ ]
+}

@@ -59,8 +59,11 @@ namespace Nebula
     struct OrbitSummary
     {
         bool valid = false;
-        double altitude = 0.0;               // m: atmosferli merkez cisimde referans elipsoidinin, diğerlerinde ortalama yarıçapın üstünde
-        double periapsisAltitude = 0.0, apoapsisAltitude = 0.0;   // m; kaçış yörüngesinde yeröte HUGE_VAL
+        double altitude = 0.0;               // m: atmosferli (basık) cisimde jeodezik yükseklik, diğerlerinde ortalama yarıçapın üstünde
+        // m; kaçış yörüngesinde yeröte HUGE_VAL. Basık cisimde ekvator yarıçapına göre (NASA/NORAD alışkanlığı: r − a).
+        double periapsisAltitude = 0.0, apoapsisAltitude = 0.0;
+        bool ellipsoid = false;              // basık cisim (referans elipsoidi): irtifa jeodezik, apsisler ekvator yarıçapına göre
+        double up[3] = { 0, 1, 0 };          // yerel düşey (basık cisimde elipsoit normali, diğerlerinde radyal), yörünge eksenleri
         double eccentricity = 0.0, orbitalSpeed = 0.0, surfaceSpeed = 0.0;
         bool surfaceFrame = false;           // ileri/geri yönleri yüzeye göre hızdan
         std::string body;                    // yörüngesi hesaplanan cisim (etki alanının sahibi)

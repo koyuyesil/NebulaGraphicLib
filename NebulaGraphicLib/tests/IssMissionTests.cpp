@@ -357,4 +357,4 @@ namespace
     }
 }
 
-NEBULA_TEST(iss, "ISS ↔ Ay görevleri: yamalı konik planlar ve fizik uçuşu", Run, true)
+NEBULA_TEST_LEGACY(iss, "ISS ↔ Ay görevleri: yamalı konik planlar ve fizik uçuşu", Run, true)

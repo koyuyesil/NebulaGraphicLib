@@ -65,4 +65,4 @@ namespace
     }
 }
 
-NEBULA_TEST(celestialsync, "Raydaki gök cisimleri fizik saatiyle eş (ISS titremesi)", Run, false)
+NEBULA_TEST_LEGACY(celestialsync, "Raydaki gök cisimleri fizik saatiyle eş (ISS titremesi)", Run, false)

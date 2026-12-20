@@ -31,6 +31,12 @@ namespace NebulaApp
         j.Set("antialiasing", antialiasing);
         j.Set("bloom", bloom);
         j.Set("exposure", exposure);
+        j.Set("sensor", sensor);
+        j.Set("toneMapper", toneMapper);
+        j.Set("glare", glare);
+        j.Set("realScaleFov", realScaleFov);
+        j.Set("eyeDistanceCm", eyeDistanceCm);
+        j.Set("screenHeightCm", screenHeightCm);
         j.Set("masterVolume", masterVolume);
         j.Set("musicVolume", musicVolume);
         j.Set("mouseSensitivity", mouseSensitivity);
@@ -50,6 +56,14 @@ namespace NebulaApp
         antialiasing = Bool(j, "antialiasing", antialiasing);
         bloom = Bool(j, "bloom", bloom);
         exposure = std::clamp(Num(j, "exposure", exposure), 0.1f, 8.0f);
+        sensor = Str(j, "sensor", sensor);
+        if (sensor != "camera" && sensor != "eye") sensor = "camera";
+        toneMapper = Str(j, "toneMapper", toneMapper);
+        if (toneMapper != "agx" && toneMapper != "pbrneutral" && toneMapper != "aces" && toneMapper != "reinhard") toneMapper = "agx";
+        glare = Bool(j, "glare", glare);
+        realScaleFov = Bool(j, "realScaleFov", realScaleFov);
+        eyeDistanceCm = std::clamp(Num(j, "eyeDistanceCm", eyeDistanceCm), 10.0f, 1000.0f);
+        screenHeightCm = std::clamp(Num(j, "screenHeightCm", screenHeightCm), 0.0f, 1000.0f);
         masterVolume = std::clamp(Num(j, "masterVolume", masterVolume), 0.0f, 1.0f);
         musicVolume = std::clamp(Num(j, "musicVolume", musicVolume), 0.0f, 1.0f);
         mouseSensitivity = std::clamp(Num(j, "mouseSensitivity", mouseSensitivity), 0.1f, 5.0f);

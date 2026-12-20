@@ -2,7 +2,7 @@
   "format": "NebulaGame 1",
   "name": "Ay Görevi",
   "version": "1.0.0",
-  "developer": "NebulaGraphicLib",
+  "developer": "aerospace.tr | KoyuMavi team",
   "about": "Ay modülünü yakıtı bitmeden pistin üzerine yumuşakça indir. Ay yüzeyinde g = 1,62 m/s²; atmosfer yok.",
   "scriptsDir": "Scripts",
   "levels": [
@@ -192,7 +192,7 @@
       "description": "150 m yükseklikten pistin üzerine 2 m/s'den yavaş in.",
       "scene": "Scenes/AyGorevi.nscene",
       "lockedUntilPrevious": false,
-      "chapter": "Ay Görevi"
+      "chapter": "Eski bölümler (plansız, önemsiz)"
     },
     {
       "id": "",
@@ -200,7 +200,7 @@
       "description": "Pistten kalk, yörüngeye çık ve 100 km'de dolanan Orion'la buluş (50 m, 0,5 m/s). Tab hedef, P plan, 0 manevra.",
       "scene": "Scenes/AydanOrion.nscene",
       "lockedUntilPrevious": false,
-      "chapter": "Ay Görevi"
+      "chapter": "Eski bölümler (plansız, önemsiz)"
     },
     {
       "id": "",
@@ -208,7 +208,7 @@
       "description": "100 km yörüngede Orion'un 5 km gerisindesin. Aktarım planı kur, yak ve yanaş.",
       "scene": "Scenes/OrionBulusma.nscene",
       "lockedUntilPrevious": false,
-      "chapter": "Ay Görevi"
+      "chapter": "Eski bölümler (plansız, önemsiz)"
     },
     {
       "id": "",
@@ -216,7 +216,7 @@
       "description": "Orion'un yanından yörüngeden çık, pistin üzerine 2 m/s'den yavaş in.",
       "scene": "Scenes/OriondanAy.nscene",
       "lockedUntilPrevious": false,
-      "chapter": "Ay Görevi"
+      "chapter": "Eski bölümler (plansız, önemsiz)"
     },
     {
       "id": "",
@@ -299,6 +299,7 @@
     "antialiasing": true,
     "bloom": true,
     "exposure": 1,
+    "realScaleFov": true,
     "masterVolume": 1,
     "musicVolume": 0.699999988,
     "mouseSensitivity": 1,

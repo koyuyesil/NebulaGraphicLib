@@ -1,0 +1,24 @@
+{
+ "name": "bitis",
+ "scene": "Scenes/ArtemisII/Kalkis.nscene",
+ "output": "captures/bitis",
+ "width": 1600,
+ "height": 900,
+ "toneMapper": "agx",
+ "sensor": "camera",
+ "hud": true,
+ "shots": [
+  {
+   "name": "bitis_600",
+   "time": 600,
+   "settleFrames": 10,
+   "camera": {
+    "target": "Orion",
+    "yaw": 180,
+    "pitch": -10,
+    "distance": 80,
+    "fov": 40
+   }
+  }
+ ]
+}

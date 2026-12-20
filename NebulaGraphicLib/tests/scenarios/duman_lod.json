@@ -1,0 +1,107 @@
+{
+ "name": "duman_lod",
+ "scene": "Scenes/ArtemisII/Kalkis.nscene",
+ "output": "captures/duman_lod",
+ "width": 800,
+ "height": 450,
+ "toneMapper": "agx",
+ "sensor": "camera",
+ "shots": [
+  {
+   "name": "lod_0003000",
+   "time": 200,
+   "settleFrames": 6,
+   "camera": {
+    "target": "Orion",
+    "yaw": 150,
+    "pitch": 35,
+    "distance": 3000,
+    "fov": 50
+   }
+  },
+  {
+   "name": "lod_0015000",
+   "time": 200,
+   "settleFrames": 6,
+   "camera": {
+    "target": "Orion",
+    "yaw": 150,
+    "pitch": 35,
+    "distance": 15000,
+    "fov": 50
+   }
+  },
+  {
+   "name": "lod_0040000",
+   "time": 200,
+   "settleFrames": 6,
+   "camera": {
+    "target": "Orion",
+    "yaw": 150,
+    "pitch": 35,
+    "distance": 40000,
+    "fov": 50
+   }
+  },
+  {
+   "name": "lod_0100000",
+   "time": 200,
+   "settleFrames": 6,
+   "camera": {
+    "target": "Orion",
+    "yaw": 150,
+    "pitch": 35,
+    "distance": 100000,
+    "fov": 50
+   }
+  },
+  {
+   "name": "lod_0250000",
+   "time": 200,
+   "settleFrames": 6,
+   "camera": {
+    "target": "Orion",
+    "yaw": 150,
+    "pitch": 35,
+    "distance": 250000,
+    "fov": 50
+   }
+  },
+  {
+   "name": "lod_0600000",
+   "time": 200,
+   "settleFrames": 6,
+   "camera": {
+    "target": "Orion",
+    "yaw": 150,
+    "pitch": 35,
+    "distance": 600000,
+    "fov": 50
+   }
+  },
+  {
+   "name": "lod_1500000",
+   "time": 200,
+   "settleFrames": 6,
+   "camera": {
+    "target": "Orion",
+    "yaw": 150,
+    "pitch": 35,
+    "distance": 1500000,
+    "fov": 50
+   }
+  },
+  {
+   "name": "lod_4000000",
+   "time": 200,
+   "settleFrames": 6,
+   "camera": {
+    "target": "Orion",
+    "yaw": 150,
+    "pitch": 35,
+    "distance": 4000000,
+    "fov": 50
+   }
+  }
+ ]
+}

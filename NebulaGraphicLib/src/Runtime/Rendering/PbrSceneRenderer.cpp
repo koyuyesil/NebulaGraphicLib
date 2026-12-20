@@ -1,5 +1,7 @@
 #include "PbrSceneRenderer.h"
 
+#include "../../Engine/Effects/RocketPlume.h"
+
 #include <chrono>
 
 #include <algorithm>
@@ -45,6 +47,9 @@ namespace NebulaApp
         Nebula::Pbr::LightingSettings l;
         l.sunAzimuthDeg = env.sunAzimuthDeg;
         l.sunElevationDeg = env.sunElevationDeg;
+        l.moonAzimuthDeg = env.moonAzimuthDeg;
+        l.moonElevationDeg = env.moonElevationDeg;
+        l.moonRatio = env.moonIlluminanceRatio;
         std::memcpy(l.sunColor, env.sunColor, sizeof(l.sunColor));
         l.sunIntensity = env.sunIntensity;
         // Güneş merkezli gök çerçevesi: Güneş sahnede nokta ışıktır (LightComponent, ters kare); yönlü ışık kapanır.
@@ -180,6 +185,48 @@ namespace NebulaApp
         input.time = frame.time;
         input.lighting = LightingFrom(scene.environment);
         input.exposure = m_exposure;
+        input.particles = &scene.particles;
+        // Egzoz jetleri: itici varlığının koni dönüşümünden (Thrusters::Update) çıkış ve eksen; gaz dinamiği dış basınçtan.
+        for (const Nebula::Entity& e : scene.Entities())
+        {
+            if (!e.active || !e.thruster || !e.thruster->plume.enabled || e.thruster->level <= 0.01f) continue;
+            const Nebula::ThrusterComponent& t = *e.thruster;
+            const Nebula::ThrusterComponent::Plume& pl = t.plume;
+            double R[9];
+            Nebula::RotationMatrix(e.transform, R);
+            const double ax[3] = { R[1], R[4], R[7] };   // gövde +Y (egzoz yönü) dünyada
+            const double half = e.transform.scale.y;     // koni yarı boyu
+            Nebula::Pbr::PlumeInstance p;
+            for (int k = 0; k < 3; ++k) p.axis[k] = float(ax[k]);
+            p.exit[0] = float(e.transform.position.x - ax[0] * half - frame.origin.x);
+            p.exit[1] = float(e.transform.position.y - ax[1] * half - frame.origin.y);
+            p.exit[2] = float(e.transform.position.z - ax[2] * half - frame.origin.z);
+            Nebula::RocketPlume::Nozzle n;
+            n.chamberPressure = double(pl.chamberPressure) * std::max(t.level, 0.05f);   // kısma: p₀ itkiyle orantılı
+            n.areaRatio = pl.areaRatio; n.gamma = pl.gamma; n.exitRadius = t.radius;
+            const Nebula::RocketPlume::JetShape js = Nebula::RocketPlume::Compute(n, t.ambientPressure);
+            p.exitRadius = t.radius;
+            p.jetRadius = float(js.jetRadius);
+            p.cellSpacing = float(js.cellSpacing);
+            p.coreLength = float(2.0 * half);
+            // Mach diskleri yoğun havada parlar: ışıma dış basınçla ölçeklenir (YAKLAŞIK YÖNTEM).
+            p.diamonds = pl.diamonds * std::clamp(t.ambientPressure / 101325.0f, 0.0f, 1.0f);
+            p.opticalDepth = pl.opticalDepth;
+            // Işıklılık (cd/m²) → sahne birimi; eksen kirişi L = S (1 − e^{−τ}).
+            const float scale = 1.0f / scene.environment.LuminanceScale();
+            const float tau = std::max(pl.opticalDepth, 1e-4f);
+            const float lum = pl.luminance * t.level * scale;
+            const float sourceGain = lum / (1.0f - std::exp(-tau));
+            const float emission = lum / (t.radius * 1.2533141f);   // eksen kirişinde birim elmas çarpanı başına
+            for (int k = 0; k < 3; ++k)
+            {
+                p.source[k] = pl.color[k] * sourceGain;
+                p.diamondEmission[k] = pl.diamondColor[k] * emission;
+            }
+            input.plumes.push_back(p);
+        }
+        input.viewportHeight = frame.viewportHeight;
+        input.orthographic = frame.orthographic;
 
         // Atmosfer (AtmosphereComponent): kameraya en yakın atmosferli cisim; kutup cismin +Y ekseni.
         {
@@ -345,9 +392,31 @@ namespace NebulaApp
             // Alt mesh'ler: modelin kendi malzemeleri (açıksa) ya da nesnenin tek malzemesi.
             const std::vector<Nebula::SurfaceMaterial>& modelMaterials = primitives.Materials(static_cast<size_t>(index));
             const bool useModel = mr.useModelMaterials && !modelMaterials.empty();
+            // Güneş diski: ışıklılık L = E / Ω (ışınımın tanımı: L, diskin katı açısı üzerinde E'yi verir; Real-Time Rendering
+            // 4. bs. §8.1.1). E sahnenin güneş aydınlığı (yüzeyleri aydınlatan aynı değer), Ω = π (R/d)² kameradan görülen disk.
+            // Işıklılık uzaklıktan bağımsızdır; disk böylece ışığıyla tutarlı olur (gökyüzünün ~10⁴ katı; göz parlaması bunu saçar).
+            float sunRadiance[3] = { 0, 0, 0 };
+            const Nebula::SceneEnvironment& sceneEnv = scene.environment;
+            if (e.celestial && e.celestial->body == 0 && sceneEnv.sunIntensity > 0.0f && !(sceneEnv.celestialFrame && sceneEnv.frameBody == 0))
+            {
+                const double dx = item.boundsCenter[0] - frame.cameraPosition.x, dy = item.boundsCenter[1] - frame.cameraPosition.y,
+                    dz = item.boundsCenter[2] - frame.cameraPosition.z;
+                const double d = std::sqrt(dx * dx + dy * dy + dz * dz), radius = double(MaxAbsScale(e.transform));
+                if (d > radius)
+                {
+                    const double omega = 3.14159265358979323846 * (1.0 - std::sqrt(1.0 - (radius / d) * (radius / d)));   // küresel başlık
+                    for (int k = 0; k < 3; ++k)
+                        sunRadiance[k] = float(Nebula::Pbr::SrgbToLinear(sceneEnv.sunColor[k]) * sceneEnv.sunIntensity / std::max(omega, 1e-12));
+                }
+            }
             auto submit = [&](const Nebula::SurfaceMaterial& material, uint32_t first, uint32_t count) {
                 item.material = ToParams(material, entry.litHasUVs);
                 if (useModel) for (float& c : item.material.emissive) c *= mr.emissiveScale;
+                if (sunRadiance[0] > 0.0f)
+                {
+                    // Dokunun ortalamasına göre (kenar kararması dokuda): ortalama ≈ 1 kabul edilir, renk ışınımdan.
+                    for (int k = 0; k < 3; ++k) { item.material.emissive[k] = sunRadiance[k]; item.material.baseColor[k] = 0.0f; }
+                }
                 item.doubleSided = material.doubleSided || !entry.cullBackFaces || mirrored;
                 item.firstIndex = first;
                 item.indexCount = count;

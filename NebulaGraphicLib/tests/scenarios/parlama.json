@@ -1,0 +1,76 @@
+{
+ "name": "gokyuzu_dogrulama",
+ "scene": "Scenes/Test/GokyuzuDogrulama.nscene",
+ "output": "captures/parlama",
+ "width": 1280,
+ "height": 720,
+ "settleFrames": 40,
+ "exposureStep": 1.0,
+ "toneMapper": "agx",
+ "shots": [
+  {
+   "name": "01_gunduz_gunes_camera",
+   "sensor": "camera",
+   "site": {
+    "latitude": 40.6796312,
+    "longitude": 37.4189435,
+    "utc": "2026-12-19T09:30:00Z",
+    "label": "40.6796N 37.4189E"
+   },
+   "look": {
+    "body": "Güneş"
+   },
+   "camera": {
+    "fov": 40
+   }
+  },
+  {
+   "name": "01_gunduz_gunes_eye",
+   "sensor": "eye",
+   "site": {
+    "latitude": 40.6796312,
+    "longitude": 37.4189435,
+    "utc": "2026-12-19T09:30:00Z",
+    "label": "40.6796N 37.4189E"
+   },
+   "look": {
+    "body": "Güneş"
+   },
+   "camera": {
+    "fov": 40
+   }
+  },
+  {
+   "name": "04_aksam_ay_camera",
+   "sensor": "camera",
+   "site": {
+    "latitude": 40.6796312,
+    "longitude": 37.4189435,
+    "utc": "2026-12-19T17:00:00Z",
+    "label": "40.6796N 37.4189E"
+   },
+   "look": {
+    "body": "Ay"
+   },
+   "camera": {
+    "fov": 40
+   }
+  },
+  {
+   "name": "04_aksam_ay_eye",
+   "sensor": "eye",
+   "site": {
+    "latitude": 40.6796312,
+    "longitude": 37.4189435,
+    "utc": "2026-12-19T17:00:00Z",
+    "label": "40.6796N 37.4189E"
+   },
+   "look": {
+    "body": "Ay"
+   },
+   "camera": {
+    "fov": 40
+   }
+  }
+ ]
+}

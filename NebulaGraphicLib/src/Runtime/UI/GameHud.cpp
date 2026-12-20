@@ -116,7 +116,7 @@ namespace NebulaApp
         float width = 0.0f;
         for (const auto& l : lines) width = std::max(width, ImGui::CalcTextSize(l.first.c_str()).x);
         const float w = width + 2.0f * pad;
-        const ImVec2 a(origin.x + 0.5f * (size.x - w), origin.y + 10.0f * dpiScale);
+        const ImVec2 a(origin.x + 0.5f * (size.x - w), origin.y + 52.0f * dpiScale);   // duraklat düğmesinin altında
         const ImVec2 b(a.x + w, a.y + lines.size() * lineHeight + 2.0f * pad);
         list->AddRectFilled(a, b, IM_COL32(0, 0, 0, 150), rounding);
         for (size_t i = 0; i < lines.size(); ++i)
@@ -124,5 +124,66 @@ namespace NebulaApp
             const float lw = ImGui::CalcTextSize(lines[i].first.c_str()).x;
             list->AddText(ImVec2(a.x + 0.5f * (w - lw), a.y + pad + i * lineHeight), lines[i].second, lines[i].first.c_str());
         }
+    }
+
+    bool DrawPauseButton(ImDrawList* list, ImVec2 origin, ImVec2 size, bool paused, float dpiScale)
+    {
+        const char* label = paused ? "DURAKLATILDI  ·  devam (K)" : "duraklat (K)";
+        const float pad = 8.0f * dpiScale, icon = 12.0f * dpiScale, rounding = 6.0f * dpiScale;
+        const ImVec2 ts = ImGui::CalcTextSize(label);
+        const float w = icon + 8.0f * dpiScale + ts.x + 2.0f * pad, h = std::max(icon, ts.y) + 2.0f * pad;
+        const ImVec2 a(origin.x + 0.5f * (size.x - w), origin.y + 10.0f * dpiScale), b(a.x + w, a.y + h);
+        const ImVec2 m = ImGui::GetIO().MousePos;
+        const bool hover = m.x >= a.x && m.x <= b.x && m.y >= a.y && m.y <= b.y;
+        list->AddRectFilled(a, b, paused ? IM_COL32(120, 80, 10, 200) : (hover ? IM_COL32(40, 50, 60, 190) : IM_COL32(0, 0, 0, 150)), rounding);
+        if (paused || hover) list->AddRect(a, b, IM_COL32(255, 220, 120, paused ? 230 : 120), rounding, 0, 1.0f * dpiScale);
+        const ImVec2 ic(a.x + pad, a.y + 0.5f * (h - icon));
+        const ImU32 col = IM_COL32(240, 240, 240, 255);
+        if (paused)   // devam: üçgen
+            list->AddTriangleFilled(ic, ImVec2(ic.x, ic.y + icon), ImVec2(ic.x + icon, ic.y + 0.5f * icon), col);
+        else          // duraklat: iki çubuk
+        {
+            list->AddRectFilled(ic, ImVec2(ic.x + 0.35f * icon, ic.y + icon), col, 1.0f);
+            list->AddRectFilled(ImVec2(ic.x + 0.65f * icon, ic.y), ImVec2(ic.x + icon, ic.y + icon), col, 1.0f);
+        }
+        list->AddText(ImVec2(ic.x + icon + 8.0f * dpiScale, a.y + 0.5f * (h - ts.y)), col, label);
+        return hover && ImGui::IsMouseClicked(ImGuiMouseButton_Left);
+    }
+
+    bool DrawLevelDoneBanner(ImDrawList* list, ImVec2 origin, ImVec2 size, const std::string& detail, bool hasNext, float autoPauseIn,
+        float dpiScale)
+    {
+        const float pad = 10.0f * dpiScale, rounding = 8.0f * dpiScale, lh = ImGui::GetTextLineHeightWithSpacing();
+        std::string line = detail;
+        for (char& c : line) if (c == '\n') c = ' ';
+        char sub[96];
+        if (autoPauseIn < 0.0f) std::snprintf(sub, sizeof(sub), "Benzetim duraklatıldı · K: devam");
+        else std::snprintf(sub, sizeof(sub), "Benzetim sürüyor · %d:%02d sonra duraklar", int(autoPauseIn) / 60, int(autoPauseIn) % 60);
+        const char* title = "GÖREV TAMAMLANDI";
+        const char* nextLabel = "Sonraki bölüm (N)";
+        const float textW = std::max({ ImGui::CalcTextSize(title).x, ImGui::CalcTextSize(line.c_str()).x, ImGui::CalcTextSize(sub).x });
+        const float icon = 14.0f * dpiScale;
+        const float buttonW = hasNext ? icon + 8.0f * dpiScale + ImGui::CalcTextSize(nextLabel).x + 2.0f * pad : 0.0f;
+        const float buttonH = 2.0f * lh;
+        const float w = textW + 2.0f * pad + (hasNext ? buttonW + pad : 0.0f), h = 3.0f * lh + 2.0f * pad;
+        const ImVec2 a(origin.x + 0.5f * (size.x - w), origin.y + size.y - h - 48.0f * dpiScale), b(a.x + w, a.y + h);
+        list->AddRectFilled(a, b, IM_COL32(6, 18, 30, 215), rounding);
+        list->AddRect(a, b, IM_COL32(110, 220, 150, 200), rounding, 0, 1.0f * dpiScale);
+        list->AddText(ImVec2(a.x + pad, a.y + pad), IM_COL32(120, 235, 160, 255), title);
+        list->AddText(ImVec2(a.x + pad, a.y + pad + lh), IM_COL32(230, 235, 240, 255), line.c_str());
+        list->AddText(ImVec2(a.x + pad, a.y + pad + 2.0f * lh), IM_COL32(170, 180, 195, 220), sub);
+        if (!hasNext) return false;
+        const ImVec2 ba(b.x - pad - buttonW, a.y + 0.5f * (h - buttonH)), bb(b.x - pad, ba.y + buttonH);
+        const ImVec2 m = ImGui::GetIO().MousePos;
+        const bool hover = m.x >= ba.x && m.x <= bb.x && m.y >= ba.y && m.y <= bb.y;
+        list->AddRectFilled(ba, bb, hover ? IM_COL32(60, 140, 90, 235) : IM_COL32(35, 95, 60, 220), 6.0f * dpiScale);
+        list->AddRect(ba, bb, IM_COL32(140, 240, 170, 220), 6.0f * dpiScale, 0, 1.0f * dpiScale);
+        // Simge: ileri sar (iki üçgen)
+        const ImVec2 ic(ba.x + pad, ba.y + 0.5f * (buttonH - icon));
+        const ImU32 col = IM_COL32(245, 250, 245, 255);
+        list->AddTriangleFilled(ic, ImVec2(ic.x, ic.y + icon), ImVec2(ic.x + 0.5f * icon, ic.y + 0.5f * icon), col);
+        list->AddTriangleFilled(ImVec2(ic.x + 0.5f * icon, ic.y), ImVec2(ic.x + 0.5f * icon, ic.y + icon), ImVec2(ic.x + icon, ic.y + 0.5f * icon), col);
+        list->AddText(ImVec2(ic.x + icon + 8.0f * dpiScale, ba.y + 0.5f * (buttonH - ImGui::GetTextLineHeight())), col, nextLabel);
+        return hover && ImGui::IsMouseClicked(ImGuiMouseButton_Left);
     }
 }

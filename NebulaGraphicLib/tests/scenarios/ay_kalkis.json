@@ -1,0 +1,33 @@
+{
+ "name": "ay_kalkis",
+ "scene": "Scenes/ArtemisII/Kalkis.nscene",
+ "output": "captures/ay_kalkis",
+ "width": 1280,
+ "height": 720,
+ "toneMapper": "agx",
+ "sensor": "camera",
+ "shots": [
+  {
+   "name": "ay_t470",
+   "time": 470,
+   "settleFrames": 10,
+   "look": {
+    "body": "Ay"
+   },
+   "camera": {
+    "fov": 50
+   }
+  },
+  {
+   "name": "ay_t471",
+   "time": 471,
+   "settleFrames": 10,
+   "look": {
+    "body": "Ay"
+   },
+   "camera": {
+    "fov": 8
+   }
+  }
+ ]
+}

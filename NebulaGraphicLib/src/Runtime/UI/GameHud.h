@@ -22,4 +22,12 @@ namespace NebulaApp
     // Zaman hızlandırma göstergesi: üst ortada kademe (fiziksel / ray), gerçekleşen hız istenenden düşükse o da, kademe
     // düşürme nedeni. 1× ve bildirim yokken çizilmez. size: sahne görüntüsünün boyutu.
     void DrawTimeWarpHud(ImDrawList* list, ImVec2 origin, ImVec2 size, const Nebula::TimeWarp& warp, float dpiScale);
+
+    // Üst ortada duraklat / devam düğmesi (K). Tıklanınca true döner.
+    bool DrawPauseButton(ImDrawList* list, ImVec2 origin, ImVec2 size, bool paused, float dpiScale);
+
+    // Görev bitti bildirimi (alt orta; benzetim sürerken): sonuç metni, kendiliğinden duraklamaya kalan süre (s; < 0:
+    // duraklatıldı) ve hasNext ise "Sonraki bölüm (N)" düğmesi. Düğmeye tıklanınca true.
+    bool DrawLevelDoneBanner(ImDrawList* list, ImVec2 origin, ImVec2 size, const std::string& detail, bool hasNext, float autoPauseIn,
+        float dpiScale);
 }
