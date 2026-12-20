@@ -25,6 +25,7 @@
 #include "../Physics/Actuators.h"
 #include "Pwpf.h"
 
+#include <algorithm>
 #include <string>
 #include <utility>
 #include <vector>
@@ -52,6 +53,10 @@ namespace Nebula
     struct StageSpec
     {
         std::string entity;        // sahnedeki kat varlığının adı (bağlıyken araca göre konumlanır)
+        // Görünen adlar (dosyada "stagelabel", "stagestacklabel"): label katın kendi adı (ayrılma yazısı "LAS ayrıldı";
+        // boşsa varlık adı); stackLabel bu kat zincirde bağlıyken aracın adı (ör. "Artemis II (SLS)"). Araç, bağlı katlar
+        // içinde stackLabel'ı olan ilk katın adını taşır; hiçbiri yoksa kendi işaret adını (VehicleLabel).
+        std::string label, stackLabel;
         double dryMass = 0.0;      // kg
         double fuel = 0.0;         // kg (başlangıç)
         double thrust = 0.0;       // N
@@ -74,6 +79,8 @@ namespace Nebula
         // sepPoint ± sepArm uzaklıkta, itki eşit bölünür. Aerodinamik gövde (bodyDiameter > 0): bodyLength boyunda silindir,
         // ucunda noseLength konisi. 0'lar: eski davranış (0,5 m/s ayrılma, yönelim sabit).
         double sepThrust = 0.0, sepDuration = 0.0, sepTilt = 0.0, sepPoint = 0.0, sepArm = 0.0;
+        // Ayırma kuvveti motor değil yay / piroteknik itici (kaplama panelleri): dinamik aynı, egzoz alevi ve dumanı yok.
+        bool sepSpring = false;
         double bodyLength = 0.0, bodyDiameter = 0.0, noseLength = 0.0;
         // Serbest kat eylemsizlik tensörü (kg·m², kütle merkezinde, gövde ekseninde): Ixx Iyy Izz Ixy Ixz Iyz (çarpımlar
         // tensör bileşenleridir: I_xy = −∫xy dm). Hepsi 0 ise bodyLength × bodyDiameter dolu silindir. Kavisli kabuk gibi
@@ -204,6 +211,14 @@ namespace Nebula
 
         // Serbest uçuşu olan kat (ayırma motoru ya da aerodinamik gövde tanımlı).
         bool HasFreeFlight(const StageSpec& st);
+        // Katın görünen adı (label, yoksa varlık adı) ve bağlı katlara göre aracın adı (yoksa base).
+        inline const std::string& StageLabel(const StageSpec& st) { return st.label.empty() ? st.entity : st.label; }
+        inline const std::string& StackLabel(const VehicleSpec& spec, const VehicleState& state, const std::string& base)
+        {
+            for (size_t i = static_cast<size_t>(std::max(state.firstAttached, 0)); i < spec.stages.size(); ++i)
+                if (!spec.stages[i].stackLabel.empty()) return spec.stages[i].stackLabel;
+            return base;
+        }
         // Ayrılma anı: aracın yönelimi ve gövde açısal hızı kata geçer.
         FreeStageState ReleaseStage(const StageSpec& st, int index, const VehicleState& vehicle);
         // Bir adım (h): ayırma motorları + aerodinamik (şerit yöntemi) kuvvet ve torku; Euler denklemleri ile dönme.

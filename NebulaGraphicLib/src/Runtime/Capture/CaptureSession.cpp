@@ -43,6 +43,7 @@ namespace NebulaApp
         sensor = j["sensor"].AsString(sensor);
         toneMapper = j["toneMapper"].AsString(toneMapper);
         hud = j["hud"].AsBool(hud);
+        continueAt = j["continueAt"].AsNumber(continueAt);
         width = static_cast<uint32_t>(j["width"].AsNumber(width));
         height = static_cast<uint32_t>(j["height"].AsNumber(height));
         step = std::clamp(j["step"].AsNumber(step), 1e-3, 0.1);

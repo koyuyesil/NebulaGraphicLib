@@ -67,7 +67,7 @@ namespace NebulaApp
             list->AddText(p, color, text);
         }
 
-        const std::string& LabelOf(const Nebula::Entity& e) { return e.marker->label.empty() ? e.name : e.marker->label; }
+        std::string LabelOf(const Nebula::Entity& e) { return Nebula::DisplayName(e); }
 
         bool Overlaps(const ImVec4& r, ImVec2 p, ImVec2 size, float spacing)
         {
@@ -116,7 +116,7 @@ namespace NebulaApp
         if (in.pressed[0x22] && state.sizeScale > 0.0) state.sizeScale /= 1.25;
     }
 
-    void DrawSceneMarkers(ImDrawList* list, ImVec2 origin, ImVec2 size, const Nebula::Scene& scene, const FrameContext& frame, float dpi, const ImVec4* avoid)
+    void DrawSceneMarkers(ImDrawList* list, ImVec2 origin, ImVec2 size, const Nebula::Scene& scene, const FrameContext& frame, float dpi, const ImVec4* avoid, float bottomLimit)
     {
         if (frame.orthographic || size.x < 2.0f || size.y < 2.0f) return;
         const double tanY = std::tan(0.5 * frame.fovYRadians), tanX = tanY * frame.aspect;
@@ -125,6 +125,8 @@ namespace NebulaApp
         LabelPlacer labels{ origin, ImVec2(origin.x + size.x, origin.y + size.y), {} };
         const bool hasAvoid = avoid && avoid->z > avoid->x;
         if (hasAvoid) labels.taken.push_back(*avoid);   // oyun HUD'u: etiketler üstüne yazılmaz
+        const bool hasBottom = bottomLimit > origin.y && bottomLimit < origin.y + size.y;
+        if (hasBottom) labels.taken.push_back(ImVec4(origin.x, bottomLimit, origin.x + size.x, origin.y + size.y));   // görev yayı
         list->PushClipRect(origin, ImVec2(origin.x + size.x, origin.y + size.y), true);
         for (const Nebula::Entity& e : scene.Entities())
         {
@@ -241,6 +243,7 @@ namespace NebulaApp
                     if (std::fabs(ex) * hy >= std::fabs(ey) * hx) at.y = avoid->w + margin;
                     else at.x = avoid->z + margin;
                 }
+                if (hasBottom) at.y = std::min(at.y, bottomLimit - margin);   // görev yayının üstünde
                 const float s = 8.0f * dpi;
                 const ImVec2 dir{ float(ex), float(-ey) }, nrm{ float(ey), float(ex) };
                 list->AddTriangleFilled(ImVec2(at.x + dir.x * s, at.y + dir.y * s), ImVec2(at.x - dir.x * s * 0.6f + nrm.x * s * 0.7f, at.y - dir.y * s * 0.6f + nrm.y * s * 0.7f),

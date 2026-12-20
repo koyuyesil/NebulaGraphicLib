@@ -29,6 +29,7 @@ namespace NebulaApp
         fadeOut = 0.0f;
         warmFrames = 0;
         warmSeconds = 0.0f;
+        seamless = false;
     }
 
     void LoadingState::Advance(float to, const char* text)
@@ -53,6 +54,18 @@ namespace NebulaApp
         else state.fadeOut = std::max(0.0f, state.fadeOut - dt);
         const float alpha = state.active ? 1.0f : state.fadeOut / FadeSeconds;
         if (alpha <= 0.0f) return;
+        if (state.seamless)
+        {
+            // Kesintisiz geçiş: üst ortada küçük bir şerit (sahne kapanmaz).
+            const std::string text = state.title.empty() ? state.stepText : state.title + " · " + state.stepText;
+            const ImVec2 ts = ImGui::CalcTextSize(text.c_str());
+            const float pad = 10.0f * dpi;
+            const ImVec2 a(0.5f * (size.x - ts.x) - pad, 92.0f * dpi), b(a.x + ts.x + 2.0f * pad, a.y + ts.y + pad);
+            list->AddRectFilled(a, b, Col(0.03f, 0.06f, 0.12f, 0.75f * alpha), 6.0f * dpi);
+            list->AddRect(a, b, Col(1.0f, 1.0f, 1.0f, 0.15f * alpha), 6.0f * dpi);
+            list->AddText(ImVec2(a.x + pad, a.y + 0.5f * pad), Col(0.9f, 0.94f, 1.0f, alpha), text.c_str());
+            return;
+        }
 
         // Zemin: temanın panel renginde, opak (sahne arkada ısınırken görünmez).
         const float* p = theme.panel;

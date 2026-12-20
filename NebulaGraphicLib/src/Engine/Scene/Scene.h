@@ -63,6 +63,10 @@ namespace Nebula
         float intensity = 15.0f;
         float range = 8.0f;                      // m
         bool enabled = true;
+        // Yanıp sönme (seyir/çarpışma önleme ışığı): blinkPeriod > 0 ise ışık her dönemin başında blinkOn saniye yanar
+        // (blinkPhase: sahne saatine eklenen kayma). Sönükken ışık ve varlığın lamba mesh'i çizilmez (Effects/BlinkingLights).
+        float blinkPeriod = 0.0f, blinkOn = 0.0f, blinkPhase = 0.0f;   // s
+        bool lit = true;                         // durum (kaydedilmez)
     };
 
     // Animasyon (fizik değildir): nesneyi sabit açısal hızla döndürür.
@@ -440,6 +444,15 @@ namespace Nebula
         std::optional<MarkerComponent> marker;
         std::optional<CelestialBodyComponent> celestial;
     };
+
+    // Varlığın lambası şu an yanıyor mu (yanıp sönen ışık sönükse lamba mesh'i de çizilmez)?
+    inline bool LampLit(const Entity& e) { return !e.light || e.light->lit; }
+    // Ekranda görünen ad: işaret etiketi (yoksa varlık adı); araçta bağlı katlara göre (VehicleDynamics::StackLabel).
+    inline std::string DisplayName(const Entity& e)
+    {
+        const std::string& base = e.marker && !e.marker->label.empty() ? e.marker->label : e.name;
+        return e.vehicle ? VehicleDynamics::StackLabel(e.vehicle->spec, e.vehicle->state, base) : base;
+    }
 
     // Simülasyon modu: sahnenin fiziğinin hangi yöntemle çözüleceği.
     //  - Physics (fizik modu): yalnızca fizik yasaları. Hız-Verlet, olay güdümlü kesin çarpışma zamanı,

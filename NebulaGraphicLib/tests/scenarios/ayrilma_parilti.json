@@ -1,0 +1,109 @@
+{
+ "name": "ayrilma_parilti",
+ "scene": "Scenes/ArtemisII/Kalkis.nscene",
+ "output": "captures/ayrilma_parilti",
+ "width": 960,
+ "height": 540,
+ "step": 0.05,
+ "settleFrames": 30,
+ "toneMapper": "agx",
+ "sensor": "camera",
+ "shots": [
+  {
+   "name": "srb_127.5",
+   "time": 127.5,
+   "lead": 2,
+   "camera": {
+    "target": "Orion",
+    "yaw": 80,
+    "pitch": -8,
+    "distance": 220,
+    "fov": 45
+   }
+  },
+  {
+   "name": "srb_128.2",
+   "time": 128.2,
+   "lead": 2,
+   "camera": {
+    "target": "Orion",
+    "yaw": 80,
+    "pitch": -8,
+    "distance": 220,
+    "fov": 45
+   }
+  },
+  {
+   "name": "srb_128.6",
+   "time": 128.6,
+   "lead": 2,
+   "camera": {
+    "target": "Orion",
+    "yaw": 80,
+    "pitch": -8,
+    "distance": 220,
+    "fov": 45
+   }
+  },
+  {
+   "name": "srb_129.5",
+   "time": 129.5,
+   "lead": 2,
+   "camera": {
+    "target": "Orion",
+    "yaw": 80,
+    "pitch": -8,
+    "distance": 220,
+    "fov": 45
+   }
+  },
+  {
+   "name": "srb_131.0",
+   "time": 131.0,
+   "lead": 2,
+   "camera": {
+    "target": "Orion",
+    "yaw": 80,
+    "pitch": -8,
+    "distance": 220,
+    "fov": 45
+   }
+  },
+  {
+   "name": "las_210.1",
+   "time": 210.1,
+   "lead": 2,
+   "camera": {
+    "target": "Orion",
+    "yaw": 60,
+    "pitch": -10,
+    "distance": 60,
+    "fov": 45
+   }
+  },
+  {
+   "name": "las_210.5",
+   "time": 210.5,
+   "lead": 2,
+   "camera": {
+    "target": "Orion",
+    "yaw": 60,
+    "pitch": -10,
+    "distance": 60,
+    "fov": 45
+   }
+  },
+  {
+   "name": "las_211.5",
+   "time": 211.5,
+   "lead": 2,
+   "camera": {
+    "target": "Orion",
+    "yaw": 60,
+    "pitch": -10,
+    "distance": 60,
+    "fov": 45
+   }
+  }
+ ]
+}

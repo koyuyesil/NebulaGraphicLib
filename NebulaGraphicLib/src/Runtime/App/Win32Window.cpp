@@ -68,7 +68,7 @@ namespace NebulaApp
 	}
 	}
 
-		AppWindow::AppWindow(uint32_t width, uint32_t height, const std::wstring& initialTitle, int x, int y)
+		AppWindow::AppWindow(uint32_t width, uint32_t height, const std::wstring& initialTitle, int x, int y, bool show)
 		{
 			const HINSTANCE instance = GetModuleHandleW(nullptr);
 			WNDCLASSEXW wc{};
@@ -77,6 +77,8 @@ namespace NebulaApp
 			wc.lpfnWndProc = WindowProcedure;
 			wc.hInstance = instance;
 			wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
+			// Çizici ilk kareyi sunana kadar pencere sistem tarafından silinir: siyah (beyaz parlama olmasın).
+			wc.hbrBackground = static_cast<HBRUSH>(GetStockObject(BLACK_BRUSH));
 			wc.lpszClassName = L"NebulaGraphicLibAppWindow";
 			static bool registered = false; // pencere sınıfı süreç başına bir kez kaydedilir
 			if (!registered)
@@ -106,8 +108,16 @@ namespace NebulaApp
 				x, y, r.right - r.left, r.bottom - r.top, nullptr, nullptr, instance, nullptr);
 			if (!m_handle) throw std::runtime_error("CreateWindowExW failed");
 			DragAcceptFiles(m_handle, TRUE); // Gezgin'den model / sahne / betik bırakma
-			ShowWindow(m_handle, SW_SHOW);
+			if (show) Show();
+		}
+
+		void AppWindow::Show(bool activate)
+		{
+			if (IsWindowVisible(m_handle)) return;
+			// activate = false: arka planda açılır (yakalama): kullanıcının penceresinden odak alınmaz.
+			ShowWindow(m_handle, activate ? SW_SHOW : SW_SHOWNOACTIVATE);
 			UpdateWindow(m_handle);
+			if (activate) SetForegroundWindow(m_handle);
 		}
 
 		AppWindow::~AppWindow()
@@ -173,7 +183,7 @@ namespace NebulaApp
 				GetMonitorInfoW(MonitorFromWindow(m_handle, MONITOR_DEFAULTTONEAREST), &mi);
 				SetWindowLongPtrW(m_handle, GWL_STYLE, (m_savedStyle & ~WS_OVERLAPPEDWINDOW) | WS_POPUP);
 				SetWindowPos(m_handle, HWND_TOP, mi.rcMonitor.left, mi.rcMonitor.top, mi.rcMonitor.right - mi.rcMonitor.left,
-					mi.rcMonitor.bottom - mi.rcMonitor.top, SWP_NOOWNERZORDER | SWP_FRAMECHANGED | SWP_SHOWWINDOW);
+					mi.rcMonitor.bottom - mi.rcMonitor.top, SWP_NOOWNERZORDER | SWP_FRAMECHANGED | (IsWindowVisible(m_handle) ? SWP_SHOWWINDOW : 0u));
 			}
 			else
 			{

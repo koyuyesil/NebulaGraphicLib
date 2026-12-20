@@ -120,6 +120,8 @@ namespace Nebula
         std::function<void(Scene& scene, double t, double h)> preStep;
         // Saat, biriktirici, temaslar ve enerji ölçümü sıfırlanır.
         void Reset();
+        // Saati verilen ana kurar (bölüm devri: benzetim saati kesintisiz sürer, Runtime/Scene/SceneHandoff).
+        void SetTime(double t) { m_diagnostics.time = t; }
         // Enerji ölçümünü şu anki duruma göre yeniden başlatır.
         void RestartMeasurement() { m_baselineDirty = true; }
 

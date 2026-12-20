@@ -1,5 +1,6 @@
 #include "SceneRuntime.h"
 
+#include "../../Engine/Effects/BlinkingLights.h"
 #include "../../Engine/Physics/CelestialFrame.h"
 #include "../../Engine/Vehicle/Appendages.h"
 #include "../../Engine/Vehicle/Thrusters.h"
@@ -155,6 +156,7 @@ namespace NebulaApp
         if (vehicle) Nebula::VehicleController::EndFrame(scene, *vehicle, &pilot, infiniteFuel);
         // Menteşeli eklentiler (güneş panelleri) ve itici alevleri: aracın bu adımdaki son konum ve yönelimine.
         Nebula::Appendages::Update(scene, physics.GetDiagnostics().time, dt);
+        Nebula::BlinkingLights::Update(scene, physics.GetDiagnostics().time);
         Nebula::Thrusters::Update(scene, clock);
 
         const Nebula::GameplayState& g = gameplay.State();

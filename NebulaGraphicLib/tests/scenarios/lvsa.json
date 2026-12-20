@@ -1,0 +1,60 @@
+{
+ "name": "lvsa",
+ "scene": "Scenes/ArtemisII/Kalkis.nscene",
+ "output": "captures/lvsa",
+ "width": 1600,
+ "height": 900,
+ "toneMapper": "agx",
+ "sensor": "camera",
+ "hud": true,
+ "shots": [
+  {
+   "name": "a_t470",
+   "time": 470,
+   "settleFrames": 4,
+   "camera": {
+    "target": "Orion",
+    "yaw": 140,
+    "pitch": 10,
+    "distance": 60,
+    "fov": 45
+   }
+  },
+  {
+   "name": "b_t490",
+   "time": 490,
+   "settleFrames": 4,
+   "camera": {
+    "target": "Orion",
+    "yaw": 140,
+    "pitch": 10,
+    "distance": 60,
+    "fov": 45
+   }
+  },
+  {
+   "name": "c_t505",
+   "time": 505,
+   "settleFrames": 4,
+   "camera": {
+    "target": "Orion",
+    "yaw": 160,
+    "pitch": -20,
+    "distance": 45,
+    "fov": 45
+   }
+  },
+  {
+   "name": "d_t1300",
+   "time": 1300,
+   "settleFrames": 4,
+   "camera": {
+    "target": "Orion",
+    "yaw": 140,
+    "pitch": 15,
+    "distance": 40,
+    "fov": 45
+   }
+  }
+ ]
+}

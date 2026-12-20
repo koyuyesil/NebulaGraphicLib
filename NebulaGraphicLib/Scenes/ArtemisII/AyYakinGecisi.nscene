@@ -40,6 +40,7 @@ entity "Dünya yüzeyi" 2
   material 1 1 1 1 0 0.60000002384185791 1 1 1 5.8780310610018205e-06 1 1 1 0 0
   maps "Assets/Earth/dunya_renk_8k.jpg" "" "" "" "Assets/Earth/dunya_gece_8k.jpg"
   imagery "Assets/Earth/Paftalar"
+  nightimagery "Assets/Earth/Paftalar_gece"
 end
 entity "Güneş" 3
   active 1

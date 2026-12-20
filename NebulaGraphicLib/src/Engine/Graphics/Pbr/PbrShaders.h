@@ -228,10 +228,11 @@ float4 PSMain(VSOutput input) : SV_TARGET
 
     float4 base = d[8];
     if (d[11].x > 0.5f) base *= SampleMaterial(TexBase, input.UV, input.Local, w, tri);
+    float nightHi = -1.0f;   // gece ışıkları ayrıntısı (öbek dokusunun alfası √L; yoksa < 0)
 #if OBJECT_NORMALS
     if (d[15].x > 0.5f)
     {
-        float3 cc = TexChunkColor.Sample(MaterialClampSampler, input.UV1).rgb;
+        float4 cc = TexChunkColor.Sample(MaterialClampSampler, input.UV1);
 #if GEOMORPH
         if (d[15].y > 0.5f)
         {
@@ -239,10 +240,11 @@ float4 PSMain(VSOutput input) : SV_TARGET
             TexChunkColor.GetDimensions(cw, chh);
             float2 fr = (input.UV1 * cw - 0.5f) / (cw - 1.0f);
             float2 up = (0.5f + (d[13].yz + fr) * 0.5f * (cw - 1.0f)) / cw;
-            cc = lerp(cc, TexParentColor.Sample(MaterialClampSampler, up).rgb, d[13].x);
+            cc = lerp(cc, TexParentColor.Sample(MaterialClampSampler, up), d[13].x);
         }
 #endif
-        base = float4(d[8].rgb * cc, d[8].a);
+        base = float4(d[8].rgb * cc.rgb, d[8].a);
+        if (d[15].z > 0.5f) nightHi = cc.a * cc.a;
     }
 #endif
     if (d[12].z > 0.0f) clip(base.a - d[12].z);
@@ -252,7 +254,16 @@ float4 PSMain(VSOutput input) : SV_TARGET
     float occlusion = 1.0f;
     if (d[11].w > 0.5f) occlusion = lerp(1.0f, SampleMaterial(TexOcclusion, input.UV, input.Local, w, tri).r, d[10].z);
     float3 emissive = d[9].rgb;
-    if (d[12].x > 0.5f) emissive *= SampleMaterial(TexEmissive, input.UV, input.Local, w, tri).rgb;
+    float3 nightG = float3(1.0f, 1.0f, 1.0f);
+    if (d[12].x > 0.5f) { nightG = SampleMaterial(TexEmissive, input.UV, input.Local, w, tri).rgb; emissive *= nightG; }
+    if (nightHi >= 0.0f)
+    {
+        // Pan-sharpening (Brovey dönüşümü; Gillespie, Kahle & Walker 1987): ton kaba küresel dokudan (g / L_g), parlaklık
+        // ince piramitten (L_hi). Kaba dokuda ışık yoksa sodyum lambası tonu (1, 0,78, 0,5).
+        float lg = dot(nightG, float3(0.2126f, 0.7152f, 0.0722f));
+        float3 hue = lg > 1e-3f ? nightG / lg : float3(1.0f, 0.78f, 0.5f) / 0.8066f;
+        emissive = d[9].rgb * hue * nightHi;
+    }
 
     float3 Ng = normalize(mul(float4(ln, 0.0f), normalMatrix).xyz);
     float3 V = normalize(f[8].xyz - input.World);
@@ -576,20 +587,22 @@ void main()
 
     vec4 base = u_Data[8];
     if (u_Data[11].x > 0.5) base *= SampleMaterial(u_Tex0, v_UV, v_Local, w, tri);
+    float nightHi = -1.0;
 #if OBJECT_NORMALS
     if (u_Data[15].x > 0.5)
     {
-        vec3 cc = texture(u_Tex6, v_UV1).rgb;
+        vec4 cc = texture(u_Tex6, v_UV1);
 #if GEOMORPH
         if (u_Data[15].y > 0.5)
         {
             float cw = float(textureSize(u_Tex6, 0).x);
             vec2 fr = (v_UV1 * cw - 0.5) / (cw - 1.0);
             vec2 up = (0.5 + (u_Data[13].yz + fr) * 0.5 * (cw - 1.0)) / cw;
-            cc = mix(cc, texture(u_Tex7, up).rgb, u_Data[13].x);
+            cc = mix(cc, texture(u_Tex7, up), u_Data[13].x);
         }
 #endif
-        base = vec4(u_Data[8].rgb * cc, u_Data[8].a);
+        base = vec4(u_Data[8].rgb * cc.rgb, u_Data[8].a);
+        if (u_Data[15].z > 0.5) nightHi = cc.a * cc.a;
     }
 #endif
     if (u_Data[12].z > 0.0 && base.a < u_Data[12].z) discard;
@@ -599,7 +612,15 @@ void main()
     float occlusion = 1.0;
     if (u_Data[11].w > 0.5) occlusion = mix(1.0, SampleMaterial(u_Tex3, v_UV, v_Local, w, tri).r, u_Data[10].z);
     vec3 emissive = u_Data[9].rgb;
-    if (u_Data[12].x > 0.5) emissive *= SampleMaterial(u_Tex4, v_UV, v_Local, w, tri).rgb;
+    vec3 nightG = vec3(1.0);
+    if (u_Data[12].x > 0.5) { nightG = SampleMaterial(u_Tex4, v_UV, v_Local, w, tri).rgb; emissive *= nightG; }
+    if (nightHi >= 0.0)
+    {
+        // Pan-sharpening (Brovey dönüşümü; HLSL ile aynı).
+        float lg = dot(nightG, vec3(0.2126, 0.7152, 0.0722));
+        vec3 hue = lg > 1e-3 ? nightG / lg : vec3(1.0, 0.78, 0.5) / 0.8066;
+        emissive = u_Data[9].rgb * hue * nightHi;
+    }
 
     vec3 Ng = normalize((normalMatrix * vec4(ln, 0.0)).xyz);
     vec3 V = normalize(u_Frame[8].xyz - v_World);

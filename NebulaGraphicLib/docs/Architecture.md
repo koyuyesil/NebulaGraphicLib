@@ -572,6 +572,17 @@ Engine/Scene AtmosphereComponent.cloudMap  bulut katmanı (örtü haritası, yü
 Engine/Core/ComputeBackend.h   Cpu | Gpu seçimi (Scene ve Physics ortak kullanır)
 Engine/Simulation/GpuGravity   fp64 compute (D3D11 cs_5_0 + GL 4.3); 1/√x Newton–Raphson ile çift duyarlıkta
 Runtime/Scene/GpuComputeBinding  GPU hesaplayıcısını grafik cihazının ömrüne bağlar (oyuncu ve düzenleyici)
+Runtime/Scene/SceneHandoff  bölüm devri (açık dünya): canlı araç/enkaz durumu eylemsiz çerçeve üzerinden sonraki
+                          bölümün sahnesine; konuklar Kepler ile canlı ana; saat sürer (PhysicsWorld::SetTime);
+                          oyuncu aynı görev paketindeki "Sonraki bölüm"de yükleme ekranı göstermeden kullanır;
+                          yakalama senaryosu "continueAt" ile denenir; test: handoff
+Engine/Gameplay/MissionTimeline  görev olayları (mission.json "timeline"), MET, algılayıcılar (Done/Off/Missed)
+Runtime/UI/MissionTimelineHud  ekranın altında yayvan görev yayı (yayın tarzı aşama göstergesi)
+Runtime/UI/SeparationCallouts  ayrılan katın üstünde "<ad> ayrıldı" yazısı (kılavuz çizgi, ince yazı, iki kez yanıp söner);
+                          aracın görünen adı bağlı katlara göre (StageSpec::stackLabel, Nebula::DisplayName)
+Engine/Orbital/OrbitSelection  seçili hedefin yörünge çizim kuralları: tek hedef = tek tam yörünge = yakınsa tek tünel;
+                          gezegen Güneş'e, doğal uydu ana gezegene (efemeris), yapay uydu/araç baskın çekiciye göre;
+                          seçili hedef: pilot hedefi (Tab) yoksa kameranın izlediği nesne; çizim Rendering/SceneView
 Engine/Orbital
   Kepler                  evrensel değişkenlerle yayılım (Curtis §3.7, Alg. 3.3–3.4), öğeler → durum (Alg. 4.5)
   RelativeMotion          hedefin LVLH çerçevesi, Clohessy–Wiltshire durum geçişi ve iki itkili hedefleme (Curtis §7.2–7.5),

@@ -12,6 +12,7 @@
 #include "../Engine/Assets/ModelImporter.h"
 #include "../Engine/Gameplay/GameplaySystem.h"
 #include "../Engine/Physics/PhysicsWorld.h"
+#include "../Engine/Orbital/OrbitSelection.h"
 #include "../Engine/Scene/Scene.h"
 #include "../Engine/Scene/SceneSerializer.h"
 #include "../Engine/Scripting/ScriptCompiler.h"
@@ -50,6 +51,7 @@
 #include "../Runtime/UI/PilotHud.h"
 #include "../Runtime/UI/GameHud.h"
 #include "../Runtime/UI/CelestialHud.h"
+#include "../Runtime/UI/SeparationCallouts.h"
 #include "../Runtime/UI/SystemFonts.h"
 
 #include "imgui.h"
@@ -264,6 +266,7 @@ int main(int argc, char** argv)
 		BuildScenePreset(editorScene, ScenePreset::Empty);   // açılışta boş sahne; örnekler "Örnekler" menüsünde
 		editorScene.name = "Yeni sahne";
 		EditorSelection selection;
+		SeparationCallouts separationCallouts;   // Oynat'ta ayrılma yazıları (Runtime/UI/SeparationCallouts)
 		if (!editorScene.Entities().empty()) selection.entity = editorScene.Entities().front().id;
 		SceneRuntime sceneRuntime;                    // Oynat modu: fizik + oyun mantığı + betik saati (dışa aktarılan oyunla aynı)
 		Nebula::PhysicsWorld& physics = sceneRuntime.physics;
@@ -520,7 +523,7 @@ int main(int argc, char** argv)
 					switch (action)
 					{
 					case PlayAction::Play:
-						if (!playSnapshot) { playSnapshot = editorScene; sceneRuntime.Reset(); }
+						if (!playSnapshot) { playSnapshot = editorScene; sceneRuntime.Reset(); separationCallouts.Reset(); }
 						physicsPlaying = true;
 						break;
 					case PlayAction::Pause:
@@ -730,6 +733,8 @@ int main(int argc, char** argv)
 					const ImVec4 hudBounds = DrawGameHud(list, origin, gameplay.State(), dpiScale,
 						HasCelestialMarkers(editorScene) && !skyMap.open ? "Esc: düzenlemeye dön   M: gök haritası" : "Esc: düzenlemeye dön", &scripts.Hud());
 					DrawSceneMarkers(list, origin, size, editorScene, hudFrame, dpiScale, &hudBounds);
+					separationCallouts.Update(editorScene, ImGui::GetIO().DeltaTime, sceneRuntime.physics.GetDiagnostics().time);
+					if (!skyMap.open) separationCallouts.Draw(list, origin, size, editorScene, hudFrame, dpiScale, fonts.light);
 					DrawSkyMap(list, origin, size, editorScene, skyMap, dpiScale);
 					DrawTimeWarpHud(list, origin, size, sceneRuntime.timeWarp, dpiScale);
 					if (!skyMap.open)
@@ -2452,6 +2457,10 @@ int main(int argc, char** argv)
 					viewParams.dpiScale = dpiScale;
 					viewParams.simulationTime = sceneRuntime.physics.GetDiagnostics().time;
 					viewParams.pilot = &sceneRuntime.pilot;
+					// Seçili hedef (Orbital/OrbitSelection.h): Oynat'ta pilot hedefi ya da kameranın izlediği nesne, düzenlemede
+					// seçili nesne.
+					viewParams.selectedTarget = playSnapshot ? Nebula::OrbitSelection::Selected(sceneRuntime.pilot.target, camera.followId)
+						: selection.entity;
 					postSettings.autoExposure = meshScene && editorScene.environment.autoExposure;
 					postSettings.exposureKey = editorScene.environment.exposureKey; postSettings.exposureCenterWeighted = editorScene.environment.exposureCenterWeighted; postSettings.exposureCenterSigma = editorScene.environment.exposureCenterSigma; postSettings.exposureLowPercent = editorScene.environment.exposureLowPercent; postSettings.exposureHighPercent = editorScene.environment.exposureHighPercent;
 					postSettings.deltaTime = dt;

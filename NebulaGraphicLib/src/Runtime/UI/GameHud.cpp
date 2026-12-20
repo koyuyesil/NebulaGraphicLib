@@ -151,7 +151,7 @@ namespace NebulaApp
     }
 
     bool DrawLevelDoneBanner(ImDrawList* list, ImVec2 origin, ImVec2 size, const std::string& detail, bool hasNext, float autoPauseIn,
-        float dpiScale)
+        float dpiScale, float bottomY)
     {
         const float pad = 10.0f * dpiScale, rounding = 8.0f * dpiScale, lh = ImGui::GetTextLineHeightWithSpacing();
         std::string line = detail;
@@ -166,7 +166,8 @@ namespace NebulaApp
         const float buttonW = hasNext ? icon + 8.0f * dpiScale + ImGui::CalcTextSize(nextLabel).x + 2.0f * pad : 0.0f;
         const float buttonH = 2.0f * lh;
         const float w = textW + 2.0f * pad + (hasNext ? buttonW + pad : 0.0f), h = 3.0f * lh + 2.0f * pad;
-        const ImVec2 a(origin.x + 0.5f * (size.x - w), origin.y + size.y - h - 48.0f * dpiScale), b(a.x + w, a.y + h);
+        const float bottom = bottomY >= 0.0f ? bottomY : origin.y + size.y - 48.0f * dpiScale;
+        const ImVec2 a(origin.x + 0.5f * (size.x - w), bottom - h), b(a.x + w, a.y + h);
         list->AddRectFilled(a, b, IM_COL32(6, 18, 30, 215), rounding);
         list->AddRect(a, b, IM_COL32(110, 220, 150, 200), rounding, 0, 1.0f * dpiScale);
         list->AddText(ImVec2(a.x + pad, a.y + pad), IM_COL32(120, 235, 160, 255), title);

@@ -61,7 +61,7 @@ namespace NebulaApp
 
         // Bir öbeğin CPU verisi (arka iş parçacığı; yalnız okunan şekil ve harita).
         std::unique_ptr<ChunkData> BuildChunk(const Nebula::CraterTerrain::Shape& planet, const double frame[9], int face, double s0, double t0,
-            double size, const Nebula::ImageryPyramid* imagery = nullptr)
+            double size, const Nebula::ImageryPyramid* imagery = nullptr, const Nebula::ImageryPyramid* night = nullptr)
         {
             auto data = std::make_unique<ChunkData>();
             const double R = planet.radius;
@@ -207,10 +207,21 @@ namespace NebulaApp
                         const double by = frame[3] * u.x + frame[4] * u.y + frame[5] * u.z;
                         const double bz = frame[6] * u.x + frame[7] * u.y + frame[8] * u.z;
                         float rgb[3] = { 0.0f, 0.0f, 0.0f };
-                        imagery->Sample(std::atan2(by, bx), imagery->GeodeticLatitude(std::asin(std::clamp(bz, -1.0, 1.0))), texelAngle, rgb);
+                        const double sampleLon = std::atan2(by, bx), sampleLat = imagery->GeodeticLatitude(std::asin(std::clamp(bz, -1.0, 1.0)));
+                        imagery->Sample(sampleLon, sampleLat, texelAngle, rgb);
                         uint8_t* o = px + (size_t(b) * T + a) * 4;
                         for (int k = 0; k < 3; ++k) o[k] = uint8_t(std::lround(rgb[k] * 255.0f));
                         o[3] = 255;
+                        if (night && night->Valid())
+                        {
+                            // Gece ışıkları ayrıntısı (gece pafta piramidi): doğrusal parlaklık L (Rec. 709), alfa = √L
+                            // (karanlık uçta duyarlık). Renk tonu gölgelendiricide küresel gece dokusundan (Brovey dönüşümü).
+                            float n[3] = { 0.0f, 0.0f, 0.0f };
+                            night->Sample(sampleLon, sampleLat, texelAngle, n);
+                            auto lin = [](float c) { return c <= 0.04045f ? c / 12.92f : std::pow((c + 0.055f) / 1.055f, 2.4f); };
+                            const float L = 0.2126f * lin(n[0]) + 0.7152f * lin(n[1]) + 0.0722f * lin(n[2]);
+                            o[3] = uint8_t(std::lround(std::sqrt(std::clamp(L, 0.0f, 1.0f)) * 255.0f));
+                        }
                     }
             }
 
@@ -362,6 +373,7 @@ namespace NebulaApp
         Nebula::ColliderComponent collider;   // kopya: şekil buna işaret eder, arka iş parçacıkları güvenle okur
         Nebula::CraterTerrain::Shape shape;
         std::shared_ptr<Nebula::ImageryPyramid> imagery;   // kademeli görüntü (yoksa boş)
+        std::shared_ptr<Nebula::ImageryPyramid> night;     // gece ışıkları piramidi (yoksa boş; öbek dokusunun alfasına)
         std::unique_ptr<Node> roots[6];
         std::vector<Node*> pending;
         std::string error;
@@ -419,8 +431,9 @@ namespace NebulaApp
             const int face = node.face;
             const double s0 = node.s0, t0 = node.t0, size = node.size;
             std::shared_ptr<const Nebula::ImageryPyramid> imagery = r.planet->imagery;
-            node.pending = std::async(std::launch::async, [shape, frame, face, s0, t0, size, imagery] {
-                return BuildChunk(*shape, frame, face, s0, t0, size, imagery.get()); });
+            std::shared_ptr<const Nebula::ImageryPyramid> night = r.planet->night;
+            node.pending = std::async(std::launch::async, [shape, frame, face, s0, t0, size, imagery, night] {
+                return BuildChunk(*shape, frame, face, s0, t0, size, imagery.get(), night.get()); });
             r.planet->pending.push_back(&node);
             ++m_inFlight;
         }
@@ -521,7 +534,7 @@ namespace NebulaApp
     }
 
     void PlanetRenderer::Select(const std::string& meshName, const Nebula::Entity& body, const FrameContext& frame, std::vector<Chunk>& out,
-        const std::string& imagery)
+        const std::string& imagery, const std::string& nightImagery)
     {
         if (!m_renderer || !body.collider || !body.collider->IsTerrain()) return;
         const Nebula::ColliderComponent& collider = *body.collider;
@@ -540,6 +553,7 @@ namespace NebulaApp
         mix(collider.reliefFrame, sizeof collider.reliefFrame);
         for (const Nebula::CraterFeature& c : collider.craters) { mix(c.direction, sizeof c.direction); mix(&c.radius, sizeof c.radius); }
         mix(imagery.data(), imagery.size());
+        mix(nightImagery.data(), nightImagery.size());
         for (const Nebula::TerrainPad& p : collider.pads)
         {
             mix(p.direction, sizeof p.direction); mix(&p.radius, sizeof p.radius); mix(&p.blend, sizeof p.blend); mix(&p.height, sizeof p.height);
@@ -560,6 +574,13 @@ namespace NebulaApp
                 std::string imageryError;
                 if (pyramid->Open(imagery, &imageryError)) planet->imagery = std::move(pyramid);
                 else planet->error = imageryError;
+            }
+            if (!nightImagery.empty() && planet->imagery)
+            {
+                auto pyramid = std::make_shared<Nebula::ImageryPyramid>();
+                std::string nightError;
+                if (pyramid->Open(nightImagery, &nightError)) planet->night = std::move(pyramid);
+                else planet->error = nightError;
             }
             for (int f = 0; f < 6; ++f)
             {
@@ -615,6 +636,7 @@ namespace NebulaApp
         Nebula::RotationMatrix(body.transform, m_rotation);
         const size_t before = out.size();
         for (auto& root : planet.roots) Visit(planet, *root, frame, center, ParentInfo{}, out);
+        for (size_t i = before; i < out.size(); ++i) out[i].nightInAlpha = planet.night != nullptr;
         StartRequests();   // istekler yalnız bu gezegenin düğümlerine işaret eder
         m_stats.drawn += out.size() - before;
         m_stats.pending += planet.pending.size();

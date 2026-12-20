@@ -90,7 +90,8 @@ namespace NebulaApp
         MenuScreen m_returnScreen = MenuScreen::Main;  // Ayarlar/Hakkında'dan dönülecek ekran
         float m_transition = 1.0f;                     // 0 → 1: ekran geçişi
         bool m_focusFirst = true;                      // yeni ekranda ilk düğmeye odaklan
-        int m_focusDelay = 0;                          // odak isteği kaç kare ertelenir (ekranı açan Enter etkinleştirmesi bitsin)
+        int m_focusDelay = 0;
+        int m_openedFrame = -1;                        // Open'ın çağrıldığı ImGui karesi (o karede geri tuşu yok sayılır)                          // odak isteği kaç kare ertelenir (ekranı açan Enter etkinleştirmesi bitsin)
         bool m_focusNow = false;
         ImGuiID m_hotId = 0;                           // klavye/gamepad odağındaki düğme (değişince "click" sesi)
         ImGuiID m_hoverId = 0;                         // farenin üstündeki düğme (değişince "click" sesi)

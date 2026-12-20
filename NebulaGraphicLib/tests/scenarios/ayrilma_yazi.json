@@ -1,0 +1,58 @@
+{
+ "name": "ayrilma_yazi",
+ "scene": "Scenes/ArtemisII/Kalkis.nscene",
+ "output": "captures/ayrilma_yazi",
+ "width": 1600,
+ "height": 900,
+ "hud": true,
+ "shots": [
+  {
+   "name": "a_srb",
+   "time": 130.0,
+   "lead": 2.0,
+   "camera": {
+    "yaw": 50,
+    "pitch": 8,
+    "distance": 160,
+    "fov": 50,
+    "target": "Orion"
+   }
+  },
+  {
+   "name": "b_kaplama",
+   "time": 194.2,
+   "lead": 2.0,
+   "camera": {
+    "yaw": 50,
+    "pitch": 8,
+    "distance": 70,
+    "fov": 50,
+    "target": "Orion"
+   }
+  },
+  {
+   "name": "c_las",
+   "time": 211.0,
+   "lead": 2.0,
+   "camera": {
+    "yaw": 50,
+    "pitch": 8,
+    "distance": 80,
+    "fov": 50,
+    "target": "Orion"
+   }
+  },
+  {
+   "name": "d_cekirdek",
+   "time": 495.0,
+   "lead": 2.0,
+   "camera": {
+    "yaw": 50,
+    "pitch": 8,
+    "distance": 120,
+    "fov": 50,
+    "target": "Orion"
+   }
+  }
+ ]
+}

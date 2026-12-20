@@ -18,3 +18,9 @@ Ek parçalar (tools/orion_launch_parts.py, 2026-12-20):
   yerini alır (kalkış sahnesi). Ölçüler NASA Orion Reference Guide (2022).
 - SLS_SAJ_1..3.glb: servis modülü kaplamaları, üç 120° silindir kabuk; dış yarıçap 2,80 m, boy 4,58 m (baskı modelinin
   kaplama bölgesinden ölçüldü). Köken panelin kütle merkezi.
+
+ICPS ve LVSA (tools/sls_icps_lvsa.py, 2026-12-20):
+- SLS_ICPS.glb baskı modelinden gelen içi boş ICPS + LVSA kabuğunun yerini aldı: OSA, 5,1 m LH2 tankı ve arka kubbesi, kafes,
+  LOX tankı (~3,2 m), RL10B-2 (güç başlığı, sabit lüle, uzatılmış karbon–karbon uzantı: boy 4,15 m, çıkış 2,15 m).
+- SLS_LVSA.glb: LVSA konik kabuğu (taban 8,4 m, tepe 5,2 m); sahnede çekirdek kata bağlı, onunla birlikte atılır.
+- Ölçüler: NASA SLS Reference Guide (2022); ULA Delta IV Payload Planners Guide (DCSS 5 m); Aerojet Rocketdyne RL10B-2.

@@ -42,6 +42,9 @@ namespace NebulaApp
         const char* monoPath = "C:\\Windows\\Fonts\\consola.ttf";
         if (std::filesystem::exists(monoPath)) fonts.mono = io.Fonts->AddFontFromFileTTF(monoPath, baseSize - 1.0f);
 
+        for (const char* thinPath : { "C:\\Windows\\Fonts\\segoeuisl.ttf", "C:\\Windows\\Fonts\\segoeuil.ttf" })
+            if (std::filesystem::exists(thinPath)) { fonts.light = io.Fonts->AddFontFromFileTTF(thinPath, baseSize); break; }
+
         if (titleSize > 0.0f)
         {
             const char* lightPath = "C:\\Windows\\Fonts\\segoeuil.ttf"; // Segoe UI Light: başlıklar

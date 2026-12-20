@@ -1,0 +1,58 @@
+{
+ "name": "las_alev",
+ "scene": "Scenes/ArtemisII/Kalkis.nscene",
+ "output": "captures/las_alev",
+ "width": 1600,
+ "height": 900,
+ "hud": false,
+ "shots": [
+  {
+   "name": "a",
+   "time": 209.0,
+   "lead": 1.0,
+   "camera": {
+    "yaw": 60,
+    "pitch": 10,
+    "distance": 45,
+    "fov": 45,
+    "target": "Kaçış kulesi"
+   }
+  },
+  {
+   "name": "b",
+   "time": 210.4,
+   "lead": 1.0,
+   "camera": {
+    "yaw": 60,
+    "pitch": 10,
+    "distance": 45,
+    "fov": 45,
+    "target": "Kaçış kulesi"
+   }
+  },
+  {
+   "name": "c",
+   "time": 211.0,
+   "lead": 1.0,
+   "camera": {
+    "yaw": 60,
+    "pitch": 10,
+    "distance": 60,
+    "fov": 45,
+    "target": "Kaçış kulesi"
+   }
+  },
+  {
+   "name": "d",
+   "time": 213.0,
+   "lead": 1.0,
+   "camera": {
+    "yaw": 60,
+    "pitch": 10,
+    "distance": 80,
+    "fov": 45,
+    "target": "Kaçış kulesi"
+   }
+  }
+ ]
+}

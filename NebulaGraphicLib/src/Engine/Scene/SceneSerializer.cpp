@@ -86,6 +86,7 @@ namespace Nebula
                 o << "  maps " << Quote(m.baseColorMap) << " " << Quote(m.metallicRoughnessMap) << " " << Quote(m.normalMap) << " "
                   << Quote(m.occlusionMap) << " " << Quote(m.emissiveMap) << "\n";
             if (!m.imagery.empty()) o << "  imagery " << Quote(m.imagery) << "\n";
+            if (!m.nightImagery.empty()) o << "  nightimagery " << Quote(m.nightImagery) << "\n";
             if (!mr.castShadows || !mr.receiveShadows) o << "  shadows " << mr.castShadows << " " << mr.receiveShadows << "\n";
             if (mr.emissiveScale != 1.0f) o << "  emissivescale " << Number(mr.emissiveScale) << "\n";
             if (!mr.useModelMaterials) o << "  modelMaterials 0\n";
@@ -95,6 +96,8 @@ namespace Nebula
             const LightComponent& l = *e.light;
             o << "  light " << Number(l.color[0]) << " " << Number(l.color[1]) << " " << Number(l.color[2]) << " " << Number(l.intensity) << " "
               << Number(l.range) << " " << l.enabled << "\n";
+            if (l.blinkPeriod > 0.0f)
+                o << "  lightblink " << Number(l.blinkPeriod) << " " << Number(l.blinkOn) << " " << Number(l.blinkPhase) << "\n";
         }
         if (e.rigidBody)
         {
@@ -209,6 +212,9 @@ namespace Nebula
                     o << "  stageinertia " << Number(st.inertia[0]) << " " << Number(st.inertia[1]) << " " << Number(st.inertia[2]) << " "
                       << Number(st.inertia[3]) << " " << Number(st.inertia[4]) << " " << Number(st.inertia[5]) << "\n";
                 if (st.jettisonTime > 0.0) o << "  stagejettison " << Number(st.jettisonTime) << "\n";
+                if (st.sepSpring) o << "  stagesepspring 1\n";
+                if (!st.label.empty()) o << "  stagelabel " << Quote(st.label) << "\n";
+                if (!st.stackLabel.empty()) o << "  stagestacklabel " << Quote(st.stackLabel) << "\n";
                 for (const HullCapsule& c : st.hull)
                     o << "  stagehull " << Number(c.y0) << " " << Number(c.y1) << " " << Number(c.radius) << " " << Number(c.x) << " "
                       << Number(c.z) << "\n";
@@ -403,6 +409,7 @@ namespace Nebula
                 ReadQuoted(in, m.occlusionMap) && ReadQuoted(in, m.emissiveMap);
         }
         else if (key == "imagery" && e.meshRenderer) ok = ReadQuoted(in, e.meshRenderer->material.imagery);
+        else if (key == "nightimagery" && e.meshRenderer) ok = ReadQuoted(in, e.meshRenderer->material.nightImagery);
         else if (key == "modelMaterials" && e.meshRenderer) ok = static_cast<bool>(in >> e.meshRenderer->useModelMaterials);
         else if (key == "shadows" && e.meshRenderer) ok = static_cast<bool>(in >> e.meshRenderer->castShadows >> e.meshRenderer->receiveShadows);
         else if (key == "emissivescale" && e.meshRenderer) ok = static_cast<bool>(in >> e.meshRenderer->emissiveScale);
@@ -412,6 +419,7 @@ namespace Nebula
             ok = static_cast<bool>(in >> l.color[0] >> l.color[1] >> l.color[2] >> l.intensity >> l.range >> l.enabled);
             e.light = l;
         }
+        else if (key == "lightblink" && e.light) ok = static_cast<bool>(in >> e.light->blinkPeriod >> e.light->blinkOn >> e.light->blinkPhase);
         else if (key == "drag" && e.rigidBody) ok = static_cast<bool>(in >> e.rigidBody->drag);
         else if (key == "player")
         {
@@ -595,6 +603,16 @@ namespace Nebula
         {
             double* t = e.vehicle->spec.stages.back().inertia;
             ok = static_cast<bool>(in >> t[0] >> t[1] >> t[2] >> t[3] >> t[4] >> t[5]);
+        }
+        else if (key == "stagelabel" && e.vehicle && !e.vehicle->spec.stages.empty())
+            ok = ReadQuoted(in, e.vehicle->spec.stages.back().label);
+        else if (key == "stagestacklabel" && e.vehicle && !e.vehicle->spec.stages.empty())
+            ok = ReadQuoted(in, e.vehicle->spec.stages.back().stackLabel);
+        else if (key == "stagesepspring" && e.vehicle && !e.vehicle->spec.stages.empty())
+        {
+            int v = 0;
+            ok = static_cast<bool>(in >> v);
+            e.vehicle->spec.stages.back().sepSpring = v != 0;
         }
         else if (key == "stagejettison" && e.vehicle && !e.vehicle->spec.stages.empty())
             ok = static_cast<bool>(in >> e.vehicle->spec.stages.back().jettisonTime);

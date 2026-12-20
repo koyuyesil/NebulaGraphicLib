@@ -4,6 +4,7 @@
 #include "../../Engine/Orbital/OrbitPath.h"
 #include "../../Engine/Orbital/RouteTube.h"
 #include "../../Engine/Orbital/OrbitTunnel.h"
+#include "../../Engine/Orbital/OrbitSelection.h"
 #include "../../Engine/Vehicle/PilotAssist.h"
 #include "../../Engine/Physics/CelestialFrame.h"
 
@@ -47,7 +48,7 @@ namespace NebulaApp
         std::vector<Span> spans;
         for (const Nebula::Entity& e : scene.Entities())
         {
-            if (!e.active || !e.meshRenderer || !e.meshRenderer->visible) continue;
+            if (!e.active || !e.meshRenderer || !e.meshRenderer->visible || !Nebula::LampLit(e)) continue;
             const float d = static_cast<float>(Length(e.transform.position)), r = EntityRadius(e, primitives, creaseAngle);
             spans.push_back({ std::max(0.0f, d - r), d + r });
         }
@@ -123,7 +124,7 @@ namespace NebulaApp
         const DVec3 eye = p.frame.origin;
         for (const Nebula::Entity& e : scene.Entities())
         {
-            if (!e.active || !e.meshRenderer || !e.meshRenderer->visible) continue;
+            if (!e.active || !e.meshRenderer || !e.meshRenderer->visible || !Nebula::LampLit(e)) continue;
             const int index = primitives.Find(e.meshRenderer->mesh);
             if (index < 0) continue;
             if (m_realistic && primitives.GetLit(static_cast<size_t>(index)).lit) continue; // PBR ile çizildi
@@ -165,104 +166,101 @@ namespace NebulaApp
         // Gizli çizgi gösterimi (Real-Time Rendering 4. bs. §15.4): yörünge ve tünel çizgileri bir cismin (gezegen, uydu)
         // arkasında kesilmez; örtülü kısım ikinci geçişte (derinlik testi "daha uzak") bu oranda soluk çizilir.
         constexpr float HiddenLineAlpha = 0.3f;
-        // Yörünge çizgileri: baskın çekiciye göre anlık Kepler koniği (OrbitLineComponent, Orbital/OrbitPath.h).
-        if (scene.environment.celestialFrame)
+        // Yörünge çizimi (Orbital/OrbitSelection.h): yalnız seçili hedefin yörüngesi, tam; uydu ve araçta kamera yakınsa
+        // tek tünel. Her karede yeniden kurulur: hedef değişince eskisinden hiçbir şey kalmaz.
+        const Nebula::Entity* selected = p.selectedTarget != Nebula::InvalidEntity ? scene.Find(p.selectedTarget) : nullptr;
+        const bool pilotTunnelIsSelected = selected && p.pilot && p.pilot->target == selected->id && p.pilot->TargetOrbit().valid;
+        bool drawPilotTunnel = false;
+        if (selected && selected->active && scene.environment.celestialFrame)
         {
-            const Nebula::Entity* center = Nebula::CelestialFrame::FindCenter(scene);
-            bool any = false;
-            for (const Nebula::Entity& e : scene.Entities()) any = any || (e.active && e.orbitLine);
-            if (any && center)
+            namespace CF = Nebula::CelestialFrame;
+            namespace OS = Nebula::OrbitSelection;
+            const double jd = CF::JulianDate(scene.environment, p.simulationTime);
+            OS::Orbit orbit;
+            if (OS::Compute(scene, *selected, jd, orbit))
             {
-                namespace CF = Nebula::CelestialFrame;
-                const double jd = CF::JulianDate(scene.environment, p.simulationTime);
-                const std::vector<CF::Attractor> list = CF::Attractors(scene, jd);
-                const CF::FrameState f = CF::FrameAt(scene.environment, jd);
+                const DVec3 origin = orbit.primaryPosition - eye;
+                // Tek model (OrbitPath::AdaptiveConic): düzleme sabit açı ızgarası, kameraya uyarlanmış ikiye bölme
+                // (sehim < 4·10⁻⁴ × uzaklık); köşeler yörüngede sabit kalır, çizgi titremez. Elips tam kapalı.
+                const double cameraRel[3] = { -origin.x, -origin.y, -origin.z };
+                const int segments = selected->orbitLine ? std::max(selected->orbitLine->segments, 8) : 256;
                 std::vector<Nebula::OrbitPath::Point> conic;
-                for (const Nebula::Entity& e : scene.Entities())
+                if (Nebula::OrbitPath::AdaptiveConic(orbit.gm, orbit.r, orbit.v, segments, orbit.maxRadius, cameraRel, 4e-4, conic))
                 {
-                    if (!e.active || !e.orbitLine) continue;
-                    double r[3], v[3];
-                    CF::OrbitState s;
-                    if (!CF::LocalState(scene, e, jd, r, v) || !CF::OrbitStateAt(scene, list, f, r, v, s)) continue;
-                    // Hedefin yörüngesi de çizgi olarak çizilir (uzaktan görünür); yakında üstüne tünel eklenir (aşağıda).
-                    const DVec3 origin = DVec3{ s.attractorPosition[0], s.attractorPosition[1], s.attractorPosition[2] } - eye;
-                    std::vector<Vec3> segments;
-                    // Bütün yörünge çizgileri tek modelle (OrbitPath::AdaptiveConic): düzleme sabit açı ızgarası, kameraya
-                    // uyarlanmış ikiye bölme (sehim < 4·10⁻⁴ × uzaklık). Köşeler yörüngede sabit kalır: araç ve kamera
-                    // hareket ettikçe çizgi titremez. Açık kol etki alanında kesilir (yamalı konik: dışında başka cisim baskın).
-                    const double cameraRel[3] = { -origin.x, -origin.y, -origin.z };
-                    const double soi = s.soi > 0.0 && std::isfinite(s.soi) ? s.soi : 0.0;
-                    if (!Nebula::OrbitPath::AdaptiveConic(s.gm, s.r, s.v, std::max(e.orbitLine->segments, 8), soi, cameraRel, 4e-4, conic))
-                        continue;
-                    segments.reserve(conic.size() * 2);
+                    std::vector<Vec3> segmentsList;
+                    segmentsList.reserve(conic.size() * 2);
                     for (size_t i = 1; i < conic.size(); ++i)
                     {
-                        segments.push_back(ToFloat(DVec3{ conic[i - 1].x, conic[i - 1].y, conic[i - 1].z } + origin));
-                        segments.push_back(ToFloat(DVec3{ conic[i].x, conic[i].y, conic[i].z } + origin));
+                        segmentsList.push_back(ToFloat(DVec3{ conic[i - 1].x, conic[i - 1].y, conic[i - 1].z } + origin));
+                        segmentsList.push_back(ToFloat(DVec3{ conic[i].x, conic[i].y, conic[i].z } + origin));
                     }
-                    if (segments.empty()) continue;
-                    auto mesh = renderer.CreateMesh(BuildLineMesh(segments));
-                    DrawParams d;
-                    d.colorA = e.orbitLine->color;
-                    d.alpha = e.orbitLine->color[3];
-                    renderer.Submit(mesh, m_material, BuildConstants(p.frame, d), { Nebula::DepthMode::TestOnly, Nebula::BlendMode::Alpha, false });
-                    // Cismin arkasında kalan kısım soluk (gizli çizgi gösterimi; DepthMode::Occluded).
-                    d.alpha *= HiddenLineAlpha;
-                    renderer.Submit(mesh, m_material, BuildConstants(p.frame, d), { Nebula::DepthMode::Occluded, Nebula::BlendMode::Alpha, false });
-
-                    if (e.orbitLine->tunnelHalfWidth > 0.0)
+                    if (!segmentsList.empty())
                     {
-                        const double* R = f.toLocal;
-                        double ri[3], vi[3];
-                        for (int k = 0; k < 3; ++k)
+                        // Renk: hedefin OrbitLineComponent'i; yoksa türe göre (gök cismi yeşil, yapay mavi, araç turuncu).
+                        float color[4] = { 1.0f, 0.8f, 0.4f, 0.55f };
+                        if (selected->orbitLine) std::copy(selected->orbitLine->color, selected->orbitLine->color + 4, color);
+                        else if (orbit.kind == OS::TargetKind::Planet || orbit.kind == OS::TargetKind::NaturalSatellite)
+                        { color[0] = 0.4f; color[1] = 1.0f; color[2] = 0.6f; }
+                        else if (orbit.kind == OS::TargetKind::ArtificialSatellite) { color[0] = 0.45f; color[1] = 0.75f; color[2] = 1.0f; }
+                        auto mesh = renderer.CreateMesh(BuildLineMesh(segmentsList));
+                        DrawParams d;
+                        d.colorA = color;
+                        d.alpha = color[3];
+                        renderer.Submit(mesh, m_material, BuildConstants(p.frame, d), { Nebula::DepthMode::TestOnly, Nebula::BlendMode::Alpha, false });
+                        // Cismin arkasında kalan kısım soluk (gizli çizgi gösterimi; DepthMode::Occluded): çizgi kesilmez.
+                        d.alpha *= HiddenLineAlpha;
+                        renderer.Submit(mesh, m_material, BuildConstants(p.frame, d), { Nebula::DepthMode::Occluded, Nebula::BlendMode::Alpha, false });
+
+                        const DVec3 toTarget = selected->transform.position - eye;
+                        const double cameraDistance = std::sqrt(toTarget.x * toTarget.x + toTarget.y * toTarget.y + toTarget.z * toTarget.z);
+                        if (orbit.tunnel && pilotTunnelIsSelected)
+                            drawPilotTunnel = OS::CameraIsNear(cameraDistance, p.pilot->TargetOrbit().halfWidth);   // pilot hedef tüneli (aşağıda)
+                        else if (orbit.tunnel && OS::CameraIsNear(cameraDistance, OS::TunnelHalfWidth(*selected)))
                         {
-                            ri[k] = R[k] * s.r[0] + R[3 + k] * s.r[1] + R[6 + k] * s.r[2];
-                            vi[k] = R[k] * s.v[0] + R[3 + k] * s.v[1] + R[6 + k] * s.v[2];
-                        }
-                        Nebula::OrbitTunnel::Tunnel tunnel;
-                        if (Nebula::OrbitTunnel::Build(s.gm, ri, vi, p.simulationTime, e.orbitLine->tunnelHalfWidth, tunnel))
-                        {
-                            const DVec3 c = center->transform.position + DVec3{ s.attractorPosition[0], s.attractorPosition[1], s.attractorPosition[2] };
-                            const DVec3 rel = eye - c;
-                            const double cameraInertial[3] = { R[0] * rel.x + R[3] * rel.y + R[6] * rel.z,
-                                R[1] * rel.x + R[4] * rel.y + R[7] * rel.z, R[2] * rel.x + R[5] * rel.y + R[8] * rel.z };
-                            Nebula::OrbitTunnel::Settings settings;
-                            settings.halfWidth = e.orbitLine->tunnelHalfWidth;
-                            std::vector<double> beams, marks;
-                            Nebula::OrbitTunnel::Geometry(tunnel, settings, cameraInertial, beams, marks);
-                            auto addInertialSegments = [&](const std::vector<double>& source, std::vector<Vec3>& out) {
-                                out.clear();
-                                out.reserve(source.size() / 3);
-                                for (size_t i = 0; i + 2 < source.size(); i += 3)
-                                {
-                                    const DVec3 w{ c.x + R[0] * source[i] + R[1] * source[i + 1] + R[2] * source[i + 2],
-                                                   c.y + R[3] * source[i] + R[4] * source[i + 1] + R[5] * source[i + 2],
-                                                   c.z + R[6] * source[i] + R[7] * source[i + 1] + R[8] * source[i + 2] };
-                                    out.push_back(ToFloat(w - eye));
-                                }
-                            };
-                            std::vector<Vec3> tunnelLines;
-                            addInertialSegments(beams, tunnelLines);
-                            if (!tunnelLines.empty())
+                            const CF::FrameState f = CF::FrameAt(scene.environment, jd);
+                            const double* R = f.toLocal;
+                            double ri[3], vi[3];
+                            for (int k = 0; k < 3; ++k)
                             {
-                                auto tube = renderer.CreateMesh(BuildLineMesh(tunnelLines));
-                                DrawParams td;
-                                td.colorA = e.orbitLine->color;
-                                td.alpha = e.orbitLine->color[3] * 0.45f;
-                                renderer.Submit(tube, m_material, BuildConstants(p.frame, td), { Nebula::DepthMode::TestOnly, Nebula::BlendMode::Alpha, false });
-                                td.alpha *= HiddenLineAlpha;
-                                renderer.Submit(tube, m_material, BuildConstants(p.frame, td), { Nebula::DepthMode::Occluded, Nebula::BlendMode::Alpha, false });
+                                ri[k] = R[k] * orbit.r[0] + R[3 + k] * orbit.r[1] + R[6 + k] * orbit.r[2];
+                                vi[k] = R[k] * orbit.v[0] + R[3 + k] * orbit.v[1] + R[6 + k] * orbit.v[2];
                             }
-                            addInertialSegments(marks, tunnelLines);
-                            if (!tunnelLines.empty())
+                            const double halfWidth = OS::TunnelHalfWidth(*selected);
+                            Nebula::OrbitTunnel::Tunnel tunnel;
+                            if (Nebula::OrbitTunnel::Build(orbit.gm, ri, vi, p.simulationTime, halfWidth, tunnel))
                             {
-                                auto tubeMarks = renderer.CreateMesh(BuildLineMesh(tunnelLines));
-                                DrawParams td;
-                                td.colorA = e.orbitLine->color;
-                                td.alpha = e.orbitLine->color[3];
-                                renderer.Submit(tubeMarks, m_material, BuildConstants(p.frame, td), { Nebula::DepthMode::TestOnly, Nebula::BlendMode::Alpha, false });
-                                td.alpha *= HiddenLineAlpha;
-                                renderer.Submit(tubeMarks, m_material, BuildConstants(p.frame, td), { Nebula::DepthMode::Occluded, Nebula::BlendMode::Alpha, false });
+                                const DVec3 c = orbit.primaryPosition;
+                                const DVec3 rel = eye - c;
+                                const double cameraInertial[3] = { R[0] * rel.x + R[3] * rel.y + R[6] * rel.z,
+                                    R[1] * rel.x + R[4] * rel.y + R[7] * rel.z, R[2] * rel.x + R[5] * rel.y + R[8] * rel.z };
+                                Nebula::OrbitTunnel::Settings settings;
+                                settings.halfWidth = halfWidth;
+                                std::vector<double> beams, marks;
+                                Nebula::OrbitTunnel::Geometry(tunnel, settings, cameraInertial, beams, marks);
+                                auto addInertialSegments = [&](const std::vector<double>& source, std::vector<Vec3>& out) {
+                                    out.clear();
+                                    out.reserve(source.size() / 3);
+                                    for (size_t i = 0; i + 2 < source.size(); i += 3)
+                                    {
+                                        const DVec3 w{ c.x + R[0] * source[i] + R[1] * source[i + 1] + R[2] * source[i + 2],
+                                                       c.y + R[3] * source[i] + R[4] * source[i + 1] + R[5] * source[i + 2],
+                                                       c.z + R[6] * source[i] + R[7] * source[i + 1] + R[8] * source[i + 2] };
+                                        out.push_back(ToFloat(w - eye));
+                                    }
+                                };
+                                std::vector<Vec3> tunnelLines;
+                                for (int pass = 0; pass < 2; ++pass)
+                                {
+                                    addInertialSegments(pass == 0 ? beams : marks, tunnelLines);
+                                    if (tunnelLines.empty()) continue;
+                                    auto tube = renderer.CreateMesh(BuildLineMesh(tunnelLines));
+                                    DrawParams td;
+                                    td.colorA = color;
+                                    td.alpha = color[3] * (pass == 0 ? 0.45f : 1.0f);
+                                    renderer.Submit(tube, m_material, BuildConstants(p.frame, td), { Nebula::DepthMode::TestOnly, Nebula::BlendMode::Alpha, false });
+                                    td.alpha *= HiddenLineAlpha;
+                                    renderer.Submit(tube, m_material, BuildConstants(p.frame, td), { Nebula::DepthMode::Occluded, Nebula::BlendMode::Alpha, false });
+                                }
                             }
                         }
                     }
@@ -287,7 +285,7 @@ namespace NebulaApp
             };
             // Hedef yörünge tüneli (Orbital/OrbitTunnel.h): eylemsiz uzayda sabit, bir tur; köşelerde hafif ışınlar, kesitlerde
             // L işaretleri. Merkez cismin bu anki yönelimiyle sahneye taşınır.
-            if (const Nebula::OrbitTunnel::Tunnel& ot = p.pilot->TargetOrbit(); ot.valid && scene.environment.celestialFrame)
+            if (const Nebula::OrbitTunnel::Tunnel& ot = p.pilot->TargetOrbit(); ot.valid && drawPilotTunnel && scene.environment.celestialFrame)
             {
                 if (const Nebula::Entity* center = Nebula::CelestialFrame::FindCenter(scene))
                 {

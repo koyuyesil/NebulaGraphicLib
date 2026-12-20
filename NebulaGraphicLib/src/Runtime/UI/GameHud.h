@@ -28,6 +28,7 @@ namespace NebulaApp
 
     // Görev bitti bildirimi (alt orta; benzetim sürerken): sonuç metni, kendiliğinden duraklamaya kalan süre (s; < 0:
     // duraklatıldı) ve hasNext ise "Sonraki bölüm (N)" düğmesi. Düğmeye tıklanınca true.
+    // bottomY: bandın alt kenarı (ekran y; < 0: alttan 48 px). Alttaki göstergelerin (görev yayı) üstünde durması için.
     bool DrawLevelDoneBanner(ImDrawList* list, ImVec2 origin, ImVec2 size, const std::string& detail, bool hasNext, float autoPauseIn,
-        float dpiScale);
+        float dpiScale, float bottomY = -1.0f);
 }

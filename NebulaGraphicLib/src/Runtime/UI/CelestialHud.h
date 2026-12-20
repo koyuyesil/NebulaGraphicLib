@@ -34,8 +34,9 @@ namespace NebulaApp
 
     // origin/size: sahne görüntüsünün ekrandaki dikdörtgeni. frame: o görüntünün kamera bilgisi (view, fovY, aspect, göz).
     // avoid: etiket ve kenar oklarının kaçınacağı alan (oyun HUD'u, DrawGameHud dönüşü); nullptr olabilir.
+    // bottomLimit (> 0): ekranın bu y'den aşağısı başka göstergenin (görev yayı): etiketler ve kenar okları üstünde kalır.
     void DrawSceneMarkers(ImDrawList* list, ImVec2 origin, ImVec2 size, const Nebula::Scene& scene, const FrameContext& frame, float dpiScale,
-        const ImVec4* avoid = nullptr);
+        const ImVec4* avoid = nullptr, float bottomLimit = -1.0f);
     void DrawSkyMap(ImDrawList* list, ImVec2 origin, ImVec2 size, const Nebula::Scene& scene, SkyMapState& state, float dpiScale);
     // Sahnede gök haritasına girecek cisim var mı (MarkerComponent.bodyRadius > 0)?
     bool HasCelestialMarkers(const Nebula::Scene& scene);

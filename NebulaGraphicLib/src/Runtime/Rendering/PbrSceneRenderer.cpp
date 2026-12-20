@@ -273,7 +273,7 @@ namespace NebulaApp
         std::vector<Candidate> lights;
         for (const Nebula::Entity& e : scene.Entities())
         {
-            if (!e.active || !e.light || !e.light->enabled) continue;
+            if (!e.active || !e.light || !e.light->enabled || !e.light->lit) continue;
             Nebula::Pbr::PointLight l;
             const Vec3 rel = ToFloat(e.transform.position - frame.origin);   // çizim uzayı
             l.position[0] = rel.x; l.position[1] = rel.y; l.position[2] = rel.z;
@@ -322,7 +322,7 @@ namespace NebulaApp
         double farthest = 0.0;
         for (const Nebula::Entity& e : scene.Entities())
         {
-            if (!e.active || !e.meshRenderer || !e.meshRenderer->visible) continue;
+            if (!e.active || !e.meshRenderer || !e.meshRenderer->visible || !Nebula::LampLit(e)) continue;
             if (PlanetRenderer::IsPlanetMesh(e.meshRenderer->mesh))
             {
                 // Bütün küre yüzeyi (PlanetRenderer.h): görünen öbekler ayrı çizim öğeleri olur.
@@ -333,7 +333,9 @@ namespace NebulaApp
                 if (!body) continue;
                 m_chunks.clear();
                 const std::string imagery = e.meshRenderer->material.imagery.empty() ? std::string() : ResolvePath(e.meshRenderer->material.imagery);
-                m_planets.Select(e.meshRenderer->mesh, *body, frame, m_chunks, imagery);
+                const std::string night = e.meshRenderer->material.nightImagery.empty() ? std::string()
+                    : ResolvePath(e.meshRenderer->material.nightImagery);
+                m_planets.Select(e.meshRenderer->mesh, *body, frame, m_chunks, imagery, night);
                 const Nebula::MeshRendererComponent& mr = *e.meshRenderer;
                 Nebula::Pbr::DrawItem item;
                 item.material = ToParams(mr.material, true);
@@ -351,6 +353,7 @@ namespace NebulaApp
                     item.parentNormalMap = c.parentNormalMap;
                     item.chunkColor = c.colorMap;
                     item.parentChunkColor = c.parentColorMap;
+                    item.chunkNight = c.nightInAlpha;
                     item.parentQuadrant[0] = float(c.quadrant & 1);
                     item.parentQuadrant[1] = float(c.quadrant >> 1);
                     // Model: öteleme × cismin dönüşü (c.rotation satır düzeninde gövde → dünya)

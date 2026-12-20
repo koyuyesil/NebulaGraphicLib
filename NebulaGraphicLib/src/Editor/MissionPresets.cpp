@@ -7,6 +7,7 @@
 #include "../Engine/Orbital/Kepler.h"
 #include "../Engine/Physics/Ephemeris.h"
 #include "../Engine/Vehicle/Appendages.h"
+#include "../Engine/Vehicle/Thrusters.h"
 #include "../Runtime/Project/MissionPackage.h"
 #include "../Runtime/Scene/SceneRuntime.h"
 
@@ -94,6 +95,9 @@ namespace NebulaApp
                 // Kademeli görüntü (Assets/Earth/Paftalar/KAYNAK.txt): bulutsuz Blue Marble Nisan 2004 taban düzeyleri
                 // (z0–z5) + Kennedy Uzay Merkezi çevresinde USGS NAIP ortofotoları (z7–z12, ~10 m/piksel). Bulutlar ayrı katman.
                 m.imagery = "Assets/Earth/Paftalar";
+                // Gece ışıkları ayrıntısı (Assets/Earth/Paftalar_gece/KAYNAK.txt): Black Marble 2016, küresel 3 km (z0–z3) ve
+                // saha çevresinde 500 m (z4–z7). Ton emissiveMap'ten, parlaklık bu piramitten (Brovey birleştirmesi).
+                m.nightImagery = "Assets/Earth/Paftalar_gece";
                 env.autoExposure = true;
                 // Merkez ağırlıklı ölçüm + yüzdelik penceresi (PostProcessChain): kovalama kamerasının merkezindeki araç
                 // ölçülür; uzayın sönük arka planı ve Güneş diski/alev gibi aşırı parlak uçlar ölçümü ele geçirmez.
@@ -311,6 +315,9 @@ namespace NebulaApp
             // Görünüm: NASA SLS Block 1 baskı modeli (CSA "3D printing – model of the SLS rocket", Credit: NASA), parçalara
             // bölünüp metreye ölçeklenmiş (Assets/Models/Araclar/SLS/KAYNAK.txt). Her parçanın kökeni varlığın merkezidir.
             Nebula::Entity& orion = MeshEntity(scene, "Orion", "model:Assets/Models/Araclar/SLS/SLS_Orion_ESM.glb", 1.0);
+            // Pencere camı yayıcısı: yörünge bölümleriyle aynı ölçek (AddOrion; kabin içi ~100 cd/m², güneşli yüzeyin ~0,003'ü).
+            // Bölümler tek sahnede sürdüğü için kalkıştaki Orion yörüngede de kullanılır.
+            orion.meshRenderer->emissiveScale = 0.02f;
             orion.transform.position = onPad(0.0, OrionCenter);
             orion.transform.rotationDeg.x = float(-padTilt);
             orion.rigidBody = Nebula::RigidBodyComponent{};
@@ -403,6 +410,17 @@ namespace NebulaApp
             model("Kaçış kulesi", "model:Assets/Models/Araclar/SLS/SLS_LAS.glb", 90.2, 0.0);
             model("Çekirdek kat", "model:Assets/Models/Araclar/SLS/SLS_cekirdek.glb", 32.3, 0.0);
             model("ICPS", "model:Assets/Models/Araclar/SLS/SLS_ICPS.glb", 71.45, 0.0);
+            // LVSA (fırlatma aracı kat bağdaştırıcısı; tools/sls_icps_lvsa.py): çekirdek katın tepesine bağlı konik kabuk, ICPS'in
+            // alt kısmını ve RL10B-2 lülesini sarar; çekirdek katla birlikte atılır (NASA SLS Reference Guide). Çekirdek kata
+            // menteşesiz eklenti olarak bağlanır (kütlesi çekirdek katın kuru kütlesine dahil sayılır): modelin kökeni ICPS'in
+            // merkezi, çekirdek merkezine göre 71,45 − 32,3 = 39,15 m yukarıda.
+            {
+                Nebula::Entity& e = MeshEntity(scene, "LVSA", "model:Assets/Models/Araclar/SLS/SLS_LVSA.glb", 1.0);
+                e.meshRenderer->useColor = false;
+                e.appendage = Nebula::AppendageComponent{};
+                e.appendage->parent = "Çekirdek kat";
+                e.appendage->pivot[1] = float(71.45 - 32.3);
+            }
             stage("SRB sol", 98000.0, 631000.0, srbVac, 269.0, 27.0, 0.0, srbSea, true, true, -SrbSide, 4.0e7);
             stage("SRB sağ", 98000.0, 631000.0, srbVac, 269.0, 27.0, 0.0, srbSea, true, false, SrbSide, 4.0e7);
             for (Nebula::StageSpec& st : vehicleSpec().spec.stages) if (st.entity.rfind("SRB", 0) == 0) st.thrustEnd = srbEnd;
@@ -430,6 +448,7 @@ namespace NebulaApp
                 // iki küme kütle merkezinin 2,0 m üstünde ve 1,0 m altında → üst kenar önce açılır (ω ≈ 0,9 rad/s), alt kenar da
                 // dışa gider (≈ 1,3 m/s), ICPS bağdaştırıcısına değmez.
                 st.sepThrust = 5000.0; st.sepDuration = 0.1; st.sepPoint = 0.5; st.sepArm = 1.5;
+                st.sepSpring = true;   // piroteknik ayırma ve yay: alev yok
                 // Çarpışma: kabuk yayı boyunca beş ince kapsül (panel kütle merkezine göre).
                 for (int k = -2; k <= 2; ++k)
                 {
@@ -444,9 +463,17 @@ namespace NebulaApp
                     }
             }
             stage("Kaçış kulesi", 7711.0, 0.0, 0.0, 0.0, 90.2, 15.8, 0.0, true, false, 0.0, 0.0);
+            vehicleSpec().spec.stages.back().label = "LAS";
             vehicleSpec().spec.stages.back().jettisonTime = 210.0;
             stage("Çekirdek kat", 85000.0, 979000.0, 4 * 2279000.0, 452.3, 32.3, 64.6, 4 * 1859000.0, false, false, 0.0, 5.0e7);
             stage("ICPS", 3490.0, 28600.0, 110100.0, 465.5, 71.45, 13.7, 0.0, false, false, 0.0, 0.0);
+            // Aracın görünen adı bağlı katlara göre: çekirdek kat bağlıyken "Artemis II (SLS)", ICPS ile "Orion + ICPS",
+            // sonra yalnız "Orion" (işaret adı).
+            for (Nebula::StageSpec& st : vehicleSpec().spec.stages)
+            {
+                if (st.entity == "Çekirdek kat") st.stackLabel = "Artemis II (SLS)";
+                else if (st.entity == "ICPS") st.stackLabel = "Orion + ICPS";
+            }
             // Ayrılma (fiziksel): SRB başına 8 ayırma motoru (BSM; 4'ü ön konide, 4'ü arka etekte; SLS Shuttle tasarımını
             // devraldı), her biri 20 000 lbf, 0,8 s (NASA NTRS 20120001534); gövde 54 m × 3,71 m. LAS atma motoru
             // 40 000 lbf, ~1,5 s (NASA, Launch Abort System); dört lülesinden biri küçük olduğu için kuleyi yana iter
@@ -534,6 +561,27 @@ namespace NebulaApp
                     e.thruster->mount[2] = float(sz);
                     plume(*e.thruster, 20.75e6f, 69.5f, 1.2f, 3.0e3f, 0.8f, 1.0f, 1.6f, 0.02f, 30.0f);
                 }
+
+            // Kaçış kulesi atma motoru (jettison motor) alevi: normal uçuşta kuleyi atan tek motor (NASA, Launch Abort System:
+            // 40 000 lbf, ~1,5 s; abort ve yönelim denetim motorları yalnız iptalde). Dört lüle, kulenin üst kısmında, egzoz
+            // geriye ve dışa. Lüle geometrisi yayımlanmamış; yakın değerler (varsayım): dışa eğim 35°, ağız yarıçapı 0,08 m
+            // (lüle başına 44,5 kN, p₀ = 6 MPa, C_F ≈ 1,5 → A* = 4,9 cm², ε = 4). Katı yakıt: ışıklılık ve renk SRB ile aynı.
+            // Yalnız alev; duman yok (kullanıcı kararı; ExhaustEffects).
+            for (int i = 0; i < 4; ++i)
+            {
+                constexpr double Cant = 35.0 * 3.14159265358979323846 / 180.0;
+                const double az = (45.0 + 90.0 * i) * 3.14159265358979323846 / 180.0;
+                flame("Kaçış kulesi", 4.0, 0.08f, 3.0f);
+                Nebula::Entity& e = scene.Entities().back();
+                e.name = "Kaçış kulesi/atma motoru";
+                e.thruster->group = Nebula::Thrusters::SeparationMotorGroup;
+                e.thruster->mount[0] = float(0.55 * std::cos(az));
+                e.thruster->mount[2] = float(0.55 * std::sin(az));
+                e.thruster->direction[0] = float(std::sin(Cant) * std::cos(az));
+                e.thruster->direction[1] = float(-std::cos(Cant));
+                e.thruster->direction[2] = float(std::sin(Cant) * std::sin(az));
+                plume(*e.thruster, 6.0e6f, 4.0f, 1.14f, 1.5e6f, 1.55f, 0.90f, 0.40f, 4.0f, 0.0f);
+            }
 
             Nebula::AscentProgram a;
             a.perigeeAltitude = ArtemisInsertionPerigee;
@@ -829,6 +877,7 @@ namespace NebulaApp
             Nebula::StageSpec st;
             st.entity = "ICPS"; st.dryMass = 3490.0; st.fuel = ins.icpsFuel; st.thrust = 110100.0; st.isp = 465.5;
             st.offset = IcpsOffset; st.length = 13.7; st.controlTorque = 5.0e4;
+            st.stackLabel = "Orion + ICPS";
             v.spec.stages.push_back(st);
             Nebula::ManeuverProgram m;
             m.burns.push_back({ true, ArtemisHeoPerigee });    // yerötede: yerberiyi 185 km'ye
@@ -839,11 +888,11 @@ namespace NebulaApp
 
             // Güneş paneli kanatları (Vehicle/Appendages; parçalar tools/orion_launch_parts.py). NASA Artemis II kalkış günü
             // akışı: açılma T+18 dk'da başlar, dört kanat T+24 dk'da tamamen açık (18:59 EDT, kalkış 18:35 EDT). Kök menteşesi
-            // 120 s'de katlıdan (−90°) açığa, ardından paneller 120 s'de Z katlamadan açılır (süreler NASA penceresi içinde
-            // varsayım). Açılınca her kanat uzun ekseni çevresinde Güneş'i izler (döndürme hızı yayımlanmamış: 0,5°/s varsayım).
+            // 180 s'de katlıdan (−90°) açığa, ardından paneller 180 s'de Z katlamadan açılır (toplam 6 dk NASA penceresine
+            // eşit; iki adımın payı varsayım). Açılınca her kanat uzun ekseni çevresinde Güneş'i izler (döndürme hızı yayımlanmamış: 0,5°/s varsayım).
             scene.Find(orionId)->meshRenderer->mesh = "model:Assets/Models/Araclar/orion_govde.glb";
             const double deployStart = 18.0 * 60.0 - ins.missionTime;
-            constexpr double RootSwing = 120.0, Unfold = 120.0;
+            constexpr double RootSwing = 180.0, Unfold = 180.0;
             constexpr double Rad = 3.14159265358979323846 / 180.0;
             constexpr double WingRootR = 2.10, WingRootY = -1.0, Link1Hinge = 0.7 + 2.2 + 0.025, Link2Hinge = 0.025 + 2.2 + 0.025, Fold = 0.025;
             for (int k = 0; k < 4; ++k)
@@ -924,6 +973,38 @@ namespace NebulaApp
                         g.marker = Nebula::MarkerComponent{};
                         g.marker->label = "PITIPITIPIW PIW PIW";
                         g.marker->color[0] = 0.55f; g.marker->color[1] = 1.0f; g.marker->color[2] = 0.45f;
+                        // Yanıp sönen ışıklar (Effects/BlinkingLights; motor yok, serbest dolanır): sağlam kanat ucunda kırmızı,
+                        // kırık kanadın kökünde yeşil (1 s'de bir 0,15 s), yörünge modülü tepesinde beyaz çift flaş (2 s'de bir).
+                        // Model ekseninde konumlar (tools/soyuz_pitipiw.py): kanat düzlemi y = −0,7 m, tepe y ≈ 4,84 m.
+                        struct Lamp { const char* name; float x, y, z, r, gr, b, period, on, phase; };
+                        const Lamp lamps[] = {
+                            { "PITIPITIPIW ışık kırmızı", 5.75f, -0.7f, 0.0f, 1.0f, 0.12f, 0.08f, 1.0f, 0.15f, 0.0f },
+                            { "PITIPITIPIW ışık yeşil", -1.55f, -0.7f, 0.0f, 0.1f, 1.0f, 0.25f, 1.0f, 0.15f, 0.5f },
+                            { "PITIPITIPIW flaş 1", 0.0f, 4.9f, 0.0f, 1.0f, 1.0f, 1.0f, 2.0f, 0.06f, 0.0f },
+                            { "PITIPITIPIW flaş 2", 0.0f, 4.9f, 0.0f, 1.0f, 1.0f, 1.0f, 2.0f, 0.06f, -0.25f },
+                        };
+                        for (const Lamp& L : lamps)
+                        {
+                            Nebula::Entity& lamp = MeshEntity(scene, L.name, "Sphere", 1.0);
+                            lamp.transform.scale = { 0.06f, 0.06f, 0.06f };
+                            lamp.meshRenderer->useColor = true;
+                            lamp.meshRenderer->color[0] = L.r; lamp.meshRenderer->color[1] = L.gr; lamp.meshRenderer->color[2] = L.b;
+                            lamp.meshRenderer->material.emissive[0] = L.r;
+                            lamp.meshRenderer->material.emissive[1] = L.gr;
+                            lamp.meshRenderer->material.emissive[2] = L.b;
+                            // Işıma: güneşli beyaz yüzeyin (≈ 1,15 birim) ~3 katı: uzaktan küçük, keskin bir nokta; gövdeyi
+                            // aydınlatmaz (seyir ışığı birkaç W'lık LED: 100 m'de aydınlatması güneşin ~10⁻⁷'si).
+                            lamp.meshRenderer->material.emissiveStrength = 3.5f;
+                            lamp.meshRenderer->castShadows = false;
+                            lamp.light = Nebula::LightComponent{};
+                            lamp.light->color[0] = L.r; lamp.light->color[1] = L.gr; lamp.light->color[2] = L.b;
+                            lamp.light->intensity = 0.05f;
+                            lamp.light->range = 2.0f;
+                            lamp.light->blinkPeriod = L.period; lamp.light->blinkOn = L.on; lamp.light->blinkPhase = L.phase;
+                            lamp.appendage = Nebula::AppendageComponent{};   // Soyuz'a bağlı, kütlesiz, açılmaz
+                            lamp.appendage->parent = "PITIPITIPIW PIW PIW";
+                            lamp.appendage->pivot[0] = L.x; lamp.appendage->pivot[1] = L.y; lamp.appendage->pivot[2] = L.z;
+                        }
                     }
                 }
             }

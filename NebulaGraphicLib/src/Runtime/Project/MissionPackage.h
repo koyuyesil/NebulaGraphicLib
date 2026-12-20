@@ -29,11 +29,21 @@ namespace NebulaApp
 
     struct MissionSource { std::string id, title, url; };
 
+    // Zaman çizelgesi aşaması ("timeline"): kalkıştan saniye (T+) ve fizik algılayıcısı (Gameplay/MissionTimeline.h).
+    struct MissionTimelineItem
+    {
+        std::string label;
+        double tPlus = 0.0;
+        std::string detect, sourceId;
+    };
+
     struct MissionPackage
     {
         std::string id, title;
         std::vector<MissionChapter> chapters;
         std::vector<MissionSource> sources;
+        std::vector<MissionTimelineItem> timeline;
+        double launchJd = 0.0;   // missionWindowUtc.start (kalkış)
 
         bool Load(const std::string& path, std::string* error = nullptr);
         const MissionChapter* Find(const std::string& chapterId) const;

@@ -349,7 +349,8 @@ namespace Nebula::Pbr
         {
             SetVec4(d, 13, std::clamp(item.morph, 0.0f, 1.0f), item.parentQuadrant[0], item.parentQuadrant[1], item.parentNormalMap ? 1.0f : 0.0f);
             command.textures[MaterialSlotCount] = item.parentNormalMap;   // t5
-            SetVec4(d, 15, item.chunkColor ? 1.0f : 0.0f, item.chunkColor && item.parentChunkColor ? 1.0f : 0.0f, 0.0f, 0.0f);
+            SetVec4(d, 15, item.chunkColor ? 1.0f : 0.0f, item.chunkColor && item.parentChunkColor ? 1.0f : 0.0f,
+                item.chunkColor && item.chunkNight ? 1.0f : 0.0f, 0.0f);
             command.textures[MaterialSlotCount + 1] = item.chunkColor;        // t6
             command.textures[MaterialSlotCount + 2] = item.parentChunkColor;  // t7
         }

@@ -28,6 +28,8 @@ namespace NebulaApp
         float fadeOut = 0.0f;        // s: yükleme bitince ekranın solarak kalkması için kalan süre
         int warmFrames = 0;          // ısınma kareleri (doku, gölge, arazi öbekleri)
         float warmSeconds = 0.0f;    // s: ısınmada geçen süre
+        // Kesintisiz geçiş (açık dünya, SceneHandoff): ekran kapanmaz, sahne çizilmeye devam eder; yalnız küçük bir bilgi.
+        bool seamless = false;
 
         void Begin(int levelIndex, const std::string& levelTitle, const std::string& levelDescription);
         void Advance(float to, const char* text);   // ilerlemeyi en az `to`ya çıkarır

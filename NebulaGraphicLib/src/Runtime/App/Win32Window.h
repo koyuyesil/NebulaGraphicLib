@@ -30,7 +30,10 @@ namespace NebulaApp
 	class AppWindow
 	{
 	public:
-		AppWindow(uint32_t width, uint32_t height, const std::wstring& initialTitle, int x = CW_USEDEFAULT, int y = CW_USEDEFAULT);
+		// show = false: pencere gizli kurulur, Show() ile (ilk kare sunulduktan sonra) görünür olur.
+		AppWindow(uint32_t width, uint32_t height, const std::wstring& initialTitle, int x = CW_USEDEFAULT, int y = CW_USEDEFAULT,
+			bool show = true);
+		void Show(bool activate = true);
 		~AppWindow();
 		AppWindow(const AppWindow&) = delete;
 		AppWindow& operator=(const AppWindow&) = delete;

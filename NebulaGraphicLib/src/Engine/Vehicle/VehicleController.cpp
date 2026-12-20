@@ -804,6 +804,11 @@ namespace Nebula::VehicleController
         const bool stageAttached = v.state.firstAttached < static_cast<int>(v.spec.stages.size());
         Thrusters::SetGroupLevel(scene, e.name, 1, stageAttached ? 0.0f : v.state.throttle);
         Thrusters::SetGroupLevel(scene, e.name, 2, stageAttached ? v.state.throttle : 0.0f);
+        // Ayırma motorlarının alevleri (Thrusters::SeparationMotorGroup): yalnız serbest uçuştaki, motoru yanan katta.
+        for (const StageSpec& st : v.spec.stages) Thrusters::SetGroupLevel(scene, st.entity, Thrusters::SeparationMotorGroup, 0.0f);
+        for (const FreeStageState& fs : v.freeStages)
+            if (fs.stage >= 0 && fs.stage < static_cast<int>(v.spec.stages.size()) && fs.burnLeft > 0.0)
+                Thrusters::SetGroupLevel(scene, v.spec.stages[static_cast<size_t>(fs.stage)].entity, Thrusters::SeparationMotorGroup, 1.0f);
         // Katın kendi alevleri (itici varlığı katın adına bağlı, grup 1): kat etkin zincirdeyse ve yakıtı varsa gaz düzeyinde.
         {
             const int last = VehicleDynamics::SustainerStage(v.spec, v.state);

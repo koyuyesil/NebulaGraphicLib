@@ -61,6 +61,21 @@
         "additionalProperties": false
       }
     },
+    "timeline": {
+      "type": "array",
+      "description": "Görev zaman çizelgesi aşamaları (T+ saniye) ve fizik algılayıcısı (Gameplay/MissionTimeline.h).",
+      "items": {
+        "type": "object",
+        "required": ["label", "tPlus"],
+        "properties": {
+          "label": { "type": "string", "minLength": 1 },
+          "tPlus": { "type": "number" },
+          "detect": { "type": "string" },
+          "sourceId": { "type": "string" }
+        },
+        "additionalProperties": false
+      }
+    },
     "sources": {
       "type": "array",
       "minItems": 1,

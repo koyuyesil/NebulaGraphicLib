@@ -3,6 +3,7 @@
 #include "../Physics/CelestialFrame.h"
 #include "../Physics/StandardAtmosphere.h"
 #include "../Scene/Scene.h"
+#include "../Vehicle/Thrusters.h"
 
 #include <algorithm>
 #include <cmath>
@@ -269,6 +270,13 @@ namespace Nebula::ExhaustEffects
             {
                 if (fs.burnLeft <= 0.0) continue;   // yanma bitti
                 const StageSpec& st = v.spec.stages[fs.stage];
+                if (st.sepSpring) continue;   // yay / piroteknik: egzoz yok
+                // Ayırma motoru alevi çizilen katta (Thrusters::SeparationMotorGroup) duman üretilmez (kullanıcı kararı:
+                // kaçış kulesi atma motorunda yalnız alev).
+                bool hasFlame = false;
+                for (const Entity& f : scene.Entities())
+                    if (f.thruster && f.thruster->group == Thrusters::SeparationMotorGroup && f.thruster->vehicle == st.entity) { hasFlame = true; break; }
+                if (hasFlame) continue;
                 Entity* s = FindNamed(scene, st.entity);
                 if (!s || !s->rigidBody) continue;
                 const Air air = AirAt(scene, *s, time);
@@ -305,63 +313,52 @@ namespace Nebula::ExhaustEffects
                     double off[3];
                     Mul(R, local, off);
                     const double base[3] = { s->transform.position.x + off[0], s->transform.position.y + off[1], s->transform.position.z + off[2] };
-                    // Alev: ağızdan durma noktasına dek ışıyan jet; kararlı akış, eksen boyunca rastgele yerlerde kısa ömürlü
-                    // parçacıklarla (Monte Carlo). Işıyan Al₂O₃ damlacıkları gazın genleşmesine uymaz (iki fazlı akışta
-                    // parçacık geri kalması, Sutton & Biblarz §3.5): alev çekirdeği jet yayılmasıyla büyür, r = r_a + 0,094x.
-                    // Yüzey parlaklığı ışıyan sütun yoğunluğuyla (∝ λ/r) ve soğumayla (e^{−3x/ℓ}) düşer.
-                    constexpr double GlowRate = 1500.0, GlowLife = 0.04;   // sık örnekleme: ayrık leke görünmesin
-                    const double visible = std::max(std::min(L, 20.0 * size), 1.0);   // görünür alev boyu ~ ağız çapının 10 katı
-                    const int ng = int(std::ceil(h * GlowRate));
-                    for (int i = 0; i < ng; ++i)
-                    {
-                        const double x = visible * ps.Random();
-                        Particle g;
-                        g.kind = ParticleKind::Glow;
-                        for (int k = 0; k < 3; ++k)
-                        {
-                            g.position[k] = base[k] + ex[k] * x;
-                            g.velocity[k] = 0.0f;
-                            g.air[k] = float(s->rigidBody->velocity[k]);   // alev motora bağlı
-                        }
-                        g.birth = time - h * ps.Random();
-                        g.tau = 1.0f;
-                        const double r = size + Spread * x;
-                        g.radius = float(r);
-                        g.diffusion = 0.0f;
-                        g.life = float(GlowLife);
-                        g.decay = float(GlowLife);
-                        // ~2400 K gri cisim alevi: güneşli beyaz yüzeyin ~30-60 katı (B(2400 K)·ε ≈ 1e6 cd/m², güneşli beyaz
-                        // ≈ 3e4 cd/m²). Toplamalı karışımda üst üste binen parçacık sayısına (birim boydaki sayı × çap) bölünür.
-                        const double overlap = std::max(1.0, GlowRate * GlowLife * 2.0 * r / visible);
-                        const float I = float(60.0 * std::exp(-3.0 * x / visible) * (size / r) / overlap);
-                        g.color[0] = I; g.color[1] = I * 0.63f; g.color[2] = I * 0.30f;
-                        ps.Emit(g);
-                    }
+                    // Işıyan alev parçacığı çizilmez (kullanıcı kararı: ayrılmalarda parıltı yok); yalnız kütleli duman.
                     if (!air.valid || air.density < 1e-7) continue;
-                    // Duman: jetin durduğu yerde havaya bırakılır, sonra havayla sürüklenip yayılır. Her parçacık bu adımda
-                    // çıkan katı kütlenin payını taşır: m = ṁ_s h / n; Gauss bulut (σ = r/√12) merkez sütunu
-                    // τ₀ = 6κm/(π r²) (Bohren & Huffman sönümü, κ ≈ 760 m²/kg).
-                    const int n = int(std::ceil(h * 60.0));
+                    // Duman (katı yakıt egzozu, Al₂O₃ yüklü gaz): parçacıklar lüle ağzından egzoz hızıyla, jetin yayılma konisi
+                    // içinde rastgele yönle çıkar; momentumları havaya göre τ süresinde söner (PositionAt: Stokes tipi gevşeme,
+                    // durma uzaklığı u τ ≈ L), yarıçap türbülanslı yayınımla büyür. Konik yarı açı: yuvarlak jet yayılması
+                    // (dr/dx = 0,094, Pope §5.1), eksik genleşmiş jette ağızdaki genleşme açısıyla genişler. Her parçacık bu
+                    // adımda çıkan katı kütlenin payını taşır: m = ṁ_s h / n; Gauss bulut merkez sütunu τ₀ = 6κm/(π r²)
+                    // (Bohren & Huffman sönümü, κ ≈ 760 m²/kg). Çok sayıda küçük parçacık: ayrık top görünmez.
+                    // Yarı açı: jet yayılması dr/dx = 0,094 ve ağızdaki eksik genleşme (√(p_e/p_a), 3'te sınırlı: dış akışla
+                    // karışan gaz sınır tabakada yavaşlar, görünür duman ana jet çekirdeğindedir).
+                    const double coneTan = Spread * std::min(expansion, 3.0);
+                    const double speed0 = ExhaustSpeed * 0.8;
+                    const double K = std::max(rStop * rStop / (8.0 * std::max(tau, 0.05)), 1.0);
+                    const int n = int(std::ceil(h * 1500.0));   // komşu parçacıklar örtüşsün: sürekli bulut
                     const double m = solidFlow * h / n;
+                    // Ömür bulutun toplamından: parçacıklar örtüştüğü için tekinin optik kalınlığı değil, jet sütununun
+                    // τ_s = 2κλ/(π r) (λ = ṁ_s / L, durma yarıçapında) belirler; bulut r² ∝ t ile incelir, τ_s 0,02'ye inene dek
+                    // görünür (ana izle aynı ölçüt).
+                    const double tauColumn = 2.0 * 760.0 * (solidFlow / std::max(L, 1.0)) / (3.14159265358979323846 * rStop);
+                    const double cloudLife = std::clamp((rStop * rStop * std::max(tauColumn / 0.02, 1.0)) / (4.0 * std::min(K, 2000.0)),
+                        2.0 * tau, 300.0);
                     for (int i = 0; i < n; ++i)
                     {
                         Particle p;
-                        const double x = L * (0.3 + 0.7 * ps.Random());
+                        const double ang = 6.283185307179586 * ps.Random();
+                        const double rr = coneTan * std::sqrt(ps.Random());   // koni kesitinde düzgün dağılım
+                        const double sp = speed0 * (0.85 + 0.15 * ps.Random());
+                        double dir[3];
+                        for (int k = 0; k < 3; ++k) dir[k] = ex[k] + rr * (std::cos(ang) * a[k] + std::sin(ang) * b[k]);
+                        const double dl = std::sqrt(dir[0] * dir[0] + dir[1] * dir[1] + dir[2] * dir[2]);
+                        const double rp0 = size * (1.0 + 0.5 * ps.Random());
                         for (int k = 0; k < 3; ++k)
                         {
-                            p.position[k] = base[k] + ex[k] * x + (ps.Random() - 0.5) * 0.4 * rStop * (a[k] + b[k]);
-                            p.velocity[k] = 0.0f;
+                            p.position[k] = base[k] + (ps.Random() - 0.5) * size * (a[k] + b[k]);
+                            p.velocity[k] = float(s->rigidBody->velocity[k] - wind[k] + dir[k] / dl * sp);
                             p.air[k] = float(wind[k]);
                         }
                         p.birth = time - h * ps.Random();
-                        p.tau = 1.0f;
-                        p.radius = float(rStop * (0.7 + 0.6 * ps.Random()));
-                        p.diffusion = float(std::min(6.0 * thin, 300.0));
-                        p.opticalDepth = float(std::min(6.0 * 760.0 * m / (3.14159265358979323846 * p.radius * p.radius), 400.0));
+                        p.tau = float(tau);
+                        p.radius = float(rp0);
+                        p.diffusion = float(std::min(K, 2000.0));
+                        p.opticalDepth = float(std::min(6.0 * 760.0 * m / (3.14159265358979323846 * rp0 * rp0), 400.0));
                         const float gr = float(0.82 + 0.08 * ps.Random());
                         p.color[0] = gr; p.color[1] = gr * 0.97f; p.color[2] = gr * 0.93f;
-                        p.life = float(std::min((double(p.radius) * p.radius * (p.opticalDepth / 0.02 - 1.0)) / (4.0 * std::max(p.diffusion, 1e-3f)), 300.0));
-                        if (p.life > 0.0f) ps.Emit(p);
+                        p.life = float(cloudLife);
+                        ps.Emit(p);
                     }
                 }
             }

@@ -73,6 +73,7 @@ namespace NebulaApp
             std::shared_ptr<Nebula::Texture> parentNormalMap; // geomorph: ebeveynin haritası (kökte yok)
             std::shared_ptr<Nebula::Texture> colorMap;        // kademeli görüntüden renk (sRGB; normal haritasıyla aynı UV)
             std::shared_ptr<Nebula::Texture> parentColorMap;  // geomorph: ebeveyninki
+            bool nightInAlpha = false;                        // renk dokusunun alfası gece ışıkları ayrıntısı (√L)
             double morph = 0.0;                           // geomorph katsayısı m (1: ebeveyn şekli)
             int quadrant = 0;                             // ebeveyn içindeki çeyrek: bit 0 s yönü, bit 1 t yönü
             DVec3 center;        // dünya
@@ -93,7 +94,7 @@ namespace NebulaApp
         // Bu karede çizilecek öbekleri seçer (gerekirse yeni öbek kurulumu başlatır). body: çarpıştırıcılı cisim.
         // imagery: kademeli görüntü klasörü (çözülmüş yol; boşsa malzemenin eşdikdörtgen renk haritası kullanılır).
         void Select(const std::string& meshName, const Nebula::Entity& body, const FrameContext& frame, std::vector<Chunk>& out,
-            const std::string& imagery = {});
+            const std::string& imagery = {}, const std::string& nightImagery = {});
         // Bu karede adı geçmeyen gezegenleri bırakır (kare sonunda çağrılır).
         void EndFrame();
         Stats GetStats() const;   // son tamamlanan karenin sayıları

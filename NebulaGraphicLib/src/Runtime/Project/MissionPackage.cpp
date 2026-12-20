@@ -65,6 +65,10 @@ namespace NebulaApp
             }
             chapters.push_back(std::move(ch));
         }
+        launchJd = JulianDateFromIso(j["missionWindowUtc"]["start"].AsString(""));
+        timeline.clear();
+        for (const Json& t : j["timeline"].Items())
+            timeline.push_back({ t["label"].AsString(""), t["tPlus"].AsNumber(0.0), t["detect"].AsString(""), t["sourceId"].AsString("") });
         sources.clear();
         for (const Json& s : j["sources"].Items())
             sources.push_back({ s["id"].AsString(""), s["title"].AsString(""), s["url"].AsString("") });

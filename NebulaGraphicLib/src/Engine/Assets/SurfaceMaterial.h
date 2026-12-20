@@ -30,5 +30,8 @@ namespace Nebula
         // Kademeli görüntü (yalnız gezegen yüzeyi, PlanetRenderer): pafta piramidi klasörü (Assets/ImageryPyramid.h).
         // Doluysa her LOD öbeği kendi çözünürlüğüne uyan düzeyden renk dokusu alır; baseColorMap yalnız yedektir.
         std::string imagery;
+        // Gece ışıkları piramidi (aynı düzen; yalnız imagery ile): öbek başına ince gece ışığı parlaklığı. Renk tonu
+        // emissiveMap'ten (küresel gece dokusu), parlaklık bu piramitten (pan-sharpening, Brovey dönüşümü).
+        std::string nightImagery;
     };
 }

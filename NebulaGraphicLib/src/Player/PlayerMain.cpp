@@ -36,6 +36,7 @@
 #include "../Runtime/Capture/SkyTelemetry.h"
 #include "../Engine/Vehicle/Thrusters.h"
 #include "../Engine/Vehicle/VehicleController.h"
+#include "../Engine/Orbital/OrbitSelection.h"
 #include "../Runtime/Core/Paths.h"
 #include "../Runtime/Input/InputReader.h"
 #include "../Runtime/Project/GameProject.h"
@@ -47,6 +48,10 @@
 #include "../Runtime/UI/CelestialHud.h"
 #include "../Runtime/UI/GameMenu.h"
 #include "../Runtime/UI/LoadingScreen.h"
+#include "../Runtime/UI/MissionTimelineHud.h"
+#include "../Runtime/UI/SeparationCallouts.h"
+#include "../Runtime/Project/MissionPackage.h"
+#include "../Runtime/Scene/SceneHandoff.h"
 #include "../Runtime/UI/ImGuiLayer.h"
 #include "../Runtime/UI/SystemFonts.h"
 
@@ -146,11 +151,130 @@ namespace
     }
 }
 
+#if defined(_WIN32)
+#include <atomic>
+#include <csignal>
+#include <thread>
+#include <dbghelp.h>
+#pragma comment(lib, "dbghelp.lib")
+namespace
+{
+    // Çökme izi (yakalama kipi): abort'ta iletişim kutusu açılmaz, çağrı yığını standart hataya yazılır; süreç beklemeden çıkar.
+    void PrintStack(const char* why)
+    {
+        std::fprintf(stderr, "[Çökme] %s\n", why);
+        HANDLE proc = GetCurrentProcess();
+        SymSetOptions(SYMOPT_LOAD_LINES | SYMOPT_UNDNAME | SYMOPT_DEFERRED_LOADS);
+        SymInitialize(proc, nullptr, TRUE);
+        void* frames[48];
+        const USHORT n = CaptureStackBackTrace(1, 48, frames, nullptr);
+        alignas(SYMBOL_INFO) char buffer[sizeof(SYMBOL_INFO) + 256];
+        SYMBOL_INFO* sym = reinterpret_cast<SYMBOL_INFO*>(buffer);
+        for (USHORT i = 0; i < n; ++i)
+        {
+            sym->SizeOfStruct = sizeof(SYMBOL_INFO);
+            sym->MaxNameLen = 255;
+            DWORD64 disp = 0;
+            IMAGEHLP_LINE64 line{};
+            line.SizeOfStruct = sizeof(line);
+            DWORD ldisp = 0;
+            const bool hasSym = SymFromAddr(proc, DWORD64(frames[i]), &disp, sym) != FALSE;
+            const bool hasLine = SymGetLineFromAddr64(proc, DWORD64(frames[i]), &ldisp, &line) != FALSE;
+            std::fprintf(stderr, "  #%u %s  %s:%lu\n", unsigned(i), hasSym ? sym->Name : "?", hasLine ? line.FileName : "", hasLine ? line.LineNumber : 0ul);
+        }
+        std::fflush(stderr);
+    }
+    void OnAbortSignal(int) { PrintStack("abort"); std::_Exit(3); }
+    void OnTerminate()
+    {
+        const char* what = "terminate";
+        try { if (std::current_exception()) std::rethrow_exception(std::current_exception()); }
+        catch (const std::exception& e) { std::fprintf(stderr, "[Çökme] yakalanmayan istisna: %s\n", e.what()); }
+        catch (...) {}
+        PrintStack(what);
+        std::_Exit(3);
+    }
+    LONG WINAPI OnSehException(EXCEPTION_POINTERS* info)
+    {
+        char text[64];
+        std::snprintf(text, sizeof(text), "SEH istisnası 0x%08lX", info->ExceptionRecord->ExceptionCode);
+        PrintStack(text);
+        std::_Exit(4);
+    }
+    // Donma bekçisi: ana döngü her karede kalp atışını, benzetim saatini (ms) yazar. Kalp atışı 15 s durursa ya da benzetim
+    // saati 20 s ilerlemezse ana iş parçacığının yığını örneklenir (yavaşlıkta 3 örnek), sonra süreç çıkar.
+    std::atomic<uint64_t> g_heartbeat{ 0 };
+    std::atomic<int64_t> g_simMs{ 0 };
+    HANDLE g_mainThread = nullptr;
+    void WatchdogLoop()
+    {
+        uint64_t last = g_heartbeat.load();
+        int64_t lastSim = g_simMs.load();
+        int still = 0, simStill = 0, samples = 0;
+        for (;;)
+        {
+            Sleep(1000);
+            const uint64_t now = g_heartbeat.load();
+            const int64_t sim = g_simMs.load();
+            if (sim != lastSim) { lastSim = sim; simStill = 0; } else ++simStill;
+            const bool beat = now != last;
+            if (beat) { last = now; still = 0; } else ++still;
+            const bool frozen = still >= 15, slow = simStill >= 20 && simStill % 5 == 0;
+            if (!frozen && !slow) continue;
+            SuspendThread(g_mainThread);
+            CONTEXT ctx{};
+            ctx.ContextFlags = CONTEXT_FULL;
+            GetThreadContext(g_mainThread, &ctx);
+            HANDLE proc = GetCurrentProcess();
+            SymSetOptions(SYMOPT_LOAD_LINES | SYMOPT_UNDNAME | SYMOPT_DEFERRED_LOADS);
+            SymInitialize(proc, nullptr, TRUE);
+            STACKFRAME64 frame{};
+            frame.AddrPC.Offset = ctx.Rip; frame.AddrPC.Mode = AddrModeFlat;
+            frame.AddrFrame.Offset = ctx.Rbp; frame.AddrFrame.Mode = AddrModeFlat;
+            frame.AddrStack.Offset = ctx.Rsp; frame.AddrStack.Mode = AddrModeFlat;
+            if (frozen) std::fprintf(stderr, "[Donma] ana döngü 15 s ilerlemedi (t = %.1f s); yığın:\n", double(sim) / 1000.0);
+            else std::fprintf(stderr, "[Yavaş] benzetim saati %d s ilerlemedi (t = %.1f s, kare %llu); yığın örneği:\n", simStill,
+                double(sim) / 1000.0, (unsigned long long)now);
+            alignas(SYMBOL_INFO) char buffer[sizeof(SYMBOL_INFO) + 256];
+            SYMBOL_INFO* sym = reinterpret_cast<SYMBOL_INFO*>(buffer);
+            for (int i = 0; i < 40 && StackWalk64(IMAGE_FILE_MACHINE_AMD64, proc, g_mainThread, &frame, &ctx, nullptr, SymFunctionTableAccess64, SymGetModuleBase64, nullptr); ++i)
+            {
+                sym->SizeOfStruct = sizeof(SYMBOL_INFO);
+                sym->MaxNameLen = 255;
+                DWORD64 disp = 0;
+                IMAGEHLP_LINE64 line{};
+                line.SizeOfStruct = sizeof(line);
+                DWORD ldisp = 0;
+                const bool hasSym = SymFromAddr(proc, frame.AddrPC.Offset, &disp, sym) != FALSE;
+                const bool hasLine = SymGetLineFromAddr64(proc, frame.AddrPC.Offset, &ldisp, &line) != FALSE;
+                std::fprintf(stderr, "  #%d %s  %s:%lu\n", i, hasSym ? sym->Name : "?", hasLine ? line.FileName : "", hasLine ? line.LineNumber : 0ul);
+            }
+            std::fflush(stderr);
+            ResumeThread(g_mainThread);
+            if (frozen || ++samples >= 3) std::_Exit(5);
+        }
+    }
+    void InstallCrashReporter()
+    {
+        DuplicateHandle(GetCurrentProcess(), GetCurrentThread(), GetCurrentProcess(), &g_mainThread, 0, FALSE, DUPLICATE_SAME_ACCESS);
+        std::thread(WatchdogLoop).detach();
+        _set_abort_behavior(0, _WRITE_ABORT_MSG | _CALL_REPORTFAULT);
+        std::signal(SIGABRT, OnAbortSignal);
+        std::set_terminate(OnTerminate);
+        SetUnhandledExceptionFilter(OnSehException);
+        SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX);
+    }
+}
+#endif
+
 int main(int argc, char** argv)
 {
     try
     {
         CommandLine cl = ParseCommandLine(argc, argv);
+#if defined(_WIN32)
+        if (!cl.capture.empty()) InstallCrashReporter();
+#endif
 
         // Yakalama senaryosu: yol içerik köküne girmeden önce çözülür (göreli yollar başlatılan klasöre göredir).
         CaptureScenario captureScenario;
@@ -195,11 +319,19 @@ int main(int argc, char** argv)
         if (!cl.scene.empty())
         {
             // Tek sahne testi: proje bölüm listesi yerine bu sahne.
-            GameLevel level;
-            level.scene = cl.scene;
-            level.title = fs::u8path(cl.scene).stem().u8string();
-            project.levels = { level };
-            if (!hasProject) project.name = level.title;
+            // Sahne projenin bir bölümüyse o bölüm açılır (görev paketi, sonraki bölüme geçiş); değilse tek bölümlük liste.
+            int match = -1;
+            for (size_t i = 0; i < project.levels.size(); ++i)
+                if (fs::u8path(project.levels[i].scene).lexically_normal() == fs::u8path(cl.scene).lexically_normal()) match = int(i);
+            if (match >= 0 && cl.level < 0) cl.level = match;
+            else
+            {
+                GameLevel level;
+                level.scene = cl.scene;
+                level.title = fs::u8path(cl.scene).stem().u8string();
+                project.levels = { level };
+                if (!hasProject) project.name = level.title;
+            }
         }
         if (project.levels.empty()) project.menu.showLevelSelect = false;
 
@@ -234,6 +366,11 @@ int main(int argc, char** argv)
         Mode mode = Mode::Menu;
         GameMenu menu;
         LoadingState loading;              // bölüm / menü arka planı yüklemesi (adım adım, pencere yanıt verir)
+        // Görev zaman çizelgesi (alt yay): bölümün görev paketinden; aynı görevin bölümleri arasında aşama durumları sürer.
+        Nebula::MissionTimeline missionTimeline;
+        SeparationCallouts separationCallouts;   // "LAS ayrıldı" gibi ayrılma yazıları (Runtime/UI/SeparationCallouts)
+        MissionTimelineView timelineView;
+        std::string timelineMission;
         Nebula::Scene staged;              // yüklenmekte olan sahne
         SceneRuntime runtime;
         runtime.audio = &audio;
@@ -272,8 +409,10 @@ int main(int argc, char** argv)
 #if defined(_WIN32)
             ImGui_ImplWin32_EnableDpiAwareness();
             g_windowEvents = WindowEvents{};
-            AppWindow window(settings.width, settings.height, Widen(project.WindowTitle()));
-            if (settings.fullscreen && !cl.windowed) window.SetFullscreen(true);
+            // Pencere gizli kurulur ve ilk kare sunulunca gösterilir: açılışta beyaz/boş pencere ve yeniden boyutlanma şeridi görünmez.
+            AppWindow window(settings.width, settings.height, Widen(project.WindowTitle()), CW_USEDEFAULT, CW_USEDEFAULT, false);
+            // Yakalama her zaman pencerelidir (ekran kipi değişmez, kullanıcının pencereleri küçülmez).
+            if (settings.fullscreen && !cl.windowed && cl.capture.empty()) window.SetFullscreen(true);
             uint32_t width = settings.width, height = settings.height;
             window.GetClientSize(width, height);
             const float dpiScale = ImGui_ImplWin32_GetDpiScaleForHwnd(window.GetHandle());
@@ -315,7 +454,7 @@ int main(int argc, char** argv)
 
                 // ---- Sahne geçişleri ----
                 // Yükleme isteği: asıl iş döngüde adım adım yapılır (stepLoading); her adımdan sonra kare sunulur.
-                auto beginLoad = [&](int index) {
+                auto beginLoad = [&](int index, bool seamless = false) {
                     levelDone = LevelDone{};
                     simPaused = false;
                     std::string title, description;
@@ -326,6 +465,7 @@ int main(int argc, char** argv)
                         description = l.description;
                     }
                     loading.Begin(index, title, description);
+                    loading.seamless = seamless;
                     menu.Close();
                     audio.StopAllTones();
                     audio.PlayMusic(index >= 0 ? "" : "menu");
@@ -335,6 +475,14 @@ int main(int argc, char** argv)
                 auto startLevel = [&](int index) {
                     if (index < 0 || index >= static_cast<int>(project.levels.size())) return;
                     beginLoad(index);
+                };
+                // Sonraki bölüm: aynı görev paketindeyse kesintisiz (açık dünya): dünya sürer, yeni bölümün içeriği eklenir.
+                auto continueLevel = [&](int index) {
+                    if (index < 0 || index >= static_cast<int>(project.levels.size())) return;
+                    const bool sameMission = currentLevel >= 0 && !project.levels[size_t(index)].mission.empty()
+                        && project.levels[size_t(index)].mission == project.levels[size_t(currentLevel)].mission
+                        && project.levels[size_t(index)].Playable();
+                    beginLoad(index, sameMission);
                 };
                 auto loadFailed = [&](const std::string& path, const std::string& why) {
                     std::cerr << "[Sahne] " << path << ": " << why << "\n";
@@ -360,6 +508,28 @@ int main(int argc, char** argv)
                     currentLevel = index;
                     if (index >= 0)
                     {
+                        const GameLevel& level = project.levels[static_cast<size_t>(index)];
+                        if (level.mission != timelineMission)
+                        {
+                            timelineMission = level.mission;
+                            missionTimeline = Nebula::MissionTimeline{};
+                            timelineView = MissionTimelineView{};
+                            MissionPackage package;
+                            if (!level.mission.empty() && package.Load((Paths::ContentRoot() / fs::u8path(level.mission)).u8string()))
+                            {
+                                std::vector<Nebula::TimelineEvent> events;
+                                for (const MissionTimelineItem& it : package.timeline)
+                                {
+                                    Nebula::TimelineEvent ev;
+                                    ev.label = it.label;
+                                    ev.plannedMet = it.tPlus;
+                                    ev.detect = it.detect;
+                                    events.push_back(std::move(ev));
+                                }
+                                missionTimeline.SetEvents(std::move(events));
+                                missionTimeline.SetLaunchJd(package.launchJd);
+                            }
+                        }
                         progress.lastLevel = project.LevelId(static_cast<size_t>(index));
                         progress.Save(progressPath);
                         mode = Mode::Playing;
@@ -399,12 +569,34 @@ int main(int argc, char** argv)
                         break;
                     }
                     case 2:
+                    {
+                        // Kesintisiz geçiş: canlı dünyanın durumu yeni bölümün sahnesine devredilir (SceneHandoff).
+                        HandoffResult handoff;
+                        const double liveTime = runtime.physics.GetDiagnostics().time;
+                        if (loading.seamless) handoff = HandoffScene(scene, liveTime, staged);
                         scripts.StopAll(&scene);
                         scene = std::move(staged);
                         staged = Nebula::Scene{};
                         models.Resolve(scene, primitives);
                         runtime.Reset();
-                        FrameScene(camera, scene, primitives, fx.creaseAngle);
+                        if (handoff.ok)
+                        {
+                            runtime.physics.SetTime(liveTime);   // benzetim saati sürer
+                            // Kamera: hedef, uzaklık ve bakış yönü korunur (eksenler farklıysa yön döndürülür).
+                            const float y = camera.yawDeg * OrbitCamera::DegToRad, p = camera.pitchDeg * OrbitCamera::DegToRad;
+                            const double d[3] = { std::cos(p) * std::sin(y), std::sin(p), std::cos(p) * std::cos(y) };
+                            double r[3];
+                            for (int k = 0; k < 3; ++k) r[k] = handoff.rotation[k * 3] * d[0] + handoff.rotation[k * 3 + 1] * d[1] + handoff.rotation[k * 3 + 2] * d[2];
+                            camera.yawDeg = float(std::atan2(r[0], r[2]) / OrbitCamera::DegToRad);
+                            camera.pitchDeg = float(std::asin(std::clamp(r[1], -1.0, 1.0)) / OrbitCamera::DegToRad);
+                            camera.followId = 0;   // yeni sahnedeki hedefe yeniden kilitlenir
+                        }
+                        else
+                        {
+                            loading.seamless = false;
+                            separationCallouts.Reset();
+                            FrameScene(camera, scene, primitives, fx.creaseAngle);
+                        }
                         if (loading.level < 0)
                         {
                             // Menü arka planı: kamera ayarı projeden; gök çerçeveli sahnede efemeris tarihi bugün (simülasyon
@@ -432,6 +624,7 @@ int main(int argc, char** argv)
                         view.Pbr().BeginWarmUp(scene, primitives);
                         loading.Advance(0.3f, "Modeller ve dokular hazırlanıyor");
                         break;
+                    }
                     case 3:   // ısınma: aydınlatılmış mesh'ler ve dokular, kare başına ~80 ms
                     {
                         const bool done = view.Pbr().WarmUp(0.08);
@@ -541,7 +734,20 @@ int main(int argc, char** argv)
                 Nebula::PostProcessSettings lastPostSettings;
                 CaptureHost captureHost;
                 captureHost.simulationTime = [&]() { return runtime.physics.GetDiagnostics().time; };
+                // Test (yakalama) kipinde "Sonraki bölüm" düğmesi beklenmez: bölüm sonuna dek ilerler, bitince (ya da senaryonun
+                // "continueAt" anında) oyundaki düğmeyle aynı yoldan (continueLevel) sonraki bölüme geçilir. Geçiş isteği varken
+                // benzetim adımlanmaz; geçiş ana döngüde yapılır.
+                bool captureContinueRequest = false, captureContinueAtUsed = false;
                 captureHost.step = [&](double h) {
+                    if (captureContinueRequest) return;
+                    const double now = runtime.physics.GetDiagnostics().time;
+                    if (captureScenario.continueAt >= 0.0 && !captureContinueAtUsed && now >= captureScenario.continueAt
+                        && currentLevel >= 0 && currentLevel + 1 < static_cast<int>(project.levels.size()))
+                    {
+                        captureContinueAtUsed = true;
+                        captureContinueRequest = true;
+                        return;
+                    }
                     FrameInput none;
                     runtime.Update(scene, none, static_cast<float>(h), scripts.IsLoaded() ? &scripts : nullptr);
                 };
@@ -670,6 +876,10 @@ int main(int argc, char** argv)
                 while (!quit && !restart)
                 {
 #if defined(_WIN32)
+                    g_heartbeat.fetch_add(1);
+                    g_simMs.store(int64_t(runtime.physics.GetDiagnostics().time * 1000.0));
+#endif
+#if defined(_WIN32)
                     if (!window.PumpMessages()) break;
                     if (window.IsMinimized())
                     {
@@ -720,7 +930,10 @@ int main(int argc, char** argv)
                             if (runtime.gameplay.State().failed) std::cout << "[Görev] başarısız: " << runtime.gameplay.State().message << "\n";
                         }
                         if (runtime.gameplay.State().finished && !levelDone.active)
+                        {
                             finishLevel(true, runtime.gameplay.State().message);
+                            if (levelDone.hasNext) captureContinueRequest = true;   // düğme beklenmez
+                        }
                         SceneRuntime::FollowCamera(scene, camera, dt, &runtime.gameplay);
                         if (captureObserverSet)
                         {
@@ -735,6 +948,12 @@ int main(int argc, char** argv)
                             camera.followOffset = Vec3{ 0, 0, 0 };
                         }
                         Nebula::UpdateTrails(scene);
+                        if (captureContinueRequest)
+                        {
+                            captureContinueRequest = false;
+                            std::cerr << "[Yakalama] T=" << runtime.physics.GetDiagnostics().time << " s: sonraki bölüme geçiliyor\n";
+                            continueLevel(currentLevel + 1);
+                        }
                     }
                     else if (mode == Mode::Playing && capture.Finished())
                     {
@@ -896,8 +1115,11 @@ int main(int argc, char** argv)
                     vp.showGrid = false;
                     vp.simulationTime = runtime.physics.GetDiagnostics().time;
                     vp.pilot = mode == Mode::Playing ? &runtime.pilot : nullptr;
+                    // Seçili hedef: pilot hedefi (Tab) varsa o, yoksa kameranın izlediği nesne (Orbital/OrbitSelection.h).
+                    vp.selectedTarget = Nebula::OrbitSelection::Selected(mode == Mode::Playing ? runtime.pilot.target : Nebula::InvalidEntity,
+                        camera.followId);
                     // Yüklemenin ilk adımlarında sahne çizilmez (yalnız yükleme ekranı); sonra arkada ısınır.
-                    const bool sceneHidden = mode == Mode::Loading && loading.step < 5;
+                    const bool sceneHidden = mode == Mode::Loading && loading.step < 5 && !loading.seamless;
                     if (!sceneHidden) view.Prepare(renderer, vp);
                     const float* bg = scene.environment.background;
                     const float clear[4] = { SrgbToLinear(bg[0]), SrgbToLinear(bg[1]), SrgbToLinear(bg[2]), 1.0f };
@@ -921,17 +1143,31 @@ int main(int argc, char** argv)
                     {
                         // Gök cisimleri ve işaretler (▼; HUD panelinden kaçınır), gök haritası (M) en üstte.
                         ImDrawList* fg = ImGui::GetForegroundDrawList();
-                        DrawSceneMarkers(fg, ImVec2(0.0f, 0.0f), io.DisplaySize, scene, vp.frame, dpiScale, &hudBounds);
+                        const bool timelineShown = missionTimeline.Valid() && !skyMap.open;
+                        DrawSceneMarkers(fg, ImVec2(0.0f, 0.0f), io.DisplaySize, scene, vp.frame, dpiScale, &hudBounds,
+                            timelineShown ? MissionTimelineTop(ImVec2(0.0f, 0.0f), io.DisplaySize, dpiScale) : -1.0f);
+                        separationCallouts.Update(scene, dt, runtime.physics.GetDiagnostics().time);
+                        if (!skyMap.open)
+                            separationCallouts.Draw(fg, ImVec2(0.0f, 0.0f), io.DisplaySize, scene, vp.frame, dpiScale, fonts.light);
                         DrawSkyMap(fg, ImVec2(0.0f, 0.0f), io.DisplaySize, scene, skyMap, dpiScale);
                         DrawTimeWarpHud(fg, ImVec2(0.0f, 0.0f), io.DisplaySize, runtime.timeWarp, dpiScale);
                         if (DrawPauseButton(fg, ImVec2(0.0f, 0.0f), io.DisplaySize, simPaused, dpiScale)) simPaused = !simPaused;
+                        // Görev yayı (alt orta): aşamalar fizikten algılanır, T+ sahnenin efemeris saatinden.
+                        float bottomFree = -1.0f;
+                        if (missionTimeline.Valid() && !skyMap.open)
+                        {
+                            const double simTime = runtime.physics.GetDiagnostics().time;
+                            missionTimeline.Update(scene, simTime);
+                            bottomFree = DrawMissionTimeline(fg, ImVec2(0.0f, 0.0f), io.DisplaySize, missionTimeline,
+                                missionTimeline.Met(scene, simTime), timelineView, dt, dpiScale);
+                        }
                         if (levelDone.active)
                         {
                             const float left = std::max(0.0f, AutoPauseSeconds - levelDone.elapsed);
                             const bool next = DrawLevelDoneBanner(fg, ImVec2(0.0f, 0.0f), io.DisplaySize, levelDone.detail, levelDone.hasNext,
-                                levelDone.autoPaused ? -1.0f : left, dpiScale);
+                                levelDone.autoPaused ? -1.0f : left, dpiScale, bottomFree);
                             if (levelDone.hasNext && (next || (!io.WantTextInput && ImGui::IsKeyPressed(ImGuiKey_N, false))))
-                                startLevel(currentLevel + 1);
+                                continueLevel(currentLevel + 1);
                         }
                         if (!skyMap.open)
                             DrawPilotHud(fg, ImVec2(0.0f, 0.0f), io.DisplaySize, scene, vp.frame, runtime.pilot, runtime.physics.GetDiagnostics().time, dpiScale,
@@ -965,6 +1201,9 @@ int main(int argc, char** argv)
                     ui.Render();
                     if (captureDirective.grabAfterDraw && captureHud) capture.EndFrame(captureHost);   // göstergelerle birlikte
                     renderer.EndFrame();
+#if defined(_WIN32)
+                    window.Show(cl.capture.empty());   // ilk sunulan kareden sonra (sonrakilerde etkisiz)
+#endif
                 }
 
                 if (!restart) scripts.StopAll(&scene);

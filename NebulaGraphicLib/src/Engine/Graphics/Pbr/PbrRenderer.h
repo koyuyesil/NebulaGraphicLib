@@ -69,6 +69,7 @@ namespace Nebula::Pbr
         // LOD öbeğinin kademeli görüntüden hazırlanan renk dokusu (t6, sRGB; normal haritasıyla aynı UV) ve geomorph için
         // ebeveyninki (t7). Varsa taban renk dokusunun yerini alır.
         std::shared_ptr<Texture> chunkColor, parentChunkColor;
+        bool chunkNight = false;   // öbek renk dokusunun alfası gece ışıkları ayrıntısı (√L; gölgelendiricide Brovey birleştirmesi)
         bool distant = false;                        // ana izdüşümün uzak düzleminin tamamen ötesinde (yalnız uzak kesitlerde)
         float distance = 0.0f;                       // sınır küresi merkezinin görüş derinliği (−z_görüş; kesit seçimi)
         uint32_t firstIndex = 0;                     // alt mesh dizin aralığı; indexCount == 0: tamamı

@@ -90,6 +90,7 @@ namespace NebulaApp
         float exposureStep = 0.5f;
         bool hdr = false;
         bool hud = false;           // true: oyun arayüzü (göstergeler) de çekilir; kare arayüz çizildikten sonra alınır
+        double continueAt = -1.0;   // s (≥ 0): bu benzetim anında sonraki bölüme kesintisiz geçilir (SceneHandoff)
         std::vector<CaptureShot> shots;
 
         bool Load(const std::string& utf8Path, std::string* error);

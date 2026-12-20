@@ -1,0 +1,60 @@
+{
+ "name": "zaman_yayi",
+ "scene": "Scenes/ArtemisII/Kalkis.nscene",
+ "output": "captures/zaman_yayi",
+ "width": 1600,
+ "height": 900,
+ "toneMapper": "agx",
+ "sensor": "camera",
+ "hud": true,
+ "shots": [
+  {
+   "name": "t005",
+   "time": 5,
+   "settleFrames": 4,
+   "camera": {
+    "target": "Orion",
+    "yaw": 80,
+    "pitch": -8,
+    "distance": 180,
+    "fov": 45
+   }
+  },
+  {
+   "name": "t135",
+   "time": 135,
+   "settleFrames": 4,
+   "camera": {
+    "target": "Orion",
+    "yaw": 80,
+    "pitch": -8,
+    "distance": 180,
+    "fov": 45
+   }
+  },
+  {
+   "name": "t215",
+   "time": 215,
+   "settleFrames": 4,
+   "camera": {
+    "target": "Orion",
+    "yaw": 80,
+    "pitch": -8,
+    "distance": 180,
+    "fov": 45
+   }
+  },
+  {
+   "name": "t495",
+   "time": 495,
+   "settleFrames": 4,
+   "camera": {
+    "target": "Orion",
+    "yaw": 80,
+    "pitch": -8,
+    "distance": 180,
+    "fov": 45
+   }
+  }
+ ]
+}

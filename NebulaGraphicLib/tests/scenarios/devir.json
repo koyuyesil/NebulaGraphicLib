@@ -1,0 +1,48 @@
+{
+ "name": "devir",
+ "scene": "Scenes/ArtemisII/Kalkis.nscene",
+ "output": "captures/devir",
+ "width": 1600,
+ "height": 900,
+ "toneMapper": "agx",
+ "sensor": "camera",
+ "hud": true,
+ "shots": [
+  {
+   "name": "b_t510",
+   "time": 510,
+   "settleFrames": 4,
+   "camera": {
+    "target": "Orion",
+    "yaw": 140,
+    "pitch": 15,
+    "distance": 40,
+    "fov": 45
+   }
+  },
+  {
+   "name": "c_t1150",
+   "time": 1150,
+   "settleFrames": 4,
+   "camera": {
+    "target": "Orion",
+    "yaw": 140,
+    "pitch": 15,
+    "distance": 40,
+    "fov": 45
+   }
+  },
+  {
+   "name": "d_t1300",
+   "time": 1300,
+   "settleFrames": 4,
+   "camera": {
+    "target": "Orion",
+    "yaw": 140,
+    "pitch": 15,
+    "distance": 60,
+    "fov": 45
+   }
+  }
+ ]
+}

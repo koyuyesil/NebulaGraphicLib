@@ -51,6 +51,8 @@ namespace NebulaApp
 
     void GameMenu::Open(MenuScreen screen)
     {
+        // Ekranı açan tuş (ör. oyunda Esc → duraklatma) aynı karede "geri" sayılmaz: yoksa menü açılıp hemen kapanır.
+        m_openedFrame = ImGui::GetFrameCount();
         if (screen == m_screen) return;
         if (screen == MenuScreen::Settings || screen == MenuScreen::About)
             m_returnScreen = (m_screen == MenuScreen::Pause) ? MenuScreen::Pause : MenuScreen::Main;
@@ -64,6 +66,7 @@ namespace NebulaApp
 
     bool GameMenu::BackPressed()
     {
+        if (ImGui::GetFrameCount() == m_openedFrame) return false;
         const bool pressed = ImGui::IsKeyPressed(ImGuiKey_Escape, false) || ImGui::IsKeyPressed(ImGuiKey_GamepadFaceRight, false);
         if (pressed && m_context && m_context->audio) m_context->audio->PlayEffect("back");
         return pressed;

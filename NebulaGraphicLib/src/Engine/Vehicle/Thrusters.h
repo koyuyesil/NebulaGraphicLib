@@ -20,6 +20,9 @@ namespace Nebula
     {
         // Araç adına bağlı RCS (grup 0) iticilerinin düzeylerini komuttan seçer.
         void Select(Scene& scene, const std::string& vehicle, const double translate[3], const double rotate[3]);
+        // Ayrılan katın ayırma motorlarının alevleri: itici varlığı katın adına bağlı, bu grupta; kat serbest uçuşta ve
+        // ayırma motoru yanarken (FreeStageState::burnLeft > 0) tam düzey (VehicleController::EndFrame).
+        constexpr int SeparationMotorGroup = 4;
         // Bir gruptaki bütün iticilerin düzeyi (ör. grup 1 ana motor = gaz kolu).
         void SetGroupLevel(Scene& scene, const std::string& vehicle, int group, float level);
         // İtici bileşeninden eyleyici (konum kütle merkezine göre; itki thrust, 0 ise defaultForce).

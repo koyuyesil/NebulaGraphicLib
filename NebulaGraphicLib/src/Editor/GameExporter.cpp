@@ -107,19 +107,20 @@ namespace NebulaApp
             if (ModelLibrary::IsModelMesh(e.meshRenderer->mesh)) add(ModelLibrary::PathOf(e.meshRenderer->mesh));
             const Nebula::SurfaceMaterial& m = e.meshRenderer->material;
             for (const std::string* map : { &m.baseColorMap, &m.metallicRoughnessMap, &m.normalMap, &m.occlusionMap, &m.emissiveMap }) add(*map);
-            if (!m.imagery.empty())
+            for (const std::string* folder : { &m.imagery, &m.nightImagery })
+            if (!folder->empty())
             {
                 // Kademeli görüntü klasörü: bütün paftalar. Göreli yol proje köküne göredir; kök, sahne dosyasının üst
                 // klasörlerinden klasörü içeren ilki sayılır.
                 std::error_code ec;
                 for (fs::path root = fs::u8path(scenePath).parent_path(); !root.empty(); root = root.parent_path())
                 {
-                    const fs::path dir = root / fs::u8path(m.imagery);
+                    const fs::path dir = root / fs::u8path(*folder);
                     if (fs::is_directory(dir, ec))
                     {
                         for (const fs::directory_entry& f : fs::recursive_directory_iterator(dir, ec))
                             if (f.is_regular_file(ec))
-                                add((fs::u8path(m.imagery) / f.path().lexically_relative(dir)).generic_u8string());
+                                add((fs::u8path(*folder) / f.path().lexically_relative(dir)).generic_u8string());
                         break;
                     }
                     if (root == root.parent_path()) break;

@@ -1,0 +1,52 @@
+{
+ "name": "gece",
+ "scene": "Scenes/ArtemisII/Kalkis.nscene",
+ "output": "captures/gece",
+ "width": 1600,
+ "height": 900,
+ "toneMapper": "agx",
+ "sensor": "camera",
+ "hud": false,
+ "shots": [
+  {
+   "name": "a_400km",
+   "time": 10000.0,
+   "lead": 0,
+   "settleFrames": 60,
+   "site": {
+    "latitude": 28.6,
+    "longitude": -80.6,
+    "height": 400000,
+    "label": "KSC",
+    "utc": "2026-04-02T01:21:40Z"
+   },
+   "look": {
+    "azimuth": 0,
+    "altitude": -60
+   },
+   "camera": {
+    "fov": 60
+   }
+  },
+  {
+   "name": "b_2000km",
+   "time": 10001.0,
+   "lead": 0,
+   "settleFrames": 60,
+   "site": {
+    "latitude": 28.6,
+    "longitude": -80.6,
+    "height": 2000000,
+    "label": "KSC",
+    "utc": "2026-04-02T01:21:41Z"
+   },
+   "look": {
+    "azimuth": 0,
+    "altitude": -70
+   },
+   "camera": {
+    "fov": 60
+   }
+  }
+ ]
+}

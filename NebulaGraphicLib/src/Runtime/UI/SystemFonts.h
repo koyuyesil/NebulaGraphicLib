@@ -13,6 +13,7 @@ namespace NebulaApp
         bool iconFont = false;     // ikon glifleri yüklendi
         ImFont* mono = nullptr;    // eş aralıklı (yoksa null)
         ImFont* title = nullptr;   // büyük başlık (menü), yoksa null
+        ImFont* light = nullptr;   // ince yazı (Segoe UI Semilight; ayrılma yazıları), yoksa null
     };
 
     // ImGuiLayer::Initialize'dan sonra, ilk kareden önce çağrılır.
