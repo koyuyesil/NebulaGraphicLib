@@ -1,0 +1,34 @@
+{
+ "name": "hedef_soyuz",
+ "scene": "Scenes/ArtemisII/Yorunge.nscene",
+ "output": "captures/hedef_soyuz",
+ "width": 1600,
+ "height": 900,
+ "hud": true,
+ "shots": [
+  {
+   "name": "a_soyuz_yakin",
+   "time": 20,
+   "lead": 0.5,
+   "camera": {
+    "yaw": 30,
+    "pitch": 40,
+    "distance": 40,
+    "fov": 50,
+    "target": "PITIPITIPIW PIW PIW"
+   }
+  },
+  {
+   "name": "b_soyuz_uzak",
+   "time": 21,
+   "lead": 0.5,
+   "camera": {
+    "yaw": 30,
+    "pitch": 40,
+    "distance": 25000000.0,
+    "fov": 50,
+    "target": "PITIPITIPIW PIW PIW"
+   }
+  }
+ ]
+}

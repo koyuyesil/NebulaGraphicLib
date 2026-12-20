@@ -118,7 +118,17 @@ namespace Nebula
             const double v2 = out.v[0] * out.v[0] + out.v[1] * out.v[1] + out.v[2] * out.v[2];
             const bool bound = rn > 0.0 && 0.5 * v2 - out.gm / rn < 0.0;
             out.maxRadius = bound ? 0.0 : (s.soi > 0.0 && std::isfinite(s.soi) ? s.soi : 0.0);
-            out.tunnel = true;
+            // Tünel yalnız cismi kesmeyen yörüngede: yerberi r_p = h²/μ / (1 + e) > ortalama yarıçap (Curtis §2.5). Kalkışta
+            // oskülatör yörünge gezegenin içinden geçer (balistik); onun tüneli uçuş yolu göstermez.
+            const double h[3] = { out.r[1] * out.v[2] - out.r[2] * out.v[1], out.r[2] * out.v[0] - out.r[0] * out.v[2],
+                out.r[0] * out.v[1] - out.r[1] * out.v[0] };
+            const double h2 = h[0] * h[0] + h[1] * h[1] + h[2] * h[2];
+            const double rv = out.r[0] * out.v[0] + out.r[1] * out.v[1] + out.r[2] * out.v[2];
+            double ev[3];
+            for (int k = 0; k < 3; ++k) ev[k] = ((v2 - out.gm / rn) * out.r[k] - rv * out.v[k]) / out.gm;
+            const double e = std::sqrt(ev[0] * ev[0] + ev[1] * ev[1] + ev[2] * ev[2]);
+            const double periapsis = h2 / out.gm / (1.0 + e);
+            out.tunnel = rn > 0.0 && periapsis > s.radius;
             out.valid = true;
             return true;
         }

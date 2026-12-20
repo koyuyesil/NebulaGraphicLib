@@ -35,7 +35,7 @@ namespace Nebula
             double r[3] = { 0, 0, 0 }, v[3] = { 0, 0, 0 };   // ana cisme göre, sahne eksenlerinde (v eylemsiz hız)
             Math::DVec3 primaryPosition;         // ana cismin sahnedeki (dünya) konumu
             double maxRadius = 0.0;                  // 0: kesilmez (elips tam kapalı); açık kolda etki alanı
-            bool tunnel = false;                     // bu tür yakında tünel gösterir
+            bool tunnel = false;                     // yakında tünel gösterilir (uydu/araç; yerberi cismin dışında)
         };
         // jd anında (sahne bu andayken). Gök çerçevesi ya da merkez yoksa, ya da tür yörüngesizse (yıldız) false.
         bool Compute(const Scene& scene, const Entity& target, double jd, Orbit& out);

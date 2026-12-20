@@ -1,0 +1,39 @@
+{
+ "scene": "Scenes/ArtemisII/Kalkis.nscene",
+ "width": 1600,
+ "height": 900,
+ "hud": false,
+ "name": "duman_simdiki",
+ "output": "captures/duman_simdiki",
+ "shots": [
+  {
+   "name": "a_t8",
+   "time": 8.0,
+   "lead": 2.0,
+   "camera": {
+    "yaw": 35,
+    "pitch": 4,
+    "distance": 450,
+    "fov": 50,
+    "target": "Çekirdek kat"
+   }
+  },
+  {
+   "name": "b_t25",
+   "time": 25.0,
+   "lead": 2.0,
+   "camera": {
+    "yaw": 35,
+    "pitch": 4,
+    "distance": 700,
+    "fov": 50,
+    "target": "Çekirdek kat"
+   }
+  },
+  {
+   "name": "c_t45",
+   "time": 45.0,
+   "lead": 2.0
+  }
+ ]
+}

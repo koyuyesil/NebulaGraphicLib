@@ -90,6 +90,11 @@ namespace NebulaApp
         float exposureStep = 0.5f;
         bool hdr = false;
         bool hud = false;           // true: oyun arayüzü (göstergeler) de çekilir; kare arayüz çizildikten sonra alınır
+        // Oyuncu ayarlarının yerine (ayar dosyasına yazılmaz): "exposureEv" pozlama dengelemesi (EV), "bloom" açık/kapalı,
+        // "glare" göz parlaması. Verilmezse oyuncu ayarı.
+        bool hasExposureEv = false;
+        double exposureEv = 0.0;
+        int bloom = -1, glare = -1;
         double continueAt = -1.0;   // s (≥ 0): bu benzetim anında sonraki bölüme kesintisiz geçilir (SceneHandoff)
         std::vector<CaptureShot> shots;
 

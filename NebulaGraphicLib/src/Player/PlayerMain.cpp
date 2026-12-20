@@ -727,6 +727,7 @@ int main(int argc, char** argv)
 
                 // ---- Yakalama senaryosu (--capture) ----
                 Nebula::EntityId captureTarget = Nebula::InvalidEntity;
+                double frameMsAverage = 0.0;   // kare süresi, üstel ortalama (α = 0,1; yakalama kaydına "frameMs")
                 bool captureObserverSet = false;
                 DVec3 captureObserver{ 0, 0, 0 };
                 std::string captureNote;
@@ -869,6 +870,7 @@ int main(int argc, char** argv)
                             t.Set("vehicle", obs);
                             t.Set("particles", static_cast<double>(scene.particles.Items().size()));
                             t.Set("particleCapacity", static_cast<double>(scene.particles.capacity));
+                            t.Set("frameMs", frameMsAverage);
                         }
                     return true;
                 };
@@ -900,8 +902,10 @@ int main(int argc, char** argv)
                     }
 #endif
                     const auto now = std::chrono::steady_clock::now();
-                    const float dt = std::min(std::chrono::duration<float>(now - lastFrame).count(), 0.1f);
+                    const float frameSeconds = std::chrono::duration<float>(now - lastFrame).count();
+                    const float dt = std::min(frameSeconds, 0.1f);
                     lastFrame = now;
+                    frameMsAverage = frameMsAverage <= 0.0 ? frameSeconds * 1000.0 : 0.9 * frameMsAverage + 0.1 * frameSeconds * 1000.0;
                     const float time = std::chrono::duration<float>(now - startTime).count();
                     fpsTimer += dt;
                     ++fpsFrames;
@@ -1075,9 +1079,12 @@ int main(int argc, char** argv)
                     postSettings.bloomStrength = postSettings.sensor == Nebula::SensorModel::Eye ? 0.05f : 0.012f;   // kamera: iyi merceğin örtü parlaması ~%1
                     // Göz parlaması (gözün nokta yayılım işlevi): yalnız göz algılayıcısında; göz içi saçılımın Gauss yaklaşığı
                     // (bloom) kapanır. Kamerada merceğin saçılımı bloom'dur.
-                    postSettings.glare = settings.glare && postSettings.sensor == Nebula::SensorModel::Eye;
+                    const bool glareSetting = captureScenario.glare >= 0 && !cl.capture.empty() ? captureScenario.glare == 1 : settings.glare;
+                    if (captureScenario.bloom >= 0 && !cl.capture.empty()) postSettings.bloomEnabled = captureScenario.bloom == 1;
+                    postSettings.glare = glareSetting && postSettings.sensor == Nebula::SensorModel::Eye;
                     if (postSettings.glare) postSettings.bloomEnabled = false;
-                    postSettings.exposure = settings.exposure;
+                    postSettings.exposure = captureScenario.hasExposureEv && !cl.capture.empty() ? float(std::exp2(captureScenario.exposureEv))
+                                                                                                : settings.exposure;
                     postSettings.autoExposure = scene.environment.autoExposure;
                     postSettings.exposureKey = scene.environment.exposureKey; postSettings.exposureCenterWeighted = scene.environment.exposureCenterWeighted; postSettings.exposureCenterSigma = scene.environment.exposureCenterSigma; postSettings.exposureLowPercent = scene.environment.exposureLowPercent; postSettings.exposureHighPercent = scene.environment.exposureHighPercent;
                     postSettings.deltaTime = capture.Active() ? captureDirective.exposureDt : dt;

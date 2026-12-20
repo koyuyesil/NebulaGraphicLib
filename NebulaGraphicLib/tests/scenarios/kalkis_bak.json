@@ -1,0 +1,30 @@
+{
+ "name": "kalkis_bak",
+ "scene": "Scenes/ArtemisII/Kalkis.nscene",
+ "output": "captures/kalkis_bak",
+ "width": 1600,
+ "height": 900,
+ "hud": true,
+ "shots": [
+  {
+   "name": "a_t3",
+   "time": 3.0,
+   "lead": 2.0
+  },
+  {
+   "name": "b_t12",
+   "time": 12.0,
+   "lead": 2.0
+  },
+  {
+   "name": "c_t30",
+   "time": 30.0,
+   "lead": 2.0
+  },
+  {
+   "name": "d_t60",
+   "time": 60.0,
+   "lead": 2.0
+  }
+ ]
+}

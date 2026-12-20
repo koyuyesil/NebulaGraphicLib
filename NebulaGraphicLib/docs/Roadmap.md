@@ -370,6 +370,11 @@ sonra menü o chapter'ın sahnesini (yer ve tarih) gösterir.
 ---
 
 ## Bekleyen / sonraki işler
+- **Hata: göz parlaması çok yavaş (2026-12-20).** "İnsan gözü" algılayıcısında göz parlaması (Spencer ve ark. 1995) her
+  1/4 çözünürlük pikseli için bütün fazla ışık texellerini doğrudan topluyor (O(N·M)). Kalkışta gökyüzü beyaz noktanın
+  üstünde kaldığından bütün döşemeler dolu: 1600×900'de kare ~410 ms (Kamera algılayıcısında 28 ms). Çözüm: evrişim FFT
+  ile (Spencer ve ark. 1995 §4'teki yöntem; teğet düzlemde kayma değişmez çekirdek, geniş açıda küçük yaklaşıklık: önce
+  kullanıcıya sorulur). O zamana dek öneri: Kamera algılayıcısı ya da göz parlaması kapalı.
 - Gerçek ses (miniaudio) ve 3B konumsal `AudioSource`.
 - game.json giriş eşlemesi.
 - Render performansı: sıralama anahtarı, instancing, GPU zaman damgaları.
