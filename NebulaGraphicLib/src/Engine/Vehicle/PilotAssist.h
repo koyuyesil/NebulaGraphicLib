@@ -76,6 +76,12 @@ namespace Nebula
         EntityId bodyEntity = InvalidEntity;
         double bodyCenter[3] = { 0, 0, 0 }; // cismin sahnedeki merkezi (ufuk çizgisi, irtifa)
         double bodyRadius = 0.0;             // m: ortalama yarıçap
+        // Koni geometrisi (Curtis §2.5–3.4, sahne eksenlerinde, cisim merkezine göre): μ, yarı büyük eksen (açık yörüngede < 0),
+        // apsis yarıçapları, yerberi yönü (eksantrisite vektörü; dairede konum yönü), yörünge normali (ĥ) ve apsislere kalan
+        // süre (Kepler denklemi; açık yörüngede yeröte HUGE_VAL, geçilmiş yerberi HUGE_VAL).
+        double gm = 0.0, semiMajorAxis = 0.0, periapsisRadius = 0.0, apoapsisRadius = 0.0;
+        double periapsisDir[3] = { 1, 0, 0 }, normal[3] = { 0, 1, 0 };
+        double timeToPeriapsis = 0.0, timeToApoapsis = 0.0, period = 0.0;
     };
 
     // Hedefe göre buluşma geometrisi (araç ve hedef aynı baskın çekicinin etrafındaysa): LVLH durumu, yörünge karşılaştırması.
@@ -217,6 +223,8 @@ namespace Nebula
         bool CoastSunTail(const Scene& scene) const;
         // Göstergede yazılan kip (Coast etkin değilse Hold).
         AttitudeMode DisplayMode(const Scene& scene) const;
+        // Tutulan yönelime göre hata dönme vektörü (gövde eksenlerinde, rad): φ = log(Rᵀ R_ref). Tutulan yönelim yoksa false.
+        bool AttitudeError(const double bodyToWorld[9], double phi[3]) const;
 
         // Her kare (fizikten sonra): göreli durum, yörünge özeti, plan güdümü.
         void Update(const Scene& scene, double time);

@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstdio>
 #include <map>
+#include <cstring>
 #include <string>
 #include <vector>
 
@@ -261,6 +262,7 @@ namespace NebulaApp
             const double pxPer = (0.5 * h - 10.0 * dpi) / span;
             list->PushClipRect(a, b, true);
             const double first = std::floor((value - span) / step) * step;
+            const bool kilo = std::strstr(unitFmt, "km") != nullptr;   // yalnız "km" biçiminde ≥ 10 000 m kilometreye çevrilir
             for (double t = first; t <= value + span; t += step)
             {
                 const float y = cy - float((t - value) * pxPer);
@@ -273,14 +275,14 @@ namespace NebulaApp
                     list->AddLine(ImVec2(x0, ym), ImVec2(x0 + dir * 4.0f * dpi, ym), Fade(AccentDim, 0.6f), 1.0f);
                 }
                 char lb[32];
-                std::snprintf(lb, sizeof lb, unitFmt, std::fabs(t) >= 10000.0 ? t / 1000.0 : t);
+                std::snprintf(lb, sizeof lb, unitFmt, kilo && std::fabs(t) >= 10000.0 ? t / 1000.0 : t);
                 const ImVec2 ts = TextSize(lb, 0.8f);
                 SmallText(list, ImVec2(rightSide ? x0 + 13.0f * dpi : x0 - 13.0f * dpi - ts.x, y - 0.5f * ts.y), Muted, lb);
             }
             list->PopClipRect();
             // değer penceresi
             char vb[40];
-            std::snprintf(vb, sizeof vb, unitFmt, std::fabs(value) >= 10000.0 ? value / 1000.0 : value);
+            std::snprintf(vb, sizeof vb, unitFmt, std::strstr(unitFmt, "km") && std::fabs(value) >= 10000.0 ? value / 1000.0 : value);
             const ImVec2 vs = TextSize(vb, 1.05f);
             const ImVec2 wa(a.x + 3.0f * dpi, cy - 0.5f * vs.y - 3.0f * dpi), wb(b.x - 3.0f * dpi, cy + 0.5f * vs.y + 3.0f * dpi);
             list->AddRectFilled(wa, wb, IM_COL32(0, 0, 0, 220), 3.0f * dpi);
@@ -678,6 +680,40 @@ namespace NebulaApp
                 ImVec2 p;
                 if (pr.Direction(rv.velocityToGain, p)) Symbol(list, p, 9, GuidanceC, 8.0f * dpi, dpi);
             }
+            // Yerberi ve yeröte işaretleri (aracın yörüngesi çizgi olarak çizilmez; Orbital/OrbitSelection): eşkenar dörtgen,
+            // irtifa ve kalan süre. Cismin arkasında kalan işaret soluk (gözden noktaya doğru parçası küreyi keser).
+            if (orbit.gm > 0.0)
+            {
+                const double eye[3] = { frame.origin.x, frame.origin.y, frame.origin.z };
+                auto apsis = [&](double radius, double sign, const char* name, double altitude, double toGo) {
+                    if (!std::isfinite(radius) || radius <= 0.0) return;
+                    double w[3];
+                    for (int k = 0; k < 3; ++k) w[k] = orbit.bodyCenter[k] + sign * radius * orbit.periapsisDir[k];
+                    ImVec2 sp;
+                    if (!pr.Point(Geometry::DVec3{ w[0], w[1], w[2] }, sp)) return;
+                    // Gizlenme: göz E, nokta P, merkez C, yarıçap R; |E + t(P − E) − C| = R, 0 < t < 1 kökü varsa arkada.
+                    double d[3], m[3];
+                    for (int k = 0; k < 3; ++k) { d[k] = w[k] - eye[k]; m[k] = eye[k] - orbit.bodyCenter[k]; }
+                    const double A = Dot(d, d), Bq = 2.0 * Dot(m, d), Cq = Dot(m, m) - orbit.bodyRadius * orbit.bodyRadius;
+                    const double disc = Bq * Bq - 4.0 * A * Cq;
+                    bool hidden = false;
+                    if (disc > 0.0 && A > 0.0)
+                    {
+                        const double t0 = (-Bq - std::sqrt(disc)) / (2.0 * A);
+                        hidden = t0 > 0.0 && t0 < 1.0;
+                    }
+                    const ImU32 col = hidden ? Fade(Prograde, 0.35f) : Prograde;
+                    const float k = 6.0f * dpi;
+                    const ImVec2 q[4] = { ImVec2(sp.x, sp.y - k), ImVec2(sp.x + k, sp.y), ImVec2(sp.x, sp.y + k), ImVec2(sp.x - k, sp.y) };
+                    list->AddQuad(q[0], q[1], q[2], q[3], IM_COL32(0, 0, 0, 160), 4.0f * dpi);
+                    list->AddQuad(q[0], q[1], q[2], q[3], col, 1.8f * dpi);
+                    std::string label = std::string(name) + " " + Distance(altitude);
+                    if (std::isfinite(toGo)) label += "  T−" + Clock(toGo);
+                    SmallText(list, ImVec2(sp.x + k + 4.0f * dpi, sp.y - 7.0f * dpi), col, label.c_str());
+                };
+                apsis(orbit.periapsisRadius, 1.0, "Pe", orbit.periapsisAltitude, orbit.timeToPeriapsis);
+                if (orbit.eccentricity > 1e-4) apsis(orbit.apoapsisRadius, -1.0, "Ap", orbit.apoapsisAltitude, orbit.timeToApoapsis);
+            }
         }
 
         // ================= Göstergeler: ekranın sol ve sağ kenar sütunları (HudDock) =================
@@ -689,19 +725,39 @@ namespace NebulaApp
         const Nebula::RendezvousSettings& cfg = pilot.RendezvousConfig();
 
         // ---- Ufuk: seyir küresi, yönelim açıları, irtifa ve dikey hız bantları, dönme hızı ----
+        // ---- PFD (birincil uçuş ekranı): Orion PFD düzeni (AIAA 2010-8062 Şekil 2, Tablo 1; NTRS 20110013203): ortada ADI
+        // küresi; dönme hızları ve yönelim hataları kürenin üstünde (yatış), sağında (yunuslama) ve altında (sapma) dereceli
+        // çubuklarda; hata iğnesi macenta (komut), hız çubuğu yeşil; solda hız, sağda irtifa bandı ve irtifa hızı; üstte
+        // AUTO/MANUAL ve güdüm kipi. Gövde eksenleri: burun +Y (yatış Y, yunuslama X, sapma Z).
         auto gaugeAttitude = [&](HudSide side) {
             const float W = dock.Width();
-            const float tw = 68.0f * dpi, tg = 8.0f * dpi;
+            const float tw = 66.0f * dpi, tg = 22.0f * dpi;
             const float R = std::clamp(std::min(0.085f * size.y, 0.5f * (W - 2.0f * pad) - tw - tg), 40.0f * dpi, 84.0f * dpi);
-            const float textH = 74.0f * dpi, rowH = 15.0f * dpi;
-            // Kipin açıklaması (ne yapar, neye göre tutar) dönme hızı çubuklarının altında.
+            const float textH = 84.0f * dpi, rowH = 15.0f * dpi;
             const Nebula::AttitudeMode shown = pilot.DisplayMode(scene);
             const std::vector<std::string> about = WrapText(AttitudeModeDescription(shown), 0.85f, W - 2.0f * pad);
-            const float h = textH + 2.0f * R + 12.0f * dpi + 3.0f * rowH + 8.0f * dpi + float(about.size()) * 14.0f * dpi + (about.empty() ? 0.0f : 6.0f * dpi);
+            const float h = textH + 2.0f * R + 34.0f * dpi + 2.0f * rowH + 8.0f * dpi + float(about.size()) * 14.0f * dpi + (about.empty() ? 0.0f : 6.0f * dpi);
             ImVec2 a; float w;
             if (!dock.Take(side, h, a, w)) return;
-            Panel(list, a, ImVec2(a.x + w, a.y + h), dpi, "UFUK");
+            Panel(list, a, ImVec2(a.x + w, a.y + h), dpi, "PFD · BİRİNCİL UÇUŞ");
             const float cx = a.x + 0.5f * w;
+            const Nebula::Entity* craft = scene.Find(pilot.vehicle);
+            const Nebula::VehicleComponent* vc = craft && craft->vehicle ? &*craft->vehicle : nullptr;
+            // Üst sıra: AUTO/MANUAL kutusu, güdüm kipi, bayraklar
+            {
+                const bool manual = shown == Nebula::AttitudeMode::Manual || (vc && vc->command.HasRotate());
+                const char* am = manual ? "MANUAL" : "AUTO";
+                const ImVec2 ts = TextSize(am, 0.85f);
+                const ImVec2 b0(a.x + pad, a.y + 19.0f * dpi), b1(b0.x + ts.x + 10.0f * dpi, b0.y + ts.y + 4.0f * dpi);
+                const ImU32 col = manual ? Warn : Good;
+                list->AddRect(b0, b1, col, 3.0f * dpi, 0, 1.2f * dpi);
+                SmallText(list, ImVec2(b0.x + 5.0f * dpi, b0.y + 2.0f * dpi), col, am);
+                char b[160];
+                const bool fine = vc && vc->fineControl;
+                const bool docked = vc && vc->matedTo != Nebula::InvalidEntity;
+                std::snprintf(b, sizeof b, "%s%s%s", AttitudeModeName(shown), fine ? " · hassas (Caps)" : "", docked ? " · KENETLİ (G)" : "");
+                SmallText(list, ImVec2(b1.x + 8.0f * dpi, b0.y + 2.0f * dpi), Accent, b);
+            }
             Navball nb{ ImVec2(cx, a.y + textH + R), R, {} };
             std::copy(B, B + 9, nb.B);
             DrawNavball(list, nb, up, north, dpi);
@@ -729,57 +785,102 @@ namespace NebulaApp
                 if (pilot.Plan().phase == PlanPhase::Transfer && Len(pilot.Plan().dv) > 1e-2) mark(pilot.Plan().dv, 2, ManeuverC);
                 if (Len(rv.velocityToGain) > 0.0) mark(rv.velocityToGain, 9, GuidanceC);
             }
-            // Yön, yunuslama, yatış ve yönelim kipi
+            // Yön, yunuslama, yatış (yerel ufka göre)
             {
                 const double nose[3] = { B[1], B[4], B[7] }, top[3] = { -B[2], -B[5], -B[8] }, right[3] = { B[0], B[3], B[6] };
                 double east[3];
                 Cross(north, up, east);
                 const double pitch = std::asin(std::clamp(Dot(nose, up), -1.0, 1.0)) * 180.0 / Pi;
-                // yön: burun ufukta değilse tepe ekseninin (ileri bakış) izdüşümü
                 const double* hd = std::fabs(pitch) > 80.0 ? top : nose;
                 double heading = std::atan2(Dot(hd, east), Dot(hd, north)) * 180.0 / Pi;
                 if (heading < 0.0) heading += 360.0;
                 const double roll = std::atan2(-Dot(right, up), Dot(std::fabs(pitch) > 80.0 ? nose : top, up)) * 180.0 / Pi;
                 char b[160];
-                const Nebula::Entity* craft = scene.Find(pilot.vehicle);
-                const bool fine = craft && craft->vehicle && craft->vehicle->fineControl;
-                const bool docked = craft && craft->vehicle && craft->vehicle->matedTo != Nebula::InvalidEntity;
-                std::snprintf(b, sizeof b, "%s%s%s", AttitudeModeName(shown), fine ? " · hassas (Caps)" : "", docked ? " · KENETLİ (G)" : "");
-                const ImVec2 ms = TextSize(b, 0.85f);
-                SmallText(list, ImVec2(cx - 0.5f * std::min(ms.x, w - 2.0f * pad), a.y + 20.0f * dpi), Accent, b);
                 std::snprintf(b, sizeof b, "YÖN %03.0f°  YUNUS %+05.1f°  YATIŞ %+05.1f°", heading, pitch, roll);
                 const ImVec2 ts = TextSize(b, 0.9f);
-                BigText(list, ImVec2(cx - 0.5f * ts.x, a.y + 36.0f * dpi), Text, b, 0.9f);
+                BigText(list, ImVec2(cx - 0.5f * ts.x, a.y + 40.0f * dpi), Text, b, 0.9f);
             }
-            // Bantlar: solda irtifa, sağda dikey hız
+            // Dönme hızı ve yönelim hatası çubukları. Hız ölçeği ±2 × en büyük manevra hızı (Orion ±1°/s), hata ölçeği ±15°
+            // (Orion yatış hata iğnesi aralığı, NTRS 20110013203); ölü bant sarı çentiklerle.
+            double phi[3] = { 0, 0, 0 };
+            const bool hasErr = pilot.AttitudeError(B, phi);
+            const double rateScale = std::max(0.5, (vc ? 2.0 * vc->spec.maxRate : 0.2) * 180.0 / Pi);
+            constexpr double ErrScale = 15.0;
+            auto rateBar = [&](ImVec2 c, float len, bool horizontal, int axis, const char* label) {
+                const float th = 8.0f * dpi;
+                const ImVec2 p0 = horizontal ? ImVec2(c.x - 0.5f * len, c.y - 0.5f * th) : ImVec2(c.x - 0.5f * th, c.y - 0.5f * len);
+                const ImVec2 p1 = horizontal ? ImVec2(c.x + 0.5f * len, c.y + 0.5f * th) : ImVec2(c.x + 0.5f * th, c.y + 0.5f * len);
+                list->AddRectFilled(p0, p1, IM_COL32(0, 0, 0, 170), 2.0f);
+                list->AddRect(p0, p1, AccentDim, 2.0f);
+                auto at = [&](double f) {   // f ∈ [−1, 1] → ekran (yatayda sağ +, dikeyde yukarı +)
+                    const float t = float(std::clamp(f, -1.0, 1.0)) * 0.5f * len;
+                    return horizontal ? ImVec2(c.x + t, c.y) : ImVec2(c.x, c.y - t);
+                };
+                for (int i = -2; i <= 2; ++i)
+                {
+                    const ImVec2 q = at(0.5 * i);
+                    const float tl = (i == 0 ? 1.0f : 0.5f) * th;
+                    if (horizontal) list->AddLine(ImVec2(q.x, c.y - 0.5f * th - (i == 0 ? 2.0f : 0.0f)), ImVec2(q.x, c.y - 0.5f * th + tl), Text, 1.0f);
+                    else list->AddLine(ImVec2(c.x - 0.5f * th - (i == 0 ? 2.0f : 0.0f), q.y), ImVec2(c.x - 0.5f * th + tl, q.y), Text, 1.0f);
+                }
+                const double degs = omega[axis] * 180.0 / Pi;
+                const ImVec2 z = at(0.0), r = at(degs / rateScale);
+                const ImU32 rc = std::fabs(degs) < 0.05 * rateScale ? Good : (std::fabs(degs) < 0.6 * rateScale ? Warn : Bad);
+                if (horizontal) list->AddRectFilled(ImVec2(std::min(z.x, r.x), c.y - 2.0f * dpi), ImVec2(std::max(z.x, r.x), c.y + 2.0f * dpi), rc);
+                else list->AddRectFilled(ImVec2(c.x - 2.0f * dpi, std::min(z.y, r.y)), ImVec2(c.x + 2.0f * dpi, std::max(z.y, r.y)), rc);
+                if (vc && vc->spec.holdDeadband[axis] > 0.0)
+                    for (int sgn = -1; sgn <= 1; sgn += 2)
+                    {
+                        const ImVec2 q = at(sgn * vc->spec.holdDeadband[axis] * 180.0 / Pi / ErrScale);
+                        if (horizontal) list->AddLine(ImVec2(q.x, c.y + 0.5f * th), ImVec2(q.x, c.y + 0.5f * th + 4.0f * dpi), Warn, 1.5f * dpi);
+                        else list->AddLine(ImVec2(c.x + 0.5f * th, q.y), ImVec2(c.x + 0.5f * th + 4.0f * dpi, q.y), Warn, 1.5f * dpi);
+                    }
+                if (hasErr)
+                {
+                    // Macenta hata iğnesi (sinek-yönü: hatayı gidermek için dönülecek yön), ölçek dışında uçta.
+                    const ImVec2 q = at(phi[axis] * 180.0 / Pi / ErrScale);
+                    const ImU32 mag = IM_COL32(255, 80, 230, 250);
+                    const float k = 5.0f * dpi;
+                    if (horizontal) list->AddTriangleFilled(ImVec2(q.x, c.y + 0.5f * th), ImVec2(q.x - k, c.y + 0.5f * th + 1.6f * k), ImVec2(q.x + k, c.y + 0.5f * th + 1.6f * k), mag);
+                    else list->AddTriangleFilled(ImVec2(c.x + 0.5f * th, q.y), ImVec2(c.x + 0.5f * th + 1.6f * k, q.y - k), ImVec2(c.x + 0.5f * th + 1.6f * k, q.y + k), mag);
+                }
+                const ImVec2 ls = TextSize(label, 0.75f);
+                if (horizontal) BigText(list, ImVec2(c.x - 0.5f * len - ls.x - 4.0f * dpi, c.y - 0.5f * ls.y), Muted, label, 0.75f);
+                else BigText(list, ImVec2(c.x - 0.5f * ls.x, c.y - 0.5f * len - ls.y - 2.0f * dpi), Muted, label, 0.75f);
+            };
+            rateBar(ImVec2(cx, nb.center.y - R - 12.0f * dpi), 1.6f * R, true, 1, "YAT");
+            rateBar(ImVec2(cx + R + 11.0f * dpi, nb.center.y), 1.6f * R, false, 0, "YUN");
+            rateBar(ImVec2(cx, nb.center.y + R + 12.0f * dpi), 1.6f * R, true, 2, "SAP");
+            // Bantlar: solda hız (yörünge hızı, yüzey çerçevesinde yüzey hızı), sağda irtifa; irtifa hızı bandın altında.
+            const double vertical = Dot(vOrb, up);
             {
                 const float th = 2.0f * R;
-                const double vertical = Dot(vOrb, up);
+                const double speed = orbit.surfaceFrame ? orbit.surfaceSpeed : orbit.orbitalSpeed;
                 Tape(list, ImVec2(cx - R - tg - tw, nb.center.y - 0.5f * th), ImVec2(cx - R - tg, nb.center.y + 0.5f * th),
-                    orbit.altitude, "İRTİFA", orbit.altitude >= 10000.0 ? "%.1f km" : "%.0f m", dpi, false);
+                    speed, orbit.surfaceFrame ? "HIZ m/s (yüzey)" : "HIZ m/s", "%.0f", dpi, false);
                 Tape(list, ImVec2(cx + R + tg, nb.center.y - 0.5f * th), ImVec2(cx + R + tg + tw, nb.center.y + 0.5f * th),
-                    vertical, "DİKEY HIZ", "%+.1f", dpi, true);
+                    orbit.altitude, "İRTİFA", orbit.altitude >= 10000.0 ? "%.1f km" : "%.0f m", dpi, true);
             }
-            // Dönme hızı çubukları (jiroskop): gövde x yunuslama, y sapma, z yatış; ±10°/s
+            // Sayısal satırlar: gövde dönme hızları, irtifa hızı, eksenel ivme (Orion: 10 g sarı, 12 g kırmızı sınır)
             {
-                const char* names[3] = { "yunuslama", "sapma", "yatış" };
-                const float labelW = 118.0f * dpi, bh = 7.0f * dpi;
-                const float x0 = a.x + pad + labelW, x1 = a.x + w - pad, mid = 0.5f * (x0 + x1), bw = x1 - x0;
-                float y = nb.center.y + R + 12.0f * dpi;
-                for (int k = 0; k < 3; ++k)
+                float y = nb.center.y + R + 26.0f * dpi;
+                char b[200];
+                std::snprintf(b, sizeof b, "ω  yatış %+.3f   yunus %+.3f   sapma %+.3f °/s", omega[1] * 180.0 / Pi, omega[0] * 180.0 / Pi, omega[2] * 180.0 / Pi);
+                SmallText(list, ImVec2(a.x + pad, y), Muted, b);
+                y += rowH;
+                double g = 0.0;
+                if (vc && craft->rigidBody && craft->rigidBody->mass > 0.0)
+                    g = std::sqrt(vc->appliedForce[0] * vc->appliedForce[0] + vc->appliedForce[1] * vc->appliedForce[1] + vc->appliedForce[2] * vc->appliedForce[2])
+                        / craft->rigidBody->mass / 9.80665;
+                std::snprintf(b, sizeof b, "Ḣ %+.1f m/s   ivme %.2f g", vertical, g);
+                SmallText(list, ImVec2(a.x + pad, y), g >= 12.0 ? Bad : (g >= 10.0 ? Warn : Muted), b);
+                if (hasErr)
                 {
-                    const double degs = omega[k] * 180.0 / Pi;
-                    char lb[48];
-                    std::snprintf(lb, sizeof lb, "%s %+.2f°/s", names[k], degs);
-                    SmallText(list, ImVec2(a.x + pad, y - 3.0f * dpi), Muted, lb);
-                    list->AddRectFilled(ImVec2(x0, y), ImVec2(x1, y + bh), IM_COL32(0, 0, 0, 150), 2.0f);
-                    list->AddLine(ImVec2(mid, y - 2), ImVec2(mid, y + bh + 2), Text, 1.0f);
-                    const float f = float(std::clamp(degs / 10.0, -1.0, 1.0));
-                    const ImU32 c = std::fabs(degs) < 0.2 ? Good : (std::fabs(degs) < 3.0 ? Warn : Bad);
-                    list->AddRectFilled(ImVec2(std::min(mid, mid + f * 0.5f * bw), y + 1), ImVec2(std::max(mid, mid + f * 0.5f * bw), y + bh - 1), c, 2.0f);
-                    y += rowH;
+                    std::snprintf(b, sizeof b, "hata %.1f°", std::sqrt(phi[0] * phi[0] + phi[1] * phi[1] + phi[2] * phi[2]) * 180.0 / Pi);
+                    const ImVec2 ts = TextSize(b, 0.85f);
+                    SmallText(list, ImVec2(a.x + w - pad - ts.x, y), IM_COL32(255, 80, 230, 250), b);
                 }
-                y += 4.0f * dpi;
+                y += rowH + 4.0f * dpi;
                 for (const std::string& line : about)
                 {
                     SmallText(list, ImVec2(a.x + pad, y), Muted, line.c_str());
@@ -868,6 +969,95 @@ namespace NebulaApp
             float y = a.y + 20.0f * dpi;
             for (const auto& l : lines) { SmallText(list, ImVec2(a.x + pad, y), l.second, l.first.c_str()); y += lh; }
             list->PopClipRect();
+        };
+
+        // ---- Yörünge (üstten): aracın yörünge düzlemine dik bakış (perifokal eksenler; Curtis §2.10). Cisim dolu daire, yörünge
+        // r(ν) = p / (1 + e cos ν), yerberi/yeröte işaretleri ve kalan süreleri, aracın konumu ve hız yönü, hedef (aynı cisim).
+        auto gaugeOrbitTop = [&](HudSide side) {
+            if (orbit.gm <= 0.0) return;
+            const float W = dock.Width();
+            const float ph = std::clamp(0.62f * W, 120.0f * dpi, 230.0f * dpi);
+            const float h = 20.0f * dpi + ph + 18.0f * dpi;
+            ImVec2 a; float w;
+            if (!dock.Take(side, h, a, w)) return;
+            const ImVec2 bb(a.x + w, a.y + h);
+            Panel(list, a, bb, dpi, "YÖRÜNGE · ÜSTTEN");
+            const double* X = orbit.periapsisDir;
+            double Y[3];
+            Cross(orbit.normal, X, Y);
+            const double e = orbit.eccentricity, p = orbit.semiMajorAxis * (1.0 - e * e);
+            const double rNow = Len(rOrb);
+            // Örnekler (perifokal x, y)
+            std::vector<ImVec2> pts;
+            std::vector<double> px, py;
+            const bool closed = e < 1.0 && orbit.semiMajorAxis > 0.0;
+            const double nuMax = closed ? Pi : std::acos(std::clamp(-1.0 / e, -1.0, 1.0)) * 0.98;
+            const int N = 240;
+            for (int i = 0; i <= N; ++i)
+            {
+                const double nu = -nuMax + 2.0 * nuMax * i / N;
+                const double r = p / (1.0 + e * std::cos(nu));
+                if (!closed && (r <= 0.0 || r > 3.0 * rNow)) continue;
+                px.push_back(r * std::cos(nu)); py.push_back(r * std::sin(nu));
+            }
+            double xmin = -orbit.bodyRadius, xmax = orbit.bodyRadius, ymin = -orbit.bodyRadius, ymax = orbit.bodyRadius;
+            for (size_t i = 0; i < px.size(); ++i) { xmin = std::min(xmin, px[i]); xmax = std::max(xmax, px[i]); ymin = std::min(ymin, py[i]); ymax = std::max(ymax, py[i]); }
+            const ImVec2 c0(a.x + pad, a.y + 22.0f * dpi), c1(bb.x - pad, a.y + 20.0f * dpi + ph);
+            const double sx = (c1.x - c0.x) / std::max(xmax - xmin, 1.0), sy = (c1.y - c0.y) / std::max(ymax - ymin, 1.0);
+            const double sc = 0.92 * std::min(sx, sy);
+            const ImVec2 mid(0.5f * (c0.x + c1.x), 0.5f * (c0.y + c1.y));
+            const double ox = 0.5 * (xmin + xmax), oy = 0.5 * (ymin + ymax);
+            auto toScreen = [&](double x, double y) { return ImVec2(mid.x + float((x - ox) * sc), mid.y - float((y - oy) * sc)); };
+            list->PushClipRect(c0, c1, true);
+            const ImVec2 o = toScreen(0.0, 0.0);
+            list->AddCircleFilled(o, std::max(2.0f, float(orbit.bodyRadius * sc)), IM_COL32(40, 90, 150, 220), 48);
+            list->AddCircle(o, std::max(2.0f, float(orbit.bodyRadius * sc)), RadialC, 48, 1.0f);
+            for (size_t i = 0; i < px.size(); ++i) pts.push_back(toScreen(px[i], py[i]));
+            if (pts.size() > 1) list->AddPolyline(pts.data(), int(pts.size()), Prograde, closed ? ImDrawFlags_Closed : 0, 1.6f * dpi);
+            auto diamond = [&](ImVec2 q, ImU32 col) {
+                const float k = 4.5f * dpi;
+                list->AddQuadFilled(ImVec2(q.x, q.y - k), ImVec2(q.x + k, q.y), ImVec2(q.x, q.y + k), ImVec2(q.x - k, q.y), col);
+            };
+            const ImVec2 pe = toScreen(orbit.periapsisRadius, 0.0);
+            diamond(pe, Prograde);
+            // Etiket işaretin üstünde, panelin içinde kalacak biçimde
+            auto label = [&](ImVec2 q, const char* t) {
+                const ImVec2 ts = TextSize(t, 0.85f);
+                const float x = std::clamp(q.x - 0.5f * ts.x, c0.x + 2.0f * dpi, c1.x - ts.x - 2.0f * dpi);
+                SmallText(list, ImVec2(x, q.y - ts.y - 6.0f * dpi), Prograde, t);
+            };
+            label(pe, "Pe");
+            if (closed && e > 1e-4)
+            {
+                const ImVec2 ap = toScreen(-orbit.apoapsisRadius, 0.0);
+                diamond(ap, Prograde);
+                label(ap, "Ap");
+            }
+            // Araç ve hız yönü
+            const ImVec2 me = toScreen(Dot(rOrb, X), Dot(rOrb, Y));
+            {
+                const double vx = Dot(vOrb, X), vy = Dot(vOrb, Y), vl = std::sqrt(vx * vx + vy * vy);
+                if (vl > 0.0)
+                {
+                    const ImVec2 tip(me.x + float(vx / vl) * 14.0f * dpi, me.y - float(vy / vl) * 14.0f * dpi);
+                    list->AddLine(me, tip, Text, 1.5f * dpi);
+                }
+                list->AddCircleFilled(me, 4.0f * dpi, Text);
+            }
+            if (target && pilot.Relative().valid)
+            {
+                double rt[3];
+                for (int k = 0; k < 3; ++k) rt[k] = rOrb[k] + pilot.Relative().r[k];
+                const ImVec2 tq = toScreen(Dot(rt, X), Dot(rt, Y));
+                list->AddCircle(tq, 5.0f * dpi, TargetC, 12, 1.6f * dpi);
+            }
+            list->PopClipRect();
+            char b[160];
+            std::string pes = "Pe " + Distance(orbit.periapsisAltitude);
+            if (std::isfinite(orbit.timeToPeriapsis)) pes += " T−" + Clock(orbit.timeToPeriapsis);
+            std::string aps = closed ? "Ap " + Distance(orbit.apoapsisAltitude) + (std::isfinite(orbit.timeToApoapsis) ? " T−" + Clock(orbit.timeToApoapsis) : std::string()) : std::string("kaçış yörüngesi");
+            std::snprintf(b, sizeof b, "%s   %s%s", pes.c_str(), aps.c_str(), closed ? ("   tur " + Clock(orbit.period)).c_str() : "");
+            SmallText(list, ImVec2(a.x + pad, a.y + 20.0f * dpi + ph + 1.0f * dpi), Muted, b);
         };
 
         // ---- Hedefe göre konum: LVLH özeti ve yandan/üstten çizim (yörüngede hedef) ya da yüzey hedefi özeti ----
@@ -1024,13 +1214,14 @@ namespace NebulaApp
 
         // Yerleşim: aracın listesi, yoksa varsayılan. Bilinmeyen ad atlanır.
         static const std::vector<std::string> DefaultLeft = { "ufuk", "eslestirme" };
-        static const std::vector<std::string> DefaultRight = { "yorunge", "konum", "kenetlenme" };
+        static const std::vector<std::string> DefaultRight = { "yorunge", "yorunge_ust", "konum", "kenetlenme" };
         const bool custom = vehicle->vehicle && (!vehicle->vehicle->hudLeft.empty() || !vehicle->vehicle->hudRight.empty());
         auto drawColumn = [&](HudSide side, const std::vector<std::string>& names) {
             for (const std::string& n : names)
             {
                 if (n == "ufuk") gaugeAttitude(side);
                 else if (n == "yorunge") gaugeOrbit(side);
+                else if (n == "yorunge_ust") gaugeOrbitTop(side);
                 else if (n == "konum") gaugeRelative(side);
                 else if (n == "eslestirme") gaugeMatch(side);
                 else if (n == "kenetlenme") gaugeDocking(side);

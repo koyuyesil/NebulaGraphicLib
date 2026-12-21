@@ -304,6 +304,22 @@ namespace Nebula
         return scene.environment.celestialFrame;
     }
 
+    bool PilotAssist::AttitudeError(const double bodyToWorld[9], double phi[3]) const
+    {
+        if (!m_referenceValid || mode == AttitudeMode::Manual) return false;
+        const double* R = bodyToWorld;
+        const double* F = m_reference;
+        double E[9];
+        for (int i = 0; i < 3; ++i)
+            for (int j = 0; j < 3; ++j) E[i * 3 + j] = R[i] * F[j] + R[3 + i] * F[3 + j] + R[6 + i] * F[6 + j];
+        const double c = std::clamp((E[0] + E[4] + E[8] - 1.0) * 0.5, -1.0, 1.0);
+        const double theta = std::acos(c);
+        const double v[3] = { E[7] - E[5], E[2] - E[6], E[3] - E[1] };
+        const double s = std::sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
+        for (int k = 0; k < 3; ++k) phi[k] = s > 1e-12 ? theta * v[k] / s : 0.0;
+        return true;
+    }
+
     AttitudeMode PilotAssist::DisplayMode(const Scene& scene) const
     {
         return mode == AttitudeMode::Coast && !CoastSunTail(scene) ? AttitudeMode::Hold : mode;
@@ -434,6 +450,47 @@ namespace Nebula
                 m_orbit.apoapsisAltitude = ra == HUGE_VAL ? HUGE_VAL : ra - apsisRadius;
             }
             m_orbit.eccentricity = e;
+            {
+                // Eksantrisite vektörü e = ((v² − μ/r) r − (r·v) v)/μ, gerçek anomali ν, Kepler denklemi (Curtis §3.4, §3.5).
+                const double* r = m_rOrbit; const double* v = m_vInertialLocal;
+                const double rn = Len(r), v2 = Dot(v, v), rv = Dot(r, v);
+                double ev[3], h[3];
+                for (int k = 0; k < 3; ++k) ev[k] = ((v2 - mu / rn) * r[k] - rv * v[k]) / mu;
+                Cross(r, v, h);
+                const double hn = Len(h), en = Len(ev);
+                m_orbit.gm = mu;
+                m_orbit.periapsisRadius = rp;
+                m_orbit.apoapsisRadius = ra;
+                m_orbit.semiMajorAxis = 1.0 / (2.0 / rn - v2 / mu);
+                for (int k = 0; k < 3; ++k)
+                {
+                    m_orbit.periapsisDir[k] = en > 1e-9 ? ev[k] / en : r[k] / rn;
+                    m_orbit.normal[k] = hn > 0.0 ? h[k] / hn : (k == 1 ? 1.0 : 0.0);
+                }
+                const double cnu = en > 1e-9 ? std::clamp(Dot(ev, r) / (en * rn), -1.0, 1.0) : 1.0;
+                double nu = std::acos(cnu);
+                if (rv < 0.0) nu = -nu;
+                const double aa = m_orbit.semiMajorAxis;
+                m_orbit.timeToPeriapsis = m_orbit.timeToApoapsis = HUGE_VAL;
+                m_orbit.period = 0.0;
+                if (en < 1.0 && aa > 0.0)
+                {
+                    const double n = std::sqrt(mu / (aa * aa * aa));
+                    const double E = 2.0 * std::atan(std::sqrt((1.0 - en) / (1.0 + en)) * std::tan(0.5 * nu));
+                    const double M = E - en * std::sin(E);
+                    const double T = 2.0 * Pi / n;
+                    m_orbit.period = T;
+                    m_orbit.timeToPeriapsis = std::fmod(2.0 * Pi - M, 2.0 * Pi) / n;
+                    m_orbit.timeToApoapsis = std::fmod(3.0 * Pi - M, 2.0 * Pi) / n;
+                }
+                else if (en > 1.0 && aa < 0.0 && nu < 0.0)
+                {
+                    // Hiperbol, yerberiye yaklaşırken: tanh(F/2) = √((e−1)/(e+1)) tan(ν/2), M = e sinh F − F (Curtis §3.5).
+                    const double n = std::sqrt(mu / (-aa * aa * aa));
+                    const double F = 2.0 * std::atanh(std::sqrt((en - 1.0) / (en + 1.0)) * std::tan(0.5 * nu));
+                    m_orbit.timeToPeriapsis = -(en * std::sinh(F) - F) / n;
+                }
+            }
             m_orbit.orbitalSpeed = Len(m_vInertialLocal);
             m_orbit.surfaceSpeed = Len(m_vSurface);
             m_orbit.surfaceFrame = index == 0 && m_orbit.altitude < SurfaceFrameAltitude;   // yüzey hızı yalnız merkezde tanımlı
