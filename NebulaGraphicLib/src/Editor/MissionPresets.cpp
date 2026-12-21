@@ -112,6 +112,110 @@ namespace NebulaApp
             return f;
         }
 
+        // Orion'un itici düzeni (alevler, RCS eyleyicileri): ana motor, 24 RCS, 8 yardımcı itici. Konumlar orion_artemis.glb
+        // ekseninde (kabin tabanı y ≈ −0,2); yOffset modelin bu eksene göre kayması (kalkıştaki SLS_Orion_ESM.glb: +2,0 m,
+        // iki modelin üst ucu 3,12 / 5,12). Kalkış ve yörünge bölümleri aynı düzeni kullanır: tek sahnede devir aynı aracı sürer.
+        // Egzoz görünümü (Effects/RocketPlume): MMH–NTO iki yakıtlı motorlar; boşlukta egzoz saydam, sönük turuncu
+        // (τ = 0,02; ışıklılık 2·10³ cd/m²: H₂/O₂ alevinden biraz parlak, yakın değer). Mach diski yok (boşluk).
+        void AddOrionThrusters(Nebula::Scene& scene, const Nebula::Geometry::DVec3 at, float yOffset)
+        {
+            // Jet görünümü (RocketPlume, SLS motorlarıyla aynı model): yanma odası basıncı p₀ ve alan oranı ε'dan çıkış durumu;
+            // boşlukta genleşen saydam gaz. Açıkken koni yerine PlumeRenderer çizer (Thrusters).
+            auto Plume = [](Nebula::ThrusterComponent& t, float pc, float eps) {
+                Nebula::ThrusterComponent::Plume& p = t.plume;
+                p.enabled = true; p.chamberPressure = pc; p.areaRatio = eps; p.gamma = 1.25f; p.luminance = 2.0e3f;
+                p.color[0] = 1.4f; p.color[1] = 0.95f; p.color[2] = 0.6f; p.opticalDepth = 0.02f; p.diamonds = 0.0f;
+            };
+            auto flame = [&](float cr, float cg, float cb, float strength) -> Nebula::Entity& {
+                Nebula::Entity& e = MeshEntity(scene, "Orion/alev", "Cone", 1.0);
+                e.transform.position = at;
+                e.meshRenderer->useColor = true;
+                e.meshRenderer->color[0] = cr; e.meshRenderer->color[1] = cg; e.meshRenderer->color[2] = cb;
+                e.meshRenderer->material.emissive[0] = cr;
+                e.meshRenderer->material.emissive[1] = cg;
+                e.meshRenderer->material.emissive[2] = cb;
+                e.meshRenderer->material.emissiveStrength = strength;
+                e.meshRenderer->visible = false;
+                e.thruster = Nebula::ThrusterComponent{};
+                e.thruster->vehicle = "Orion";
+                return e;
+            };
+            // Grup 1: ESM ana motoru OMS-E (Aerojet AJ10-190; Space Shuttle OMS): p₀ = 125 psia = 0,86 MPa, ε = 55.
+            {
+                Nebula::Entity& esm = flame(1.0f, 0.6f, 0.25f, 0.08f);
+                esm.thruster->mount[1] = -5.6f + yOffset;
+                esm.thruster->radius = 0.55f;
+                esm.thruster->length = 5.0f;
+                esm.thruster->minLength = 1.0f;
+                esm.thruster->group = 1;
+                Plume(*esm.thruster, 0.86e6f, 55.0f);
+            }
+            // Grup 0: ESM tepki denetim iticileri (NASA NTRS 20170009574, 20180004488; NASA "Orion by the Numbers"): 24 × 220 N,
+            // altı kümede (pod) dörder. Kümede iki egzoz yönü, her yönde A/B yedek dizilerinden yan yana iki nozul (Şekil 6).
+            //  - Üst sıra (CMA altı) iki yuvarlanma kümesi Y, 0° ve 180°: egzoz ±teğet.
+            //  - Alt sıra dört küme P, 0°/90°/180°/270° (güneş kanatlarının arası): egzoz ileri+dışa ve geri+dışa, 45°.
+            // Açısal yerler ve 45° eğim görüntülerden (kullanıcı doğrulaması, 2026-12-20); yayımlanmış çizim yok.
+            // Tork referansı: yaklaşık kütle merkezi y = −1,1 m (CM 10,4 t, y ≈ 1,1; dolu SM 15,6 t, y ≈ −2,6).
+            // Jet: ArianeGroup 220 N iki yakıtlı itici, p₀ ≈ 1,0 MPa, ε ≈ 150, ağız yarıçapı ~3 cm (yakın değerler).
+            constexpr double Pi = 3.14159265358979323846, Cant = 45.0 * Pi / 180.0, SmRadius = 2.15;
+            const float PivotY = -1.1f + yOffset;
+            auto rcs = [&](const double m[3], const double d[3]) {
+                Nebula::Entity& jet = flame(1.0f, 0.9f, 0.75f, 0.03f);
+                for (int i = 0; i < 3; ++i) { jet.thruster->mount[i] = float(m[i]); jet.thruster->direction[i] = float(d[i]); }
+                jet.thruster->mount[1] += yOffset;
+                jet.thruster->pivot[1] = PivotY;
+                jet.thruster->thrust = 220.0f;
+                jet.thruster->radius = 0.03f;
+                jet.thruster->length = 0.8f;
+                jet.thruster->minLength = 0.2f;
+                Plume(*jet.thruster, 1.0e6f, 150.0f);
+            };
+            for (int k = 0; k < 4; ++k)
+            {
+                const double a = 90.0 * k * Pi / 180.0;
+                const double u[3] = { std::cos(a), 0.0, std::sin(a) }, t[3] = { -std::sin(a), 0.0, std::cos(a) };
+                for (const double axial : { 1.0, -1.0 })
+                {
+                    const double d[3] = { std::cos(Cant) * u[0], axial * std::sin(Cant), std::cos(Cant) * u[2] };
+                    for (const double side : { -0.12, 0.12 })
+                    {
+                        const double m[3] = { SmRadius * u[0] + side * t[0], -1.9 + 0.1 * axial, SmRadius * u[2] + side * t[2] };
+                        rcs(m, d);
+                    }
+                }
+            }
+            for (int k = 0; k < 2; ++k)
+            {
+                const double a = 180.0 * k * Pi / 180.0;
+                const double u[3] = { std::cos(a), 0.0, std::sin(a) }, t[3] = { -std::sin(a), 0.0, std::cos(a) };
+                for (const double sense : { 1.0, -1.0 })
+                {
+                    const double d[3] = { sense * t[0], 0.0, sense * t[2] };
+                    for (const double up : { -0.1, 0.1 })
+                    {
+                        const double m[3] = { SmRadius * u[0] + 0.1 * d[0], -1.15 + up, SmRadius * u[2] + 0.1 * d[2] };
+                        rcs(m, d);
+                    }
+                }
+            }
+            // Grup 3: sekiz yardımcı itici (AUX, Aerojet R-4D-11, 490 N): alt yüzde 45° arayla, egzoz −Y (yedek, ileride ana
+            // motor yerine; grup 2 bağlı katın motorudur). Veri sayfası: p₀ = 101 psia = 0,70 MPa, ε = 300, çıkış çapı ~0,28 m.
+            for (int k = 0; k < 8; ++k)
+            {
+                const double a = 45.0 * k * Pi / 180.0;
+                Nebula::Entity& aux = flame(1.0f, 0.75f, 0.45f, 0.05f);
+                aux.thruster->mount[0] = float(1.35 * std::cos(a));
+                aux.thruster->mount[1] = -4.7f + yOffset;
+                aux.thruster->mount[2] = float(1.35 * std::sin(a));
+                aux.thruster->radius = 0.14f;
+                aux.thruster->length = 1.6f;
+                aux.thruster->minLength = 0.4f;
+                aux.thruster->group = 3;
+                aux.thruster->thrust = 490.0f;
+                Plume(*aux.thruster, 0.70e6f, 300.0f);
+            }
+        }
+
         // Orion (NASA Orion Reference Guide; ScenePresets Orion'uyla aynı değerler): kuru 17,9 t, ESM yakıtı (TLI öncesi,
         // yerberi yükseltmeden sonra) 8,2 t, OMS-E 26,7 kN, Isp 316 s; öteleme 4 × 490 N; dönme eksen başına 4 kN·m,
         // en çok 0,05 rad/s; RCS 220 N, Isp 270 s (ESM tepki denetim iticileri). Motor aracı (VehicleController).
@@ -156,93 +260,7 @@ namespace NebulaApp
             orion.marker->color[0] = 1.0f; orion.marker->color[1] = 0.8f; orion.marker->color[2] = 0.4f;
             orion.orbitLine = Nebula::OrbitLineComponent{};
             orion.orbitLine->color[0] = 1.0f; orion.orbitLine->color[1] = 0.8f; orion.orbitLine->color[2] = 0.4f; orion.orbitLine->color[3] = 0.55f;
-            const Nebula::Geometry::DVec3 at = orion.transform.position;
-
-            // İtici alevleri (Engine/Vehicle/Thrusters): grup 1 ESM ana motoru (OMS-E), grup 0 RCS (dinamik bunlardan türetilir), grup 3 yardımcı iticiler.
-            // Parlaklık (ışıma, sahne birimi; güneşli beyaz yüzey ≈ sunIntensity·0,9/π ≈ 1,15): boşluktaki MMH–NTO egzozu
-            // gün ışığında neredeyse görünmez, gölgede sönük bir parıltıdır. Temsili değerler: ana motor 0,08, RCS 0,03.
-            auto flame = [&](float cr, float cg, float cb, float strength) -> Nebula::Entity& {
-                Nebula::Entity& e = MeshEntity(scene, "Orion/alev", "Cone", 1.0);
-                e.transform.position = at;
-                e.meshRenderer->useColor = true;
-                e.meshRenderer->color[0] = cr; e.meshRenderer->color[1] = cg; e.meshRenderer->color[2] = cb;
-                e.meshRenderer->material.emissive[0] = cr;
-                e.meshRenderer->material.emissive[1] = cg;
-                e.meshRenderer->material.emissive[2] = cb;
-                e.meshRenderer->material.emissiveStrength = strength;
-                e.meshRenderer->visible = false;
-                e.thruster = Nebula::ThrusterComponent{};
-                e.thruster->vehicle = "Orion";
-                return e;
-            };
-            {
-                Nebula::Entity& esm = flame(1.0f, 0.6f, 0.25f, 0.08f);
-                esm.thruster->mount[1] = -5.6f;
-                esm.thruster->radius = 0.55f;
-                esm.thruster->length = 5.0f;
-                esm.thruster->minLength = 1.0f;
-                esm.thruster->group = 1;
-            }
-            // ESM tepki denetim iticileri (NASA NTRS 20170009574, 20180004488; NASA "Orion by the Numbers"): 24 × 220 N, altı
-            // kümede (pod) dörder. Kümede iki egzoz yönü, her yönde A/B yedek dizilerinden yan yana iki nozul (Şekil 6).
-            //  - Üst sıra (CMA altı) iki yuvarlanma kümesi Y, 0° ve 180°: egzoz ±teğet.
-            //  - Alt sıra dört küme P, 0°/90°/180°/270° (güneş kanatlarının arası): egzoz ileri+dışa ve geri+dışa, 45°.
-            // Açısal yerler ve 45° eğim görüntülerden (kullanıcı doğrulaması, 2026-12-20); yayımlanmış çizim yok.
-            // Tork referansı: yaklaşık kütle merkezi y = −1,1 m (CM 10,4 t, y ≈ 1,1; dolu SM 15,6 t, y ≈ −2,6).
-            constexpr double Pi = 3.14159265358979323846, Cant = 45.0 * Pi / 180.0, SmRadius = 2.15;
-            constexpr float PivotY = -1.1f;
-            auto rcs = [&](const double m[3], const double d[3]) {
-                Nebula::Entity& jet = flame(1.0f, 0.9f, 0.75f, 0.03f);
-                for (int i = 0; i < 3; ++i) { jet.thruster->mount[i] = float(m[i]); jet.thruster->direction[i] = float(d[i]); }
-                jet.thruster->pivot[1] = PivotY;
-                jet.thruster->thrust = 220.0f;
-                jet.thruster->radius = 0.05f;
-                jet.thruster->length = 0.8f;
-                jet.thruster->minLength = 0.2f;
-            };
-            for (int k = 0; k < 4; ++k)
-            {
-                const double a = 90.0 * k * Pi / 180.0;
-                const double u[3] = { std::cos(a), 0.0, std::sin(a) }, t[3] = { -std::sin(a), 0.0, std::cos(a) };
-                for (const double axial : { 1.0, -1.0 })
-                {
-                    const double d[3] = { std::cos(Cant) * u[0], axial * std::sin(Cant), std::cos(Cant) * u[2] };
-                    for (const double side : { -0.12, 0.12 })
-                    {
-                        const double m[3] = { SmRadius * u[0] + side * t[0], -1.9 + 0.1 * axial, SmRadius * u[2] + side * t[2] };
-                        rcs(m, d);
-                    }
-                }
-            }
-            for (int k = 0; k < 2; ++k)
-            {
-                const double a = 180.0 * k * Pi / 180.0;
-                const double u[3] = { std::cos(a), 0.0, std::sin(a) }, t[3] = { -std::sin(a), 0.0, std::cos(a) };
-                for (const double sense : { 1.0, -1.0 })
-                {
-                    const double d[3] = { sense * t[0], 0.0, sense * t[2] };
-                    for (const double up : { -0.1, 0.1 })
-                    {
-                        const double m[3] = { SmRadius * u[0] + 0.1 * d[0], -1.15 + up, SmRadius * u[2] + 0.1 * d[2] };
-                        rcs(m, d);
-                    }
-                }
-            }
-            // Sekiz yardımcı itici (AUX, Aerojet R-4D-11, 490 N): alt yüzde 45° arayla, egzoz −Y; grup 3 (yedek, ileride
-            // ana motor yerine; grup 2 bağlı katın motorudur).
-            for (int k = 0; k < 8; ++k)
-            {
-                const double a = 45.0 * k * Pi / 180.0;
-                Nebula::Entity& aux = flame(1.0f, 0.75f, 0.45f, 0.05f);
-                aux.thruster->mount[0] = float(1.35 * std::cos(a));
-                aux.thruster->mount[1] = -4.7f;
-                aux.thruster->mount[2] = float(1.35 * std::sin(a));
-                aux.thruster->radius = 0.1f;
-                aux.thruster->length = 1.6f;
-                aux.thruster->minLength = 0.4f;
-                aux.thruster->group = 3;
-                aux.thruster->thrust = 490.0f;
-            }
+            AddOrionThrusters(scene, orion.transform.position, 0.0f);
         }
     }
 
@@ -326,6 +344,8 @@ namespace NebulaApp
             orion.vehicle = Nebula::VehicleComponent{};
             Nebula::VehicleSpec& v = orion.vehicle->spec;
             v.dryMass = 17900.0; v.fuel = 8600.0; v.thrust = 26700.0; v.isp = 316.0;
+            // Kalkışta eylemsizlik silindiri yığının çekirdek yarıçapı (4,2 m) ve dönme sınırı 0,03 rad/s; yörünge bölümüne devirde
+            // Orion'un kendi değerleri (AddOrion: 2,5 m × 8,7 m, 0,05 rad/s) sonraki bölümden alınır (SceneHandoff).
             v.radius = 4.2; v.height = 4.0;
             v.translateThrust = 1960.0; v.maxTorque = 4000.0; v.maxRate = 0.03;
             v.rcsThruster = 220.0; v.rcsIsp = 270.0;
@@ -337,6 +357,9 @@ namespace NebulaApp
             // Referans bir sonraki CreateEntity'ye dek geçerli: sonrasında kimlikle erişilir.
             const Nebula::EntityId orionId = orion.id;
             auto vehicleSpec = [&]() -> Nebula::VehicleComponent& { return *scene.Find(orionId)->vehicle; };
+            // İtici düzeni (alevler, RCS): SLS_Orion_ESM.glb ekseni orion_artemis.glb'ninkinden 2,0 m yukarıda. Varlık ekler:
+            // bundan sonra orion / v başvuruları geçersiz.
+            AddOrionThrusters(scene, scene.Find(orionId)->transform.position, 2.0f);
 
             auto part = [&](const char* name, const char* mesh, double radius, double halfHeight, double centerHeight, double sideX,
                             float r, float g, float b) -> Nebula::Entity& {
@@ -976,13 +999,18 @@ namespace NebulaApp
                         // Yanıp sönen ışıklar (Effects/BlinkingLights; motor yok, serbest dolanır): sağlam kanat ucunda kırmızı,
                         // kırık kanadın kökünde yeşil (1 s'de bir 0,15 s), yörünge modülü tepesinde beyaz çift flaş (2 s'de bir).
                         // Model ekseninde konumlar (tools/soyuz_pitipiw.py): kanat düzlemi y = −0,7 m, tepe y ≈ 4,84 m.
-                        struct Lamp { const char* name; float x, y, z, r, gr, b, period, on, phase; };
+                        // Işık şiddeti (cd): küçük araç seyir fenerleri, COLREG 1972 Ek I §8: 1 deniz mili görünürlük 0,9 cd
+                        // (kırmızı/yeşil borda), 2 deniz mili 4,3 cd (beyaz). Uzay aracı fenerlerinin yayımlanmış değeri yok
+                        // (yakın değer); uçak flaşı (400 cd) karanlığa uyumlu gözde bütün gökyüzünü parlatıyordu.
+                        // Sahne birimi: cd / LuminanceScale (lx başına sahne birimi).
+                        struct Lamp { const char* name; float x, y, z, r, gr, b, period, on, phase, candela; };
                         const Lamp lamps[] = {
-                            { "PITIPITIPIW ışık kırmızı", 5.75f, -0.7f, 0.0f, 1.0f, 0.12f, 0.08f, 1.0f, 0.15f, 0.0f },
-                            { "PITIPITIPIW ışık yeşil", -1.55f, -0.7f, 0.0f, 0.1f, 1.0f, 0.25f, 1.0f, 0.15f, 0.5f },
-                            { "PITIPITIPIW flaş 1", 0.0f, 4.9f, 0.0f, 1.0f, 1.0f, 1.0f, 2.0f, 0.06f, 0.0f },
-                            { "PITIPITIPIW flaş 2", 0.0f, 4.9f, 0.0f, 1.0f, 1.0f, 1.0f, 2.0f, 0.06f, -0.25f },
+                            { "PITIPITIPIW ışık kırmızı", 5.75f, -0.7f, 0.0f, 1.0f, 0.12f, 0.08f, 1.0f, 0.15f, 0.0f, 0.9f },
+                            { "PITIPITIPIW ışık yeşil", -1.55f, -0.7f, 0.0f, 0.1f, 1.0f, 0.25f, 1.0f, 0.15f, 0.5f, 0.9f },
+                            { "PITIPITIPIW flaş 1", 0.0f, 4.9f, 0.0f, 1.0f, 1.0f, 1.0f, 2.0f, 0.06f, 0.0f, 4.3f },
+                            { "PITIPITIPIW flaş 2", 0.0f, 4.9f, 0.0f, 1.0f, 1.0f, 1.0f, 2.0f, 0.06f, -0.25f, 4.3f },
                         };
+                        const double sceneUnit = 1.0 / scene.environment.LuminanceScale();   // sahne birimi / (cd/m² ya da lx)
                         for (const Lamp& L : lamps)
                         {
                             Nebula::Entity& lamp = MeshEntity(scene, L.name, "Sphere", 1.0);
@@ -992,13 +1020,15 @@ namespace NebulaApp
                             lamp.meshRenderer->material.emissive[0] = L.r;
                             lamp.meshRenderer->material.emissive[1] = L.gr;
                             lamp.meshRenderer->material.emissive[2] = L.b;
-                            // Işıma: güneşli beyaz yüzeyin (≈ 1,15 birim) ~3 katı: uzaktan küçük, keskin bir nokta; gövdeyi
-                            // aydınlatmaz (seyir ışığı birkaç W'lık LED: 100 m'de aydınlatması güneşin ~10⁻⁷'si).
-                            lamp.meshRenderer->material.emissiveStrength = 3.5f;
+                            // Lamba küresinin ışıklılığı L = I / (π r²) (r = 0,06 m, kürenin görünen diski): kırmızı/yeşil
+                            // ~80, beyaz ~380 cd/m². Işık şiddeti aynı: nokta ışık E = I / d² (PbrShaders).
+                            constexpr double LampRadius = 0.06;
+                            lamp.meshRenderer->material.emissiveStrength =
+                                float(L.candela / (3.14159265358979323846 * LampRadius * LampRadius) * sceneUnit);
                             lamp.meshRenderer->castShadows = false;
                             lamp.light = Nebula::LightComponent{};
                             lamp.light->color[0] = L.r; lamp.light->color[1] = L.gr; lamp.light->color[2] = L.b;
-                            lamp.light->intensity = 0.05f;
+                            lamp.light->intensity = float(L.candela * sceneUnit);
                             lamp.light->range = 2.0f;
                             lamp.light->blinkPeriod = L.period; lamp.light->blinkOn = L.on; lamp.light->blinkPhase = L.phase;
                             lamp.appendage = Nebula::AppendageComponent{};   // Soyuz'a bağlı, kütlesiz, açılmaz

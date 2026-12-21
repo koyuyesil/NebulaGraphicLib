@@ -1,0 +1,87 @@
+{
+ "name": "soyuz_isik",
+ "scene": "Scenes/ArtemisII/Yorunge.nscene",
+ "output": "captures/soyuz_isik",
+ "width": 1600,
+ "height": 900,
+ "toneMapper": "pbrneutral",
+ "sensor": "eye",
+ "exposureEv": 0.55,
+ "glare": true,
+ "bloom": false,
+ "hud": false,
+ "shots": [
+  {
+   "name": "a",
+   "time": 20.02,
+   "settleFrames": 0,
+   "camera": {
+    "target": "PITIPITIPIW PIW PIW",
+    "yaw": 30,
+    "pitch": 20,
+    "distance": 30,
+    "fov": 50
+   }
+  },
+  {
+   "name": "b",
+   "time": 20.52,
+   "settleFrames": 0,
+   "camera": {
+    "target": "PITIPITIPIW PIW PIW",
+    "yaw": 30,
+    "pitch": 20,
+    "distance": 30,
+    "fov": 50
+   }
+  },
+  {
+   "name": "c",
+   "time": 21.02,
+   "settleFrames": 0,
+   "camera": {
+    "target": "PITIPITIPIW PIW PIW",
+    "yaw": 30,
+    "pitch": 20,
+    "distance": 30,
+    "fov": 50
+   }
+  },
+  {
+   "name": "d",
+   "time": 22.03,
+   "settleFrames": 0,
+   "camera": {
+    "target": "PITIPITIPIW PIW PIW",
+    "yaw": 30,
+    "pitch": 20,
+    "distance": 60,
+    "fov": 50
+   }
+  },
+  {
+   "name": "e",
+   "time": 22.53,
+   "settleFrames": 0,
+   "camera": {
+    "target": "PITIPITIPIW PIW PIW",
+    "yaw": 30,
+    "pitch": 20,
+    "distance": 60,
+    "fov": 50
+   }
+  },
+  {
+   "name": "f",
+   "time": 24.01,
+   "settleFrames": 0,
+   "camera": {
+    "target": "PITIPITIPIW PIW PIW",
+    "yaw": 30,
+    "pitch": 20,
+    "distance": 120,
+    "fov": 50
+   }
+  }
+ ]
+}

@@ -6,6 +6,7 @@
 #include "../../Engine/Vehicle/VehicleController.h"
 #include "../../Engine/Vehicle/VehicleDynamics.h"
 
+#include <unordered_map>
 #include <set>
 #include <string>
 #include <vector>
@@ -156,10 +157,21 @@ namespace NebulaApp
             break;
         }
 
+        // Ortak varlıklar adla, aynı adın kaçıncı geçişi olduğuna göre eşlenir (ör. 33 "Orion/alev" iticisi): sonraki
+        // bölümde k. geçiş canlı sahnedeki k. geçişe; canlıda o kadar yoksa eklenir. Yalnız canlı sahnenin varlıklarında aranır.
+        const size_t liveCount = merged.Entities().size();
+        std::unordered_map<std::string, int> occurrences;
         for (const Nebula::Entity& src : next.Entities())
         {
             if (src.celestial) continue;
-            if (Nebula::Entity* same = Named(merged, src.name))
+            const int occurrence = occurrences[src.name]++;
+            Nebula::Entity* same = nullptr;
+            for (size_t i = 0, k = 0; i < liveCount; ++i)
+            {
+                Nebula::Entity& e = merged.Entities()[i];
+                if (e.name == src.name && static_cast<int>(k++) == occurrence) { same = &e; break; }
+            }
+            if (same)
             {
                 // Ortak varlık (oyuncunun aracı): modeli ve durumu canlıdan; bölümün betiği ve otonom programları sonrakinden.
                 if (src.script) same->script = src.script;
@@ -169,18 +181,19 @@ namespace NebulaApp
                     v.ascent = src.vehicle->ascent;
                     v.maneuvers = src.vehicle->maneuvers;
                     v.entry = src.vehicle->entry;
-                    if (!src.vehicle->spec.rcs.Empty() && v.spec.rcs.Empty())
-                    {
-                        // Sonraki bölümün RCS düzeni (itici alevleri de eklenir): eyleyiciler yeniden bağlanır.
-                        v.spec.rcs = src.vehicle->spec.rcs;
-                        v.spec.translateThrust = src.vehicle->spec.translateThrust;
-                        v.spec.maxTorque = src.vehicle->spec.maxTorque;
-                        v.spec.rcsThruster = src.vehicle->spec.rcsThruster;
-                        v.spec.rcsIsp = src.vehicle->spec.rcsIsp;
-                        v.rcsEntities.clear();
-                        v.rcsBound = false;
-                        v.state.rcsLevels.clear();
-                    }
+                    // Denetim değerleri sonraki bölümden; RCS eyleyicileri birleşik sahnedeki iticilerden yeniden bağlanır
+                    // (VehicleController::BindRcs): sonraki bölümde eklenen itici varlıkları da dinamiğe girer.
+                    v.spec.radius = src.vehicle->spec.radius;   // aracın kendi eylemsizlik silindiri
+                    v.spec.height = src.vehicle->spec.height;
+                    v.spec.translateThrust = src.vehicle->spec.translateThrust;
+                    v.spec.maxTorque = src.vehicle->spec.maxTorque;
+                    v.spec.maxRate = src.vehicle->spec.maxRate;
+                    v.spec.rcsThruster = src.vehicle->spec.rcsThruster;
+                    v.spec.rcsIsp = src.vehicle->spec.rcsIsp;
+                    v.spec.rcs = Nebula::Actuators::Set{};
+                    v.rcsEntities.clear();
+                    v.rcsBound = false;
+                    v.state.rcsLevels.clear();
                 }
                 continue;
             }

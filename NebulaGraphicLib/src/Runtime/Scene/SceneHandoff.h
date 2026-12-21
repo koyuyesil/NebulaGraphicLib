@@ -5,7 +5,8 @@
 //  - Canlı sahnede adı olmayan varlıklar eklenir: yörüngedeki konuklar (iki cisim Kepler yayılımıyla canlı ana), eklentiler
 //    (güneş paneli kanatları; açılma anı görev saatinde aynı kalacak biçimde kaydırılır), itici alevleri, işaretler.
 //  - Aynı adlı varlıkta (oyuncunun aracı) model ve durum canlıdan kalır; bölümün betiği ve otonom programları (tırmanma,
-//    apsis manevraları, giriş) sonrakinden alınır; RCS düzeni canlı araçta yoksa eklenir.
+//    apsis manevraları, giriş) ile araç ölçüleri ve RCS değerleri sonrakinden alınır; aynı adlı
+//    alevler sırayla (ad + kaçıncı oluş) eşlenir, RCS birleşik sahnedeki iticilerden yeniden bağlanır.
 //  - Saat sürer: çağırıcı fizik saatini liveTime'da bırakır (PhysicsWorld::SetTime).
 // İki sahne de gök çerçeveli ve aynı merkez cisimli olmalıdır; değilse devir yapılmaz (normal yükleme).
 // Sonuç next'e yazılır (birleşik sahne).

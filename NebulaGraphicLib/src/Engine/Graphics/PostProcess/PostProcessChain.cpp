@@ -1063,8 +1063,87 @@ void main()
             source = m_sceneResolved;
         }
 
-        // Göz parlaması: ekran beyazının üstündeki ışığın saçılımı sahneye eklenir (bloom ve ölçümden önce: göz uyumu da
-        // saçılan ışığı görür).
+        // Otomatik pozlama: bu karenin sahnesinden (göz parlaması eklenmeden önce) ölç, bir sonraki karenin ön pozlamasını yaz.
+        if (ExposurePass(settings) && m_logLum)
+        {
+            const bool usedTexture = !m_exposureReset;
+            const auto& current = m_exposure[m_exposureIndex];
+            const auto& next = m_exposure[1 - m_exposureIndex];
+            const auto& srcDesc = source->GetDescription();
+            FullscreenPass lum;
+            lum.shader = m_logLumShader;
+            lum.inputs[0] = source;
+            lum.inputs[1] = current;
+            SetVec4(lum.constants, 0, 1.0f / srcDesc.width, 1.0f / srcDesc.height, 0.0f, 0.0f);
+            SetVec4(lum.constants, 1, usedTexture ? 1.0f : 0.0f, 0.0f, 0.0f, 0.0f);
+            m_renderer->BeginRenderPass(m_logLum, nullptr, false);
+            m_renderer->DrawFullscreen(lum);
+
+            const auto& lumDesc = m_logLum->GetDescription();
+            FullscreenPass hist;
+            hist.shader = m_histogramShader;
+            hist.inputs[0] = m_logLum;
+            SetVec4(hist.constants, 0, float(lumDesc.width), float(lumDesc.height), settings.exposureCenterWeighted ? 1.0f : 0.0f,
+                std::max(settings.exposureCenterSigma, 0.01f));
+            SetVec4(hist.constants, 1, settings.exposureMinLog2, settings.exposureMaxLog2, 0.0f, 0.0f);
+            m_renderer->BeginRenderPass(m_histogram, nullptr, false);
+            m_renderer->DrawFullscreen(hist);
+
+            FullscreenPass adapt;
+            adapt.shader = m_adaptShader;
+            adapt.inputs[0] = m_histogram;
+            adapt.inputs[1] = current;
+            SetVec4(adapt.constants, 0, settings.exposureMinLog2, settings.exposureMaxLog2, 0.0f, 0.0f);
+            SetVec4(adapt.constants, 1, settings.exposureLowPercent, settings.exposureHighPercent, 0.0f, 0.0f);
+            // Algılayıcı: anahtar, E sınırları ve uyum zaman sabitleri.
+            float key = std::log2(std::max(settings.exposureKey, 1e-6f));
+            float minE = settings.exposureMinEV, maxE = settings.exposureMaxEV;
+            float brighten = settings.adaptationBrighten, darken = settings.adaptationDarken;
+            float mode = 0.0f, manualLogE = 0.0f;
+            const float s = settings.luminanceScale;
+            if (Physical(settings))
+            {
+                if (settings.sensor == SensorModel::Camera)
+                {
+                    // ISO 2720 ölçümü (K = 12,5) + doygunluk tabanlı duyarlık: E = 1/(9,6 L̄) → anahtar 1/9,6.
+                    key = std::log2(1.0f / 9.6f);
+                    minE = Log2EFromEV100(settings.cameraMaxEV100, s);
+                    maxE = Log2EFromEV100(settings.cameraMinEV100, s);
+                    brighten = darken = settings.cameraAdaptation;
+                    mode = 1.0f;
+                    if (settings.cameraManual)
+                    {
+                        // EV100 = log2(N²/t · 100/S)
+                        const float ev100 = std::log2(settings.cameraAperture * settings.cameraAperture / std::max(settings.cameraShutter, 1e-6f)
+                            * 100.0f / std::max(settings.cameraIso, 1.0f));
+                        manualLogE = Log2EFromEV100(ev100, s);
+                        mode = 3.0f;
+                    }
+                }
+                else
+                {
+                    minE = Log2EFromEV100(settings.eyeMaxEV100, s);
+                    maxE = Log2EFromEV100(settings.eyeMinEV100, s);
+                    mode = 2.0f;
+                }
+            }
+            SetVec4(adapt.constants, 2, key, minE, maxE, 0.0f);
+            SetVec4(adapt.constants, 3, std::max(settings.deltaTime, 0.0f), brighten, darken, usedTexture ? 0.0f : 1.0f);
+            SetVec4(adapt.constants, 4, mode, std::log2(std::max(s, 1e-30f)), manualLogE, 0.0f);
+            m_renderer->BeginRenderPass(next, nullptr, false);
+            m_renderer->DrawFullscreen(adapt);
+            m_exposureIndex = 1 - m_exposureIndex;
+            m_exposureReset = false;
+        }
+        else
+        {
+            m_exposureReset = true;
+        }
+
+        // Göz parlaması: ekran beyazının üstündeki ışığın saçılımı sahneye eklenir (bloomdan önce). Pozlama ölçümü
+        // parlamadan önce yapılır: parlama ekran beyazını aşan ışığı parlak pikselden alıp çevreye dağıttığı için ölçüm
+        // sonra yapılırsa parlak nesne kırpılmış görünür, göz daha çok açılır, daha çok ışık kırpılır (pozlama sınırına dek
+        // kaçan geri besleme; karanlık gökte güneşli araç beyaz bir lekeye dönüşüyordu).
         if (settings.glare && m_glareShader && m_glare && settings.tanHalfFovX > 0.0f && settings.tanHalfFovY > 0.0f)
         {
             const float white = ToneMapperWhite(settings.toneMapper) / std::max(settings.exposure, 1e-6f);
@@ -1155,83 +1234,6 @@ void main()
                 m_renderer->BeginRenderPass(m_bloomLevels[i - 1], nullptr, false);
                 m_renderer->DrawFullscreen(pass);
             }
-        }
-
-        // Otomatik pozlama: bu karenin sahnesinden ölç, bir sonraki karenin ön pozlamasını yaz.
-        if (ExposurePass(settings) && m_logLum)
-        {
-            const bool usedTexture = !m_exposureReset;
-            const auto& current = m_exposure[m_exposureIndex];
-            const auto& next = m_exposure[1 - m_exposureIndex];
-            const auto& srcDesc = source->GetDescription();
-            FullscreenPass lum;
-            lum.shader = m_logLumShader;
-            lum.inputs[0] = source;
-            lum.inputs[1] = current;
-            SetVec4(lum.constants, 0, 1.0f / srcDesc.width, 1.0f / srcDesc.height, 0.0f, 0.0f);
-            SetVec4(lum.constants, 1, usedTexture ? 1.0f : 0.0f, 0.0f, 0.0f, 0.0f);
-            m_renderer->BeginRenderPass(m_logLum, nullptr, false);
-            m_renderer->DrawFullscreen(lum);
-
-            const auto& lumDesc = m_logLum->GetDescription();
-            FullscreenPass hist;
-            hist.shader = m_histogramShader;
-            hist.inputs[0] = m_logLum;
-            SetVec4(hist.constants, 0, float(lumDesc.width), float(lumDesc.height), settings.exposureCenterWeighted ? 1.0f : 0.0f,
-                std::max(settings.exposureCenterSigma, 0.01f));
-            SetVec4(hist.constants, 1, settings.exposureMinLog2, settings.exposureMaxLog2, 0.0f, 0.0f);
-            m_renderer->BeginRenderPass(m_histogram, nullptr, false);
-            m_renderer->DrawFullscreen(hist);
-
-            FullscreenPass adapt;
-            adapt.shader = m_adaptShader;
-            adapt.inputs[0] = m_histogram;
-            adapt.inputs[1] = current;
-            SetVec4(adapt.constants, 0, settings.exposureMinLog2, settings.exposureMaxLog2, 0.0f, 0.0f);
-            SetVec4(adapt.constants, 1, settings.exposureLowPercent, settings.exposureHighPercent, 0.0f, 0.0f);
-            // Algılayıcı: anahtar, E sınırları ve uyum zaman sabitleri.
-            float key = std::log2(std::max(settings.exposureKey, 1e-6f));
-            float minE = settings.exposureMinEV, maxE = settings.exposureMaxEV;
-            float brighten = settings.adaptationBrighten, darken = settings.adaptationDarken;
-            float mode = 0.0f, manualLogE = 0.0f;
-            const float s = settings.luminanceScale;
-            if (Physical(settings))
-            {
-                if (settings.sensor == SensorModel::Camera)
-                {
-                    // ISO 2720 ölçümü (K = 12,5) + doygunluk tabanlı duyarlık: E = 1/(9,6 L̄) → anahtar 1/9,6.
-                    key = std::log2(1.0f / 9.6f);
-                    minE = Log2EFromEV100(settings.cameraMaxEV100, s);
-                    maxE = Log2EFromEV100(settings.cameraMinEV100, s);
-                    brighten = darken = settings.cameraAdaptation;
-                    mode = 1.0f;
-                    if (settings.cameraManual)
-                    {
-                        // EV100 = log2(N²/t · 100/S)
-                        const float ev100 = std::log2(settings.cameraAperture * settings.cameraAperture / std::max(settings.cameraShutter, 1e-6f)
-                            * 100.0f / std::max(settings.cameraIso, 1.0f));
-                        manualLogE = Log2EFromEV100(ev100, s);
-                        mode = 3.0f;
-                    }
-                }
-                else
-                {
-                    minE = Log2EFromEV100(settings.eyeMaxEV100, s);
-                    maxE = Log2EFromEV100(settings.eyeMinEV100, s);
-                    mode = 2.0f;
-                }
-            }
-            SetVec4(adapt.constants, 2, key, minE, maxE, 0.0f);
-            SetVec4(adapt.constants, 3, std::max(settings.deltaTime, 0.0f), brighten, darken, usedTexture ? 0.0f : 1.0f);
-            SetVec4(adapt.constants, 4, mode, std::log2(std::max(s, 1e-30f)), manualLogE, 0.0f);
-            m_renderer->BeginRenderPass(next, nullptr, false);
-            m_renderer->DrawFullscreen(adapt);
-            m_exposureIndex = 1 - m_exposureIndex;
-            m_exposureReset = false;
-        }
-        else
-        {
-            m_exposureReset = true;
         }
 
         // 4) Birleştir + ton eşle + sRGB -> back buffer

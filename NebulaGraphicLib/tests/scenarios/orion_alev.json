@@ -1,0 +1,90 @@
+{
+ "name": "orion_alev",
+ "scene": "Scenes/ArtemisII/Yorunge.nscene",
+ "output": "captures/orion_alev",
+ "width": 1600,
+ "height": 900,
+ "toneMapper": "agx",
+ "sensor": "camera",
+ "hud": false,
+ "shots": [
+  {
+   "name": "a_rcs_gunduz",
+   "time": 2602,
+   "settleFrames": 2,
+   "camera": {
+    "target": "Orion",
+    "yaw": 60,
+    "pitch": -10,
+    "distance": 16,
+    "fov": 45
+   },
+   "thrusterPreview": 0
+  },
+  {
+   "name": "b_ana_gunduz",
+   "time": 2604,
+   "settleFrames": 2,
+   "camera": {
+    "target": "Orion",
+    "yaw": 150,
+    "pitch": 5,
+    "distance": 22,
+    "fov": 45
+   },
+   "thrusterPreview": 1
+  },
+  {
+   "name": "c_rcs_t3400",
+   "time": 3400,
+   "settleFrames": 2,
+   "camera": {
+    "target": "Orion",
+    "yaw": 60,
+    "pitch": -10,
+    "distance": 16,
+    "fov": 45
+   },
+   "thrusterPreview": 0
+  },
+  {
+   "name": "d_rcs_t4000",
+   "time": 4000,
+   "settleFrames": 2,
+   "camera": {
+    "target": "Orion",
+    "yaw": 60,
+    "pitch": -10,
+    "distance": 16,
+    "fov": 45
+   },
+   "thrusterPreview": 0
+  },
+  {
+   "name": "e_rcs_t4600",
+   "time": 4600,
+   "settleFrames": 2,
+   "camera": {
+    "target": "Orion",
+    "yaw": 60,
+    "pitch": -10,
+    "distance": 16,
+    "fov": 45
+   },
+   "thrusterPreview": 0
+  },
+  {
+   "name": "f_aux_t4600",
+   "time": 4602,
+   "settleFrames": 2,
+   "camera": {
+    "target": "Orion",
+    "yaw": 150,
+    "pitch": 5,
+    "distance": 22,
+    "fov": 45
+   },
+   "thrusterPreview": 3
+  }
+ ]
+}

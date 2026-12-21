@@ -1,0 +1,89 @@
+{
+ "name": "orion_alev2",
+ "scene": "Scenes/ArtemisII/Yorunge.nscene",
+ "output": "captures/orion_alev2",
+ "width": 1600,
+ "height": 900,
+ "toneMapper": "pbrneutral",
+ "sensor": "eye",
+ "exposureEv": 0.55,
+ "glare": true,
+ "bloom": false,
+ "hud": false,
+ "shots": [
+  {
+   "name": "a_rcs_yakin",
+   "time": 4000,
+   "settleFrames": 2,
+   "camera": {
+    "target": "Orion",
+    "yaw": 10,
+    "pitch": -5,
+    "distance": 8,
+    "fov": 45
+   },
+   "thrusterPreview": 0
+  },
+  {
+   "name": "b_rcs_yakin",
+   "time": 4000,
+   "settleFrames": 2,
+   "camera": {
+    "target": "Orion",
+    "yaw": 100,
+    "pitch": 20,
+    "distance": 8,
+    "fov": 45
+   },
+   "thrusterPreview": 0
+  },
+  {
+   "name": "c_soyuz_3400",
+   "time": 3400.02,
+   "settleFrames": 2,
+   "camera": {
+    "target": "PITIPITIPIW PIW PIW",
+    "yaw": 30,
+    "pitch": 20,
+    "distance": 40,
+    "fov": 45
+   }
+  },
+  {
+   "name": "d_soyuz_4000",
+   "time": 4000.02,
+   "settleFrames": 2,
+   "camera": {
+    "target": "PITIPITIPIW PIW PIW",
+    "yaw": 30,
+    "pitch": 20,
+    "distance": 40,
+    "fov": 45
+   }
+  },
+  {
+   "name": "e_soyuz_4600",
+   "time": 4600.02,
+   "settleFrames": 2,
+   "camera": {
+    "target": "PITIPITIPIW PIW PIW",
+    "yaw": 30,
+    "pitch": 20,
+    "distance": 40,
+    "fov": 45
+   }
+  },
+  {
+   "name": "f_soyuz_5200",
+   "time": 5200.02,
+   "settleFrames": 2,
+   "camera": {
+    "target": "PITIPITIPIW PIW PIW",
+    "yaw": 30,
+    "pitch": 20,
+    "distance": 40,
+    "fov": 45
+   }
+  }
+ ]
+}

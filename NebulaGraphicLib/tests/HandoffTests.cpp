@@ -14,6 +14,7 @@
 #include "Runtime/Scene/SceneHandoff.h"
 #include "Runtime/Scene/SceneRuntime.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <string>
@@ -134,6 +135,38 @@ namespace
             const double mu = CF::Attractors(next, jdLive)[0].gm;
             const double expected = vr * t2 + 0.5 * ((v2n - vr * vr) / alt0 - mu / (alt0 * alt0)) * t2 * t2;
             Check(std::fabs((alt2 - alt0) - expected) < 5.0, "yarıçap sürekliliği (m, iki cisim öngörüsünden sapma)", (alt2 - alt0) - expected, 5.0);
+        }
+        std::printf("[4b] Devirden sonra RCS: iticiler bağlı, dönme iticilerle durur\n");
+        {
+            Entity* n0 = Named(next, "Orion");
+            int flames = 0;
+            for (const Entity& e : next.Entities()) if (e.name == "Orion/alev") ++flames;
+            Check(flames == 33, "Orion itici alevi (1 ana + 24 RCS + 8 yardımcı)", flames, 33);
+            Check(std::fabs(n0->vehicle->spec.radius - 2.5) < 1e-9, "Orion eylemsizlik yarıçapı yörünge bölümünden (m)", n0->vehicle->spec.radius, 2.5);
+            // Kendine bırakılmış dönme (0,02 rad/s ≈ 1,1°/s her eksende): yönelim tutma (SAS, varsayılan kip) yalnız RCS ile durdurur
+            // ve tutulan yönelime döndürür. ICPS bağlıyken yunuslama/sapma ivmesi ~4·10⁻⁴ rad/s² (eylemsizlik ~3·10⁶ kg·m²).
+            for (int k = 0; k < 3; ++k) n0->vehicle->state.omega[k] = (k == 1 ? -0.02 : 0.02);
+            NebulaApp::SceneRuntime rt4;
+            rt4.Reset();
+            rt4.pilot.vehicle = n0->id;
+            rt4.physics.SetTime(rt.physics.GetDiagnostics().time);
+            float peakLevel = 0.0f;
+            for (int frame = 0; frame < int(300.0f / dt); ++frame)
+            {
+                rt4.Update(next, input, dt, nullptr);
+                for (float l : Named(next, "Orion")->vehicle->state.rcsLevels) peakLevel = std::max(peakLevel, l);
+                if (frame % 1800 == 0)
+                {
+                    const VehicleComponent& q = *Named(next, "Orion")->vehicle;
+                    std::printf("    t+%4.0f s: ω = (%.4f %.4f %.4f), kip %s, bağlı ilk kat %d\n", frame * dt, q.state.omega[0], q.state.omega[1],
+                        q.state.omega[2], AttitudeModeName(rt4.pilot.mode), int(q.state.firstAttached));
+                }
+            }
+            const VehicleComponent& v = *Named(next, "Orion")->vehicle;
+            const double w = std::sqrt(v.state.omega[0] * v.state.omega[0] + v.state.omega[1] * v.state.omega[1] + v.state.omega[2] * v.state.omega[2]);
+            Check(v.rcsEntities.size() == 24, "RCS eyleyicisi (itici varlığı)", double(v.rcsEntities.size()), 24);
+            Check(peakLevel > 0.5f, "RCS iticileri ateşledi (en büyük düzey)", peakLevel, 0.5);
+            Check(w < 5e-4, "300 s sonra açısal hız (rad/s; Orion + ICPS yığını, tork yalnız 220 N iticilerden)", w, 5e-4);
         }
         std::printf("[5] Devirden sonra uzun koşu (buluşma anını geçer: T+1300 s)\n");
         {
