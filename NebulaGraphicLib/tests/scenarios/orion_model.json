@@ -1,0 +1,16 @@
+{
+ "name": "orion_model",
+ "scene": "Scenes/ArtemisII/AyaGecis.nscene",
+ "output": "captures/orion_model",
+ "width": 1600,
+ "height": 900,
+ "toneMapper": "pbrneutral",
+ "sensor": "camera",
+ "hud": false,
+ "shots": [
+  { "name": "a_yan", "time": 30, "settleFrames": 5, "camera": { "target": "Orion", "yaw": 0, "pitch": 5, "distance": 14, "fov": 45 } },
+  { "name": "b_ust", "time": 31, "settleFrames": 5, "camera": { "target": "Orion", "yaw": 120, "pitch": 35, "distance": 14, "fov": 45 } },
+  { "name": "c_arka", "time": 32, "settleFrames": 5, "camera": { "target": "Orion", "yaw": 240, "pitch": -10, "distance": 14, "fov": 45 } },
+  { "name": "d_kokpit", "time": 33, "settleFrames": 5, "cockpit": true }
+ ]
+}

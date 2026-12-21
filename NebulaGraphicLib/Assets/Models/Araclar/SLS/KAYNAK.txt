@@ -24,3 +24,11 @@ ICPS ve LVSA (tools/sls_icps_lvsa.py, 2026-12-20):
   LOX tankı (~3,2 m), RL10B-2 (güç başlığı, sabit lüle, uzatılmış karbon–karbon uzantı: boy 4,15 m, çıkış 2,15 m).
 - SLS_LVSA.glb: LVSA konik kabuğu (taban 8,4 m, tepe 5,2 m); sahnede çekirdek kata bağlı, onunla birlikte atılır.
 - Ölçüler: NASA SLS Reference Guide (2022); ULA Delta IV Payload Planners Guide (DCSS 5 m); Aerojet Rocketdyne RL10B-2.
+
+Orion mürettebat modülü (tools/orion_launch_parts.py, 2026-12-21):
+- Kaynak: Kanada Uzay Ajansı (CSA), "3D printing – model of the Orion spacecraft", Credit: NASA
+  https://www.asc-csa.gc.ca/eng/multimedia/search/image/19824
+  https://www.asc-csa.gc.ca/stl/Orion_capsule_no_ fbc.stl (tools/kaynak/Orion_capsule_no_fbc.stl)
+- Ölçek taban çapı 5,02 m (NASA Orion Reference Guide); Y çevresinde 180° (pencereler −Z yüzünde); ısı kalkanı Avcoat rengi,
+  sırt gümüş, pencere girintileri cam. Baskı modelinde ileri bölme örtüsü yok: koni tepeye dek kabukla tamamlandı.
+- orion_artemis.glb, orion_govde.glb ve SLS_Orion_ESM.glb aynı gövde tanımından (orion_body) üretilir: üçünde CM aynı.

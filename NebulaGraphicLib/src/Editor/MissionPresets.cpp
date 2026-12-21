@@ -113,17 +113,16 @@ namespace NebulaApp
             return f;
         }
 
-        // Orion kokpiti (araç içi görünüm, V): komutanın penceresi. Orion'un iki ileri (buluşma) penceresi koninin tepeye yakın
-        // yüzünde, bakış tepe (kenetlenme) yönüne (NASA "Orion Reference Guide" 2022: beş pencere, ikisi ileri). Modelde
-        // pencereler y = 1,2 m'de, 25° + 90°k açılarında; −Z (yerel düşey, dışa) yüzündeki pencere (295°) seçilir. Bakış pencere
-        // normali (0,84 radyal, 0,54 eksen) ile boylam ekseni arasında (normalden 24°), tepe görüş alanının üstünde.
-        // Göz camın 3 cm dışında: model kabuğu kapalı olmadığından iki yüzlü çizilir ve kabin içi modeli henüz yoktur; içeriden
-        // bakış kabuğun iç yüzünü gösterir. Kabin içi model adımında göz içeri alınacak.
+        // Orion kokpiti (araç içi görünüm, V): komutanın penceresi. Mürettebat modülü NASA baskı modelinden (tools/
+        // orion_launch_parts.py): iki pencere koninin üst yarısında, gövdede 225° ve 315° azimutta (−Z, yerel düşey dışa yüzü),
+        // y ≈ 1,26 m, dış yüzey yarıçapı ≈ 1,78 m. Bakış pencere normali (0,84 radyal, 0,54 eksen) ile boylam ekseni arasında
+        // (normalden 24°). Göz camın 3 cm dışında: model kabuğu kapalı olmadığından iki yüzlü çizilir ve kabin içi modeli yoktur;
+        // içeriden bakış kabuğun iç yüzünü gösterir.
         void AddOrionCockpit(Nebula::Entity& orion, float yOffset)
         {
-            const float ang = 295.0f * 3.14159265f / 180.0f, cr = std::cos(ang), sr = std::sin(ang);
+            const float ang = 315.0f * 3.14159265f / 180.0f, cr = std::cos(ang), sr = std::sin(ang);
             Nebula::CockpitComponent c;
-            c.eye[0] = 1.86f * cr; c.eye[1] = 1.22f + yOffset; c.eye[2] = 1.86f * sr;
+            c.eye[0] = 1.80f * cr; c.eye[1] = 1.28f + yOffset; c.eye[2] = 1.80f * sr;
             c.forward[0] = 0.55f * cr; c.forward[1] = 0.835f; c.forward[2] = 0.55f * sr;
             c.up[0] = -0.835f * cr; c.up[1] = 0.55f; c.up[2] = -0.835f * sr;
             c.fovDeg = 70.0f;

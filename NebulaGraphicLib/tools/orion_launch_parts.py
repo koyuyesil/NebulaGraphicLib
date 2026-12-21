@@ -11,6 +11,13 @@
                      modelinin (SLS_Orion.glb) kaplama bölgesinden ölçüldü. Her dosyanın kökeni panelin kütle merkezidir
                      (kabuk yayının ağırlık merkezi d = R sin α / α).
 
+Mürettebat modülü (CM): NASA baskı modeli (Kanada Uzay Ajansı, "3D printing – model of the Orion spacecraft", Credit: NASA;
+https://www.asc-csa.gc.ca/eng/multimedia/search/image/19824, tools/kaynak/Orion_capsule_no_fbc.stl, 1:30, cm). Ölçek taban
+çapı 5,02 m (16,30 cm → 0,30798 m/cm); koni (32,4°, baskı modelinden uydurma) gövdenin konisiyle aynı yere oturur (STL y = 0 →
+gövde y = 0,12). Y çevresinde 180° döndürülür: iki pencere (baskı modelinde 45° ve 135°) −Z (yerel düşey, dışa) yüzüne gelir.
+Malzemeler baskı modelinde yok: omuz çizgisinin altı ısı kalkanı (Avcoat, koyu kahve), üstü gümüş kaplama; pencere girintilerinin
+tabanı cam. STL yoksa eski döndürülmüş profil kullanılır.
+
 Kaynaklar: NASA "Orion Reference Guide" (2022) ölçüleri; NASA Artemis II kalkış akışı (kaplamalar T+3:13, LAS T+3:30).
 Kullanım: python -I tools/orion_launch_parts.py
 """
@@ -87,31 +94,91 @@ def add_wings(body, angles):
             body.merge(part, r, t)
 
 
+CM_STL = os.path.join(os.path.dirname(os.path.abspath(__file__)), "kaynak", "Orion_capsule_no_fbc.stl")
+CM_SCALE = 5.02 / 16.30
+CM_Y = 0.12
+HEAT_SHIELD = g.Material("isi_kalkani_avcoat", (0.20, 0.15, 0.11), 0.0, 0.85)
+
+
+def nasa_crew_module():
+    """NASA baskı modelinden CM: ölçek, 180° dönme, malzeme ayrımı, 30° kırışık açılı yumuşak normaller."""
+    import numpy as np
+    d = np.fromfile(CM_STL, dtype=np.uint8)
+    n = int(np.frombuffer(d[80:84].tobytes(), np.uint32)[0])
+    rec = np.dtype([('n', '<f4', 3), ('v', '<f4', (3, 3)), ('a', '<u2')])
+    T = np.frombuffer(d[84:84 + n * 50].tobytes(), rec)['v'].astype(np.float64)
+    # Malzeme sınıfı baskı modeli ekseninde: koni r = −0,635 y + 8,117 (uydurma); pencere girintileri 45°/135°, y 3,25–4,15
+    C = T.mean(1)
+    r = np.hypot(C[:, 0], C[:, 2])
+    az = np.degrees(np.arctan2(C[:, 2], C[:, 0])) % 360.0
+    depth = (-0.635 * C[:, 1] + 8.117) - r
+    window = (C[:, 1] > 3.3) & (C[:, 1] < 4.1) & (depth > 0.15) & (depth < 0.6) & \
+             ((np.abs(az - 45.0) < 6.0) | (np.abs(az - 135.0) < 6.0))
+    shield = C[:, 1] < -0.45
+    # Ölçek, Y çevresinde 180° (x → −x, z → −z), öteleme
+    P = T * CM_SCALE
+    P[..., 0] *= -1.0
+    P[..., 2] *= -1.0
+    P[..., 1] += CM_Y
+    fn = np.cross(P[:, 1] - P[:, 0], P[:, 2] - P[:, 0])
+    ln = np.linalg.norm(fn, axis=1)
+    keep = ln > 1e-14
+    fn[keep] /= ln[keep, None]
+    # Köşe kaynaştırma (1e-5 m) ve kırışık açılı ortalama normal (yalnız yüz normali 30° içindeki komşular)
+    key = np.round(P.reshape(-1, 3) / 1e-5).astype(np.int64)
+    _, vid = np.unique(key, axis=0, return_inverse=True)
+    vid = vid.reshape(-1)
+    groups = {}
+    for corner, v in enumerate(vid):
+        groups.setdefault(int(v), []).append(corner)
+    cos_crease = math.cos(math.radians(30.0))
+    normals = np.zeros((n * 3, 3))
+    for corners in groups.values():
+        faces = [c // 3 for c in corners]
+        F = fn[faces]
+        for c, f in zip(corners, faces):
+            near = F[F @ fn[f] > cos_crease]
+            s = near.sum(0)
+            l = np.linalg.norm(s)
+            normals[c] = s / l if l > 0 else fn[f]
+    m = g.Model()
+    for i in range(n):
+        if not keep[i]:
+            continue
+        mat = g.WINDOW if window[i] else (HEAT_SHIELD if shield[i] else g.SILVER)
+        a, b, c = (tuple(P[i, k]) for k in range(3))
+        na, nb, nc = (tuple(normals[3 * i + k]) for k in range(3))
+        m.tri(mat, a, b, c, na, nb, nc, outward=tuple(fn[i]))
+    return m
+
+
 def orion_body():
-    """generate_moon_assets.orion() ile aynı gövde (CM, adaptör, ESM, motor), kanatlar hariç."""
+    """generate_moon_assets.orion() ile aynı gövde (CM, adaptör, ESM, motor), kanatlar hariç. CM NASA baskı modelinden."""
     m = g.Model()
     base_r, top_r = 2.51, 0.95
     cone_h = (base_r - top_r) / math.tan(math.radians(32.5))
-    m.merge(g.lathe(g.SILVER, [(0.0, 0.0), (base_r, 0.0), (base_r, 0.12), (top_r, 0.12 + cone_h), (0.0, 0.12 + cone_h)], 48, closed=True, crease_deg=30))
     top = 0.12 + cone_h
+    if os.path.exists(CM_STL):
+        m.merge(nasa_crew_module())
+        # İleri bölme örtüsü (forward bay cover): baskı modelinde yok (paraşüt bölmesi açık). Uçuşta takılı; koniyi (32,5°)
+        # bölmenin ağzından (y 1,76 m) kenetlenme tüneline (y 2,57 m) sürdüren kabuk, tepede tünele dek düz halka.
+        y0, y1 = 1.74, top
+        r0 = base_r - (y0 - 0.12) * math.tan(math.radians(32.5)) + 0.01
+        r1 = base_r - (y1 - 0.12) * math.tan(math.radians(32.5)) + 0.01
+        m.merge(g.lathe(g.SILVER, [(r0, y0), (r1, y1), (0.0, y1)], 96, closed=False, crease_deg=30))
+    else:
+        m.merge(g.lathe(g.SILVER, [(0.0, 0.0), (base_r, 0.0), (base_r, 0.12), (top_r, 0.12 + cone_h), (0.0, 0.12 + cone_h)], 48, closed=True, crease_deg=30))
     m.merge(g.tube(g.PANEL, (0, top, 0), (0, top + 0.45, 0), 0.62, 32))
     m.merge(g.tube(g.DARK, (0, top + 0.45, 0), (0, top + 0.55, 0), 0.72, 32))
-    lean = 32.5
-    for k in range(4):
-        ang = math.radians(25 + 90 * k)
-        y = 1.2
-        r = base_r - (y - 0.12) * math.tan(math.radians(lean)) + 0.012
-        c = (r * math.cos(ang), y, r * math.sin(ang))
-        m.merge(g.box(g.WINDOW, (0.32, 0.30, 0.02), c, g.mat_mul(g.rot_y(-math.degrees(ang) - 90), g.rot_x(-(90 - lean)))))
     m.merge(g.tube(g.DARK, (0, -0.12, 0), (0, 0.0, 0), 2.53, 48))
-    m.merge(g.prism(g.WHITE, 32, 2.05, 2.45, -0.95, -0.12))
-    m.merge(g.prism(g.PANEL, 32, 2.05, 2.05, -4.2, -0.95))
-    m.merge(g.prism(g.GOLD, 32, 2.07, 2.07, -3.0, -2.2))
+    m.merge(g.prism(g.WHITE, 64, 2.05, 2.45, -0.95, -0.12))
+    m.merge(g.prism(g.PANEL, 64, 2.05, 2.05, -4.2, -0.95))
+    m.merge(g.prism(g.GOLD, 64, 2.07, 2.07, -3.0, -2.2))
     for k in range(8):
         ang = math.radians(22.5 + 45 * k)
         c = (2.08 * math.cos(ang), -1.7, 2.08 * math.sin(ang))
         m.merge(g.box(g.WHITE, (0.9, 1.1, 0.03), c, g.rot_y(-math.degrees(ang) - 90)))
-    m.merge(g.prism(g.DARK, 32, 1.6, 1.6, -4.35, -4.2))
+    m.merge(g.prism(g.DARK, 64, 1.6, 1.6, -4.35, -4.2))
     m.merge(g.lathe(g.DARK, [(0.22, -4.35), (0.26, -4.38), (0.62, -5.6), (0.58, -5.6)], 32, closed=True, crease_deg=20))
     for k in range(8):
         ang = math.radians(45 * k)
