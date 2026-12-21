@@ -32,3 +32,9 @@ Orion mürettebat modülü (tools/orion_launch_parts.py, 2026-12-21):
 - Ölçek taban çapı 5,02 m (NASA Orion Reference Guide); Y çevresinde 180° (pencereler −Z yüzünde); ısı kalkanı Avcoat rengi,
   sırt gümüş, pencere girintileri cam. Baskı modelinde ileri bölme örtüsü yok: koni tepeye dek kabukla tamamlandı.
 - orion_artemis.glb, orion_govde.glb ve SLS_Orion_ESM.glb aynı gövde tanımından (orion_body) üretilir: üçünde CM aynı.
+
+Orion servis modülü ayrıntıları (tools/orion_launch_parts.py, 2026-12-21):
+- 24 RCS (6 küme × 4 nozul) ve 8 yardımcı itici (çan nozul): yerler motordaki itici tanımıyla birebir
+  (Editor/MissionPresets.cpp AddOrionThrusters; NASA NTRS 20170009574, 20180004488 Şekil 6). Alev nozul ağzından çıkar.
+- Kanatlar: ESM'ye sabit SADM taban plakası; kökte açılma menteşesi, dış eksen tamburu (iki eksenli SADM, AAS Artemis I OCS),
+  kol ve çatal; paneller arasında üçer menteşe yuvası. Muhafaza ve mekanizma ölçüleri görüntülerden (yakın değer).

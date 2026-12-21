@@ -60,10 +60,31 @@ def panel_box(m, x0):
         m.merge(g.box(g.SILVER, (PANEL_L + 0.04, 0.045, 0.05), (c[0], 0.0, z)))
 
 
+# Kanat mekanizması (NTRS 20170009574; AAS Artemis I OCS: iki eksenli SADM, iç eksen −40…23°, dış eksen 360°). Hareketli
+# parçalar kök çerçevesinde: açılma menteşesi gövdesi (eksen +Z, köken), dış eksen döndürme tamburu (kanat ekseni +X boyunca),
+# tamburdan 1. panele kol ve çatal. ESM'ye sabit taban plakası gövdede (orion_body). Ölçüler görüntülerden (yakın değer).
+SADM_DRUM_X0, SADM_DRUM_X1, SADM_DRUM_R = 0.08, 0.34, 0.11
+HINGE_KNUCKLE_Z = (-0.75, 0.0, 0.75)
+
+
+def panel_hinges(m):
+    """Paneller arası menteşe yuvaları: köken menteşe ekseni (+Z) üzerinde, kenar boyunca üç yuva."""
+    for z in HINGE_KNUCKLE_Z:
+        m.merge(g.tube(g.DARK, (0.0, 0.0, z - 0.07), (0.0, 0.0, z + 0.07), 0.022, 10))
+
+
 def wing_root():
     m = g.Model()
-    m.merge(g.tube(g.SILVER, (0, 0, 0), (BOOM, 0, 0), 0.06, 8))
-    m.merge(g.box(g.DARK, (0.16, 0.16, 0.3), (0.05, 0, 0)))   # menteşe ve döndürme mekanizması (SADM)
+    m.merge(g.tube(g.DARK, (0.0, 0.0, -0.16), (0.0, 0.0, 0.16), 0.06, 16))          # açılma menteşesi
+    m.merge(g.tube(g.DARK, (0.03, 0.0, 0.0), (SADM_DRUM_X0, 0.0, 0.0), 0.07, 16))    # menteşeden tambura boyun
+    m.merge(g.tube(g.DARK, (SADM_DRUM_X0, 0, 0), (SADM_DRUM_X1, 0, 0), SADM_DRUM_R, 24))  # dış eksen tamburu
+    for x in (SADM_DRUM_X0 + 0.03, SADM_DRUM_X1 - 0.03):                            # tambur flanşları
+        m.merge(g.tube(g.SILVER, (x - 0.012, 0, 0), (x + 0.012, 0, 0), SADM_DRUM_R + 0.015, 24))
+    m.merge(g.tube(g.SILVER, (SADM_DRUM_X1, 0, 0), (BOOM - 0.12, 0, 0), 0.05, 12))   # kol
+    yoke = (BOOM - 0.12, 0.0, 0.0)                                                     # çatal: kol ucundan panel kenarına
+    for z in (-0.7, 0.7):
+        m.merge(g.tube(g.SILVER, yoke, (BOOM + 0.01, 0.0, z), 0.025, 8))
+    m.merge(g.tube(g.SILVER, (BOOM + 0.01, 0.0, -0.75), (BOOM + 0.01, 0.0, 0.75), 0.025, 8))
     panel_box(m, BOOM)
     return m
 
@@ -71,7 +92,73 @@ def wing_root():
 def wing_panel():
     m = g.Model()
     panel_box(m, 0.5 * GAP)
+    panel_hinges(m)
     return m
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# ESM itici ayrıntıları. Yerler motordaki itici tanımıyla (Editor/MissionPresets.cpp AddOrionThrusters) birebir aynıdır:
+# nozul ağzı tanımdaki "mount" noktasında, ekseni "direction" boyunca; böylece alev nozuldan çıkar.
+#  - 24 RCS (220 N) altı kümede (NTRS 20170009574, 20180004488 Şekil 6): alt sıra dört küme 0/90/180/270°, y −1,9 m,
+#    nozullar ±45° (ileri+dışa, geri+dışa), teğette ±0,12 m; üst sıra iki yuvarlanma kümesi 0/180°, y −1,15 m, egzoz ±teğet.
+#  - 8 yardımcı itici (R-4D-11, 490 N): alt yüzde r 1,35 m, 45° arayla, ağız y −4,70 m, egzoz −Y; çıkış yarıçapı ~0,13 m.
+# ---------------------------------------------------------------------------------------------------------------------
+SM_RADIUS = 2.05          # ESM yan yüzeyi (prizma)
+RCS_MOUNT_R = 2.15        # nozul ağızlarının eksene uzaklığı (itici tanımı)
+RCS_CANT = math.radians(45.0)
+
+
+def bell(mat, exit_pt, axis, length, r_throat, r_exit, chamber_len, chamber_r, segments=14):
+    """Çan nozul + yanma odası: ağız exit_pt'de, egzoz axis yönünde. Kalınlıklı kapalı profil (içi görünür)."""
+    L, t = length, 0.12 * r_exit
+    prof = [(0.0, -chamber_len), (chamber_r, -chamber_len), (chamber_r, 0.0), (r_throat * 1.15, 0.04 * L)]
+    for k in range(1, 6):                     # parabolik çan: r = r_t + (r_e − r_t)·s^0,6
+        s = k / 5.0
+        prof.append((r_throat + (r_exit - r_throat) * s ** 0.6, 0.04 * L + 0.96 * L * s))
+    inner = [(max(r - t, 0.003), y) for r, y in reversed(prof[4:])]
+    prof += inner + [(0.0, 0.04 * L + 0.02 * L)]
+    part = g.lathe(mat, prof, segments, closed=True, crease_deg=25)
+    ax = g.norm(axis)
+    out = g.Model()
+    out.merge(part, g.basis_from_axis(ax), g.sub(exit_pt, g.mul(ax, L)))
+    return out
+
+
+def rcs_pod_local(roll):
+    """Bir RCS kümesi, yerel çerçevede (x dışa radyal, y gövde ekseni, z teğet); kökeni gövde ekseninde."""
+    m = g.Model()
+    noz = lambda p, d: m.merge(bell(g.DARK, p, d, 0.09, 0.008, 0.03, 0.05, 0.022, 12))
+    if roll:
+        yc = -1.15
+        m.merge(g.box(g.WHITE, (0.16, 0.36, 0.13), (SM_RADIUS + 0.08, yc, 0.0)))      # muhafaza (r 2,05–2,21)
+        m.merge(g.box(g.GOLD, (0.008, 0.30, 0.11), (SM_RADIUS + 0.164, yc, 0.0)))     # ısıl örtü (dış yüz)
+        for sense in (1.0, -1.0):
+            for up in (-0.1, 0.1):
+                noz((RCS_MOUNT_R, yc + up, 0.1 * sense), (0.0, 0.0, sense))
+    else:
+        yc = -1.9
+        m.merge(g.box(g.WHITE, (0.06, 0.44, 0.40), (SM_RADIUS + 0.03, yc, 0.0)))      # muhafaza (r 2,05–2,11)
+        m.merge(g.box(g.GOLD, (0.008, 0.14, 0.36), (SM_RADIUS + 0.064, yc, 0.0)))     # ısıl örtü (nozul sıraları arası)
+        for axial in (1.0, -1.0):
+            d = (math.cos(RCS_CANT), axial * math.sin(RCS_CANT), 0.0)
+            for side in (-0.12, 0.12):
+                noz((RCS_MOUNT_R, yc + 0.1 * axial, side), d)
+    return m
+
+
+def add_esm_details(m):
+    for az in (0.0, 90.0, 180.0, 270.0):
+        m.merge(rcs_pod_local(False), g.rot_y(-az))
+    for az in (0.0, 180.0):
+        m.merge(rcs_pod_local(True), g.rot_y(-az))
+    # Yardımcı iticiler: ağız y −4,70, r 1,35 (itici tanımı); oda alt bölmeye (y −4,35) oturur.
+    for k in range(8):
+        a = math.radians(45.0 * k)
+        exit_pt = (1.35 * math.cos(a), -4.70, 1.35 * math.sin(a))
+        m.merge(bell(g.DARK, exit_pt, (0.0, -1.0, 0.0), 0.28, 0.025, 0.13, 0.07, 0.055, 18))
+    # SADM taban plakaları: kanat kökü menteşesinin (r 2,10, y −1,0) arkasında, ESM yüzeyine sabit
+    for az in WING_AZ_DEG:
+        m.merge(g.box(g.DARK, (0.05, 0.30, 0.40), (SM_RADIUS + 0.015, WING_ROOT_Y, 0.0)), g.rot_y(-az))
 
 
 def wing_poses(az_deg, angles):
@@ -180,10 +267,7 @@ def orion_body():
         m.merge(g.box(g.WHITE, (0.9, 1.1, 0.03), c, g.rot_y(-math.degrees(ang) - 90)))
     m.merge(g.prism(g.DARK, 64, 1.6, 1.6, -4.35, -4.2))
     m.merge(g.lathe(g.DARK, [(0.22, -4.35), (0.26, -4.38), (0.62, -5.6), (0.58, -5.6)], 32, closed=True, crease_deg=20))
-    for k in range(8):
-        ang = math.radians(45 * k)
-        b = (1.35 * math.cos(ang), -4.35, 1.35 * math.sin(ang))
-        m.merge(g.cone(g.DARK, b, g.add(b, (0, -0.35, 0)), 0.06, 0.13, 10))
+    add_esm_details(m)
     return m
 
 

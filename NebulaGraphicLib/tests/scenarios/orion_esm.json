@@ -1,0 +1,17 @@
+{
+ "name": "orion_esm",
+ "scene": "Scenes/ArtemisII/AyaGecis.nscene",
+ "output": "captures/orion_esm",
+ "width": 1600,
+ "height": 900,
+ "toneMapper": "pbrneutral",
+ "sensor": "camera",
+ "hud": false,
+ "shots": [
+  { "name": "a_yan", "time": 30, "settleFrames": 5, "camera": { "target": "Orion", "yaw": 0, "pitch": -5, "distance": 9, "fov": 45 } },
+  { "name": "b_yan_45", "time": 31, "settleFrames": 5, "camera": { "target": "Orion", "yaw": 45, "pitch": -15, "distance": 8, "fov": 45 } },
+  { "name": "c_alt", "time": 32, "settleFrames": 5, "camera": { "target": "Orion", "yaw": 200, "pitch": 60, "distance": 10, "fov": 45 } },
+  { "name": "d_rcs_alev", "time": 33, "settleFrames": 5, "thrusterPreview": 0, "camera": { "target": "Orion", "yaw": 0, "pitch": -5, "distance": 9, "fov": 45 } },
+  { "name": "e_aux_alev", "time": 34, "settleFrames": 5, "thrusterPreview": 3, "camera": { "target": "Orion", "yaw": 20, "pitch": -40, "distance": 11, "fov": 45 } }
+ ]
+}
