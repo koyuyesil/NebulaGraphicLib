@@ -63,6 +63,29 @@ namespace Nebula
         case AttitudeMode::KillRelative: return "göreli hızı sıfırla";
         case AttitudeMode::Maneuver: return "manevra (plan Δv)";
         case AttitudeMode::Direction: return "komut yönü (güdüm)";
+        case AttitudeMode::Coast: return "süzülüş: kuyruk Güneş'e";
+        default: return "";
+        }
+    }
+
+    const char* AttitudeModeDescription(AttitudeMode mode)
+    {
+        switch (mode)
+        {
+        case AttitudeMode::Manual: return "Otomatik yönelim kapalı: araç yalnız elle verilen dönme komutuyla döner, bırakınca dönmesini sürdürür.";
+        case AttitudeMode::Hold: return "Dönmeyi iticilerle sönümler, yavaşlayınca o anki yönelimi yıldızlara göre (eylemsiz) sabit tutar. Yörüngede araç Dünya'ya göre turda bir kez döner görünür.";
+        case AttitudeMode::Prograde: return "Burun (itki ekseni) yörünge hızı yönünde; yuvarlanma serbest.";
+        case AttitudeMode::Retrograde: return "Burun yörünge hızının tersinde (yavaşlama yanması).";
+        case AttitudeMode::Normal: return "Burun yörünge düzleminin normalinde (r × v): eğim değiştirme.";
+        case AttitudeMode::AntiNormal: return "Burun yörünge normalinin tersinde.";
+        case AttitudeMode::RadialOut: return "Burun yerel düşeyde, merkezden dışa.";
+        case AttitudeMode::RadialIn: return "Burun merkeze doğru.";
+        case AttitudeMode::Target: return "Burun seçili hedefe.";
+        case AttitudeMode::AntiTarget: return "Burun seçili hedefin tersine.";
+        case AttitudeMode::KillRelative: return "Burun göreli hızı sıfırlayacak yönde.";
+        case AttitudeMode::Maneuver: return "Burun planlanan Δv yönünde.";
+        case AttitudeMode::Direction: return "Güdüm ya da betik komutunun yönüne (yanma yönü) döner.";
+        case AttitudeMode::Coast: return "Yanmalar arası Artemis süzülüş yönelimi: kuyruk Güneş'e, eylemsiz (ısıl denge ve güç; Artemis I yörünge denetimi raporu). Yalnız ölü bant aşılınca itici ateşlenir.";
         default: return "";
         }
     }
@@ -99,10 +122,31 @@ namespace Nebula
                 double col[3] = { (E[0 * 3 + m] + (m == 0)) * 0.5, (E[1 * 3 + m] + (m == 1)) * 0.5, (E[2 * 3 + m] + (m == 2)) * 0.5 };
                 if (Unit(col, col)) { if (haveAxis && Dot(col, eb) < 0.0) for (double& x : col) x = -x; for (int k = 0; k < 3; ++k) eb[k] = col[k]; haveAxis = true; }
             }
-            if (haveAxis && theta > 0.0)
+            const bool banded = in.deadband[0] > 0.0 || in.deadband[1] > 0.0 || in.deadband[2] > 0.0;
+            if (haveAxis && theta > 0.0 && !banded)
             {
                 const double mag = rateFor(theta);
                 for (int k = 0; k < 3; ++k) wd[k] = mag * eb[k];
+            }
+            else if (banded)
+            {
+                // Faz düzlemi denetleyicisi (Space Shuttle DAP ve Orion SM RCS, Artemis I yörünge denetimi raporu): eksen
+                // başına açı ölü bandı ±δ; bant içinde istenen hız 0 ve |ω| < rateDeadband ise itici ateşlenmez (araç
+                // sürüklenir). Bandın dışında yalnız aşan kısım (|φ| − δ) aynı hız yasasıyla düzeltilir.
+                bool fire[3] = { true, true, true };
+                for (int k = 0; k < 3; ++k)
+                {
+                    const double phi = haveAxis ? theta * eb[k] : 0.0;
+                    const double over = std::fabs(phi) - in.deadband[k];
+                    if (over > 0.0) wd[k] = (phi > 0.0 ? 1.0 : -1.0) * rateFor(over);
+                    else fire[k] = std::fabs(in.omega[k]) >= in.rateDeadband;
+                }
+                for (int k = 0; k < 3; ++k)
+                {
+                    const double cmd = in.inertia[k] * (wd[k] - in.omega[k]) / (RateTau * std::max(in.maxTorque[k], 1e-9));
+                    u[k] = fire[k] ? std::clamp(cmd, -1.0, 1.0) : 0.0;
+                }
+                return;
             }
         }
         else if (in.hasDirection)
@@ -169,7 +213,7 @@ namespace Nebula
 
     void PilotAssist::StopRendezvous()
     {
-        if (m_guidance.Active()) mode = AttitudeMode::Hold;
+        if (m_guidance.Active()) mode = AttitudeMode::Coast;
         m_guidance.Stop();
     }
 
@@ -189,6 +233,7 @@ namespace Nebula
 
     void PilotAssist::ManualOverride()
     {
+        // Elle dönme: tutuş SAS'a geçer (süzülüş de; pilot bırakınca yeni yönelimi tutar).
         if (mode != AttitudeMode::Manual && mode != AttitudeMode::Hold) mode = AttitudeMode::Hold;
         m_referenceValid = false;
     }
@@ -238,8 +283,30 @@ namespace Nebula
         in.hasDirection = false;
         in.hasReference = m_referenceValid;
         for (int i = 0; i < 9; ++i) in.reference[i] = m_reference[i];
+        // Tutuş kiplerinde (SAS, süzülüş) aracın ölü bandı: itici yalnız bant aşılınca ateşlenir (yakıt tasarrufu).
+        if (mode == AttitudeMode::Hold || mode == AttitudeMode::Coast)
+            if (const Entity* e = scene.Find(vehicle); e && e->vehicle)
+            {
+                for (int k = 0; k < 3; ++k) in.deadband[k] = e->vehicle->spec.holdDeadband[k];
+                in.rateDeadband = e->vehicle->spec.holdRateDeadband;
+            }
         AttitudeControl(in, u);
         return true;
+    }
+
+    bool PilotAssist::CoastSunTail(const Scene& scene) const
+    {
+        const Entity* e = scene.Find(vehicle);
+        if (!e || !e->vehicle || !e->vehicle->spec.coastSunTail) return false;
+        // Kat bağlıyken (Orion + ICPS yığını) yığının yönelimi taşıyıcının işidir: SAS gibi tutulur.
+        const VehicleComponent& v = *e->vehicle;
+        if (v.state.firstAttached >= 0 && static_cast<size_t>(v.state.firstAttached) < v.spec.stages.size()) return false;
+        return scene.environment.celestialFrame;
+    }
+
+    AttitudeMode PilotAssist::DisplayMode(const Scene& scene) const
+    {
+        return mode == AttitudeMode::Coast && !CoastSunTail(scene) ? AttitudeMode::Hold : mode;
     }
 
     void PilotAssist::HandleInput(const Scene& scene, const ScriptInputState& keys, double time)
@@ -473,7 +540,7 @@ namespace Nebula
                 if (s.phase == RendezvousPhase::Docked || s.phase == RendezvousPhase::Failed)
                 {
                     m_notice = std::string("otonom yaklaşma: ") + s.message;
-                    if (s.phase == RendezvousPhase::Docked) mode = AttitudeMode::Hold;
+                    if (s.phase == RendezvousPhase::Docked) mode = AttitudeMode::Coast;
                 }
             }
         }
@@ -487,8 +554,18 @@ namespace Nebula
 
     bool PilotAssist::ReferenceDirection(const Scene& scene, double time, double dir[3]) const
     {
-        (void)scene; (void)time;
+        (void)time;
         if (mode == AttitudeMode::Direction) return Unit(commandDirection, dir);
+        if (mode == AttitudeMode::Coast)
+        {
+            if (!CoastSunTail(scene)) return false;
+            // Güneş yönü sahne eksenlerinde (CelestialFrame efemeristen günceller: azimut +Z'den +X'e, yükseklik +Y'ye);
+            // istenen burun yönü bunun tersi (kuyruk Güneş'e).
+            const SceneEnvironment& env = scene.environment;
+            const double az = env.sunAzimuthDeg * Pi / 180.0, el = env.sunElevationDeg * Pi / 180.0;
+            dir[0] = -std::cos(el) * std::sin(az); dir[1] = -std::sin(el); dir[2] = -std::cos(el) * std::cos(az);
+            return true;
+        }
         if (!m_stateValid) return false;
         double h[3];
         switch (mode)
@@ -610,7 +687,7 @@ namespace Nebula
     void PilotAssist::ClearPlan()
     {
         m_plan = TransferPlan{};
-        if (mode == AttitudeMode::Maneuver) mode = AttitudeMode::Hold;
+        if (mode == AttitudeMode::Maneuver) mode = AttitudeMode::Coast;
     }
 
     bool PilotAssist::Execution(const double dv[3], const double axis[3], double& lead, double& burn, bool& main) const

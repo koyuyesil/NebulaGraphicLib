@@ -21,6 +21,7 @@ namespace NebulaApp
         using Body = Nebula::Ephemeris::Body;
         namespace CF = Nebula::CelestialFrame;
         constexpr double Day = 86400.0;
+        constexpr double DegRad = 3.14159265358979323846 / 180.0;
         constexpr double EarthEquatorialRadius = Nebula::Geodesy::Wgs84A;
 
         double Norm(const double a[3]) { return std::sqrt(a[0] * a[0] + a[1] * a[1] + a[2] * a[2]); }
@@ -252,8 +253,15 @@ namespace NebulaApp
             Nebula::VehicleSpec& s = orion.vehicle->spec;
             s.dryMass = 17900.0; s.fuel = fuel; s.thrust = 26700.0; s.isp = 316.0;
             s.radius = 2.5; s.height = 8.7;
-            s.translateThrust = 1960.0; s.maxTorque = 4000.0; s.maxRate = 0.05;
+            // Yönelim (Richardson vd., "Artemis I Orion Orbit Control System Performance", AAS 2024): yönelim manevraları
+            // 0,5°/s komut hızıyla; yanmalar arası süzülüş "kuyruk Güneş'e" (ısıl denge ve güç); tutuş ölü bandı yaklaşık
+            // yuvarlanma 6°, yunuslama 2°, sapma 4° (Orion X boylam = burada Y; yunuslama X, sapma Z). Bant içi hız eşiği
+            // yayımlanmamış: 0,01°/s yakın değer.
+            s.translateThrust = 1960.0; s.maxTorque = 4000.0; s.maxRate = 0.5 * DegRad;
             s.rcsThruster = 220.0; s.rcsIsp = 270.0;
+            s.coastSunTail = true;
+            s.holdDeadband[0] = 2.0 * DegRad; s.holdDeadband[1] = 6.0 * DegRad; s.holdDeadband[2] = 4.0 * DegRad;
+            s.holdRateDeadband = 0.01 * DegRad;
             orion.script = Nebula::ScriptComponent{ script, true };
             orion.marker = Nebula::MarkerComponent{};
             orion.marker->label = "Orion";
@@ -907,6 +915,7 @@ namespace NebulaApp
             m.burns.push_back({ false, ArtemisHeoApogee });    // yerberide: yeröteyi 70 000 km'ye
             m.separateAtEnd = true;
             m.separationDelay = 300.0;                         // tasarım değeri (Orion–ICPS ayrılma anı kaynakta yok)
+            m.leadTime = 420.0;                                // 0,5°/s ile 180° dönüş 360 s + hızlanma payı
             v.maneuvers = m;
 
             // Güneş paneli kanatları (Vehicle/Appendages; parçalar tools/orion_launch_parts.py). NASA Artemis II kalkış günü

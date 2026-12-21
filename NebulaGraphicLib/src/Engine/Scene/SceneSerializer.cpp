@@ -226,6 +226,9 @@ namespace Nebula
                 o << "  hull " << Number(c.y0) << " " << Number(c.y1) << " " << Number(c.radius) << " " << Number(c.x) << " "
                   << Number(c.z) << "\n";
             if (v.dragArea > 0.0) o << "  aero " << Number(v.dragArea) << "\n";
+            if (v.coastSunTail || v.holdDeadband[0] > 0.0 || v.holdDeadband[1] > 0.0 || v.holdDeadband[2] > 0.0)
+                o << "  coast " << (v.coastSunTail ? 1 : 0) << " " << Number(v.holdDeadband[0]) << " " << Number(v.holdDeadband[1]) << " "
+                  << Number(v.holdDeadband[2]) << " " << Number(v.holdRateDeadband) << "\n";
             if (const auto& a = e.vehicle->ascent)
                 o << "  ascent " << Number(a->perigeeAltitude) << " " << Number(a->apogeeAltitude) << " " << Number(a->cutoffAltitude) << " "
                   << Number(a->azimuthDeg) << " " << Number(a->verticalTime) << " " << Number(a->pitchKickDeg) << " "
@@ -640,6 +643,13 @@ namespace Nebula
             ok = static_cast<bool>(in >> p.interfaceAltitude >> p.referenceRadius >> p.targetFpaDeg >> p.correctionTime >> p.separationLead
                 >> p.raiseLead >> p.raiseThresholdDeg >> p.leadTime);
             if (ok) e.vehicle->entry = p;
+        }
+        else if (key == "coast" && e.vehicle)
+        {
+            VehicleSpec& v = e.vehicle->spec;
+            int sunTail = 0;
+            ok = static_cast<bool>(in >> sunTail >> v.holdDeadband[0] >> v.holdDeadband[1] >> v.holdDeadband[2] >> v.holdRateDeadband);
+            v.coastSunTail = sunTail != 0;
         }
         else if (key == "apsisprogram" && e.vehicle)
         {

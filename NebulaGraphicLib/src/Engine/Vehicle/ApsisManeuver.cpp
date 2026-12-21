@@ -125,7 +125,7 @@ namespace Nebula
             if (o.time >= m_separateAt)
             {
                 c.separateStage = true;
-                c.attitudeMode = static_cast<int>(AttitudeMode::Hold);
+                c.attitudeMode = static_cast<int>(AttitudeMode::Coast);   // yanmalar arası süzülüş (tanımsız araçta Hold)
                 m_status.phase = ManeuverPhase::Done;
             }
             return c;
@@ -146,7 +146,7 @@ namespace Nebula
             if (reached || o.engineThrust <= 0.0)
             {
                 c.throttle = 0.0f;
-                c.attitudeMode = static_cast<int>(AttitudeMode::Hold);
+                c.attitudeMode = static_cast<int>(AttitudeMode::Coast);
                 if (!reached) { m_status.phase = ManeuverPhase::Failed; return c; }
                 ++m_status.completedBurns;
                 m_holdValid = false;

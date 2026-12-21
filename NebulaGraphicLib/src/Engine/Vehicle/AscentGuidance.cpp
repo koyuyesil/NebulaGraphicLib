@@ -303,7 +303,7 @@ namespace Nebula
             if (energy >= targetEnergy)
             {
                 c.throttle = 0.0f;
-                c.attitudeMode = static_cast<int>(AttitudeMode::Hold);
+                c.attitudeMode = static_cast<int>(AttitudeMode::Coast);
                 m_status.cutoffTime = t;
                 m_status.phase = AscentPhase::Coast;
                 break;

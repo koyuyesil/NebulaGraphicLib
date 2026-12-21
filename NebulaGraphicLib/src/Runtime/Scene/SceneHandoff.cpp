@@ -190,6 +190,9 @@ namespace NebulaApp
                     v.spec.maxRate = src.vehicle->spec.maxRate;
                     v.spec.rcsThruster = src.vehicle->spec.rcsThruster;
                     v.spec.rcsIsp = src.vehicle->spec.rcsIsp;
+                    v.spec.coastSunTail = src.vehicle->spec.coastSunTail;
+                    for (int k = 0; k < 3; ++k) v.spec.holdDeadband[k] = src.vehicle->spec.holdDeadband[k];
+                    v.spec.holdRateDeadband = src.vehicle->spec.holdRateDeadband;
                     v.spec.rcs = Nebula::Actuators::Set{};
                     v.rcsEntities.clear();
                     v.rcsBound = false;

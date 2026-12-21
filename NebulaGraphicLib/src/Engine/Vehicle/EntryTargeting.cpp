@@ -139,7 +139,7 @@ namespace Nebula
         auto slowWarp = [&](double timeToEvent) {
             if (o.timeWarp > 1.0 && timeToEvent < o.timeWarp * 2.0 + 30.0) c.timeWarpStep = -1;
         };
-        auto hold = [&]() { c.throttle = 0.0f; c.attitudeMode = static_cast<int>(AttitudeMode::Hold); };
+        auto hold = [&]() { c.throttle = 0.0f; c.attitudeMode = static_cast<int>(AttitudeMode::Coast); };
 
         switch (m_status.phase)
         {

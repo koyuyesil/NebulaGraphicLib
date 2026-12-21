@@ -121,6 +121,27 @@ namespace NebulaApp
         }
         void SmallText(ImDrawList* list, ImVec2 p, ImU32 c, const char* s) { BigText(list, p, c, s, 0.85f); }
         ImVec2 TextSize(const char* s, float scale) { const ImVec2 t = ImGui::CalcTextSize(s); return ImVec2(t.x * scale, t.y * scale); }
+        // Metni kelime sınırlarından genişliğe (piksel) göre satırlara böler.
+        std::vector<std::string> WrapText(const char* s, float scale, float width)
+        {
+            std::vector<std::string> lines;
+            std::string line, word;
+            auto flush = [&]() {
+                if (word.empty()) return;
+                const std::string tryLine = line.empty() ? word : line + " " + word;
+                if (!line.empty() && TextSize(tryLine.c_str(), scale).x > width) { lines.push_back(line); line = word; }
+                else line = tryLine;
+                word.clear();
+            };
+            for (const char* c = s; *c; ++c)
+            {
+                if (*c == ' ') flush();
+                else word += *c;
+            }
+            flush();
+            if (!line.empty()) lines.push_back(line);
+            return lines;
+        }
 
         // Köşeleri kesik panel (fütüristik çerçeve) ve başlık
         void Panel(ImDrawList* list, ImVec2 a, ImVec2 b, float dpi, const char* title)
@@ -673,7 +694,10 @@ namespace NebulaApp
             const float tw = 68.0f * dpi, tg = 8.0f * dpi;
             const float R = std::clamp(std::min(0.085f * size.y, 0.5f * (W - 2.0f * pad) - tw - tg), 40.0f * dpi, 84.0f * dpi);
             const float textH = 74.0f * dpi, rowH = 15.0f * dpi;
-            const float h = textH + 2.0f * R + 12.0f * dpi + 3.0f * rowH + 8.0f * dpi;
+            // Kipin açıklaması (ne yapar, neye göre tutar) dönme hızı çubuklarının altında.
+            const Nebula::AttitudeMode shown = pilot.DisplayMode(scene);
+            const std::vector<std::string> about = WrapText(AttitudeModeDescription(shown), 0.85f, W - 2.0f * pad);
+            const float h = textH + 2.0f * R + 12.0f * dpi + 3.0f * rowH + 8.0f * dpi + float(about.size()) * 14.0f * dpi + (about.empty() ? 0.0f : 6.0f * dpi);
             ImVec2 a; float w;
             if (!dock.Take(side, h, a, w)) return;
             Panel(list, a, ImVec2(a.x + w, a.y + h), dpi, "UFUK");
@@ -720,7 +744,7 @@ namespace NebulaApp
                 const Nebula::Entity* craft = scene.Find(pilot.vehicle);
                 const bool fine = craft && craft->vehicle && craft->vehicle->fineControl;
                 const bool docked = craft && craft->vehicle && craft->vehicle->matedTo != Nebula::InvalidEntity;
-                std::snprintf(b, sizeof b, "%s%s%s", AttitudeModeName(pilot.mode), fine ? " · hassas (Caps)" : "", docked ? " · KENETLİ (G)" : "");
+                std::snprintf(b, sizeof b, "%s%s%s", AttitudeModeName(shown), fine ? " · hassas (Caps)" : "", docked ? " · KENETLİ (G)" : "");
                 const ImVec2 ms = TextSize(b, 0.85f);
                 SmallText(list, ImVec2(cx - 0.5f * std::min(ms.x, w - 2.0f * pad), a.y + 20.0f * dpi), Accent, b);
                 std::snprintf(b, sizeof b, "YÖN %03.0f°  YUNUS %+05.1f°  YATIŞ %+05.1f°", heading, pitch, roll);
@@ -754,6 +778,12 @@ namespace NebulaApp
                     const ImU32 c = std::fabs(degs) < 0.2 ? Good : (std::fabs(degs) < 3.0 ? Warn : Bad);
                     list->AddRectFilled(ImVec2(std::min(mid, mid + f * 0.5f * bw), y + 1), ImVec2(std::max(mid, mid + f * 0.5f * bw), y + bh - 1), c, 2.0f);
                     y += rowH;
+                }
+                y += 4.0f * dpi;
+                for (const std::string& line : about)
+                {
+                    SmallText(list, ImVec2(a.x + pad, y), Muted, line.c_str());
+                    y += 14.0f * dpi;
                 }
             }
         };

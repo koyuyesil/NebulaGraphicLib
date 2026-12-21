@@ -1,0 +1,15 @@
+{
+ "name": "suzulus",
+ "scene": "Scenes/ArtemisII/AyaGecis.nscene",
+ "output": "captures/suzulus",
+ "width": 1600,
+ "height": 900,
+ "toneMapper": "pbrneutral",
+ "sensor": "camera",
+ "hud": true,
+ "shots": [
+  { "name": "a_000", "time": 1, "settleFrames": 5, "camera": { "target": "Orion", "yaw": 30, "pitch": 10, "distance": 30, "fov": 45 } },
+  { "name": "b_060", "time": 60, "settleFrames": 5, "camera": { "target": "Orion", "yaw": 30, "pitch": 10, "distance": 30, "fov": 45 } },
+  { "name": "c_300", "time": 300, "settleFrames": 5, "camera": { "target": "Orion", "yaw": 30, "pitch": 10, "distance": 30, "fov": 45 } }
+ ]
+}

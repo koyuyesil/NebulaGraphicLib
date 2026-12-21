@@ -53,7 +53,13 @@ namespace NebulaApp
         // Pilot yardımcısı: tuşlar ve durum betiklerden önce (betik yönelim komutunu bu durumdan hesaplar).
         {
             const double t = physics.GetDiagnostics().time;
-            if (pilot.vehicle == Nebula::InvalidEntity) pilot.vehicle = Nebula::GameplaySystem::CameraTarget(scene);
+            if (pilot.vehicle == Nebula::InvalidEntity)
+            {
+                pilot.vehicle = Nebula::GameplaySystem::CameraTarget(scene);
+                // Süzülüş yönelimi tanımlı araç (Orion) bölüme bu kipte başlar (kat bağlıyken SAS gibi tutar).
+                const Nebula::Entity* v = scene.Find(pilot.vehicle);
+                if (v && v->vehicle && v->vehicle->spec.coastSunTail) pilot.SetMode(Nebula::AttitudeMode::Coast);
+            }
             pilot.HandleInput(scene, input.keys, t);
             pilot.Update(scene, t);
             if (scripts) scripts->SetPilotAssist(&pilot, t);

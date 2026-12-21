@@ -125,6 +125,12 @@ namespace Nebula
         double maxRate = 0.35;             // rad/s: otomatik yönelimin en büyük dönme hızı
         double rcsThruster = 445.0;        // N: tek dönme iticisi (yakıt hesabı; eksen başına bir çift)
         double rcsIsp = 290.0;             // s
+        // Süzülüş yönelimi (PilotAssist AttitudeMode::Coast, yanmalar arası): kuyruk (−Y) Güneş'e eylemsiz tutuş. Dosyada
+        // "coast sunTail dbX dbY dbZ rateDb" (rad, rad/s).
+        bool coastSunTail = false;
+        // Yönelim tutma ölü bandı (SAS ve süzülüş; faz düzlemi, gövde X, Y, Z; rad) ve bant içi hız eşiği (rad/s). 0: kapalı.
+        double holdDeadband[3] = { 0.0, 0.0, 0.0 };
+        double holdRateDeadband = 0.0;
         // RCS eyleyicileri (çalışma anı, kaydedilmez): sahnedeki grup 0 iticilerinden VehicleController kurar. Boşsa
         // translateThrust / maxTorque / rcsThruster soyut modeli kullanılır.
         Actuators::Set rcs;

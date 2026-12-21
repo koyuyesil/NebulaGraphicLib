@@ -23,11 +23,13 @@ namespace
     {
         failures = 0;
         Scene scene;
-        Entity& body = scene.CreateEntity("Gövde");
+        // CreateEntity varlık dizisini büyütebilir: önceki varlığa tutulan başvuru geçersiz kalır. Önce ikisi de oluşturulur.
+        const EntityId bodyId = scene.CreateEntity("Gövde").id;
+        Entity& wing = scene.CreateEntity("Kanat");
+        Entity& body = *scene.Find(bodyId);
         body.vehicle = VehicleComponent{};
         VehicleSpec& spec = body.vehicle->spec;
         spec.dryMass = 2000.0; spec.fuel = 0.0; spec.thrust = 0.0; spec.radius = 1.0; spec.height = 2.0;
-        Entity& wing = scene.CreateEntity("Kanat");
         wing.appendage = AppendageComponent{};
         AppendageComponent& a = *wing.appendage;
         a.parent = "Gövde";

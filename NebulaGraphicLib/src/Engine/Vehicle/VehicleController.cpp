@@ -778,7 +778,7 @@ namespace Nebula::VehicleController
             a.rigidBody->velocity[k] += mb / (ma + mb) * SeparationSpeed * n[k];
             b->rigidBody->velocity[k] -= ma / (ma + mb) * SeparationSpeed * n[k];
         }
-        if (pilot && pilot->vehicle == a.id) { pilot->StopRendezvous(); pilot->SetMode(AttitudeMode::Hold); }
+        if (pilot && pilot->vehicle == a.id) { pilot->StopRendezvous(); pilot->SetMode(AttitudeMode::Coast); }
     }
 
     bool IsMated(const Entity& e) { return e.vehicle && e.vehicle->matedTo != InvalidEntity; }

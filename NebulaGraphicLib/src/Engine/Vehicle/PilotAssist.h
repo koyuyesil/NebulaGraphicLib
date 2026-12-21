@@ -41,9 +41,14 @@ namespace Nebula
         KillRelative,      // göreli hızı sıfırlama yönü (hedefin hızı − aracın hızı)
         Maneuver,          // plan Δv yönü
         Direction,         // komut yönü (VehicleCommand::direction: güdüm, betik, yapay zekâ)
+        // Süzülüş (yanmalar arası) yönelimi: aracın tanımına göre (VehicleSpec::coastSunTail). Kuyruk (−Y) Güneş'e dönük
+        // eylemsiz tutuş; yuvarlanma serbest (en kısa dönmeyle korunur). Tanımsız araçta ya da kat bağlıyken Hold gibi.
+        Coast,
         Count
     };
     const char* AttitudeModeName(AttitudeMode mode);
+    // Göstergede kipin altında yazılan kısa açıklama (ne yapar, neye göre tutar).
+    const char* AttitudeModeDescription(AttitudeMode mode);
 
     struct RelativeState
     {
@@ -174,6 +179,10 @@ namespace Nebula
         // dönme vektörü φ (Rᵀ R_ref'in logaritması) ile, yuvarlanma dahil.
         bool hasReference = false;
         double reference[9] = { 1, 0, 0, 0, 1, 0, 0, 0, 1 };
+        // Faz düzlemi ölü bandı (yalnız hasReference; gövde X, Y, Z ekseni başına, rad): hata bandın içindeyse o eksen
+        // sürüklenir, dışına çıkınca yalnız aşan kısım düzeltilir. rateDeadband: bant içinde bu hızın altında itici ateşlenmez.
+        double deadband[3] = { 0, 0, 0 };
+        double rateDeadband = 0.0;            // rad/s
     };
     // u: eksen başına tork komutu [−1, 1].
     void AttitudeControl(const AttitudeControlInput& in, double u[3]);
@@ -204,6 +213,10 @@ namespace Nebula
         // false: mod elle.
         bool AttitudeCommand(const Scene& scene, double time, AttitudeControlInput in, double u[3]);
         static constexpr double HoldCaptureRate = 0.02;   // rad/s
+        // Coast kipinde kuyruk Güneş'e tutuş etkin mi (araç tanımlı, kat bağlı değil, Güneş yönü var). Değilse Coast = Hold.
+        bool CoastSunTail(const Scene& scene) const;
+        // Göstergede yazılan kip (Coast etkin değilse Hold).
+        AttitudeMode DisplayMode(const Scene& scene) const;
 
         // Her kare (fizikten sonra): göreli durum, yörünge özeti, plan güdümü.
         void Update(const Scene& scene, double time);
