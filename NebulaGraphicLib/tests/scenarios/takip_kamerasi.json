@@ -1,0 +1,14 @@
+{
+ "name": "takip_kamerasi",
+ "scene": "Scenes/ArtemisII/Yorunge.nscene",
+ "output": "captures/takip_kamerasi",
+ "width": 1600,
+ "height": 900,
+ "toneMapper": "pbrneutral",
+ "sensor": "camera",
+ "hud": false,
+ "shots": [
+  { "name": "a_030", "time": 30, "settleFrames": 5 },
+  { "name": "b_180", "time": 180, "settleFrames": 5 }
+ ]
+}

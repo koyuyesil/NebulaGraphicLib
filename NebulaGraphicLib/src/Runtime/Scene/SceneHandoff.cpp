@@ -193,6 +193,10 @@ namespace NebulaApp
                     v.spec.coastSunTail = src.vehicle->spec.coastSunTail;
                     for (int k = 0; k < 3; ++k) v.spec.holdDeadband[k] = src.vehicle->spec.holdDeadband[k];
                     v.spec.holdRateDeadband = src.vehicle->spec.holdRateDeadband;
+                    v.chaseAxes = src.vehicle->chaseAxes;   // takip kamerası eksenleri (kalkışta dikey yığın, yörüngede Orion)
+                    for (int k = 0; k < 3; ++k) { v.chaseForward[k] = src.vehicle->chaseForward[k]; v.chaseUp[k] = src.vehicle->chaseUp[k]; }
+                    v.chasePitchDeg = src.vehicle->chasePitchDeg;
+                    v.chaseSideDeg = src.vehicle->chaseSideDeg;
                     v.spec.rcs = Nebula::Actuators::Set{};
                     v.rcsEntities.clear();
                     v.rcsBound = false;

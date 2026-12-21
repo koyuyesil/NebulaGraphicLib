@@ -286,6 +286,12 @@ namespace NebulaApp
             orion.orbitLine = Nebula::OrbitLineComponent{};
             orion.orbitLine->color[0] = 1.0f; orion.orbitLine->color[1] = 0.8f; orion.orbitLine->color[2] = 0.4f; orion.orbitLine->color[3] = 0.55f;
             AddOrionCockpit(orion, 0.0f);
+            // Takip kamerası: burun (+Y) ileri, −Z (yerel düşey, dışa) yukarı; arkadan 20° yukarıdan, 35° yandan (uzun yığında eksen boyunca bakış aracı gizler).
+            orion.vehicle->chaseAxes = true;
+            orion.vehicle->chaseForward[0] = 0.0f; orion.vehicle->chaseForward[1] = 1.0f; orion.vehicle->chaseForward[2] = 0.0f;
+            orion.vehicle->chaseUp[0] = 0.0f; orion.vehicle->chaseUp[1] = 0.0f; orion.vehicle->chaseUp[2] = -1.0f;
+            orion.vehicle->chasePitchDeg = 20.0f;
+            orion.vehicle->chaseSideDeg = 35.0f;
             AddOrionThrusters(scene, orion.transform.position, 0.0f);
         }
     }

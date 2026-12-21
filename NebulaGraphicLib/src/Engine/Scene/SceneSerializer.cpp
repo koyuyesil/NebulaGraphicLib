@@ -245,6 +245,12 @@ namespace Nebula
                   << Number(p->correctionTime) << " " << Number(p->separationLead) << " " << Number(p->raiseLead) << " "
                   << Number(p->raiseThresholdDeg) << " " << Number(p->leadTime) << "\n";
             if (e.vehicle->holdLvlh) o << "  attitudehold lvlh\n";
+            if (e.vehicle->chaseAxes)
+            {
+                const VehicleComponent& cv = *e.vehicle;
+                o << "  chase " << Number(cv.chaseForward[0]) << " " << Number(cv.chaseForward[1]) << " " << Number(cv.chaseForward[2]) << " "
+                  << Number(cv.chaseUp[0]) << " " << Number(cv.chaseUp[1]) << " " << Number(cv.chaseUp[2]) << " " << Number(cv.chasePitchDeg) << " " << Number(cv.chaseSideDeg) << "\n";
+            }
             if (!e.vehicle->hudLeft.empty() || !e.vehicle->hudRight.empty())
             {
                 auto list = [](const std::vector<std::string>& v) {
@@ -683,6 +689,18 @@ namespace Nebula
             std::string kind;
             ok = static_cast<bool>(in >> kind);
             e.vehicle->holdLvlh = kind == "lvlh";
+        }
+        else if (key == "chase")
+        {
+            ok = e.vehicle.has_value();
+            if (ok)
+            {
+                VehicleComponent& v = *e.vehicle;
+                ok = static_cast<bool>(in >> v.chaseForward[0] >> v.chaseForward[1] >> v.chaseForward[2]
+                    >> v.chaseUp[0] >> v.chaseUp[1] >> v.chaseUp[2] >> v.chasePitchDeg);
+                if (ok && !(in >> v.chaseSideDeg)) { v.chaseSideDeg = 0.0f; in.clear(); }
+                v.chaseAxes = ok;
+            }
         }
         else if (key == "hud")
         {

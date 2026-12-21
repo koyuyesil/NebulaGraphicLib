@@ -152,6 +152,7 @@ entity "Orion" 12
   apsisprogram 1 300 420 6378137
   apsisburn apo 185000
   apsisburn peri 70000000
+  chase 0 1 0 0 0 -1 20 35
   script "ArtemisOrbit" 1
 end
 entity "Orion/alev" 13

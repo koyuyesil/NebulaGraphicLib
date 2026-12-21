@@ -123,7 +123,25 @@ namespace NebulaApp
                 gameplay.RequestCameraView(float(std::max({ 4.0, 8.5 * spec.radius, 2.0 * length })), std::numeric_limits<float>::quiet_NaN(), 4.0f);
             }
             if (input.keys.pressed['C']) gameplay.SetCameraFree(!gameplay.State().cameraFree);
-            if (!gameplay.State().cameraFree)
+            if (!gameplay.State().cameraFree && vehicle->vehicle->chaseAxes)
+            {
+                // Araç eksenleriyle: kameraya yön c = −F cos p cos s + U sin p + S cos p sin s (S = F × U; dünya),
+                // yaw = atan2(c_x, c_z), eğim = asin(c_y).
+                const Nebula::VehicleComponent& vc = *vehicle->vehicle;
+                double R[9];
+                Nebula::VehicleDynamics::BodyToWorld(vc.state, R);
+                const double p = vc.chasePitchDeg * 3.14159265358979323846 / 180.0, sd = vc.chaseSideDeg * 3.14159265358979323846 / 180.0;
+                double F[3] = { 0, 0, 0 }, U[3] = { 0, 0, 0 }, c[3];
+                for (int i = 0; i < 3; ++i)
+                    for (int j = 0; j < 3; ++j) { F[i] += R[i * 3 + j] * vc.chaseForward[j]; U[i] += R[i * 3 + j] * vc.chaseUp[j]; }
+                const double S[3] = { F[1] * U[2] - F[2] * U[1], F[2] * U[0] - F[0] * U[2], F[0] * U[1] - F[1] * U[0] };
+                for (int i = 0; i < 3; ++i) c[i] = -F[i] * std::cos(p) * std::cos(sd) + U[i] * std::sin(p) + S[i] * std::cos(p) * std::sin(sd);
+                const double cl = std::sqrt(c[0] * c[0] + c[1] * c[1] + c[2] * c[2]);
+                if (cl > 1e-9)
+                    gameplay.RequestCameraView(0.0f, float(std::atan2(c[0], c[2]) * 57.29577951308232),
+                        float(std::clamp(std::asin(std::clamp(c[1] / cl, -1.0, 1.0)) * 57.29577951308232, -80.0, 80.0)));
+            }
+            else if (!gameplay.State().cameraFree)
             {
                 double R[9];
                 Nebula::VehicleDynamics::BodyToWorld(vehicle->vehicle->state, R);

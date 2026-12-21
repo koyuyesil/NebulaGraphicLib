@@ -271,6 +271,12 @@ namespace Nebula
         // RCS eyleyicilerinin itici varlıkları (spec.rcs sırası; VehicleController sahne başında kurar).
         std::vector<EntityId> rcsEntities;
         bool rcsBound = false;
+        // Takip kamerası eksenleri (dosyada "chase fx fy fz ux uy uz eğim yan"): verilirse kamera aracın gövdesine göre ileri
+        // ekseninin arkasında, yukarı ekseni yönünde `chasePitchDeg`, yan eksen (F × U) yönünde `chaseSideDeg` kadar döndürülmüş
+        // durur (ör. Orion: ileri +Y burun, yukarı −Z). Verilmezse eski davranış: gövde −Z'nin yatay izdüşümünün arkası (Ay modülü).
+        bool chaseAxes = false;
+        float chaseForward[3] = { 0, 0, -1 }, chaseUp[3] = { 0, 1, 0 };
+        float chasePitchDeg = 15.0f, chaseSideDeg = 0.0f;
         bool fineControl = false;                // elle kumanda hassas kipte (dönme hızı ve öteleme ölçeği küçük)                   // ayrılınca kapılar ~0,3 m açılana dek yeniden yakalama yok
     };
 
