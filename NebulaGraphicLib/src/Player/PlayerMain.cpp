@@ -379,6 +379,7 @@ int main(int argc, char** argv)
         OrbitCamera camera;
         SkyMapState skyMap;                // gök haritası (M)
         MapViewState mapView;              // harita görünümü (H): aracın yörüngesi
+        CockpitDisplays cockpitDisplays;   // kokpit ekran birimleri (DU1–DU3) sayfa durumu
         skyMap.open = cl.skyMap;
         EffectSettings fx;
         fx.renderMode = RenderMode::Realistic;
@@ -785,6 +786,9 @@ int main(int argc, char** argv)
                         LookAtHorizon(camera, az, alt);
                         runtime.gameplay.SetCameraFree(true);
                     }
+                    if (shot.cockpit >= 0) runtime.gameplay.SetCockpitView(shot.cockpit == 1);
+                    if (shot.du2Page >= 0) cockpitDisplays.du2Page = shot.du2Page;
+                    if (shot.du3Page >= 0) cockpitDisplays.du3Page = shot.du3Page;
                     if (!shot.camera.set)
                     {
                         if (shot.mapView >= 0 && (shot.mapView == 1) != mapView.open)
@@ -1186,7 +1190,14 @@ int main(int argc, char** argv)
                         if (DrawPauseButton(fg, ImVec2(0.0f, 0.0f), io.DisplaySize, simPaused, dpiScale)) simPaused = !simPaused;
                         // Görev yayı (alt orta): aşamalar fizikten algılanır, T+ sahnenin efemeris saatinden.
                         float bottomFree = -1.0f;
-                        if (missionTimeline.Valid() && !skyMap.open)
+                        // Kokpit (V): göstergeler ekran birimlerinde; görev yayı DU2'nin "GÖREV" sayfasında.
+                        {
+                            const Nebula::Entity* followed = scene.Find(runtime.gameplay.State().cameraTarget);
+                            if (!followed || !followed->active) followed = scene.Find(Nebula::GameplaySystem::CameraTarget(scene));
+                            cockpitDisplays.active = runtime.gameplay.State().cockpitView && !mapView.open && followed && followed->cockpit
+                                && followed->id == runtime.pilot.vehicle;
+                        }
+                        if (missionTimeline.Valid() && !skyMap.open && !cockpitDisplays.active)
                         {
                             const double simTime = runtime.physics.GetDiagnostics().time;
                             missionTimeline.Update(scene, simTime);
@@ -1202,8 +1213,18 @@ int main(int argc, char** argv)
                                 continueLevel(currentLevel + 1);
                         }
                         if (!skyMap.open)
+                        {
                             DrawPilotHud(fg, ImVec2(0.0f, 0.0f), io.DisplaySize, scene, vp.frame, runtime.pilot, runtime.physics.GetDiagnostics().time, dpiScale,
-                                hudBounds.z >= hudBounds.x ? hudBounds.w + 8.0f * dpiScale : 0.0f);
+                                hudBounds.z >= hudBounds.x ? hudBounds.w + 8.0f * dpiScale : 0.0f, &cockpitDisplays);
+                            const float* tr = cockpitDisplays.timelineRect;
+                            if (cockpitDisplays.active && tr[2] > 0.0f && missionTimeline.Valid())
+                            {
+                                const double simTime = runtime.physics.GetDiagnostics().time;
+                                missionTimeline.Update(scene, simTime);
+                                DrawMissionTimeline(fg, ImVec2(tr[0], tr[1]), ImVec2(tr[2], tr[3]), missionTimeline,
+                                    missionTimeline.Met(scene, simTime), timelineView, dt, dpiScale);
+                            }
+                        }
                         if (HasCelestialMarkers(scene) && !skyMap.open)
                         {
                             const char* hint = mapView.open ? "H: haritadan çık · M: gök haritası" : "H: harita · M: gök haritası";

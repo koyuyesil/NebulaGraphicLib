@@ -543,8 +543,10 @@ namespace NebulaApp
     }
 
     void DrawPilotHud(ImDrawList* list, ImVec2 origin, ImVec2 size, const Nebula::Scene& scene, const FrameContext& frame,
-        const Nebula::PilotAssist& pilot, double physicsTime, float dpi, float leftTop)
+        const Nebula::PilotAssist& pilot, double physicsTime, float dpi, float leftTop, CockpitDisplays* cockpit)
     {
+        const bool inCockpit = cockpit && cockpit->active;
+        if (cockpit) cockpit->timelineRect[2] = 0.0f;
         using namespace Nebula;
         const Entity* vehicle = scene.Find(pilot.vehicle);
         if (!vehicle || !pilot.Orbit().valid || size.x < 2.0f || size.y < 2.0f) return;
@@ -732,10 +734,12 @@ namespace NebulaApp
         auto gaugeAttitude = [&](HudSide side) {
             const float W = dock.Width();
             const float tw = 66.0f * dpi, tg = 22.0f * dpi;
-            const float R = std::clamp(std::min(0.085f * size.y, 0.5f * (W - 2.0f * pad) - tw - tg), 40.0f * dpi, 84.0f * dpi);
             const float textH = 84.0f * dpi, rowH = 15.0f * dpi;
+            float R = std::clamp(std::min(0.085f * size.y, 0.5f * (W - 2.0f * pad) - tw - tg), 40.0f * dpi, 84.0f * dpi);
+            if (inCockpit) R = std::max(36.0f * dpi, std::min(R, 0.5f * (dock.Remaining(side) - textH - 34.0f * dpi - 2.0f * rowH - 8.0f * dpi)));
             const Nebula::AttitudeMode shown = pilot.DisplayMode(scene);
-            const std::vector<std::string> about = WrapText(AttitudeModeDescription(shown), 0.85f, W - 2.0f * pad);
+            // Kokpitte açıklama satırları yok (ekran birimi yüksekliği sınırlı; kip adı üst satırda).
+            const std::vector<std::string> about = inCockpit ? std::vector<std::string>{} : WrapText(AttitudeModeDescription(shown), 0.85f, W - 2.0f * pad);
             const float h = textH + 2.0f * R + 34.0f * dpi + 2.0f * rowH + 8.0f * dpi + float(about.size()) * 14.0f * dpi + (about.empty() ? 0.0f : 6.0f * dpi);
             ImVec2 a; float w;
             if (!dock.Take(side, h, a, w)) return;
@@ -976,7 +980,8 @@ namespace NebulaApp
         auto gaugeOrbitTop = [&](HudSide side) {
             if (orbit.gm <= 0.0) return;
             const float W = dock.Width();
-            const float ph = std::clamp(0.62f * W, 120.0f * dpi, 230.0f * dpi);
+            const float ph = std::min(std::clamp(0.62f * W, 120.0f * dpi, 230.0f * dpi), dock.Remaining(side) - 40.0f * dpi);
+            if (ph < 80.0f * dpi) return;
             const float h = 20.0f * dpi + ph + 18.0f * dpi;
             ImVec2 a; float w;
             if (!dock.Take(side, h, a, w)) return;
@@ -1227,8 +1232,223 @@ namespace NebulaApp
                 else if (n == "kenetlenme") gaugeDocking(side);
             }
         };
-        drawColumn(HudSide::Left, custom ? vehicle->vehicle->hudLeft : DefaultLeft);
-        drawColumn(HudSide::Right, custom ? vehicle->vehicle->hudRight : DefaultRight);
+        // ---- Sistemler (DU3): yakıt, RCS iticileri, Güneş ve ısıl durum ----
+        auto gaugeSystems = [&](HudSide side, int page) {
+            const Entity* craft = vehicle;
+            if (!craft->vehicle) return;
+            const VehicleComponent& vc = *craft->vehicle;
+            const float h = dock.Remaining(side);
+            ImVec2 a; float w;
+            if (h < 60.0f * dpi || !dock.Take(side, h, a, w)) return;
+            static const char* Titles[Du3PageCount] = { "YAKIT · KÜTLE", "RCS İTİCİLERİ", "GÜNEŞ · ISIL" };
+            Panel(list, a, ImVec2(a.x + w, a.y + h), dpi, Titles[std::clamp(page, 0, int(Du3PageCount) - 1)]);
+            char b[200];
+            float y = a.y + 24.0f * dpi;
+            const float row = 18.0f * dpi;
+            auto bar = [&](const char* name, double value, double full, const char* unit) {
+                const float x0 = a.x + pad + 118.0f * dpi, x1 = a.x + w - pad - 96.0f * dpi;
+                SmallText(list, ImVec2(a.x + pad, y), Text, name);
+                const double f = full > 0.0 ? std::clamp(value / full, 0.0, 1.0) : 0.0;
+                list->AddRectFilled(ImVec2(x0, y + 3.0f * dpi), ImVec2(x1, y + 12.0f * dpi), IM_COL32(0, 0, 0, 170), 2.0f);
+                list->AddRectFilled(ImVec2(x0, y + 3.0f * dpi), ImVec2(x0 + float(f) * (x1 - x0), y + 12.0f * dpi), f > 0.2 ? Good : (f > 0.05 ? Warn : Bad), 2.0f);
+                list->AddRect(ImVec2(x0, y + 3.0f * dpi), ImVec2(x1, y + 12.0f * dpi), AccentDim, 2.0f);
+                std::snprintf(b, sizeof b, "%.0f %s", value, unit);
+                SmallText(list, ImVec2(x1 + 6.0f * dpi, y), Muted, b);
+                y += row;
+            };
+            if (page == Du3Propellant)
+            {
+                // Aracın kendi yakıtı ve bağlı katların yakıtı; kütle; ana motorla kalan Δv (Tsiolkovsky: Δv = Isp g₀ ln(m₀/m₁)).
+                bar("Orion (ESM)", vc.state.fuel, vc.spec.fuel, "kg");
+                for (size_t i = size_t(std::max(0, vc.state.firstAttached)); i < vc.spec.stages.size(); ++i)
+                {
+                    const StageSpec& st = vc.spec.stages[i];
+                    const double fuel = i < vc.state.stageFuel.size() ? vc.state.stageFuel[i] : 0.0;
+                    bar(st.label.empty() ? st.entity.c_str() : st.label.c_str(), fuel, st.fuel, "kg");
+                }
+                y += 4.0f * dpi;
+                const double m = craft->rigidBody ? craft->rigidBody->mass : 0.0;
+                std::snprintf(b, sizeof b, "kütle %.2f t   kuru %.2f t", m / 1000.0, vc.spec.dryMass / 1000.0);
+                SmallText(list, ImVec2(a.x + pad, y), Text, b); y += row;
+                if (vc.spec.thrust > 0.0 && m > vc.state.fuel && vc.state.fuel > 0.0)
+                {
+                    const double dv = vc.spec.isp * 9.80665 * std::log(m / (m - vc.state.fuel));
+                    std::snprintf(b, sizeof b, "Δv (ana motor, Isp %.0f s)  %.0f m/s", vc.spec.isp, dv);
+                    SmallText(list, ImVec2(a.x + pad, y), Accent, b); y += row;
+                }
+                const double thrust = std::sqrt(vc.appliedForce[0] * vc.appliedForce[0] + vc.appliedForce[1] * vc.appliedForce[1] + vc.appliedForce[2] * vc.appliedForce[2]);
+                std::snprintf(b, sizeof b, "gaz %%%.0f   itki %.1f kN   ivme %.3f g", vc.state.throttle * 100.0, thrust / 1000.0,
+                    m > 0.0 ? thrust / m / 9.80665 : 0.0);
+                SmallText(list, ImVec2(a.x + pad, y), Muted, b);
+            }
+            else if (page == Du3Rcs)
+            {
+                // Eyleyicilerin gövdedeki yerleri iki izdüşümde: burundan (X sağ, −Z yukarı) ve yandan (X sağ, +Y yukarı); renk düzey.
+                const auto& items = vc.spec.rcs.Items();
+                const auto& levels = vc.state.rcsLevels;
+                int on = 0;
+                double ext = 0.5;
+                for (const auto& it : items) ext = std::max({ ext, std::fabs(it.position[0]), std::fabs(it.position[1]), std::fabs(it.position[2]) });
+                const float ph = h - 24.0f * dpi - 2.0f * row - 8.0f * dpi;
+                const float pw = 0.5f * (w - 3.0f * pad);
+                const float sc = float(0.45 * std::min(pw, ph) / ext);
+                auto plot = [&](float x0, const char* title, int hx, int vy, float vsign) {
+                    const ImVec2 c(x0 + 0.5f * pw, y + 14.0f * dpi + 0.5f * (ph - 14.0f * dpi));
+                    SmallText(list, ImVec2(x0, y), Muted, title);
+                    list->AddRect(ImVec2(x0, y + 14.0f * dpi), ImVec2(x0 + pw, y + ph), AccentDim, 3.0f * dpi);
+                    list->AddLine(ImVec2(c.x - 4.0f * dpi, c.y), ImVec2(c.x + 4.0f * dpi, c.y), Muted, 1.0f);
+                    list->AddLine(ImVec2(c.x, c.y - 4.0f * dpi), ImVec2(c.x, c.y + 4.0f * dpi), Muted, 1.0f);
+                    for (size_t i = 0; i < items.size(); ++i)
+                    {
+                        const auto& it = items[i];
+                        const float lv = i < levels.size() ? levels[i] : 0.0f;
+                        const ImVec2 q(c.x + float(it.position[hx]) * sc, c.y - vsign * float(it.position[vy]) * sc);
+                        // Egzoz yönü (kuvvetin tersi) kısa çizgi
+                        const ImVec2 t(q.x - float(it.direction[hx]) * 7.0f * dpi, q.y + vsign * float(it.direction[vy]) * 7.0f * dpi);
+                        const ImU32 col = lv > 0.01f ? IM_COL32(255, int(150 + 80 * (1.0f - lv)), 60, 250) : IM_COL32(120, 135, 150, 200);
+                        list->AddLine(q, t, col, 1.2f * dpi);
+                        list->AddCircleFilled(q, lv > 0.01f ? 3.5f * dpi : 2.2f * dpi, col);
+                    }
+                };
+                for (float lv : levels) on += lv > 0.01f ? 1 : 0;
+                plot(a.x + pad, "burundan (X → , −Z ↑)", 0, 2, -1.0f);
+                plot(a.x + 2.0f * pad + pw, "yandan (X → , Y burun ↑)", 0, 1, 1.0f);
+                y += ph + 4.0f * dpi;
+                std::snprintf(b, sizeof b, "etkin %d / %zu   yük %.2f   öteleme %+.2f %+.2f %+.2f", on, items.size(), vc.state.rcsLoad,
+                    vc.state.translate[0], vc.state.translate[1], vc.state.translate[2]);
+                SmallText(list, ImVec2(a.x + pad, y), Text, b); y += row;
+                std::snprintf(b, sizeof b, "dönme komutu  %+.2f %+.2f %+.2f   (yunus, yatış, sapma)", vc.state.rotate[0], vc.state.rotate[1], vc.state.rotate[2]);
+                SmallText(list, ImVec2(a.x + pad, y), Muted, b);
+            }
+            else
+            {
+                // Güneş yönü gövdede; kuyruk (−Y) ile açı (Artemis süzülüşü kuyruk Güneş'e, en çok 20° sapma: NASA FD14);
+                // gölge: silindirik gölge modeli (Vallado, "Fundamentals of Astrodynamics" Alg. 34 SHADOW, silindir):
+                // r·ŝ < 0 ve |r − (r·ŝ)ŝ| < R ise gölgede.
+                if (!scene.environment.celestialFrame)
+                {
+                    SmallText(list, ImVec2(a.x + pad, y), Muted, "Güneş yönü yok (gök çerçevesiz sahne)");
+                    return;
+                }
+                const double az = scene.environment.sunAzimuthDeg * Pi / 180.0, el = scene.environment.sunElevationDeg * Pi / 180.0;
+                const double sw[3] = { std::cos(el) * std::sin(az), std::sin(el), std::cos(el) * std::cos(az) };
+                const double sb[3] = { B[0] * sw[0] + B[3] * sw[1] + B[6] * sw[2], B[1] * sw[0] + B[4] * sw[1] + B[7] * sw[2], B[2] * sw[0] + B[5] * sw[1] + B[8] * sw[2] };
+                const double tailAngle = std::acos(std::clamp(-sb[1], -1.0, 1.0)) * 180.0 / Pi;
+                const double rs = Dot(rOrb, sw);
+                double perp[3];
+                for (int k = 0; k < 3; ++k) perp[k] = rOrb[k] - rs * sw[k];
+                const bool shadow = rs < 0.0 && Len(perp) < orbit.bodyRadius;
+                // Kadran: kuyruktan bakış (merkez kuyruk −Y, kenar 90°), Güneş'in gövdedeki yeri; 20° sınır halkası.
+                const float R = std::min(0.5f * (h - 24.0f * dpi - 3.0f * row - 10.0f * dpi), 0.32f * w);
+                const ImVec2 c(a.x + pad + R + 6.0f * dpi, y + R + 4.0f * dpi);
+                list->AddCircleFilled(c, R, IM_COL32(0, 0, 0, 170), 48);
+                list->AddCircle(c, R, AccentDim, 48, 1.0f);
+                list->AddCircle(c, R * float(20.0 / 90.0), Warn, 32, 1.2f * dpi);
+                list->AddCircle(c, R * float(60.0 / 90.0), Fade(AccentDim, 0.6f), 32, 1.0f);
+                list->AddLine(ImVec2(c.x - R, c.y), ImVec2(c.x + R, c.y), Fade(AccentDim, 0.6f), 1.0f);
+                list->AddLine(ImVec2(c.x, c.y - R), ImVec2(c.x, c.y + R), Fade(AccentDim, 0.6f), 1.0f);
+                SmallText(list, ImVec2(c.x + R - 12.0f * dpi, c.y + 2.0f * dpi), Muted, "+X");
+                SmallText(list, ImVec2(c.x + 3.0f * dpi, c.y - R + 1.0f * dpi), Muted, "−Z");
+                {
+                    const double sxz = std::sqrt(sb[0] * sb[0] + sb[2] * sb[2]);
+                    const float rr = R * float(std::min(tailAngle, 90.0) / 90.0);
+                    const ImVec2 q = sxz > 1e-9 ? ImVec2(c.x + rr * float(sb[0] / sxz), c.y + rr * float(sb[2] / sxz)) : c;
+                    list->AddCircleFilled(q, 5.0f * dpi, shadow ? Muted : IM_COL32(255, 220, 90, 250), 16);
+                    if (tailAngle > 90.0) SmallText(list, ImVec2(c.x - R, c.y + R - 12.0f * dpi), Warn, "Güneş önde");
+                }
+                const float tx = c.x + R + 16.0f * dpi;
+                float ty = y + 4.0f * dpi;
+                std::snprintf(b, sizeof b, "kuyruk–Güneş  %.1f°", tailAngle);
+                SmallText(list, ImVec2(tx, ty), tailAngle <= 20.0 ? Good : Warn, b); ty += row;
+                SmallText(list, ImVec2(tx, ty), Muted, "sınır 20° (NASA FD14)"); ty += row;
+                SmallText(list, ImVec2(tx, ty), shadow ? Warn : Good, shadow ? "GÖLGEDE (tutulma)" : "GÜNEŞTE"); ty += row;
+                std::snprintf(b, sizeof b, "gölge: %s silindiri", orbit.body.c_str());
+                SmallText(list, ImVec2(tx, ty), Muted, b);
+                y = c.y + R + 8.0f * dpi;
+                std::snprintf(b, sizeof b, "Güneş gövdede  x %+.2f  y %+.2f  z %+.2f", sb[0], sb[1], sb[2]);
+                SmallText(list, ImVec2(a.x + pad, y), Muted, b);
+            }
+        };
+
+        if (!inCockpit)
+        {
+            drawColumn(HudSide::Left, custom ? vehicle->vehicle->hudLeft : DefaultLeft);
+            drawColumn(HudSide::Right, custom ? vehicle->vehicle->hudRight : DefaultRight);
+            list->PopClipRect();
+            return;
+        }
+
+        // ---- Kokpit: üç ekran birimi (Orion DU1–DU3, ekranın altında yan yana). Çerçeve (bezel) koyu gri, üst kenarda çerçeve
+        // tuşları (edge keys) ve ekran içinde karşılarında sayfa adları; sağ alt köşede döner düğme (twizzle). Ekranlar
+        // 13:10 yataydır (Honeywell DU-1310 sınıfı); yükseklik ekranın %46'sı. ----
+        {
+            const float m = 10.0f * dpi;
+            const float H = std::clamp(0.46f * size.y, 260.0f * dpi, 480.0f * dpi);
+            const float Wdu = std::min((size.x - 4.0f * m) / 3.0f, 1.3f * H);
+            const float total = 3.0f * Wdu + 2.0f * m;
+            const float x0 = origin.x + 0.5f * (size.x - total), y0 = origin.y + size.y - H - m;
+            const float bezel = 10.0f * dpi, keyH = 18.0f * dpi;
+            const ImVec2 mouse = ImGui::GetIO().MousePos;
+            const bool click = ImGui::IsMouseClicked(ImGuiMouseButton_Left);
+            static const char* Du2Names[Du2PageCount] = { "YÖRÜNGE", "UÇUŞ", "EŞLEŞTİRME", "KENETLENME", "GÖREV" };
+            static const char* Du3Names[Du3PageCount] = { "YAKIT", "RCS", "GÜNEŞ" };
+            static const char* Du1Names[1] = { "PFD" };
+            auto unit = [&](int index, const char* const* names, int count, int* page) {
+                const ImVec2 a(x0 + index * (Wdu + m), y0), bb(a.x + Wdu, a.y + H);
+                list->AddRectFilled(a, bb, IM_COL32(34, 37, 42, 250), 8.0f * dpi);
+                list->AddRect(a, bb, IM_COL32(70, 76, 86, 255), 8.0f * dpi, 0, 1.5f * dpi);
+                const ImVec2 sa(a.x + bezel, a.y + keyH + 4.0f * dpi), sb(bb.x - bezel, bb.y - bezel - 6.0f * dpi);
+                list->AddRectFilled(sa, sb, IM_COL32(2, 6, 10, 255), 3.0f * dpi);
+                char tag[8];
+                std::snprintf(tag, sizeof tag, "DU%d", index + 1);
+                BigText(list, ImVec2(a.x + bezel, bb.y - bezel - 4.0f * dpi), IM_COL32(150, 156, 166, 230), tag, 0.7f);
+                // Döner düğme
+                const ImVec2 kc(bb.x - bezel - 8.0f * dpi, bb.y - 0.5f * (bezel + 6.0f * dpi));
+                list->AddCircleFilled(kc, 5.0f * dpi, IM_COL32(60, 64, 72, 255), 16);
+                list->AddCircle(kc, 5.0f * dpi, IM_COL32(110, 116, 126, 255), 16, 1.0f);
+                // Çerçeve tuşları: 6 eşit aralıklı; ilk `count` tanesi sayfa seçer
+                constexpr int Keys = 6;
+                const float kw = (Wdu - 2.0f * bezel) / Keys;
+                for (int k = 0; k < Keys; ++k)
+                {
+                    const ImVec2 k0(a.x + bezel + k * kw + 0.18f * kw, a.y + 4.0f * dpi), k1(a.x + bezel + (k + 1) * kw - 0.18f * kw, a.y + keyH);
+                    const bool hover = mouse.x >= k0.x && mouse.x <= k1.x && mouse.y >= k0.y && mouse.y <= sa.y + 16.0f * dpi;
+                    list->AddRectFilled(k0, k1, hover && k < count ? IM_COL32(80, 86, 96, 255) : IM_COL32(52, 56, 63, 255), 3.0f * dpi);
+                    list->AddRect(k0, k1, IM_COL32(90, 96, 106, 255), 3.0f * dpi, 0, 1.0f);
+                    if (k >= count) continue;
+                    if (hover && click && page) *page = k;
+                    const bool sel = page ? *page == k : k == 0;
+                    const ImVec2 ts = TextSize(names[k], 0.75f);
+                    const ImVec2 lp(0.5f * (k0.x + k1.x) - 0.5f * ts.x, sa.y + 2.0f * dpi);
+                    if (sel) list->AddRectFilled(ImVec2(lp.x - 3.0f * dpi, lp.y - 1.0f * dpi), ImVec2(lp.x + ts.x + 3.0f * dpi, lp.y + ts.y + 1.0f * dpi), IM_COL32(20, 70, 90, 255), 2.0f * dpi);
+                    BigText(list, lp, sel ? Accent : Muted, names[k], 0.75f);
+                }
+                const ImVec2 ca(sa.x + 4.0f * dpi, sa.y + 18.0f * dpi), cb(sb.x - 4.0f * dpi, sb.y - 4.0f * dpi);
+                dock.SetArea(HudSide::Left, ca.x, ca.y, cb.x - ca.x, cb.y);
+                return std::pair<ImVec2, ImVec2>(ca, cb);
+            };
+            // DU1: PFD
+            unit(0, Du1Names, 1, nullptr);
+            gaugeAttitude(HudSide::Left);
+            // DU2: ortak ekran
+            cockpit->du2Page = std::clamp(cockpit->du2Page, 0, int(Du2PageCount) - 1);
+            const auto [c2a, c2b] = unit(1, Du2Names, Du2PageCount, &cockpit->du2Page);
+            switch (cockpit->du2Page)
+            {
+            case Du2Orbit: gaugeOrbitTop(HudSide::Left); break;
+            case Du2Flight: gaugeOrbit(HudSide::Left); gaugeRelative(HudSide::Left); break;
+            case Du2Match: gaugeMatch(HudSide::Left); break;
+            case Du2Docking: gaugeDocking(HudSide::Left); gaugeRelative(HudSide::Left); break;
+            default:
+                cockpit->timelineRect[0] = c2a.x; cockpit->timelineRect[1] = c2a.y;
+                cockpit->timelineRect[2] = c2b.x - c2a.x; cockpit->timelineRect[3] = c2b.y - c2a.y;
+                break;
+            }
+            // DU3: sistemler
+            cockpit->du3Page = std::clamp(cockpit->du3Page, 0, int(Du3PageCount) - 1);
+            unit(2, Du3Names, Du3PageCount, &cockpit->du3Page);
+            gaugeSystems(HudSide::Left, cockpit->du3Page);
+        }
         list->PopClipRect();
     }
 }

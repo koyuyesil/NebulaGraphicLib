@@ -80,6 +80,8 @@ namespace NebulaApp
         int thrusterPreview = -1;   // "thrusterPreview": bu gruptaki bütün itici alevleri tam düzeyde (yerleşim denetimi)
         std::string pilotTarget;    // "pilotTarget": pilot hedefi (Tab) bu adlı nesne; "-" hedef yok; boş: değişmez
         int mapView = -1;           // "mapView": true harita görünümü (Camera/MapView) açık, false kapalı
+        int cockpit = -1;           // "cockpit": true araç içi görünüm (V) açık, false kapalı; -1 değişmez
+        int du2Page = -1, du3Page = -1;   // "du2", "du3": kokpit ekran birimi sayfası (UI/PilotHud Du2Page, Du3Page)
     };
 
     struct CaptureScenario

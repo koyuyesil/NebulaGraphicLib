@@ -1,0 +1,17 @@
+{
+ "name": "kokpit",
+ "scene": "Scenes/ArtemisII/Yorunge.nscene",
+ "output": "captures/kokpit",
+ "width": 1600,
+ "height": 900,
+ "toneMapper": "pbrneutral",
+ "sensor": "camera",
+ "hud": true,
+ "shots": [
+  { "name": "a_yorunge_yakit", "time": 60, "settleFrames": 5, "cockpit": true, "du2": 0, "du3": 0 },
+  { "name": "b_ucus_rcs", "time": 90, "settleFrames": 5, "cockpit": true, "du2": 1, "du3": 1 },
+  { "name": "c_gorev_gunes", "time": 120, "settleFrames": 5, "cockpit": true, "du2": 4, "du3": 2 },
+  { "name": "d_eslestirme", "time": 150, "settleFrames": 5, "cockpit": true, "du2": 2, "du3": 0, "pilotTarget": "PITIPITIPIW PIW PIW" },
+  { "name": "e_kokpit_kapali", "time": 180, "settleFrames": 5, "cockpit": false }
+ ]
+}

@@ -552,7 +552,10 @@ Runtime/UI/PilotHud           seyir küresi (yerel ufka göre gök/yer, yunuslam
                               hedef, manevra, güdüm işaretleri), irtifa ve dikey hız bantları, dönme hızı çubukları; uçuş/
                               yörünge paneli; hedefe göre konum (üstte/altta, ileride/geride, normal), LVLH yan ve üst
                               görünüm (CW itkisiz öngörü, otopilot planı, koridor), yörünge eşleştirme tablosu, kenetlenme
-                              artı işareti; 3B'de LVLH basamak çizgileri, Lambert rotası
+                              artı işareti; 3B'de LVLH basamak çizgileri, Lambert rotası; PFD düzeni (Orion), Pe/Ap işaretleri,
+                              üstten yörünge panosu; kokpitte (V) üç ekran birimi DU1 PFD, DU2 ortak (yörünge, uçuş,
+                              eşleştirme, kenetlenme, görev yayı), DU3 sistemler (yakıt/Δv, RCS düzeyleri, Güneş/gölge);
+                              sayfalar çerçeve tuşlarıyla (CockpitDisplays, oyuncuda tutulur)
 Runtime/UI/CelestialHud       gök cismi işaretleri (yakında yüzeyden irtifa), her cismin geometrik ufuk çemberi
 Engine/Scene TrailComponent   iz referans cisme göre saklanır; eğrilik uyarlamalı akışlı sadeleştirme (Opheim 1982), canlı baş
 Engine/Scene OrbitLineComponent  baskın çekiciye göre anlık Kepler koniği (SceneView çizer; Orbital/OrbitPath örnekler)
@@ -666,8 +669,8 @@ Engine/Orbital
 - `Engine/Effects/RocketPlume` + `Engine/Graphics/Pbr/PlumeRenderer`: egzoz jeti. İtici bileşeninde `thrusterplume` (p₀, ε,
   γ, ışıklılık, renk, optik kalınlık, Mach diski) varsa koni yerine ışın yürütmeli jet çizilir; `Thrusters::Update` dış
   basıncı yazar, `PbrSceneRenderer` jet örneklerini kurar. Yeni karışım kipi `BlendMode::Premultiplied` (D3D11 ve OpenGL).
-- `Runtime/UI/HudDock`: göstergeler için sol/sağ kenar sütunları. `PilotHud` göstergeleri (ufuk, yorunge, konum,
-  eslestirme, kenetlenme) bağımsız; yerleşim `VehicleComponent::hudLeft/hudRight` (dosyada `hud left … right …`).
+- `Runtime/UI/HudDock`: göstergeler için sol/sağ kenar sütunları; `SetArea` ile sütun bir pencereye (kokpit ekran birimi)
+  taşınır. `PilotHud` göstergeleri (ufuk, yorunge, yorunge_ust, konum, eslestirme, kenetlenme) bağımsız; yerleşim `VehicleComponent::hudLeft/hudRight` (dosyada `hud left … right …`).
 - `Engine/Math/Geodesy.h`: WGS 84 sabitleri ve jeodezik dönüşüm; atmosfer verisi, pilot yardımı (irtifa, yerel düşey,
   apsisler r − a) ve gök cismi işaretleri (irtifa, elipsoidin ufuk eğrisi) aynı tanımı kullanır (MatematikselModeller.md,
   "Uzaklık ve yükseklik referansları").

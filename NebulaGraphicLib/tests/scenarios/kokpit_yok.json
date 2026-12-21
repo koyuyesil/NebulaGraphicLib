@@ -1,0 +1,13 @@
+{
+ "name": "kokpit_yok",
+ "scene": "Scenes/ArtemisII/Yorunge.nscene",
+ "output": "captures/kokpit_yok",
+ "width": 1600,
+ "height": 900,
+ "toneMapper": "pbrneutral",
+ "sensor": "camera",
+ "hud": true,
+ "shots": [
+  { "name": "a_180", "time": 180, "settleFrames": 5 }
+ ]
+}

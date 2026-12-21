@@ -96,6 +96,9 @@ namespace NebulaApp
                 shot.thrusterPreview = static_cast<int>(s["thrusterPreview"].AsNumber(-1.0));
                 shot.pilotTarget = s["pilotTarget"].AsString("");
                 if (s.Has("mapView")) shot.mapView = s["mapView"].AsBool(false) ? 1 : 0;
+                if (s.Has("cockpit")) shot.cockpit = s["cockpit"].AsBool(false) ? 1 : 0;
+                if (s.Has("du2")) shot.du2Page = int(s["du2"].AsNumber(0.0));
+                if (s.Has("du3")) shot.du3Page = int(s["du3"].AsNumber(0.0));
                 if (s.Has("look") && s["look"].IsObject())
                 {
                     const Json& l = s["look"];

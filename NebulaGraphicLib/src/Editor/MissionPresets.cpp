@@ -113,6 +113,23 @@ namespace NebulaApp
             return f;
         }
 
+        // Orion kokpiti (araç içi görünüm, V): komutanın penceresi. Orion'un iki ileri (buluşma) penceresi koninin tepeye yakın
+        // yüzünde, bakış tepe (kenetlenme) yönüne (NASA "Orion Reference Guide" 2022: beş pencere, ikisi ileri). Modelde
+        // pencereler y = 1,2 m'de, 25° + 90°k açılarında; −Z (yerel düşey, dışa) yüzündeki pencere (295°) seçilir. Bakış pencere
+        // normali (0,84 radyal, 0,54 eksen) ile boylam ekseni arasında (normalden 24°), tepe görüş alanının üstünde.
+        // Göz camın 3 cm dışında: model kabuğu kapalı olmadığından iki yüzlü çizilir ve kabin içi modeli henüz yoktur; içeriden
+        // bakış kabuğun iç yüzünü gösterir. Kabin içi model adımında göz içeri alınacak.
+        void AddOrionCockpit(Nebula::Entity& orion, float yOffset)
+        {
+            const float ang = 295.0f * 3.14159265f / 180.0f, cr = std::cos(ang), sr = std::sin(ang);
+            Nebula::CockpitComponent c;
+            c.eye[0] = 1.86f * cr; c.eye[1] = 1.22f + yOffset; c.eye[2] = 1.86f * sr;
+            c.forward[0] = 0.55f * cr; c.forward[1] = 0.835f; c.forward[2] = 0.55f * sr;
+            c.up[0] = -0.835f * cr; c.up[1] = 0.55f; c.up[2] = -0.835f * sr;
+            c.fovDeg = 70.0f;
+            orion.cockpit = c;
+        }
+
         // Orion'un itici düzeni (alevler, RCS eyleyicileri): ana motor, 24 RCS, 8 yardımcı itici. Konumlar orion_artemis.glb
         // ekseninde (kabin tabanı y ≈ −0,2); yOffset modelin bu eksene göre kayması (kalkıştaki SLS_Orion_ESM.glb: +2,0 m,
         // iki modelin üst ucu 3,12 / 5,12). Kalkış ve yörünge bölümleri aynı düzeni kullanır: tek sahnede devir aynı aracı sürer.
@@ -268,6 +285,7 @@ namespace NebulaApp
             orion.marker->color[0] = 1.0f; orion.marker->color[1] = 0.8f; orion.marker->color[2] = 0.4f;
             orion.orbitLine = Nebula::OrbitLineComponent{};
             orion.orbitLine->color[0] = 1.0f; orion.orbitLine->color[1] = 0.8f; orion.orbitLine->color[2] = 0.4f; orion.orbitLine->color[3] = 0.55f;
+            AddOrionCockpit(orion, 0.0f);
             AddOrionThrusters(scene, orion.transform.position, 0.0f);
         }
     }
@@ -361,6 +379,7 @@ namespace NebulaApp
             orion.script = Nebula::ScriptComponent{ "ArtemisLaunch", true };
             orion.marker = Nebula::MarkerComponent{};
             orion.marker->label = "Artemis II";
+            AddOrionCockpit(orion, 2.0f);
             orion.marker->color[0] = 1.0f; orion.marker->color[1] = 0.8f; orion.marker->color[2] = 0.4f;
             // Referans bir sonraki CreateEntity'ye dek geçerli: sonrasında kimlikle erişilir.
             const Nebula::EntityId orionId = orion.id;

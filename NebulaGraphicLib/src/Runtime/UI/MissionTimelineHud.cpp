@@ -36,11 +36,13 @@ namespace NebulaApp
         view.span = std::exp(std::log(view.span) + (std::log(target) - std::log(view.span)) * std::min(1.0, double(dt) * 1.5));
         const double t0 = met - PastShare * view.span, t1 = t0 + view.span;
 
-        // Yay: genişlik ekranın %62'si, sehim 34 px; çemberin merkezi ekranın altında.
-        const float w = std::min(size.x * 0.62f, 1400.0f * dpiScale);
+        // Yay: genişlik ekranın %62'si, sehim 34 px; çemberin merkezi ekranın altında. Dar alanda (kokpit ekran birimi) yay
+        // genişliğin %88'i, alt yazılar üç satır alt alta.
+        const bool narrow = size.x < 700.0f * dpiScale;
+        const float w = narrow ? size.x * 0.88f : std::min(size.x * 0.62f, 1400.0f * dpiScale);
         const float sag = 34.0f * dpiScale;
         const float R = (w * w / 4.0f + sag * sag) / (2.0f * sag);
-        const float baseY = origin.y + size.y - 46.0f * dpiScale;        // yay uçlarının yüksekliği
+        const float baseY = origin.y + size.y - (narrow ? 84.0f : 46.0f) * dpiScale;   // yay uçlarının yüksekliği
         const ImVec2 C(origin.x + 0.5f * size.x, baseY - sag + R);
         const float half = std::asin(std::min(1.0f, 0.5f * w / R));
         auto at = [&](double u) {   // u ∈ [0,1] → yay üzerindeki nokta
@@ -131,7 +133,8 @@ namespace NebulaApp
             FormatMet(next->plannedMet - met, left, sizeof(left), "T- ");
             std::snprintf(nextText, sizeof(nextText), "Sıradaki: %s  %s", next->label.c_str(), left);
             const ImVec2 ns = ImGui::CalcTextSize(nextText);
-            list->AddText(ImVec2(C.x + 0.5f * w - ns.x, y + 4.0f * dpiScale), IM_COL32(200, 210, 230, 200), nextText);
+            const ImVec2 np = narrow ? ImVec2(C.x - 0.5f * ns.x, y + 28.0f * dpiScale) : ImVec2(C.x + 0.5f * w - ns.x, y + 4.0f * dpiScale);
+            list->AddText(np, IM_COL32(200, 210, 230, 200), nextText);
         }
         // Sol: sayım (başarılı / toplam algılanan)
         int done = 0, total = 0, missed = 0;
@@ -144,7 +147,9 @@ namespace NebulaApp
         }
         char countText[64];
         std::snprintf(countText, sizeof(countText), missed ? "Aşamalar %d/%d  · kaçırılan %d" : "Aşamalar %d/%d", done, total, missed);
-        list->AddText(ImVec2(C.x - 0.5f * w, y + 4.0f * dpiScale), missed ? red : IM_COL32(200, 210, 230, 200), countText);
+        const ImVec2 cs = ImGui::CalcTextSize(countText);
+        const ImVec2 cp = narrow ? ImVec2(C.x - 0.5f * cs.x, y + 48.0f * dpiScale) : ImVec2(C.x - 0.5f * w, y + 4.0f * dpiScale);
+        list->AddText(cp, missed ? red : IM_COL32(200, 210, 230, 200), countText);
         return baseY - sag - 40.0f * dpiScale;
     }
 
