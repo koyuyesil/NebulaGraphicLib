@@ -580,9 +580,13 @@ Engine/Gameplay/MissionTimeline  görev olayları (mission.json "timeline"), MET
 Runtime/UI/MissionTimelineHud  ekranın altında yayvan görev yayı (yayın tarzı aşama göstergesi)
 Runtime/UI/SeparationCallouts  ayrılan katın üstünde "<ad> ayrıldı" yazısı (kılavuz çizgi, ince yazı, iki kez yanıp söner);
                           aracın görünen adı bağlı katlara göre (StageSpec::stackLabel, Nebula::DisplayName)
-Engine/Orbital/OrbitSelection  seçili hedefin yörünge çizim kuralları: tek hedef = tek tam yörünge = yakınsa tek tünel;
-                          gezegen Güneş'e, doğal uydu ana gezegene (efemeris), yapay uydu/araç baskın çekiciye göre;
-                          seçili hedef: pilot hedefi (Tab) yoksa kameranın izlediği nesne; çizim Rendering/SceneView
+Engine/Orbital/OrbitSelection  yörünge çizim kuralları: her yörünge tam (kapalı) koni; gezegen Güneş'e, doğal uydu ana
+                          gezegene (efemeris), yapay uydu/araç baskın çekiciye göre. Gösterim kipi (oyuncu ayarı
+                          OrbitDisplay): kapalı / yalnız seçili hedef (Tab) / tümü (gök cisimleri + işaretli nesneler).
+                          Oyuncunun aracının yörüngesi normal görünümde çizilmez (harita görünümünde çizilir). Tüneller
+                          (OrbitTunnel, RouteTube) kütüphanede durur, çizimi varsayılan kapalı (ViewParams::drawTunnels)
+Runtime/Camera/MapView    harita görünümü (H): kamera baskın çekicinin merkezine, yörünge normalinden 30° eğik; kadraj
+                          yeröte yarıçapı ve görüş açısından; aracın, seçili hedefin (ve "tümü"nde diğerlerinin) yörüngesi
 Engine/Orbital
   Kepler                  evrensel değişkenlerle yayılım (Curtis §3.7, Alg. 3.3–3.4), öğeler → durum (Alg. 4.5)
   RelativeMotion          hedefin LVLH çerçevesi, Clohessy–Wiltshire durum geçişi ve iki itkili hedefleme (Curtis §7.2–7.5),

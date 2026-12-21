@@ -1,0 +1,19 @@
+{
+ "name": "yorunge_kipleri",
+ "scene": "Scenes/ArtemisII/Yorunge.nscene",
+ "output": "captures/yorunge_kipleri",
+ "width": 1600,
+ "height": 900,
+ "toneMapper": "pbrneutral",
+ "sensor": "camera",
+ "hud": true,
+ "orbitDisplay": "selected",
+ "shots": [
+  { "name": "a_secili_soyuz", "time": 3000, "settleFrames": 5, "pilotTarget": "PITIPITIPIW PIW PIW",
+    "camera": { "target": "Orion", "yaw": 200, "pitch": 15, "distance": 600, "fov": 45 } },
+  { "name": "b_hedefsiz", "time": 3000.02, "settleFrames": 5, "pilotTarget": "-",
+    "camera": { "target": "Orion", "yaw": 200, "pitch": 15, "distance": 600, "fov": 45 } },
+  { "name": "c_secili_uzak", "time": 3000.04, "settleFrames": 5, "pilotTarget": "PITIPITIPIW PIW PIW",
+    "camera": { "target": "Orion", "yaw": 200, "pitch": 40, "distance": 40000000, "fov": 45 } }
+ ]
+}

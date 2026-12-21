@@ -168,10 +168,25 @@ namespace NebulaApp
         constexpr float HiddenLineAlpha = 0.3f;
         // Yörünge çizimi (Orbital/OrbitSelection.h): yalnız seçili hedefin yörüngesi, tam; uydu ve araçta kamera yakınsa
         // tek tünel. Her karede yeniden kurulur: hedef değişince eskisinden hiçbir şey kalmaz.
-        const Nebula::Entity* selected = p.selectedTarget != Nebula::InvalidEntity ? scene.Find(p.selectedTarget) : nullptr;
-        const bool pilotTunnelIsSelected = selected && p.pilot && p.pilot->target == selected->id && p.pilot->TargetOrbit().valid;
+        // Çizilecek yörüngeler: ayara göre yalnız seçili hedef (oyuncunun aracı değilse) ya da tümü (gök cisimleri ve işaretli
+        // nesneler). Seçili hedef "tümü" kipinde de çizilir.
+        namespace OSel = Nebula::OrbitSelection;
+        std::vector<const Nebula::Entity*> orbitTargets;
+        if (p.mapView && scene.environment.celestialFrame)
+            if (const Nebula::Entity* own = scene.Find(p.ownVehicle)) orbitTargets.push_back(own);
+        if (p.orbitDisplay != OSel::OrbitDisplay::Off && scene.environment.celestialFrame)
+        {
+            const Nebula::Entity* sel = p.selectedTarget != Nebula::InvalidEntity ? scene.Find(p.selectedTarget) : nullptr;
+            if (sel && sel->id != p.ownVehicle) orbitTargets.push_back(sel);
+            if (p.orbitDisplay == OSel::OrbitDisplay::All)
+                for (const Nebula::Entity& e : scene.Entities())
+                    if (OSel::ShownInAll(scene, e, p.ownVehicle) && (!sel || e.id != sel->id)) orbitTargets.push_back(&e);
+        }
         bool drawPilotTunnel = false;
-        if (selected && selected->active && scene.environment.celestialFrame)
+        for (const Nebula::Entity* selected : orbitTargets)
+        {
+        const bool pilotTunnelIsSelected = p.drawTunnels && p.pilot && p.pilot->target == selected->id && p.pilot->TargetOrbit().valid;
+        if (selected->active)
         {
             namespace CF = Nebula::CelestialFrame;
             namespace OS = Nebula::OrbitSelection;
@@ -213,7 +228,8 @@ namespace NebulaApp
 
                         const DVec3 toTarget = selected->transform.position - eye;
                         const double cameraDistance = std::sqrt(toTarget.x * toTarget.x + toTarget.y * toTarget.y + toTarget.z * toTarget.z);
-                        if (orbit.tunnel && pilotTunnelIsSelected)
+                        if (!p.drawTunnels) {}
+                        else if (orbit.tunnel && pilotTunnelIsSelected)
                             drawPilotTunnel = OS::CameraIsNear(cameraDistance, p.pilot->TargetOrbit().halfWidth);   // pilot hedef tüneli (aşağıda)
                         else if (orbit.tunnel && OS::CameraIsNear(cameraDistance, OS::TunnelHalfWidth(*selected)))
                         {
@@ -268,9 +284,11 @@ namespace NebulaApp
             }
         }
 
+        }
+
         // Rota tüneli (Orbital/RouteTube.h): önerilen yolun kare kesitli tüneli yalnız köşe L işaretleriyle; sapma yolu
         // (itkisiz öngörü) tünel içinde yeşil, dışında turuncu. Geometri CPU'da üretilir, çizim izlerle aynı çizgi yolundan.
-        if (p.pilot)
+        if (p.pilot && p.drawTunnels)
         {
             const Nebula::TransferPlan& plan = p.pilot->Plan();
             auto submitLines = [&](const std::vector<Vec3>& segments, const float* color) {

@@ -46,6 +46,7 @@ namespace NebulaApp
         if (j.Has("exposureEv")) { hasExposureEv = true; exposureEv = j["exposureEv"].AsNumber(0.0); }
         if (j.Has("bloom")) bloom = j["bloom"].AsBool(true) ? 1 : 0;
         if (j.Has("glare")) glare = j["glare"].AsBool(true) ? 1 : 0;
+        orbitDisplay = j["orbitDisplay"].AsString(orbitDisplay);
         continueAt = j["continueAt"].AsNumber(continueAt);
         width = static_cast<uint32_t>(j["width"].AsNumber(width));
         height = static_cast<uint32_t>(j["height"].AsNumber(height));
@@ -93,6 +94,8 @@ namespace NebulaApp
                     }
                 }
                 shot.thrusterPreview = static_cast<int>(s["thrusterPreview"].AsNumber(-1.0));
+                shot.pilotTarget = s["pilotTarget"].AsString("");
+                if (s.Has("mapView")) shot.mapView = s["mapView"].AsBool(false) ? 1 : 0;
                 if (s.Has("look") && s["look"].IsObject())
                 {
                     const Json& l = s["look"];

@@ -48,6 +48,21 @@ namespace Nebula
         constexpr double NearFactor = 80.0;
         inline bool CameraIsNear(double cameraDistance, double halfWidth) { return cameraDistance < NearFactor * halfWidth; }
 
+        // Yörünge gösterim kipi (oyuncu ayarı): kapalı, yalnız seçili hedef, tümü (gök cisimleri + işaretli nesneler).
+        enum class OrbitDisplay { Off, Selected, All };
+        inline OrbitDisplay ParseOrbitDisplay(const std::string& s)
+        {
+            return s == "off" ? OrbitDisplay::Off : (s == "all" ? OrbitDisplay::All : OrbitDisplay::Selected);
+        }
+        // "Tümü" kipinde çizilecek mi: yörüngesi olan gök cismi ya da işaretli (adı ekranda yazan) nesne; oyuncunun aracı hariç.
+        inline bool ShownInAll(const Scene& scene, const Entity& e, EntityId own)
+        {
+            if (!e.active || e.id == own) return false;
+            const TargetKind k = Classify(scene, e);
+            if (k == TargetKind::Planet || k == TargetKind::NaturalSatellite) return true;
+            return (k == TargetKind::Spacecraft || k == TargetKind::ArtificialSatellite) && e.marker.has_value();
+        }
+
         // Seçili hedef: oyuncunun açıkça seçtiği hedef (pilot hedefi, Tab) varsa o; yoksa kameranın izlediği nesne.
         inline EntityId Selected(EntityId explicitTarget, EntityId cameraFollow)
         {

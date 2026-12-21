@@ -78,6 +78,8 @@ namespace NebulaApp
         CaptureSite site;
         CaptureLook look;
         int thrusterPreview = -1;   // "thrusterPreview": bu gruptaki bütün itici alevleri tam düzeyde (yerleşim denetimi)
+        std::string pilotTarget;    // "pilotTarget": pilot hedefi (Tab) bu adlı nesne; "-" hedef yok; boş: değişmez
+        int mapView = -1;           // "mapView": true harita görünümü (Camera/MapView) açık, false kapalı
     };
 
     struct CaptureScenario
@@ -95,6 +97,7 @@ namespace NebulaApp
         bool hasExposureEv = false;
         double exposureEv = 0.0;
         int bloom = -1, glare = -1;
+        std::string orbitDisplay;   // "orbitDisplay": off | selected | all (boş: oyuncu ayarı)
         double continueAt = -1.0;   // s (≥ 0): bu benzetim anında sonraki bölüme kesintisiz geçilir (SceneHandoff)
         std::vector<CaptureShot> shots;
 

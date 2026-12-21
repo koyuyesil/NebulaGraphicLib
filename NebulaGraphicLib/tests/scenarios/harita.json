@@ -1,0 +1,16 @@
+{
+ "name": "harita",
+ "scene": "Scenes/ArtemisII/Yorunge.nscene",
+ "output": "captures/harita",
+ "width": 1600,
+ "height": 900,
+ "toneMapper": "pbrneutral",
+ "sensor": "camera",
+ "hud": true,
+ "orbitDisplay": "selected",
+ "shots": [
+  { "name": "a_harita_soyuz", "time": 3000, "settleFrames": 8, "pilotTarget": "PITIPITIPIW PIW PIW", "mapView": true },
+  { "name": "b_harita_hedefsiz", "time": 3000.02, "settleFrames": 8, "pilotTarget": "-" },
+  { "name": "c_haritadan_cik", "time": 3000.04, "settleFrames": 8, "mapView": false }
+ ]
+}

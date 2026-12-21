@@ -79,6 +79,9 @@ namespace NebulaApp
         std::string sensor = "camera";  // camera | eye (Graphics/PostProcess SensorModel)
         std::string toneMapper = "agx"; // agx | pbrneutral | aces | reinhard
         bool glare = true;              // göz parlaması (Spencer ve ark. 1995; PostProcessChain)
+        // Yörünge gösterimi (Orbital/OrbitSelection.h OrbitDisplay): off | selected (yalnız seçili hedef, Tab) | all (tüm
+        // gök cisimleri ve işaretli nesneler). Oyuncunun kendi aracının yörüngesi ve tüneller normal görünümde çizilmez.
+        std::string orbitDisplay = "selected";
         bool realScaleFov = true;       // görüş açısı ekranın gözde kapladığı açıya eşit (Camera/RealScale)
         float eyeDistanceCm = 60.0f;    // gözün ekrana uzaklığı
         float screenHeightCm = 0.0f;    // ekranın görüntü yüksekliği; 0: ekrandan oku

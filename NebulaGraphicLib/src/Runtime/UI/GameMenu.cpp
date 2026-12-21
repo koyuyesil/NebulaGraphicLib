@@ -408,6 +408,15 @@ namespace NebulaApp
             float ev = std::log2(std::max(s.exposure, 0.01f));
             if (ImGui::SliderFloat("##exposure", &ev, -3.0f, 3.0f, "%+.1f EV")) s.exposure = std::exp2(ev);
         }
+        row("Yörünge gösterimi");
+        {
+            const char* ids[] = { "off", "selected", "all" };
+            int od = 1;
+            for (int i = 0; i < 3; ++i) if (s.orbitDisplay == ids[i]) od = i;
+            if (ImGui::Combo("##orbits", &od, "Kapalı\0Yalnız seçili hedef (Tab)\0Tüm yörüngeler\0")) s.orbitDisplay = ids[od];
+            if (ImGui::IsItemHovered())
+                ImGui::SetTooltip("Seçili hedef: Tab ile seçilen nesnenin yörüngesi. Tümü: gezegenler, Ay ve işaretli araçlar.\nKendi aracınızın yörüngesi harita görünümündedir.");
+        }
         row("Göz parlaması");
         ImGui::Checkbox("##glare", &s.glare);
         if (ImGui::IsItemHovered()) ImGui::SetTooltip("Ekranın gösteremediği parlaklığın (Güneş) gözdeki saçılımı (Spencer ve ark. 1995)");

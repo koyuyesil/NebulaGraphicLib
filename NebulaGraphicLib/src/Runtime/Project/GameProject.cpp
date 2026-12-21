@@ -32,6 +32,7 @@ namespace NebulaApp
         j.Set("bloom", bloom);
         j.Set("exposure", exposure);
         j.Set("sensor", sensor);
+        j.Set("orbitDisplay", orbitDisplay);
         j.Set("toneMapper", toneMapper);
         j.Set("glare", glare);
         j.Set("realScaleFov", realScaleFov);
@@ -59,6 +60,8 @@ namespace NebulaApp
         sensor = Str(j, "sensor", sensor);
         if (sensor != "camera" && sensor != "eye") sensor = "camera";
         toneMapper = Str(j, "toneMapper", toneMapper);
+        orbitDisplay = Str(j, "orbitDisplay", orbitDisplay);
+        if (orbitDisplay != "off" && orbitDisplay != "selected" && orbitDisplay != "all") orbitDisplay = "selected";
         if (toneMapper != "agx" && toneMapper != "pbrneutral" && toneMapper != "aces" && toneMapper != "reinhard") toneMapper = "agx";
         glare = Bool(j, "glare", glare);
         realScaleFov = Bool(j, "realScaleFov", realScaleFov);

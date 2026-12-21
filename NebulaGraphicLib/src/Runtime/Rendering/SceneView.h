@@ -8,6 +8,7 @@
 //   view.Draw(...)                 // opak PBR yüzeyleri → ızgara (saydam) → PBR dışı görünüm modları → izler
 //   post.Finish(...)
 
+#include "../../Engine/Orbital/OrbitSelection.h"
 #include "PbrSceneRenderer.h"
 #include "ViewerRendering.h"
 #include "../Camera/OrbitCamera.h"
@@ -29,8 +30,13 @@ namespace NebulaApp
         bool showGrid = true;                 // düzenleme ızgarası (oyuncu programında kapalı)
         double simulationTime = 0.0;          // s: benzetim zamanı (gök çerçevesinde jd = epochJd + t/86400; yörünge çizgileri)
         const Nebula::PilotAssist* pilot = nullptr;
-        // Seçili hedef (Orbital/OrbitSelection.h): yalnız onun yörüngesi, yakınsa tüneli çizilir. Yoksa yörünge çizilmez.
-        Nebula::EntityId selectedTarget = Nebula::InvalidEntity;   // varsa: transfer planının rota tüneli ve sapma yolu çizilir
+        // Seçili hedef (Orbital/OrbitSelection.h). orbitDisplay: kapalı / yalnız seçili hedef / tümü (oyuncu ayarı).
+        Nebula::EntityId selectedTarget = Nebula::InvalidEntity;
+        Nebula::OrbitSelection::OrbitDisplay orbitDisplay = Nebula::OrbitSelection::OrbitDisplay::Selected;
+        Nebula::EntityId ownVehicle = Nebula::InvalidEntity;   // oyuncunun aracı: normal görünümde yörüngesi çizilmez
+        // Yörünge tüneli, rota tüneli ve sapma yolu (Orbital/OrbitTunnel, RouteTube): kütüphanede durur, varsayılan kapalı.
+        bool drawTunnels = false;
+        bool mapView = false;   // harita görünümü (Camera/MapView): oyuncunun aracının yörüngesi de çizilir (kip kapalıysa yalnız o)
     };
 
     class SceneView
