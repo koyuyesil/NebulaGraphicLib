@@ -160,7 +160,7 @@ namespace
         // ulaşılabilir (birkaç m/s).
         {
             const NebulaApp::ArtemisTrajectory traj = NebulaApp::SolveArtemisTrajectory();
-            Orbital::NBodyPropagator p(Body::Earth, { Body::Moon, Body::Sun });
+            const Orbital::NBodyPropagator p = NebulaApp::ArtemisPropagator();
             Orbital::CartesianState s = traj.solution.postBurn;
             const double v = Norm(s.v);
             for (int k = 0; k < 3; ++k) s.v[k] -= s.v[k] / v * NebulaApp::ArtemisFlybyDispersion;

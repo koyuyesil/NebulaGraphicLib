@@ -513,6 +513,7 @@ namespace NebulaApp
     {
         scene.Clear();
         scene.environment = Nebula::SceneEnvironment{};
+        Nebula::Ephemeris::Use("");   // önceki sahnenin kesiti kurulumu etkilemesin; bölüm kendi kaynağını seçer
         scene.name = ScenePresetName(preset);
 
         switch (preset)

@@ -62,7 +62,7 @@ namespace
         const NebulaApp::ArtemisTrajectory traj = NebulaApp::SolveArtemisTrajectory();
         Check(traj.ok, "serbest dönüş çözümü", traj.ok, 1);
         if (!traj.ok) return 1;
-        const Orbital::NBodyPropagator prop(Body::Earth, { Body::Moon, Body::Sun });
+        const Orbital::NBodyPropagator prop = NebulaApp::ArtemisPropagator();
 
         // ---- U.S. Standard Atmosphere 1976 (NOAA-S/T 76-1562, Tablo I) ----
         {

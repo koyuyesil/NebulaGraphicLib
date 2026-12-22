@@ -1,5 +1,6 @@
 #include "ApsisManeuver.h"
 
+#include "OblatePrediction.h"
 #include "PilotAssist.h"
 
 #include <algorithm>
@@ -142,7 +143,10 @@ namespace Nebula
 
         if (m_status.phase == ManeuverPhase::Burn)
         {
-            const bool reached = sign > 0.0 ? opposite >= burn.targetAltitude : opposite <= burn.targetAltitude;
+            double altitude = opposite, radius = 0.0;
+            if (OblatePrediction::Available(o) && OblatePrediction::ApsisRadius(o, !burn.atApoapsis, 1.2 * 2.0 * Pi / orb.n, radius))
+                altitude = radius - m_program.referenceRadius;
+            const bool reached = sign > 0.0 ? altitude >= burn.targetAltitude : altitude <= burn.targetAltitude;
             if (reached || o.engineThrust <= 0.0)
             {
                 c.throttle = 0.0f;

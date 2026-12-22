@@ -54,7 +54,7 @@ namespace Nebula
     {
         std::string entity;        // sahnedeki kat varlığının adı (bağlıyken araca göre konumlanır)
         // Görünen adlar (dosyada "stagelabel", "stagestacklabel"): label katın kendi adı (ayrılma yazısı "LAS ayrıldı";
-        // boşsa varlık adı); stackLabel bu kat zincirde bağlıyken aracın adı (ör. "Artemis II (SLS)"). Araç, bağlı katlar
+        // boşsa varlık adı); stackLabel bu kat zincirde bağlıyken aracın adı (ör. "Roket + kapsül"). Araç, bağlı katlar
         // içinde stackLabel'ı olan ilk katın adını taşır; hiçbiri yoksa kendi işaret adını (VehicleLabel).
         std::string label, stackLabel;
         double dryMass = 0.0;      // kg

@@ -10,6 +10,7 @@
 //  - Düzeltme yönü: yörünge düzleminde yerel yatay (ĥ × r̂). İleri yatay itki h'yi büyütür, yerberiyi yükseltir, γ'yı
 //    sığlaştırır. Yanma, öngörülen γ hedefi geçince kesilir (kapalı döngü; dürtüsel Δv'yi ayrıca çözmek gerekmez).
 //  - Ana motor yoksa (servis modülü ayrıldıktan sonra) itki gövde ekseninde öteleme iticileriyle verilir.
+//  - Merkezin J2'si etkinse öngörü EI'ye kadar sayısal yayılımla düzeltilir (OblatePrediction).
 //  - Öngörü üçüncü cisimleri (Ay, Güneş) içermez: yanmadan sonra kalan sapmayı son ince ayar düzeltir. EI'ye birkaç
 //    dakika kala koniğin hatası açının yüzde birkaçı derecesidir.
 

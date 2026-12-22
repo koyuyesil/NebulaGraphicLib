@@ -1355,7 +1355,7 @@ namespace NebulaApp
             }
             else
             {
-                // Güneş yönü gövdede; kuyruk (−Y) ile açı (Artemis süzülüşü kuyruk Güneş'e, en çok 20° sapma: NASA FD14);
+                // Güneş yönü gövdede; kuyruk (−Y) ile açı (süzülüş yönelimi: kuyruk Güneş'e, en çok 20° sapma: NASA FD14);
                 // gölge: silindirik gölge modeli (Vallado, "Fundamentals of Astrodynamics" Alg. 34 SHADOW, silindir):
                 // r·ŝ < 0 ve |r − (r·ŝ)ŝ| < R ise gölgede.
                 if (!scene.environment.celestialFrame)

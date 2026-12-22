@@ -1,5 +1,6 @@
 #include "EntryTargeting.h"
 
+#include "OblatePrediction.h"
 #include "PilotAssist.h"
 
 #include <algorithm>
@@ -105,7 +106,18 @@ namespace Nebula
         VehicleCommand c;
         if (!Active() || !o.hasInertial || o.centerGm <= 0.0) return c;
         const double rEI = m_program.referenceRadius + m_program.interfaceAltitude;
-        const EntryPrediction pr = Predict(o.inertialPosition, o.inertialVelocity, o.centerGm, rEI);
+        EntryPrediction pr = Predict(o.inertialPosition, o.inertialVelocity, o.centerGm, rEI);
+        if (pr.entry && OblatePrediction::Available(o))
+        {
+            Orbital::CartesianState x;
+            double time = 0.0;
+            if (OblatePrediction::AtRadius(o, rEI, pr.timeToInterface, time, x))
+            {
+                pr.timeToInterface = time;
+                pr.speed = Len(x.v);
+                pr.fpaDeg = std::asin(std::clamp(Dot(x.r, x.v) / (Len(x.r) * pr.speed), -1.0, 1.0)) * Deg;
+            }
+        }
         m_status.prediction = pr;
         const double dt = m_lastTime >= 0.0 ? std::max(0.0, o.time - m_lastTime) : 0.0;
         m_lastTime = o.time;

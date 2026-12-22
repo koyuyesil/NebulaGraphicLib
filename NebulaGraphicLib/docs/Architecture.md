@@ -577,6 +577,7 @@ Engine/Vehicle
                           planı (uçuş süresi taraması, en az Δv1+Δv2, yüzey açıklığı denetimi; her kare sabit varış noktasına
                           yeniden çözülür, yakında göreli hızı sıfırlama). Plan modeli iki cisimdir; N-cisim atışı Aşama 7.
                           SceneRuntime sahiplenir; betik API v5 (hedef, yönelim, yörünge, plan, çift duyarlık konum)
+  OblatePrediction        güdüm için J2'li serbest uçuş öngörüsü (giriş açısı, karşı apsis); EntryTargeting ve ApsisManeuver kullanır
   RendezvousGuidance      otonom yaklaşma ve kenetlenme (O): CW aktarımı bekleme noktasına (kapalı döngü, sabit varış),
                           kayma eğimi (Hablani, Tapper & Dana-Bashian 2002), son yaklaşma; çıkış kazanılacak hız v_g (Battin
                           §14). PilotAssist sahiplenir; betik API: StartRendezvous / StopRendezvous / RendezvousState
@@ -934,6 +935,7 @@ Engine/Orbital
 - `python tools/run_tests.py [all | <ad>…]` testleri ayrı süreçlerde koşut çalıştırır; günlük her test için ayrı dosyadadır.
 - `project` şablonları ve sürüm kuralını, `projectbuild` üretilen projenin kurulu ve gömülü SDK ile derlenmesini, `exportgame`
   depodaki oyunun dışa aktarılıp paketten eksiksiz yüklendiğini denetler (son ikisi Visual Studio ister).
+- `layers` katman kuralını denetler: Engine, Runtime, Player, include ve sdk içinde görev adı geçmez, alt katman üsttekini içermez.
 - Doğrulama ilkesi: her sayısal yöntem bağımsız bir çözümle ya da türetilmiş bir hata sınırıyla karşılaştırılır (ör. CW ↔ Kepler
   ikinci derece sınırı, CPU ↔ GPU bit eşitliği, iz sadeleştirme ↔ ε). Kaynaklar: `docs/MatematikselModeller.md`.
 - Sahne üretimi: `NebulaTests moon --generate` hazır sahnelerden `Scenes/*.nscene` dosyalarını yeniden yazar.

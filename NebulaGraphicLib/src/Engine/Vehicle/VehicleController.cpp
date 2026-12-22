@@ -948,6 +948,9 @@ namespace Nebula::VehicleController
                     CelestialFrame::LocalToInertial(f, r, v, o.inertialPosition, o.inertialVelocity);
                     for (int k = 0; k < 9; ++k) o.sceneFromInertial[k] = f.toLocal[k];
                     o.centerGm = Scene::GravitationalConstant * center->rigidBody->mass;
+                    o.centerBody = scene.environment.celestialFrame ? scene.environment.frameBody : -1;
+                    o.centerOblate = false;
+                    for (const SceneEnvironment::OblateBody& b : scene.environment.oblateBodies) o.centerOblate = o.centerOblate || b.entity == center->id;
                     double ra = 0.0, dec = 0.0, w = 0.0;
                     Ephemeris::Orientation(static_cast<Ephemeris::Body>(scene.environment.frameBody), jd, ra, dec, w);
                     constexpr double D = 3.14159265358979323846 / 180.0;

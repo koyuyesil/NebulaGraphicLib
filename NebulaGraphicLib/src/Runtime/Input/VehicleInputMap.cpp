@@ -58,7 +58,7 @@ namespace NebulaApp
         if (KL::Pressed(k, GameAction::FineControl)) c.fineControl = fine ? 0 : 1;
         if (pad && k.padPressed[PadY]) c.attitudeMode = currentMode == 0 ? 1 : 0;   // SAS: Manual ↔ Hold
 
-        // Eylem tuşu: silahlı araçta ateş (basılı), silahsız araçta kademe ayırma (Artemis ayrılmaları).
+        // Eylem tuşu: silahlı araçta ateş (basılı), silahsız araçta kademe ayırma.
         if (armed) c.fire = KL::Down(k, GameAction::Fire) || (pad && k.padDown[PadX]);
         else if (KL::Pressed(k, GameAction::Fire) || (pad && k.padPressed[PadX])) c.separateStage = true;
         if (KL::Pressed(k, GameAction::CycleWeapon) || (pad && k.padPressed[PadB])) c.cycleWeapon = 1;

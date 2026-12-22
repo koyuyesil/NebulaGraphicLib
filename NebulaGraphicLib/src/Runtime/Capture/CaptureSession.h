@@ -11,7 +11,7 @@
 // Biçim:
 //   {
 //     "name": "kalkis-yakin",
-//     "scene": "Scenes/ArtemisII/Kalkis.nscene",     // --scene verilmezse bu
+//     "scene": "Scenes/Kalkis.nscene",     // --scene verilmezse bu
 //     "output": "captures/kalkis",                    // içerik köküne göreli ya da mutlak
 //     "width": 1280, "height": 720,                   // pencere istemci boyutu (verilmezse ayardaki)
 //     "step": 0.05,                                   // s: hızlı ilerletmede bir güncellemenin süresi (≤ 0,1)

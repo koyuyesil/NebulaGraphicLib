@@ -11,7 +11,8 @@
 //  - Yönelim: yanmadan leadTime önce apsisteki hızın yönüne (ileri ya da geri), eylemsiz uzayda sabit (ĥ × ê, apsiste
 //    yörüngeye teğet). Apsis çevresinde ortalanmış sabit yönlü yanmada radyal bileşenler birbirini götürür; hız vektörünü
 //    izleyen yanma uzun yanmada karşı apsisi de kaydırır (Curtis §6.11 sonlu yanma).
-//  - Kesme: karşı apsisin yüksekliği hedefe varınca (yükseltmede ≥, alçaltmada ≤).
+//  - Kesme: karşı apsisin yüksekliği hedefe varınca (yükseltmede ≥, alçaltmada ≤). Merkezin J2'si etkinse yükseklik
+//    oskülatör konikten değil, karşı apsise kadar sayısal yayılımdan alınır (OblatePrediction).
 //  - Zaman hızlandırma: yanmaya kalan süre kademenin iki gerçek saniyesine (rate × 2 s) + 30 s'ye inince bir kademe düşürülür.
 
 #include "../Control/VehicleControl.h"

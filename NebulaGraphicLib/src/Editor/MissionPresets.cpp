@@ -295,6 +295,21 @@ namespace NebulaApp
         }
     }
 
+    Nebula::Orbital::NBodyPropagator ArtemisPropagator()
+    {
+        Nebula::Ephemeris::Use(ArtemisEphemeris);
+        Nebula::Orbital::NBodyPropagator p(Body::Earth, { Body::Moon, Body::Sun });
+        p.SetOblateness(true);
+        return p;
+    }
+
+    void ApplyArtemisModel(Nebula::Scene& scene)
+    {
+        scene.environment.ephemeris = ArtemisEphemeris;
+        scene.environment.oblateness = true;
+        Nebula::Ephemeris::Use(ArtemisEphemeris);
+    }
+
     ArtemisTrajectory SolveArtemisTrajectory(const std::string& missionPath)
     {
         ArtemisTrajectory out;
@@ -309,7 +324,7 @@ namespace NebulaApp
         out.target.perigeeRadius = EarthEquatorialRadius + 185e3;
         out.target.jdClosest = peri->jd;
         out.target.closestRadius = Nebula::Ephemeris::Info(Body::Moon).radius + 6544e3;
-        const Nebula::Orbital::NBodyPropagator p(Body::Earth, { Body::Moon, Body::Sun });
+        const Nebula::Orbital::NBodyPropagator p = ArtemisPropagator();
         out.solution = Nebula::Orbital::SolveFreeReturn(p, out.target);
         const double mu = Nebula::Ephemeris::Info(Body::Earth).gm;
         const double rp = out.target.perigeeRadius, ra = EarthEquatorialRadius + 70000e3;
@@ -341,6 +356,7 @@ namespace NebulaApp
         //    docs/Kaynaklar/Kaynaklar.md.
         void BuildArtemisLaunch(Nebula::Scene& scene, double epoch)
         {
+            ApplyArtemisModel(scene);
             constexpr double PadLatitude = 28.6272, PadLongitude = -80.6208;   // LC-39B
             // Sahne çerçevesi yönü jeosentrik enlemle verilir (yüzey haritaları ve paftalar birim yönden okunur): jeodezik
             // 28,6272° → jeosentrik ≈ 28,4656° (tan ψ = (b/a)² tan φ). Jeodezik değeri yön sanmak rampayı ~21 km kuzeye koyar.
@@ -726,7 +742,7 @@ namespace NebulaApp
         ArtemisReturnState out;
         const ArtemisTrajectory traj = SolveArtemisTrajectory();
         if (!traj.ok) return out;
-        const Nebula::Orbital::NBodyPropagator p(Body::Earth, { Body::Moon, Body::Sun });
+        const Nebula::Orbital::NBodyPropagator p = ArtemisPropagator();
         const double mu = Nebula::Ephemeris::Info(Body::Earth).gm;
         const double rEI = EarthEquatorialRadius + 121920.0;
         // RTC-1/RTC-2 sonrası yol: serbest dönüş, EI'den ~6 saat önce hedef açıya düzeltilmiş (dürtüsel).
@@ -774,6 +790,7 @@ namespace NebulaApp
 
     void BuildArtemisScene(Nebula::Scene& scene, ArtemisSection section)
     {
+        ApplyArtemisModel(scene);
         if (section == ArtemisSection::Return)
         {
             const ArtemisReturnState ret = SolveArtemisReturn();
@@ -1077,7 +1094,7 @@ namespace NebulaApp
         }
         const ArtemisTrajectory traj = SolveArtemisTrajectory();
         if (!traj.ok) return;
-        const Nebula::Orbital::NBodyPropagator p(Body::Earth, { Body::Moon, Body::Sun });
+        const Nebula::Orbital::NBodyPropagator p = ArtemisPropagator();
         const Nebula::Orbital::FreeReturnSolution& s = traj.solution;
         double vhat[3];
         const double speed = Norm(s.postBurn.v);

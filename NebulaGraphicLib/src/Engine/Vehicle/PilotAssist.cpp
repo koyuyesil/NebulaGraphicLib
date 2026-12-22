@@ -85,7 +85,7 @@ namespace Nebula
         case AttitudeMode::KillRelative: return "Burun göreli hızı sıfırlayacak yönde.";
         case AttitudeMode::Maneuver: return "Burun planlanan Δv yönünde.";
         case AttitudeMode::Direction: return "Güdüm ya da betik komutunun yönüne (yanma yönü) döner.";
-        case AttitudeMode::Coast: return "Yanmalar arası Artemis süzülüş yönelimi: kuyruk Güneş'e, eylemsiz (ısıl denge ve güç; Artemis I yörünge denetimi raporu). Yalnız ölü bant aşılınca itici ateşlenir.";
+        case AttitudeMode::Coast: return "Yanmalar arası süzülüş yönelimi: kuyruk Güneş'e, eylemsiz (ısıl denge ve güç; NASA Orion yörünge denetimi raporu). Yalnız ölü bant aşılınca itici ateşlenir.";
         default: return "";
         }
     }
@@ -130,7 +130,7 @@ namespace Nebula
             }
             else if (banded)
             {
-                // Faz düzlemi denetleyicisi (Space Shuttle DAP ve Orion SM RCS, Artemis I yörünge denetimi raporu): eksen
+                // Faz düzlemi denetleyicisi (Space Shuttle DAP ve Orion SM RCS, NASA yörünge denetimi raporu): eksen
                 // başına açı ölü bandı ±δ; bant içinde istenen hız 0 ve |ω| < rateDeadband ise itici ateşlenmez (araç
                 // sürüklenir). Bandın dışında yalnız aşan kısım (|φ| − δ) aynı hız yasasıyla düzeltilir.
                 bool fire[3] = { true, true, true };

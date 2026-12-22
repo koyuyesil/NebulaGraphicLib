@@ -19,6 +19,10 @@ namespace NebulaApp
         Nebula::Orbital::FreeReturnSolution solution;
         double heoPerigeeSpeed = 0.0;   // TLI öncesi yüksek Dünya yörüngesi (185 × 70 000 km) yerberi hızı
     };
+    // Bölümlerin kuvvet modeli: JPL DE440 konumları ve Dünya'nın J2'si. Planlama (yayıcı) ve sahne (fizik) aynı modeli kullanır.
+    constexpr const char* ArtemisEphemeris = "Assets/Ephemerides/de440_1968_2040.neph";
+    Nebula::Orbital::NBodyPropagator ArtemisPropagator();
+    void ApplyArtemisModel(Nebula::Scene& scene);
     ArtemisTrajectory SolveArtemisTrajectory(const std::string& missionPath = "Missions/ArtemisII/mission.json");
 
     // Ay geçişi bölümünün başlangıç sapması: TLI hızında bu kadar eksik yanma (m/s, yerberide ileri yönde). Bölüm, Ay'a 10 saat

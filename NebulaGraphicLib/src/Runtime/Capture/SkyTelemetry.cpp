@@ -82,7 +82,7 @@ namespace NebulaApp
         if (!env.celestialFrame || env.frameBody != static_cast<int>(Nebula::Ephemeris::Body::Earth)) return false;
         const Nebula::Entity* center = Nebula::CelestialFrame::FindCenter(scene);
         if (!center) return false;
-        // Çerçeve yönü jeosentrik enlemle (MissionPresets BuildArtemisLaunch ile aynı): tan ψ = (b/a)² tan φ.
+        // Çerçeve yönü jeosentrik enlemle (rampa sahneleriyle aynı): tan ψ = (b/a)² tan φ.
         const double psi = std::atan(WgsB * WgsB / (WgsA * WgsA) * std::tan(latitudeDeg * Deg));
         bool vehicles = false;
         for (const Nebula::Entity& e : scene.Entities()) vehicles = vehicles || (e.active && e.vehicle);

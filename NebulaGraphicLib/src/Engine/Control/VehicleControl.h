@@ -82,6 +82,8 @@ namespace Nebula
         double inertialPosition[3] = { 0, 0, 0 }, inertialVelocity[3] = { 0, 0, 0 };   // m, m/s
         double sceneFromInertial[9] = { 1, 0, 0, 0, 1, 0, 0, 0, 1 };   // sahne yönü = M · eylemsiz yön (satır düzeni)
         double centerGm = 0.0;                 // m³/s²
+        int centerBody = -1;                   // Ephemeris::Body sırası (gök çerçevesi yoksa −1)
+        bool centerOblate = false;             // merkezin J2 çekimi etkin (SceneEnvironment::oblateness)
         double centerPole[3] = { 0, 1, 0 };    // merkez cismin kuzey kutbu (sahne ekseni)
         // Hava (Physics/StandardAtmosphere): son fizik adımı
         bool hasAir = false;
