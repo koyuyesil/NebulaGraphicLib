@@ -733,6 +733,31 @@ Engine/Orbital
 - İçerik: `Editor/MissionPresets` (SLS Block 1, LC-39B, dönen Dünya çerçevesi), `Scripts/ArtemisII.cpp` (`ArtemisLaunch`:
   olay günlüğü, HUD, başarı). Test `artemis`: oyun fiziğiyle MECO'ya dek uçuş, NASA zaman çizelgesi ve ilk yörüngeyle.
 
+## 24b) Savaş: silahlar, parçalanma, karşılaşma yöneticisi
+
+```text
+ VehicleCommand (fire, selectWeapon, cycleWeapon, aimAssist) ──► CombatSystem::ApplyCommand
+ VehicleObservation (hull, weapon, ammo, laserTemperature, leadDirection, leadTime) ◄── CombatSystem::Observe
+ PhysicsWorld ─ preStep ─► VehicleController::StepPhysics + CombatSystem::PreStep (ağ sökme kiti)
+              ─ postStep ► CombatSystem::PostStep: mermi/parça yayılımı → çarpışma → çarpma (ram) → ateş
+ SceneRuntime::Update ──► CombatSystem::EndFrame (görsel parçacık/enkaz) ──► EncounterDirector::Update (dalga, puan, son)
+```
+
+- `Engine/Combat/CombatTypes`: `CombatComponent` (takım, dayanım joule cinsinden, isabet kutuları, silahlar, otonomi). Takım 0
+  korunan cisim (yok edilmez, yalnız işaretlenir), 1 oyuncu, 2 düşman. Sahne dosyasında `combat`, `hitbox`, `weapon`, `autonomy` satırları.
+- `Engine/Combat/CombatSystem`: dört silah. **Kinetik top** (geri tepmeli test parçacığı mermi), **lazer** (Gauss ışını, ısıl model,
+  aşırı ısınınca soğuma), **güdümlü önleyici** (gerçek orantılı seyrüsefer, Δv bütçesi), **ağ** (açılan ağ yakalar; sökme kiti
+  hedefi yörüngeden düşürür). Taret: silah yalnız `gimbalDeg` konisi içinde önleme yönüne döner. Dayanımı biten cisim NASA standart
+  parçalanma modeliyle (`Fragmentation`) enkaza dönüşür; enkaz da çarpar.
+- `Engine/Combat/CombatAutonomy`: `CombatAI::Decide` yalnız `VehicleObservation` okur, `VehicleCommand` üretir (avcı: duruş uzaklığı
+  ve atış; dron: orantılı seyrüseferle çarpma). İnsan, betik, otonomi ve dış yapay zekâ aynı alanları kullanır.
+- `Runtime/Combat/EncounterDirector`: içerik `Missions/<ad>/dalgalar.json` (korunan cisim, oyuncu, tohum, puan, dalgalar). Dalga
+  araçları sahnedeki etkin olmayan şablonların kopyasıdır, korunan cismin LVLH çerçevesine yerleştirilir. Kazanma/kaybetme
+  `GameplaySystem::FinishLevel` ile.
+- `Runtime/UI/CombatHud`: silah paneli, dayanım çubukları, dalga ve puan, hedef ayraçları, nişan halkası, lazer çizgisi (arayüz).
+- İçerik: `ScenePresets::IssDefense` → `Scenes/IssSavunma/IssSavunma.nscene`, `game.json` bölümü "ISS Muhafızı (kurgu)",
+  modeller `Assets/Models/Araclar/Savas/` (`tools/combat_vehicles.py`). Testler: `combat` (hızlı), `issdefense` (yavaş, tam oyun).
+
 ## 25) Gezegen çizimi
 
 - `planet:<cisim>` mesh adı, cismin çarpıştırıcısını (topoğrafya + kraterler) çizer. Görünen yüzey çarpışma yüzeyidir.

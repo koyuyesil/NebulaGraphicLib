@@ -52,6 +52,41 @@ namespace
                 if (scene.Entities().empty() || !SceneSerializer::Save(scene, it.file, &e)) { std::printf("sahne: %s %s\n", it.file, e.c_str()); return 1; }
                 std::printf("%s yazıldı\n", it.file);
             }
+            // ISS savunması (kurgu oyun bölümü): Scenes/IssSavunma/IssSavunma.nscene
+            {
+                std::filesystem::create_directories("Scenes/IssSavunma");
+                Scene scene;
+                NebulaApp::BuildScenePreset(scene, NebulaApp::ScenePreset::IssDefense);
+                std::string e;
+                if (!SceneSerializer::Save(scene, "Scenes/IssSavunma/IssSavunma.nscene", &e)) { std::printf("sahne: %s\n", e.c_str()); return 1; }
+                std::printf("Scenes/IssSavunma/IssSavunma.nscene yazıldı\n");
+                // Görsel test (tests/scenarios/savas_modelleri.json): şablonlar etkin, oyuncunun önünde dizili.
+                std::filesystem::create_directories("Scenes/Test");
+                const Entity* player = nullptr;
+                for (const Entity& x : scene.Entities()) if (x.name == "Muhafız") player = &x;
+                const Geometry::DVec3 at = player ? player->transform.position : Geometry::DVec3{};
+                const Geometry::Vec3 rot = player ? player->transform.rotationDeg : Geometry::Vec3{};
+                double R[9];
+                if (player) RotationMatrix(player->transform, R);
+                int k = 0;
+                for (Entity& x : scene.Entities())
+                    if (x.combat && x.combat->autonomy != CombatAutonomy::None)
+                    {
+                        x.active = true;
+                        // Avcı oyuncuya ateş eder (izli mermi ve çarpma parlaması görsel denetimi); dron otonomisiz durur.
+                        if (k == 0) { x.combat->autonomyTarget = "Muhafız"; x.combat->standoff = 60.0; }
+                        else x.combat->autonomy = CombatAutonomy::None;
+                        x.name = k == 0 ? "Avcı" : "Dron";
+                        const double off = 25.0 + 12.0 * k, side = k == 0 ? -6.0 : 6.0;
+                        x.transform.position = { at.x + R[1] * off + R[0] * side, at.y + R[4] * off + R[3] * side, at.z + R[7] * off + R[6] * side };
+                        x.transform.rotationDeg = rot;
+                        if (x.rigidBody && player) for (int i = 0; i < 3; ++i) x.rigidBody->velocity[i] = player->rigidBody->velocity[i];
+                        ++k;
+                    }
+                scene.environment.encounter.clear();
+                if (!SceneSerializer::Save(scene, "Scenes/Test/SavasModelleri.nscene", &e)) { std::printf("sahne: %s\n", e.c_str()); return 1; }
+                std::printf("Scenes/Test/SavasModelleri.nscene yazıldı\n");
+            }
             // Görsel test sahnesi: gökyüzü doğrulama (tests/scenarios/gokyuzu_dogrulama.json).
             {
                 std::filesystem::create_directories("Scenes/Test");

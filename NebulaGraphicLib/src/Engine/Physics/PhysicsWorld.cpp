@@ -340,9 +340,11 @@ namespace Nebula
                 int ref = -1;
                 for (size_t q = 0; q < m_masses.size(); ++q)
                     if (m_bodies[static_cast<size_t>(m_massIndex[q])].entity->name == env.gravityFrame) { ref = static_cast<int>(q); break; }
+                m_hasFrameRef = ref >= 0;
                 if (ref >= 0)
                 {
                     const double aRef[3] = { m_massAcc[3 * ref + 0], m_massAcc[3 * ref + 1], m_massAcc[3 * ref + 2] };
+                    for (int k = 0; k < 3; ++k) m_frameRef[k] = aRef[k];
                     for (Body& b : m_bodies)
                     {
                         if (!b.dynamic || b.w <= 0.0) continue;
@@ -363,6 +365,7 @@ namespace Nebula
             const double* wd = env.frameOmegaDot;
             const double c[3] = { center >= 0 ? m_bodies[static_cast<size_t>(center)].x[0] : 0.0,
                 center >= 0 ? m_bodies[static_cast<size_t>(center)].x[1] : 0.0, center >= 0 ? m_bodies[static_cast<size_t>(center)].x[2] : 0.0 };
+            for (int k = 0; k < 3; ++k) m_frameCenterPos[k] = c[k];
             m_diagnostics.energyConserved = false;   // eylemsiz olmayan çerçeve: K + U korunmaz
             for (Body& b : m_bodies)
             {
@@ -379,6 +382,31 @@ namespace Nebula
             }
         }
         if (env.mode == SimulationMode::Physics && !m_resting.empty()) SolveRestingContacts(next);
+    }
+
+    void PhysicsWorld::TestParticleAcceleration(const SceneEnvironment& env, const double x[3], const double v[3], double a[3]) const
+    {
+        for (int k = 0; k < 3; ++k) a[k] = env.gravity[k];
+        if (env.mutualGravity && !m_masses.empty())
+        {
+            double f[3];
+            FieldAt(m_masses.data(), m_masses.size(), x, f);
+            for (int k = 0; k < 3; ++k) a[k] += f[k];
+            if (!env.gravityFrame.empty() && m_hasFrameRef)
+                for (int k = 0; k < 3; ++k) a[k] -= m_frameRef[k];
+        }
+        if (FrameRotates(env))
+        {
+            const double* w = env.frameOmega;
+            const double* wd = env.frameOmegaDot;
+            const double r[3] = { x[0] - m_frameCenterPos[0], x[1] - m_frameCenterPos[1], x[2] - m_frameCenterPos[2] };
+            double wr[3], wwr[3], wdr[3], wv[3];
+            Cross(w, r, wr);
+            Cross(w, wr, wwr);
+            Cross(wd, r, wdr);
+            Cross(w, v, wv);
+            for (int k = 0; k < 3; ++k) a[k] += -wdr[k] - wwr[k] - 2.0 * wv[k];
+        }
     }
 
     bool PhysicsWorld::FrameRotates(const SceneEnvironment& env)
@@ -1053,6 +1081,7 @@ namespace Nebula
         WriteBack();
         ++m_diagnostics.steps;
         Measure(env);
+        if (postStep) postStep(scene, m_diagnostics.time, h);
     }
 
     void PhysicsWorld::Measure(const SceneEnvironment& env)

@@ -1,0 +1,59 @@
+{
+ "name": "iss_savunma",
+ "scene": "Scenes/IssSavunma/IssSavunma.nscene",
+ "output": "captures/iss_savunma",
+ "width": 1600,
+ "height": 900,
+ "toneMapper": "pbrneutral",
+ "sensor": "camera",
+ "hud": true,
+ "shots": [
+  {
+   "name": "a_baslangic",
+   "time": 4,
+   "settleFrames": 10
+  },
+  {
+   "name": "b_hedef",
+   "time": 40,
+   "settleFrames": 10,
+   "pilotTarget": "Avcı 1"
+  },
+  {
+   "name": "c_avci_ates",
+   "time": 110,
+   "settleFrames": 10,
+   "camera": {
+    "target": "Avcı 1",
+    "yaw": 160,
+    "pitch": 10,
+    "distance": 30,
+    "fov": 50
+   }
+  },
+  {
+   "name": "d_iss_isabet",
+   "time": 112,
+   "settleFrames": 10,
+   "camera": {
+    "target": "ISS",
+    "yaw": 200,
+    "pitch": 15,
+    "distance": 300,
+    "fov": 50
+   }
+  },
+  {
+   "name": "e_mermi_izi",
+   "time": 113.4,
+   "settleFrames": 3,
+   "camera": {
+    "target": "ISS",
+    "yaw": 250,
+    "pitch": 25,
+    "distance": 700,
+    "fov": 50
+   }
+  }
+ ]
+}

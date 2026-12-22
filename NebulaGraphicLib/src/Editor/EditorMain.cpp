@@ -49,6 +49,7 @@
 #include "../Runtime/Scene/GpuComputeBinding.h"
 #include "../Runtime/Scene/SceneRuntime.h"
 #include "../Runtime/UI/PilotHud.h"
+#include "../Runtime/UI/CombatHud.h"
 #include "../Runtime/UI/GameHud.h"
 #include "../Runtime/UI/CelestialHud.h"
 #include "../Runtime/UI/SeparationCallouts.h"
@@ -740,6 +741,9 @@ int main(int argc, char** argv)
 					if (!skyMap.open)
 						DrawPilotHud(list, origin, size, editorScene, hudFrame, sceneRuntime.pilot, sceneRuntime.physics.GetDiagnostics().time, dpiScale,
 							hudBounds.z >= hudBounds.x ? hudBounds.w + 8.0f * dpiScale : 0.0f);
+					if (!skyMap.open && Nebula::CombatSystem::HasCombat(editorScene))
+						DrawCombatHud(list, origin, size, editorScene, hudFrame, sceneRuntime.combat, sceneRuntime.encounter, sceneRuntime.pilot.vehicle,
+							sceneRuntime.pilot.target, sceneRuntime.physics.GetDiagnostics().time, dpiScale);
 				};
 				if (firstRun)
 				{

@@ -7,6 +7,9 @@
 // Animasyon (döndürücüler) ve izler de burada ilerler; düzenleme hali değişmez.
 
 #include "../../Engine/Audio/GameAudio.h"
+#include "../../Engine/Combat/CombatAutonomy.h"
+#include "../../Engine/Combat/CombatSystem.h"
+#include "../Combat/EncounterDirector.h"
 #include "../../Engine/Gameplay/GameplaySystem.h"
 #include "../../Engine/Physics/PhysicsWorld.h"
 #include "../../Engine/Physics/TimeWarp.h"
@@ -17,6 +20,8 @@
 #include "../../Engine/Scene/Scene.h"
 #include "../../Engine/Scripting/ScriptSystem.h"
 #include "../Camera/OrbitCamera.h"
+
+#include <unordered_map>
 
 namespace NebulaApp
 {
@@ -59,6 +64,11 @@ namespace NebulaApp
         // Giriş koridoru hedeflemesi (Engine/Vehicle/EntryTargeting): "entryprogram" taşıyan pilotlu araçta sahne başında açılır.
         Nebula::EntryTargeting entry;
         Nebula::GameplaySystem gameplay;
+        // Savaş (Engine/Combat): sahnede CombatComponent varsa açılır. Düşman araçları CombatAI ile (Autonomy kaynağı, araç başına
+        // VehicleCommand), dalgalar SceneEnvironment::encounter dosyasından (EncounterDirector).
+        Nebula::CombatSystem combat;
+        EncounterDirector encounter;
+        std::unordered_map<Nebula::EntityId, Nebula::CombatAiState> combatAi;
         double clock = 0.0;                  // betiklerin gördüğü oyun süresi
 
     private:
@@ -67,5 +77,8 @@ namespace NebulaApp
         bool m_maneuverStarted = false;
         bool m_entryStarted = false;
         bool m_lastEnded = false;
+        bool m_encounterTried = false;
+        bool m_aimAssistWasOn = false;
+        void UpdateCombatVehicles(Nebula::Scene& scene, double t);
     };
 }

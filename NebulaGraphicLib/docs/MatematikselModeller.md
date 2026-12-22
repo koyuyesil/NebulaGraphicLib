@@ -246,6 +246,29 @@ Sık geçen kaynakların kısaltmaları:
 | Sarmal yörünge, kuadrupol ışınım tepkisi | `Engine/Simulation/GravitationalWaves.h/.cpp` | Peters 1964, Phys. Rev. 136 | |
 | TT izdüşümü | `Engine/Simulation/GravitationalWaves.cpp` | Maggiore 2008 denk. 1.39; Schutz 2009 §9.1 | |
 
+## Savaş (`Engine/Combat`, `Runtime/Combat`): ISS savunması
+
+Kaynak ayrıntıları: `Kaynaklar/Kaynaklar.md` "ISS savunması" bölümü.
+
+| Hesaplama | Dosya | Kaynak | Yaklaşık |
+| --- | --- | --- | --- |
+| Parçalanma: N = 0,1 M^0,75 Lc^−1,71, Lc'nin ters kuvvet yasasıyla örneklenmesi, kütle kapanışı (kalan kütle büyük parçalara) | `Engine/Combat/Fragmentation.cpp` | NASA SBM: Johnson vd. 2001; Krisko ODQN 15(4) 2011 | |
+| Felaket eşiği ½m v²/M_t ≥ 40 J/g; felaket dışında M = m_p v² (km/s) | `Engine/Combat/Fragmentation.cpp`, `CombatSystem::RamCheck` | Krisko 2011 | |
+| Alan–boyut A(Lc), uzay aracı A/m ikili normal dağılımı ve küçük parça normali, 0,08–0,11 m doğrusal geçiş | `Engine/Combat/Fragmentation.cpp` | Johnson vd. 2001; ESA NASA-breakup-model-cpp ile denetlendi | |
+| Parça Δv: log₁₀Δv ~ N(0,9χ + 2,9; 0,4), χ = log₁₀(A/m) | `Engine/Combat/Fragmentation.cpp` | Johnson vd. 2001 | |
+| Mermi ve parçalar test parçacığı: hız-Verlet, kütleçekim ivmesi fizik dünyasından | `Engine/Combat/CombatSystem.cpp`, `PhysicsWorld::TestParticleAcceleration` | Hairer, Lubich & Wanner, *Geometric Numerical Integration* §I.1 | |
+| Mermi yolu–yönlü kutu kesişimi (dilim yöntemi), ışın–kutu | `Engine/Combat/Ballistics.cpp` | Ericson §5.3.3 | |
+| Geri tepme ve çarpma: momentum korunumu; çarpma enerjisi ½μv_r² | `Engine/Combat/CombatSystem.cpp` | Goldstein §1.2 | |
+| Önleme yönü: sabit nokta yinelemesi (mermi uçuş süresi ↔ hedef konumu) | `CombatSystem::Lead` | Zarchan böl. 2 (çarpışma üçgeni) | |
+| Gerçek orantılı seyrüsefer a = N V_c Ω × r̂ (önleyici, dron) | `Engine/Combat/Ballistics.cpp`, `CombatAutonomy.cpp` | Zarchan böl. 2, 8 | |
+| Gauss ışını yarıçapı ve açıklık oranı | `Engine/Combat/Ballistics.cpp` | Siegman §17 | |
+| Lazer ısısı: C dT/dt = P(1/η − 1) − εσA(T⁴ − T_bat⁴) | `Engine/Combat/CombatSystem.cpp` | Gilmore böl. 2 | |
+| Lazer lekesinin parlaklığı: Planck ışıması, CIE 1924 V(λ) ile ışık şiddeti | `Engine/Combat/CombatSystem.cpp` | CIE 1924; Wyszecki & Stiles | |
+| Lazer lekesinin rengi: Planck eğrisinden üç dalga boyu örneği (R, G, B) | `Engine/Combat/CombatSystem.cpp` | — | **Yaklaşık yöntem** (onay bekliyor; doğrusu CIE 1931 renk eşleme işlevleriyle XYZ → sRGB) |
+| Avcı: duruş uzaklığında kayan kip / aç-kapa frenleme yasası (v² = 2a d) | `Engine/Combat/CombatAutonomy.cpp` | Kirk, *Optimal Control Theory*, 1970, §5.4 (zaman-optimal aç-kapa); Utkin, *Sliding Modes in Control and Optimization*, 1992 | |
+| Dalga yerleşimi: LVLH çerçevesinde, hız v_iss + ω × r (birlikte dönen çerçeve) | `Runtime/Combat/EncounterDirector.cpp` | Curtis §7.2 (göreli hareket) | |
+| Ağ sökme kiti: ağır cisme göre geri itki, yerberi düşürme | `CombatSystem::PreStep` | Curtis §6.3 (teğet itki) | |
+
 ## Oyun motoru düzeni
 
 | Konu | Dosya | Kaynak |

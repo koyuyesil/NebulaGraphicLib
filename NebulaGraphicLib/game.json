@@ -187,6 +187,14 @@
       "missionChapter": "apollo17-06"
     },
     {
+      "id": "iss-savunmasi",
+      "title": "ISS savunması",
+      "description": "Kurgu: avcı uydular ve kamikaze dronlar ISS'ye saldırıyor. Muhafız devriye aracıyla dört silahı kullan (Enter ateş, B silah değiştir, U nişan yardımı, Tab hedef). Mermiler ve enkaz yörüngede kalır: ISS'ye enkaz yağdırma.",
+      "scene": "Scenes/IssSavunma/IssSavunma.nscene",
+      "lockedUntilPrevious": false,
+      "chapter": "ISS Muhafızı (kurgu)"
+    },
+    {
       "id": "",
       "title": "Ay'a iniş",
       "description": "150 m yükseklikten pistin üzerine 2 m/s'den yavaş in.",

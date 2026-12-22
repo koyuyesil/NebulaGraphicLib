@@ -42,6 +42,7 @@ namespace NebulaApp
         case ScenePreset::ArtemisLaunch: return "Artemis II: Kalkış ve kademe ayrılmaları (1 Nisan 2026)";
         case ScenePreset::ArtemisOrbit: return "Artemis II: Yörünge ve sistem kontrolleri (1 Nisan 2026)";
         case ScenePreset::ArtemisReturn: return "Artemis II: Dönüş ve servis modülü ayrılması (10 Nisan 2026)";
+        case ScenePreset::IssDefense: return "Oyun: ISS savunması (kurgu)";
         default: return "?";
         }
     }
@@ -1235,6 +1236,9 @@ namespace NebulaApp
             break;
         case ScenePreset::ArtemisReturn:
             BuildArtemisScene(scene, ArtemisSection::Return);
+            break;
+        case ScenePreset::IssDefense:
+            BuildIssDefenseScene(scene);
             break;
 
         case ScenePreset::SolarSystem:

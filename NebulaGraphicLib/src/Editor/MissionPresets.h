@@ -64,4 +64,9 @@ namespace NebulaApp
     // Samanyolu; dönen gök çerçevesi. Yer ve an yakalama senaryosunda değiştirilir (Runtime/Capture/SkyTelemetry.h).
     // Varsayılan: Ankara, 2026-12-20 18:00 UTC.
     void BuildSkyValidationScene(Nebula::Scene& scene);
+
+    // ISS savunması (kurgu oyun bölümü, Engine/Combat): 420 km dairesel yörüngede ISS (kinematik, Kepler), 400 m gerisinde oyuncunun
+    // "Muhafız" devriye aracı (dört silah) ve etkin olmayan düşman şablonları (avcı uydu, kamikaze dron). Dalgalar
+    // Missions/IssSavunma/dalgalar.json'dan (Runtime/Combat/EncounterDirector).
+    void BuildIssDefenseScene(Nebula::Scene& scene);
 }

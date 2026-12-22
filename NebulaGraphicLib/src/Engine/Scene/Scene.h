@@ -6,6 +6,7 @@
 // çizim) her karede sahne üzerinde çalıştırır. Bu katman grafik API'sine ve arayüze bağımlı değildir.
 
 #include "../Assets/SurfaceMaterial.h"
+#include "../Combat/CombatTypes.h"
 #include "../Core/ComputeBackend.h"
 #include "../Physics/AirData.h"
 #include "../Geometry/PrimitiveFactory.h"
@@ -449,6 +450,7 @@ namespace Nebula
         std::optional<PhysicsMaterialComponent> physicsMaterial;
         std::optional<MarkerComponent> marker;
         std::optional<CelestialBodyComponent> celestial;
+        std::optional<CombatComponent> combat;
     };
 
     // Varlığın lambası şu an yanıyor mu (yanıp sönen ışık sönükse lamba mesh'i de çizilmez)?
@@ -551,6 +553,9 @@ namespace Nebula
         // Cisimler arası çekim ivmesinin hesaplandığı yer (NBodyGravity.h). GPU: fp64 compute; cihaz desteklemiyorsa CPU.
         ComputeBackend gravityBackend = ComputeBackend::Cpu;
         double orbitPlaneNormal[3] = { 0.0, 1.0, 0.0 };    // gök haritası: yörünge (ekliptik) düzleminin normali, sahne eksenlerinde
+        // Karşılaşma tanımı (Engine/Combat/Encounter): dalgalar, korunan varlık, kazanma/kaybetme kuralları; içerik köküne göreli
+        // JSON. Boş: yok.
+        std::string encounter;
         double fixedTimeStep = 1.0 / 240.0;                // s
         double timeScale = 1.0;
         int maxSubSteps = 32;                              // kare başına en fazla fizik adımı

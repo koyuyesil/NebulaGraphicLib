@@ -1112,4 +1112,237 @@ namespace NebulaApp
         AddOrion(scene, f, start.r, start.v, script, fuel);
         CF::Update(scene, epoch);
     }
+
+    // ---------------------------------------------------------------------------------------------------------------------
+    // ISS savunması (kurgu oyun bölümü). Araçlar ve silahlar kurgudur; fizik gerçektir (Engine/Combat): mermi ve enkaz Dünya'nın
+    // çekim alanında yayılır, geri tepme ve isabet momentumu korunur, parçalanma NASA standart parçalanma modeliyle.
+    // Modeller: tools/combat_vehicles.py (Assets/Models/Araclar/Savas/); ağızlar ve isabet kutuları o ölçülerle.
+    // ---------------------------------------------------------------------------------------------------------------------
+    namespace
+    {
+        Nebula::HitBox Box(float cx, float cy, float cz, float hx, float hy, float hz)
+        {
+            Nebula::HitBox b;
+            b.center[0] = cx; b.center[1] = cy; b.center[2] = cz;
+            b.half[0] = hx; b.half[1] = hy; b.half[2] = hz;
+            return b;
+        }
+        Nebula::WeaponSpec Weapon(Nebula::WeaponKind kind, const char* name, float mx, float my, float mz)
+        {
+            Nebula::WeaponSpec w;
+            w.kind = kind;
+            w.name = name;
+            w.mount[0] = mx; w.mount[1] = my; w.mount[2] = mz;
+            return w;
+        }
+        // Burun (+Y) verilen yöne, −Z yerel düşeye (dışa) bakan yönelim.
+        Nebula::Geometry::Vec3 NoseAlong(const double dir[3], const double up[3])
+        {
+            double y[3] = { dir[0], dir[1], dir[2] };
+            const double yn = Norm(y);
+            for (double& c : y) c /= yn;
+            const double d = y[0] * up[0] + y[1] * up[1] + y[2] * up[2];
+            double z[3] = { -(up[0] - d * y[0]), -(up[1] - d * y[1]), -(up[2] - d * y[2]) };
+            const double zn = Norm(z);
+            for (double& c : z) c /= zn;
+            const double x[3] = { y[1] * z[2] - y[2] * z[1], y[2] * z[0] - y[0] * z[2], y[0] * z[1] - y[1] * z[0] };
+            return CF::EulerFromColumns(x, y, z);
+        }
+    }
+
+    void BuildIssDefenseScene(Nebula::Scene& scene)
+    {
+        constexpr double Epoch = 2461770.25;        // 2027-12-21 18:00 UTC (temsilî)
+        const double gm = Nebula::Ephemeris::Info(Body::Earth).gm;
+        scene.name = "ISS savunması (kurgu)";
+        const EarthFrame f = BuildEarthFrame(scene, Epoch);
+        scene.environment.encounter = "Missions/IssSavunma/dalgalar.json";
+
+        // ISS yörüngesi: 420 km dairesel, 51,6° (NASA ISS Facts). Faz: Güneş altı noktasına 60° kala (önünde ~2/3 tur gündüz;
+        // gölge girişi Güneş altından ~110° sonra).
+        Nebula::Kepler::Elements el;
+        el.a = EarthEquatorialRadius + 420e3;
+        el.inclinationDeg = 51.6;
+        el.raanDeg = 120.0;
+        {
+            double sun[3];
+            Nebula::Ephemeris::Centric(Body::Earth, Body::Sun, Epoch, sun);
+            const double sn = Norm(sun);
+            double best = -2.0, bestM = 0.0;
+            for (int i = 0; i < 360; ++i)
+            {
+                el.meanAnomalyDeg = i;
+                const Nebula::Kepler::State s = Nebula::Kepler::FromElements(gm, el);
+                const double c = (s.r[0] * sun[0] + s.r[1] * sun[1] + s.r[2] * sun[2]) / (Norm(s.r) * sn);
+                if (c > best) { best = c; bestM = i; }
+            }
+            el.meanAnomalyDeg = bestM - 60.0;
+        }
+        auto local = [&](const double eq[3], double out[3]) { Nebula::CelestialMath::Apply(f.site.toLocal, eq, out); };
+
+        // ISS: kinematik (Kepler, CelestialFrame her karede konur; hız merkezi farkla). Korunan cisim (takım 0).
+        // Dayanım 20 MJ (oyun kuralı). İsabet hacmi kaba kutular (model ekseninde; ölçek 1,445): kiriş, basınçlı modüller,
+        // dört güneş paneli kanat grubu.
+        {
+            Nebula::Entity& iss = MeshEntity(scene, "ISS", "model:Assets/Models/Araclar/ISS.glb", 1.445);
+            iss.celestial = Nebula::CelestialBodyComponent{};
+            iss.celestial->body = -1;
+            iss.celestial->parent = static_cast<int>(Body::Earth);
+            iss.celestial->semiMajorAxis = el.a;
+            iss.celestial->inclinationDeg = el.inclinationDeg;
+            iss.celestial->raanDeg = el.raanDeg;
+            iss.celestial->meanAnomalyDeg = el.meanAnomalyDeg;
+            iss.rigidBody = Nebula::RigidBodyComponent{};
+            iss.rigidBody->kinematic = true;
+            iss.rigidBody->mass = 420000.0;
+            iss.rigidBody->useGravity = false;
+            iss.rigidBody->mutualGravity = false;
+            iss.marker = Nebula::MarkerComponent{};
+            iss.marker->label = "ISS";
+            iss.marker->color[0] = 0.55f; iss.marker->color[1] = 0.95f; iss.marker->color[2] = 0.6f;
+            Nebula::CombatComponent c;
+            c.team = 0;
+            c.hullMax = 2.0e7;
+            c.absorptivity = 0.3;
+            c.hitboxes = { Box(0, 0, 0, 1.8f, 1.8f, 37.5f), Box(0, -2.0f, 0, 15.5f, 2.6f, 3.2f),
+                Box(0, -3.0f, 26.0f, 3.0f, 12.5f, 11.5f), Box(0, -3.0f, -26.0f, 3.0f, 12.5f, 11.5f) };
+            iss.combat = c;
+        }
+
+        // Oyuncu: "Muhafız" devriye aracı, ISS'nin 400 m gerisinde aynı yörüngede, burnu ISS'ye (gidiş yönü).
+        el.meanAnomalyDeg -= 400.0 / el.a * 180.0 / 3.14159265358979323846;
+        const Nebula::Kepler::State ps = Nebula::Kepler::FromElements(gm, el);
+        double rl[3], vl[3];
+        local(ps.r, rl);
+        local(ps.v, vl);
+        const double rn = Norm(rl);
+        const double up[3] = { rl[0] / rn, rl[1] / rn, rl[2] / rn };
+        {
+            Nebula::Entity& p = MeshEntity(scene, "Muhafız", "model:Assets/Models/Araclar/Savas/muhafiz.glb", 1.0);
+            p.transform.position = Nebula::Geometry::DVec3{ f.center.x + rl[0], f.center.y + rl[1], f.center.z + rl[2] };
+            p.transform.rotationDeg = NoseAlong(vl, up);
+            p.rigidBody = Nebula::RigidBodyComponent{};
+            for (int k = 0; k < 3; ++k) p.rigidBody->velocity[k] = vl[k];
+            p.rigidBody->mass = 4000.0;
+            p.rigidBody->useGravity = false;
+            p.rigidBody->mutualGravity = true;
+            p.vehicle = Nebula::VehicleComponent{};
+            Nebula::VehicleSpec& s = p.vehicle->spec;
+            // Kurgu araç, gerçekçi değerler: 4 kN tek iki yakıtlı motor (Isp 315 s, MMH–NTO), öteleme eksen başına 880 N
+            // (4 × 220 N), dönme 1,5 kN·m (eylemsizlik ~2·10⁴ kg m²: ~0,07 rad/s²), en çok 20°/s.
+            s.dryMass = 2500.0; s.fuel = 1500.0; s.thrust = 4000.0; s.isp = 315.0;
+            s.radius = 1.05; s.height = 7.5;
+            s.translateThrust = 880.0; s.maxTorque = 1500.0; s.maxRate = 0.35;
+            s.rcsThruster = 220.0; s.rcsIsp = 290.0;
+            p.marker = Nebula::MarkerComponent{};
+            p.marker->label = "Muhafız";
+            p.marker->color[0] = 1.0f; p.marker->color[1] = 0.65f; p.marker->color[2] = 0.2f;
+            // Kokpit: burnun altındaki algılayıcı penceresi (kamera görüşü), burun yönünde.
+            Nebula::CockpitComponent ck;
+            ck.eye[0] = 0.0f; ck.eye[1] = 2.7f; ck.eye[2] = 0.95f;
+            ck.forward[0] = 0.0f; ck.forward[1] = 1.0f; ck.forward[2] = 0.0f;
+            ck.up[0] = 0.0f; ck.up[1] = 0.0f; ck.up[2] = -1.0f;
+            ck.fovDeg = 60.0f;
+            p.cockpit = ck;
+            p.vehicle->chaseAxes = true;
+            p.vehicle->chaseForward[0] = 0.0f; p.vehicle->chaseForward[1] = 1.0f; p.vehicle->chaseForward[2] = 0.0f;
+            p.vehicle->chaseUp[0] = 0.0f; p.vehicle->chaseUp[1] = 0.0f; p.vehicle->chaseUp[2] = -1.0f;
+            p.vehicle->chasePitchDeg = 18.0f;
+            p.vehicle->chaseSideDeg = 28.0f;   // yandan: burnun önü (nişan halkası) aracın arkasında kalmasın
+
+            Nebula::CombatComponent c;
+            c.team = 1;
+            c.hullMax = 1.5e6;
+            c.absorptivity = 0.4;
+            c.hitboxes = { Box(0, -0.2f, 0, 1.05f, 3.7f, 1.05f), Box(2.65f, -0.6f, 0, 1.5f, 0.8f, 0.05f), Box(-2.65f, -0.6f, 0, 1.5f, 0.8f, 0.05f) };
+            // Kinetik top: 100 g izli mermi, 1 km/s, 10 atış/s, 400 atım (geri tepme her atışta 0,025 m/s).
+            Nebula::WeaponSpec gun = Weapon(Nebula::WeaponKind::Kinetic, "Kinetik top", 0.0f, 3.5f, -1.15f);
+            gun.ammo = 400; gun.interval = 0.1; gun.range = 3000.0; gun.projectileMass = 0.1; gun.muzzleSpeed = 1000.0; gun.projectileLife = 12.0;
+            gun.gimbalDeg = 3.0;   // taret: ±3° (atış denetimi namluyu nişan yönüne çevirir)
+            // Lazer: 100 kW iterbiyum fiber (λ 1,07 µm), çıkış bel yarıçapı 10 cm, M² 1,5; verim %35, ısı deposu 20 kJ/K,
+            // radyatör 2 × (3 × 1,6 m) × 2 yüz ≈ 19 m², ε 0,85; 400 K'de kesilir.
+            Nebula::WeaponSpec laser = Weapon(Nebula::WeaponKind::Laser, "Lazer", 0.0f, 3.3f, 0.0f);
+            laser.laserPower = 100e3; laser.wavelength = 1.07e-6; laser.beamWaist = 0.1; laser.beamQuality = 1.5; laser.efficiency = 0.35;
+            laser.heatCapacity = 2.0e4; laser.radiatorArea = 19.2; laser.emissivity = 0.85; laser.temperatureLimit = 400.0; laser.range = 5000.0;
+            laser.gimbalDeg = 2.0;   // hızlı yönlendirme aynası
+            // Güdümlü önleyici: 15 kg, 450 N (30 m/s²), Δv 600 m/s, N = 4, istenen yaklaşma 150 m/s; 4 adet.
+            Nebula::WeaponSpec missile = Weapon(Nebula::WeaponKind::Interceptor, "Güdümlü önleyici", 1.35f, 1.75f, 0.0f);
+            missile.ammo = 4; missile.interval = 1.0; missile.range = 8000.0; missile.projectileMass = 15.0; missile.muzzleSpeed = 5.0;
+            missile.projectileLife = 90.0; missile.thrust = 450.0; missile.deltaV = 600.0; missile.navigationGain = 4.0; missile.closingSpeed = 150.0;
+            // Ağ: 10 kg kapsül, 30 m/s; ağız 8 m (1,5 s'de açılır), 20 m/s üstü göreli hızda yırtılır. Yakalananı 200 N kit,
+            // Δv 150 m/s ile yörüngeden indirir (RemoveDEBRIS ağ deneyi ölçeğinde, kurgu kit).
+            Nebula::WeaponSpec net = Weapon(Nebula::WeaponKind::Net, "Ağ", 0.0f, 2.3f, 1.2f);
+            net.ammo = 3; net.interval = 2.0; net.range = 600.0; net.projectileMass = 10.0; net.muzzleSpeed = 30.0; net.projectileLife = 60.0;
+            net.netRadius = 4.0; net.netDeployTime = 1.5; net.netMaxSpeed = 20.0; net.deorbitThrust = 200.0; net.deorbitDeltaV = 150.0;
+            net.gimbalDeg = 5.0;
+            c.weapons = { gun, laser, missile, net };
+            p.combat = c;
+        }
+
+        // Düşman şablonları (etkin değil): dalga yöneticisi çoğaltıp yerleştirir. ISS'den 20 km uzakta beklerler.
+        double tl[3];
+        {
+            const Nebula::Kepler::State is = Nebula::Kepler::FromElements(gm, el);
+            local(is.r, tl);
+        }
+        auto parked = [&](double dy) { return Nebula::Geometry::DVec3{ f.center.x + tl[0] * 1.003, f.center.y + tl[1] * 1.003 + dy, f.center.z + tl[2] * 1.003 }; };
+        {
+            Nebula::Entity& h = MeshEntity(scene, "Şablon Avcı", "model:Assets/Models/Araclar/Savas/avci_uydu.glb", 1.0);
+            h.active = false;
+            h.transform.position = parked(0.0);
+            h.rigidBody = Nebula::RigidBodyComponent{};
+            h.rigidBody->mass = 800.0;
+            h.rigidBody->useGravity = false;
+            h.rigidBody->mutualGravity = true;
+            h.vehicle = Nebula::VehicleComponent{};
+            Nebula::VehicleSpec& s = h.vehicle->spec;
+            s.dryMass = 600.0; s.fuel = 200.0; s.thrust = 1000.0; s.isp = 300.0;
+            s.radius = 0.9; s.height = 2.0;
+            s.translateThrust = 300.0; s.maxTorque = 300.0; s.maxRate = 0.3;
+            s.rcsThruster = 50.0; s.rcsIsp = 280.0;
+            h.marker = Nebula::MarkerComponent{};
+            h.marker->label = "Avcı";
+            h.marker->color[0] = 1.0f; h.marker->color[1] = 0.25f; h.marker->color[2] = 0.2f;
+            Nebula::CombatComponent c;
+            c.team = 2;
+            c.hullMax = 3.5e5;
+            c.absorptivity = 0.5;
+            c.hitboxes = { Box(0, 0, 0, 0.8f, 1.0f, 0.8f), Box(2.5f, -0.2f, 0, 1.2f, 0.03f, 0.6f), Box(-2.5f, -0.2f, 0, 1.2f, 0.03f, 0.6f) };
+            Nebula::WeaponSpec gun = Weapon(Nebula::WeaponKind::Kinetic, "Top", 0.0f, 2.4f, 0.0f);
+            gun.ammo = 300; gun.interval = 0.4; gun.range = 2500.0; gun.projectileMass = 0.05; gun.muzzleSpeed = 800.0; gun.projectileLife = 10.0;
+            gun.gimbalDeg = 2.0;
+            c.weapons = { gun };
+            c.autonomy = Nebula::CombatAutonomy::Hunter;
+            c.autonomyTarget = "ISS";
+            c.standoff = 700.0;
+            h.combat = c;
+        }
+        {
+            Nebula::Entity& d = MeshEntity(scene, "Şablon Dron", "model:Assets/Models/Araclar/Savas/kamikaze_dron.glb", 1.0);
+            d.active = false;
+            d.transform.position = parked(30.0);
+            d.rigidBody = Nebula::RigidBodyComponent{};
+            d.rigidBody->mass = 150.0;
+            d.rigidBody->useGravity = false;
+            d.rigidBody->mutualGravity = true;
+            d.vehicle = Nebula::VehicleComponent{};
+            Nebula::VehicleSpec& s = d.vehicle->spec;
+            s.dryMass = 120.0; s.fuel = 30.0; s.thrust = 600.0; s.isp = 290.0;
+            s.radius = 0.35; s.height = 2.1;
+            s.translateThrust = 150.0; s.maxTorque = 80.0; s.maxRate = 0.6;
+            s.rcsThruster = 25.0; s.rcsIsp = 280.0;
+            d.marker = Nebula::MarkerComponent{};
+            d.marker->label = "Dron";
+            d.marker->color[0] = 1.0f; d.marker->color[1] = 0.45f; d.marker->color[2] = 0.15f;
+            Nebula::CombatComponent c;
+            c.team = 2;
+            c.hullMax = 8.0e4;
+            c.absorptivity = 0.6;
+            c.hitboxes = { Box(0, 0, 0, 0.36f, 1.05f, 0.36f) };
+            c.autonomy = Nebula::CombatAutonomy::Drone;
+            c.autonomyTarget = "ISS";
+            d.combat = c;
+        }
+        CF::Update(scene, Epoch);
+    }
 }

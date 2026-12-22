@@ -35,6 +35,12 @@ namespace NebulaApp
         m_entryStarted = false;
         chaseVehicle = Nebula::InvalidEntity;
         physics.preStep = nullptr;
+        physics.postStep = nullptr;
+        combat.Reset();
+        encounter.Reset();
+        combatAi.clear();
+        m_encounterTried = false;
+        m_aimAssistWasOn = false;
         clock = 0.0;
         m_lastCollected = 0;
         m_lastEnded = false;
@@ -73,6 +79,17 @@ namespace NebulaApp
         bool anyVehicle = false;
         for (const Nebula::Entity& e : scene.Entities()) anyVehicle = anyVehicle || (e.active && e.vehicle);
         if (anyVehicle) Nebula::VehicleController::PrepareFrame(scene, physics.GetDiagnostics().time);
+        const bool hasCombat = Nebula::CombatSystem::HasCombat(scene);
+        if (hasCombat)
+        {
+            combat.BeginFrame(scene, physics.GetDiagnostics().time);
+            if (!m_encounterTried && !scene.environment.encounter.empty())
+            {
+                m_encounterTried = true;
+                std::string error;
+                if (encounter.Load(scene.environment.encounter, &error)) encounter.Reset();
+            }
+        }
         if (vehicle)
         {
             const double t = physics.GetDiagnostics().time;
@@ -104,7 +121,24 @@ namespace NebulaApp
                 if (!ascent.Active() && !maneuver.Active() && !entry.Active()) control.SetController(Nebula::ControlSource::Human);
             }
             control.Submit(Nebula::ControlSource::Human, humanInput.Read(input.keys, dt, static_cast<int>(pilot.mode), vehicle->vehicle->fineControl));
-            const Nebula::VehicleCommand command = control.Resolve();
+            Nebula::VehicleCommand command = control.Resolve();
+            if (hasCombat && vehicle->combat)
+            {
+                // Silahlar: güdümlü silahların hedefi pilot yardımcısının hedefi (Tab). Nişan yardımı açıksa ve elle dönme
+                // yoksa yönelim seçili silahın vuruş yönüne (yön komutu; pilot yardımcısı "komut yönü" kipine geçer).
+                combat.SetTarget(vehicle->id, pilot.target);
+                combat.ApplyCommand(scene, *vehicle, command);
+                Nebula::VehicleObservation o;
+                combat.Observe(scene, *vehicle, o);
+                if (vehicle->combat->aimAssist && o.hasLead && !command.HasRotate())
+                {
+                    command.hasDirection = true;
+                    for (int k = 0; k < 3; ++k) command.direction[k] = float(o.leadDirection[k]);
+                }
+                else if (m_aimAssistWasOn && !vehicle->combat->aimAssist && pilot.mode == Nebula::AttitudeMode::Direction)
+                    pilot.SetMode(Nebula::AttitudeMode::Hold);
+                m_aimAssistWasOn = vehicle->combat->aimAssist;
+            }
             if (command.timeWarpStep > 0) timeWarp.Increase(scene, physics);
             if (command.timeWarpStep < 0) timeWarp.Decrease();
             Nebula::VehicleController::BeginFrame(scene, *vehicle, command, &pilot, t);
@@ -120,7 +154,9 @@ namespace NebulaApp
                 const Nebula::VehicleSpec& spec = vehicle->vehicle->spec;
                 double length = spec.height;
                 for (const Nebula::StageSpec& st : spec.stages) length += st.length;
-                gameplay.RequestCameraView(float(std::max({ 4.0, 8.5 * spec.radius, 2.0 * length })), std::numeric_limits<float>::quiet_NaN(), 4.0f);
+                // Savaş aracında isabet kutularını kapsayan küre de (radyatör, panel kanatları silindirin dışında kalır).
+                const double span = vehicle->combat ? 6.0 * Nebula::CombatSystem::BoundingRadius(*vehicle) : 0.0;
+                gameplay.RequestCameraView(float(std::max({ 4.0, 8.5 * spec.radius, 2.0 * length, span })), std::numeric_limits<float>::quiet_NaN(), 4.0f);
             }
             if (input.keys.pressed['C']) gameplay.SetCameraFree(!gameplay.State().cameraFree);
             if (!gameplay.State().cameraFree && vehicle->vehicle->chaseAxes)
@@ -150,11 +186,16 @@ namespace NebulaApp
                     gameplay.RequestCameraView(0.0f, float(std::atan2(-fx, -fz) * 57.29577951308232), std::numeric_limits<float>::quiet_NaN());
             }
         }
-        if (anyVehicle)
-            physics.preStep = [this, infiniteFuel](Nebula::Scene& s, double t, double h) {
-                Nebula::VehicleController::StepPhysics(s, &pilot, t, h, infiniteFuel);
+        if (hasCombat) UpdateCombatVehicles(scene, physics.GetDiagnostics().time);
+        if (anyVehicle || hasCombat)
+            physics.preStep = [this, infiniteFuel, anyVehicle, hasCombat](Nebula::Scene& s, double t, double h) {
+                if (anyVehicle) Nebula::VehicleController::StepPhysics(s, &pilot, t, h, infiniteFuel);
+                if (hasCombat) combat.PreStep(s, physics, t, h);
             };
         else physics.preStep = nullptr;
+        if (hasCombat)
+            physics.postStep = [this](Nebula::Scene& s, double t, double h) { combat.PostStep(s, physics, t, h); };
+        else physics.postStep = nullptr;
         // V: araç içi görünüm (kamera hedefinin CockpitComponent'i varsa) ↔ takip kamerası.
         if (input.keys.pressed['V']) gameplay.SetCockpitView(!gameplay.State().cockpitView);
         // Zaman hızlandırma tuşları: ',' ve '.' karakterlerinin bu klavye düzenindeki sanal tuşu (TR-Q dahil).
@@ -175,6 +216,16 @@ namespace NebulaApp
         // çağrılabilir (hızlar efemeristen merkezi farkla), sonraki karenin başındaki çağrı aynı sonucu verir.
         if (scene.environment.celestialFrame)
             Nebula::CelestialFrame::Update(scene, Nebula::CelestialFrame::JulianDate(scene.environment, physics.GetDiagnostics().time));
+        if (hasCombat)
+        {
+            combat.EndFrame(scene, physics.GetDiagnostics().time, dt);
+            // EndFrame varlık ekleyebilir: önceden alınan işaretçi yeniden bulunur.
+            vehicle = scene.Find(pilot.vehicle);
+            if (vehicle && (!vehicle->active || !vehicle->vehicle)) vehicle = nullptr;
+            if (encounter.Loaded()) encounter.Update(scene, combat, gameplay, physics.GetDiagnostics().time);
+            vehicle = scene.Find(pilot.vehicle);
+            if (vehicle && (!vehicle->active || !vehicle->vehicle)) vehicle = nullptr;
+        }
         gameplay.PostPhysics(scene, dt);
         if (scripts) scripts->PostPhysics(scene, physics.Contacts(), gameplay.TriggerEvents(), &gameplay, dt);
         if (vehicle) Nebula::VehicleController::EndFrame(scene, *vehicle, &pilot, infiniteFuel);
@@ -191,6 +242,55 @@ namespace NebulaApp
         }
         m_lastCollected = g.collected;
         m_lastEnded = gameplay.Ended();
+    }
+
+    void SceneRuntime::UpdateCombatVehicles(Nebula::Scene& scene, double t)
+    {
+        // Otonom savaş araçları (düşmanlar): gözlem → CombatAI → komut → araç. Oyuncunun sürdüğü araç atlanır.
+        std::vector<Nebula::EntityId> ids;
+        for (const Nebula::Entity& e : scene.Entities())
+            if (e.active && e.combat && e.vehicle && e.rigidBody && e.combat->autonomy != Nebula::CombatAutonomy::None && e.id != pilot.vehicle)
+                ids.push_back(e.id);
+        for (Nebula::EntityId id : ids)
+        {
+            Nebula::Entity* e = scene.Find(id);
+            if (!e) continue;
+            Nebula::CombatComponent& c = *e->combat;
+            Nebula::VehicleCommand cmd;
+            if (!c.disabled && !c.destroyed)
+            {
+                const Nebula::Entity* target = nullptr;
+                for (const Nebula::Entity& o : scene.Entities())
+                    if (o.active && o.name == c.autonomyTarget) { target = &o; break; }
+                combat.SetTarget(id, target ? target->id : Nebula::InvalidEntity);
+                Nebula::VehicleObservation o = Nebula::VehicleController::Observe(scene, *e, nullptr, t);
+                if (target)
+                {
+                    o.hasTarget = true;
+                    const double tp[3] = { target->transform.position.x, target->transform.position.y, target->transform.position.z };
+                    const double ep[3] = { e->transform.position.x, e->transform.position.y, e->transform.position.z };
+                    for (int k = 0; k < 3; ++k)
+                    {
+                        o.targetRelative[k] = tp[k] - ep[k];
+                        o.targetRelativeVelocity[k] = (target->rigidBody ? target->rigidBody->velocity[k] : 0.0) - e->rigidBody->velocity[k];
+                    }
+                    o.targetDistance = std::sqrt(o.targetRelative[0] * o.targetRelative[0] + o.targetRelative[1] * o.targetRelative[1] + o.targetRelative[2] * o.targetRelative[2]);
+                }
+                combat.Observe(scene, *e, o);
+                Nebula::CombatAiSettings settings;
+                settings.mode = c.autonomy;
+                settings.standoff = c.standoff;
+                if (!c.weapons.empty())
+                {
+                    const Nebula::WeaponSpec& w = c.weapons[std::clamp(c.selected, 0, int(c.weapons.size()) - 1)];
+                    settings.fireRange = std::min(w.range, 2500.0);
+                    settings.aimTolerance = std::max(settings.aimTolerance, 0.8 * w.gimbalDeg);   // taret konisi içinde ateş
+                }
+                cmd = Nebula::CombatAI::Decide(o, settings, combatAi[id]);
+            }
+            combat.ApplyCommand(scene, *e, cmd);
+            Nebula::VehicleController::BeginFrame(scene, *e, cmd, nullptr, t);
+        }
     }
 
     void SceneRuntime::UpdateDerivedProperties(Nebula::Scene& scene, const Nebula::MeshVolumeQuery& meshVolume)

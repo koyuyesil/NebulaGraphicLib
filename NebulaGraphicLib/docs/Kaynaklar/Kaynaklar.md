@@ -70,3 +70,18 @@ hangi değer için kullanıldığı yazılır. Yeni kaynak eklendikçe bu tablo 
   her eksende" değeri birincil kaynaklarla çelişir, kullanılmaz.
 - RS-25 yalpa hızı: NASA TM tablosu okunaksız (20–25°/s olabilir); doğrulanamadı.
 - ESM RCS kümelerinin kesin açısal yerleri: yayımlanmış çizim yok; kullanıcı doğrulaması.
+
+## ISS savunması (kurgu bölüm): parçalanma, balistik, güdüm, lazer
+
+| Dosya | Belge ve adres | Kullanıldığı yer |
+|---|---|---|
+| `pdf/NASA-ODQN-15-4_Krisko-2011_Standart-parcalanma-modeli.pdf` | P. H. Krisko, "Proper Implementation of the 1998 NASA Breakup Model", *Orbital Debris Quarterly News* 15(4), Ekim 2011 — https://orbitaldebris.jsc.nasa.gov/quarterly-news/pdfs/odqn15-4.pdf | NASA standart parçalanma modeli (SBM): parça sayısı N = 0,1 M^0,75 Lc^−1,71, felaket eşiği 40 J/g, felaket dışı çarpışmada M = m_p v² (km/s), alan–boyut ilişkisi, A/m dağılımı ve Δv dağılımı (`Engine/Combat/Fragmentation`) |
+| (web, PDF yok) | N. L. Johnson, J.-C. Liou, P. H. Krisko, P. D. Anz-Meador, "NASA's New Breakup Model of EVOLVE 4.0", *Advances in Space Research* 28(9), 2001, s. 1377–1384 — doi:10.1016/S0273-1177(01)00423-9 | SBM'nin özgün yayını; uzay aracı A/m katsayı tabloları (α, μ₁, σ₁, μ₂, σ₂ ve küçük parça normali) |
+| (kod, PDF yok) | ESA, *NASA Breakup Model C++ uygulaması* — https://github.com/esa/NASA-breakup-model-cpp (`UtilityAreaMassRatio.h`, `Breakup.cpp`, `Collision.h`) | Katsayıların ve geçiş aralıklarının (0,08–0,11 m) bağımsız denetimi |
+| `pdf/arXiv-2111.12196_Thiele-Boley_ASAT-enkaz-SBM.pdf` | S. Thiele, A. C. Boley, "Investigating the risks of debris-generating ASAT tests in the presence of megaconstellations", arXiv:2111.12196 (2022) | SBM'nin yörüngede parçalanma benzetiminde kullanımı; Δv dağılımının uygulanışı |
+| (kitap) | P. Zarchan, *Tactical and Strategic Missile Guidance*, 6. bs., AIAA, 2012, böl. 2 ve 8 | Gerçek orantılı seyrüsefer (True PN) a = N V_c (Ω × r̂); güdümlü önleyici ve dron (`Engine/Combat/Ballistics`, `CombatAutonomy`) |
+| (kitap) | A. E. Siegman, *Lasers*, University Science Books, 1986, §17 | Gauss ışını yarıçapı w(z) = w₀√(1 + (z/z_R)²), açıklıktan geçen güç oranı 1 − e^(−2a²/w²) (lazer) |
+| (kitap) | D. G. Gilmore (ed.), *Spacecraft Thermal Control Handbook*, 2. bs., Aerospace Press, 2002 | Lazer ısıl modeli C dT/dt = P(1/η − 1) − εσA(T⁴ − T_bat⁴); LEO ışınım batağı ≈ 233 K |
+| (kitap) | C. Ericson, *Real-Time Collision Detection*, 2005, §5.3.3 | Mermi yolu–yönlü kutu kesişimi (dilim yöntemi) |
+| (web, PDF yok) | Aglietti vd., "The active space debris removal mission RemoveDEBRIS. Part 2: In orbit operations", *Acta Astronautica* 168, 2020 — doi:10.1016/j.actaastro.2019.09.001 | Ağla yakalama gösteriminin gerçek örneği (ağ yarıçapı birkaç m, düşük açılma hızı); oyundaki ağın ölçeği |
+

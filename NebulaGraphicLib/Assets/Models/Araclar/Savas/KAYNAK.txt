@@ -1,0 +1,3 @@
+Savaş araçları (kurgu): muhafiz.glb (oyuncunun devriye aracı), avci_uydu.glb (avcı uydu), kamikaze_dron.glb (çarpma dronu).
+Üretici: tools/combat_vehicles.py (python tools/combat_vehicles.py). Elle çizilmiş, dış kaynak kullanılmadı; proje lisansıyla.
+Eksenler: burun +Y, arka +Z (çizim kuralı); ölçü metre.

@@ -1,0 +1,41 @@
+{
+  "format": "NebulaEncounter 1",
+  "about": "ISS savunması dalgaları (kurgu). Konumlar ISS'nin LVLH çerçevesinde [radyal, yörünge boyunca, yörünge düzlemine dik] metre; Runtime/Combat/EncounterDirector.h.",
+  "protect": "ISS",
+  "player": "Muhafız",
+  "seed": 20271221,
+  "score": { "hunter": 150, "drone": 60, "disable": 0.6, "capture": 1.5, "protectPerMJ": -150, "waveBonus": 200 },
+  "waves": [
+    {
+      "label": "Birinci dalga: iki avcı uydu, arkadan",
+      "delay": 8,
+      "spawns": [ { "template": "Şablon Avcı", "count": 2, "lvlh": [0, -3500, 0], "jitter": 500, "closing": 3 } ]
+    },
+    {
+      "label": "İkinci dalga: dronlar önden",
+      "delay": 10,
+      "spawns": [
+        { "template": "Şablon Dron", "count": 3, "lvlh": [400, 4500, 0], "jitter": 400, "closing": 5 },
+        { "template": "Şablon Avcı", "count": 1, "lvlh": [0, 0, 3200], "jitter": 300, "closing": 2 }
+      ]
+    },
+    {
+      "label": "Üçüncü dalga: kuşatma",
+      "delay": 12,
+      "spawns": [
+        { "template": "Şablon Avcı", "count": 2, "lvlh": [-600, -3000, 1500], "jitter": 500, "closing": 3 },
+        { "template": "Şablon Avcı", "count": 1, "lvlh": [800, 3000, -1500], "jitter": 400, "closing": 3 },
+        { "template": "Şablon Dron", "count": 4, "lvlh": [1500, 0, -3500], "jitter": 600, "closing": 6 }
+      ]
+    },
+    {
+      "label": "Son dalga",
+      "delay": 15,
+      "spawns": [
+        { "template": "Şablon Avcı", "count": 4, "lvlh": [0, -4000, 0], "jitter": 900, "closing": 3 },
+        { "template": "Şablon Dron", "count": 3, "lvlh": [0, 5000, 600], "jitter": 500, "closing": 6 },
+        { "template": "Şablon Dron", "count": 3, "lvlh": [-1200, 0, 4000], "jitter": 500, "closing": 6 }
+      ]
+    }
+  ]
+}

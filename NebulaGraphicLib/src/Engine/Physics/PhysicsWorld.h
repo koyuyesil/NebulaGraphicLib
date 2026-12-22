@@ -118,6 +118,14 @@ namespace Nebula
         // Her sabit adımdan önce (adım başı saati t, adım boyu h): dış kuvveti ve kütleyi adım adım değiştiren sistemler
         // (araç dinamiği, Engine/Vehicle/VehicleController) için. Zaman hızlandırmada da her adımda çağrılır.
         std::function<void(Scene& scene, double t, double h)> preStep;
+        // Her sabit adımdan sonra (adım sonu saati t, adım boyu h; konumlar sahneye yazılmış): adımın sonucunu kullanan
+        // sistemler (mermi ve enkaz yayılımı, isabet denetimi; Engine/Combat). Zaman hızlandırmada da her adımda çağrılır.
+        std::function<void(Scene& scene, double t, double h)> postStep;
+        // Kütlesiz deneme parçacığının ivmesi (kısıtlı N-cisim; NBodyGravity.h "GM = 0 olan cisim çekmez ama ivmelenir"):
+        // dinamik cisimlerle aynı alan, son hesaplanan kütle konumlarında (adım sonu): düzgün alan + Σ GMⱼ(xⱼ − x)/|xⱼ − x|³,
+        // serbest düşen çerçevenin ivmesi a_ref çıkarılır, dönen çerçevede −ω̇×r − ω×(ω×r) − 2ω×v eklenir. Parçacık sahneye
+        // etki etmez (mermi, enkaz). Henüz hiç adım atılmadıysa yalnız düzgün alan döner.
+        void TestParticleAcceleration(const SceneEnvironment& env, const double x[3], const double v[3], double a[3]) const;
         // Saat, biriktirici, temaslar ve enerji ölçümü sıfırlanır.
         void Reset();
         // Saati verilen ana kurar (bölüm devri: benzetim saati kesintisiz sürer, Runtime/Scene/SceneHandoff).
@@ -203,6 +211,9 @@ namespace Nebula
         CpuGravity m_cpuGravity;
         IGravityAccelerator* m_gpuGravity = nullptr;
         std::vector<PointMass> m_masses;   // karşılıklı çekime katılan cisimler (m_bodies sırasıyla)
+        double m_frameRef[3] = { 0, 0, 0 };    // son hesaplanan serbest düşen çerçeve ivmesi a_ref
+        bool m_hasFrameRef = false;
+        double m_frameCenterPos[3] = { 0, 0, 0 };   // dönen çerçevenin merkezi (son hesap)
         std::vector<int> m_massIndex;      // m_masses[k] → m_bodies indisi
         std::vector<double> m_massAcc;
         std::vector<RestingContact> m_resting;

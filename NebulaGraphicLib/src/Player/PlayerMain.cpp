@@ -44,6 +44,7 @@
 #include "../Runtime/Scene/GpuComputeBinding.h"
 #include "../Runtime/Scene/SceneRuntime.h"
 #include "../Runtime/UI/PilotHud.h"
+#include "../Runtime/UI/CombatHud.h"
 #include "../Runtime/UI/GameHud.h"
 #include "../Runtime/UI/CelestialHud.h"
 #include "../Runtime/Camera/MapView.h"
@@ -1216,6 +1217,9 @@ int main(int argc, char** argv)
                         {
                             DrawPilotHud(fg, ImVec2(0.0f, 0.0f), io.DisplaySize, scene, vp.frame, runtime.pilot, runtime.physics.GetDiagnostics().time, dpiScale,
                                 hudBounds.z >= hudBounds.x ? hudBounds.w + 8.0f * dpiScale : 0.0f, &cockpitDisplays);
+                            if (Nebula::CombatSystem::HasCombat(scene))
+                                DrawCombatHud(fg, ImVec2(0.0f, 0.0f), io.DisplaySize, scene, vp.frame, runtime.combat, runtime.encounter,
+                                    runtime.pilot.vehicle, runtime.pilot.target, runtime.physics.GetDiagnostics().time, dpiScale);
                             const float* tr = cockpitDisplays.timelineRect;
                             if (cockpitDisplays.active && tr[2] > 0.0f && missionTimeline.Valid())
                             {

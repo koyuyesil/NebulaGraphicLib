@@ -436,7 +436,9 @@ namespace Nebula
                 {
                     // Konum her karede efemeristen konur; hız (sahne çerçevesinde, merkezi fark ±30 s) fiziğin kare içinde
                     // cismi doğrusal ilerletmesi içindir (Dünya merkezli sahnede Ay ~1 km/s: 100×'te kare başına ~1,7 km).
-                    constexpr double Delta = 30.0;   // s
+                    // Kesme hatası |Δv|/v ≈ (n Δ)²/6 (n: açısal hız): Ay için ±30 s yeter (~10⁻⁹); alçak yörüngedeki yapay
+                    // uyduda (n ≈ 1,1·10⁻³ rad/s) ±30 s hızı ~1,5 m/s küçültür, ±1 s ile ~2 mm/s (yakın uçuş, savaş: göreli hız).
+                    const double Delta = e.celestial->body < 0 ? 1.0 : 30.0;   // s
                     double p0[3], p1[3];
                     if (CelestialLocal(env, *e.celestial, jd - Delta / 86400.0, p0) && CelestialLocal(env, *e.celestial, jd + Delta / 86400.0, p1))
                         for (int k = 0; k < 3; ++k) e.rigidBody->velocity[k] = (p1[k] - p0[k]) / (2.0 * Delta);

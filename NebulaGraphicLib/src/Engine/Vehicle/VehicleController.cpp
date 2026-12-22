@@ -688,6 +688,14 @@ namespace Nebula::VehicleController
                 hasAuto = true;
             }
             else if (assisted) hasAuto = pilot->AttitudeCommand(scene, time, in, u);
+            else if (cmd.hasDirection)
+            {
+                // Yön komutu (pilot yardımcısı olmayan araç: otonomi, betik, dış yapay zekâ): itki ekseni +Y verilen yöne.
+                in.hasDirection = true;
+                for (int k = 0; k < 3; ++k) in.direction[k] = cmd.direction[k];
+                AttitudeControl(in, u);
+                hasAuto = true;
+            }
             else if (v.holdLvlh && v.holdCaptured && !cmd.HasRotate())
             {
                 in.hasReference = true;

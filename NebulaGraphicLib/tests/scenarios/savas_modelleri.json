@@ -1,0 +1,96 @@
+{
+ "name": "savas_modelleri",
+ "scene": "Scenes/Test/SavasModelleri.nscene",
+ "output": "captures/savas_modelleri",
+ "width": 1600,
+ "height": 900,
+ "toneMapper": "pbrneutral",
+ "sensor": "camera",
+ "hud": false,
+ "shots": [
+  {
+   "name": "a_muhafiz",
+   "time": 2,
+   "settleFrames": 5,
+   "camera": {
+    "target": "Muhafız",
+    "yaw": 140,
+    "pitch": 15,
+    "distance": 16,
+    "fov": 45
+   }
+  },
+  {
+   "name": "b_muhafiz_on",
+   "time": 3,
+   "settleFrames": 5,
+   "camera": {
+    "target": "Muhafız",
+    "yaw": 20,
+    "pitch": -20,
+    "distance": 14,
+    "fov": 45
+   }
+  },
+  {
+   "name": "c_avci",
+   "time": 4,
+   "settleFrames": 5,
+   "camera": {
+    "target": "Avcı",
+    "yaw": 140,
+    "pitch": 15,
+    "distance": 10,
+    "fov": 45
+   }
+  },
+  {
+   "name": "d_dron",
+   "time": 5,
+   "settleFrames": 5,
+   "camera": {
+    "target": "Dron",
+    "yaw": 120,
+    "pitch": 15,
+    "distance": 5,
+    "fov": 45
+   }
+  },
+  {
+   "name": "e_iss",
+   "time": 6,
+   "settleFrames": 5,
+   "camera": {
+    "target": "ISS",
+    "yaw": 160,
+    "pitch": 15,
+    "distance": 260,
+    "fov": 45
+   }
+  },
+  {
+   "name": "f_izli_mermi",
+   "time": 9.0,
+   "settleFrames": 2,
+   "camera": {
+    "target": "Muhafız",
+    "yaw": 90,
+    "pitch": 10,
+    "distance": 70,
+    "fov": 50
+   }
+  },
+  {
+   "name": "g_izli_mermi_2",
+   "time": 9.7,
+   "settleFrames": 2,
+   "camera": {
+    "target": "Muhafız",
+    "yaw": 90,
+    "pitch": 10,
+    "distance": 70,
+    "fov": 50
+   }
+  }
+ ]
+}

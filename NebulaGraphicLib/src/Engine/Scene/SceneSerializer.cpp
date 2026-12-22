@@ -151,6 +151,30 @@ namespace Nebula
             o << "  celestial " << c.body << " " << c.parent << " " << Number(c.semiMajorAxis) << " " << Number(c.eccentricity) << " "
               << Number(c.inclinationDeg) << " " << Number(c.raanDeg) << " " << Number(c.argPeriapsisDeg) << " " << Number(c.meanAnomalyDeg) << "\n";
         }
+        if (e.combat)
+        {
+            // Savaş (Engine/Combat/CombatTypes.h): takım, dayanım (J), lazer soğurma oranı; isabet kutuları; silahlar; otonomi.
+            const CombatComponent& c = *e.combat;
+            o << "  combat " << c.team << " " << Number(c.hullMax) << " " << Number(c.absorptivity) << "\n";
+            for (const HitBox& h : c.hitboxes)
+                o << "  hitbox " << Number(h.center[0]) << " " << Number(h.center[1]) << " " << Number(h.center[2]) << " "
+                  << Number(h.half[0]) << " " << Number(h.half[1]) << " " << Number(h.half[2]) << "\n";
+            for (const WeaponSpec& w : c.weapons)
+            {
+                // weapon tür "ad" ağız(3) eksen(3) atım aralık menzil | kütle hız ömür | güç λ w₀ M² verim C A ε T_sınır |
+                // itki Δv N v_yaklaşma | ağ_yarıçapı açılma en_büyük_hız kit_itkisi kit_Δv | taret_yalpası (°)
+                o << "  weapon " << WeaponKindName(w.kind) << " " << QuoteText(w.name) << " " << Number(w.mount[0]) << " " << Number(w.mount[1]) << " "
+                  << Number(w.mount[2]) << " " << Number(w.axis[0]) << " " << Number(w.axis[1]) << " " << Number(w.axis[2]) << " " << w.ammo << " "
+                  << Number(w.interval) << " " << Number(w.range) << " " << Number(w.projectileMass) << " " << Number(w.muzzleSpeed) << " "
+                  << Number(w.projectileLife) << " " << Number(w.laserPower) << " " << Number(w.wavelength) << " " << Number(w.beamWaist) << " "
+                  << Number(w.beamQuality) << " " << Number(w.efficiency) << " " << Number(w.heatCapacity) << " " << Number(w.radiatorArea) << " "
+                  << Number(w.emissivity) << " " << Number(w.temperatureLimit) << " " << Number(w.thrust) << " " << Number(w.deltaV) << " "
+                  << Number(w.navigationGain) << " " << Number(w.closingSpeed) << " " << Number(w.netRadius) << " " << Number(w.netDeployTime) << " "
+                  << Number(w.netMaxSpeed) << " " << Number(w.deorbitThrust) << " " << Number(w.deorbitDeltaV) << " " << Number(w.gimbalDeg) << "\n";
+            }
+            if (c.autonomy != CombatAutonomy::None)
+                o << "  autonomy " << CombatAutonomyName(c.autonomy) << " " << QuoteText(c.autonomyTarget) << " " << Number(c.standoff) << "\n";
+        }
         if (e.trail)
         {
             const TrailComponent& tr = *e.trail;
@@ -364,6 +388,7 @@ namespace Nebula
             o << "  exposureMetering " << (env.exposureCenterWeighted ? 1 : 0) << " " << Number(env.exposureCenterSigma) << " "
               << Number(env.exposureLowPercent) << " " << Number(env.exposureHighPercent) << "\n";
         if (!env.gravityFrame.empty()) o << "  gravityFrame " << QuoteText(env.gravityFrame) << "\n";
+        if (!env.encounter.empty()) o << "  encounter " << QuoteText(env.encounter) << "\n";
         if (env.celestialFrame)
         {
             o << "  celestialFrame " << Number(env.epochJd) << " " << Number(env.siteLatitudeDeg) << " " << Number(env.siteLongitudeDeg);
@@ -536,6 +561,37 @@ namespace Nebula
             ok = static_cast<bool>(in >> c.body >> c.parent >> c.semiMajorAxis >> c.eccentricity >> c.inclinationDeg >> c.raanDeg
                 >> c.argPeriapsisDeg >> c.meanAnomalyDeg);
             e.celestial = c;
+        }
+        else if (key == "combat")
+        {
+            CombatComponent c;
+            ok = static_cast<bool>(in >> c.team >> c.hullMax >> c.absorptivity);
+            if (ok) e.combat = std::move(c);
+        }
+        else if (key == "hitbox" && e.combat)
+        {
+            HitBox h;
+            ok = static_cast<bool>(in >> h.center[0] >> h.center[1] >> h.center[2] >> h.half[0] >> h.half[1] >> h.half[2]);
+            if (ok) e.combat->hitboxes.push_back(h);
+        }
+        else if (key == "weapon" && e.combat)
+        {
+            WeaponSpec w;
+            std::string kind;
+            ok = static_cast<bool>(in >> kind) && ParseWeaponKind(kind, w.kind) && ReadQuoted(in, w.name) &&
+                static_cast<bool>(in >> w.mount[0] >> w.mount[1] >> w.mount[2] >> w.axis[0] >> w.axis[1] >> w.axis[2] >> w.ammo >> w.interval
+                    >> w.range >> w.projectileMass >> w.muzzleSpeed >> w.projectileLife >> w.laserPower >> w.wavelength >> w.beamWaist
+                    >> w.beamQuality >> w.efficiency >> w.heatCapacity >> w.radiatorArea >> w.emissivity >> w.temperatureLimit >> w.thrust
+                    >> w.deltaV >> w.navigationGain >> w.closingSpeed >> w.netRadius >> w.netDeployTime >> w.netMaxSpeed >> w.deorbitThrust
+                    >> w.deorbitDeltaV);
+            if (ok && !(in >> w.gimbalDeg)) w.gimbalDeg = 0.0;   // isteğe bağlı (eski dosyalarda yok)
+            if (ok) e.combat->weapons.push_back(std::move(w));
+        }
+        else if (key == "autonomy" && e.combat)
+        {
+            std::string mode;
+            ok = static_cast<bool>(in >> mode) && ParseCombatAutonomy(mode, e.combat->autonomy) && ReadQuoted(in, e.combat->autonomyTarget)
+                && static_cast<bool>(in >> e.combat->standoff);
         }
         else if (key == "trail")
         {
@@ -872,6 +928,7 @@ namespace Nebula
                     env.exposureCenterWeighted = center != 0;
                 }
                 else if (key == "gravityFrame") ok = ReadQuotedText(in, env.gravityFrame);
+                else if (key == "encounter") ok = ReadQuotedText(in, env.encounter);
                 else if (key == "celestialFrame")
                 {
                     env.celestialFrame = true;

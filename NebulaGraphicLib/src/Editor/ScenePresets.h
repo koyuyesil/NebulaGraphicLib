@@ -9,7 +9,7 @@
 namespace NebulaApp
 {
     enum class ScenePreset { Empty, Default, TwoBodyOrbit, FigureEight, BouncingBalls, NewtonsCradle, GameBallRain, GameCollect, ScriptDemo, MoonLanding,
-        MoonAscentToOrion, OrionRendezvous, OrionToMoon, IssToMoon, MoonToIss, SolarSystem, ArtemisTli, ArtemisFlyby, ArtemisLaunch, ArtemisOrbit, ArtemisReturn, Count };
+        MoonAscentToOrion, OrionRendezvous, OrionToMoon, IssToMoon, MoonToIss, SolarSystem, ArtemisTli, ArtemisFlyby, ArtemisLaunch, ArtemisOrbit, ArtemisReturn, IssDefense, Count };
 
     const char* ScenePresetName(ScenePreset preset);
     // Hazır sahnede fizik başlangıçta çalışsın mı (yörünge sahneleri hareketi göstermek için çalışır).

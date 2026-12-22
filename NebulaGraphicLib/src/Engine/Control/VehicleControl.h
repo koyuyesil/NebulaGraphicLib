@@ -34,6 +34,12 @@ namespace Nebula
         bool startRendezvous = false, stopRendezvous = false;
         int timeWarpStep = 0;                  // +1 hızlandır, −1 yavaşlat
         int fineControl = -1;                  // elle kumanda ölçeği: 1 hassas, 0 kaba, −1 değiştirme
+        // Silahlar (Engine/Combat; CombatComponent taşıyan araç). fire sürekli girdidir (basılı tutulduğu sürece ateş: top
+        // atış hızıyla, lazer sürekli, önleyici ve ağ her basışta bir kez); diğerleri ayrık istek.
+        bool fire = false;
+        int selectWeapon = -1;                 // silah yuvası 0…; −1: değiştirme
+        int cycleWeapon = 0;                   // +1 sonraki, −1 önceki silah
+        int aimAssist = -1;                    // nişan yardımı (yönelimi silahın vuruş noktasına çevir): 1 aç, 0 kapat, 2 değiştir, −1 dokunma
 
         // Bu komut sürekli eksenlerde bir şey istiyor mu (eşik: ölü bölge)?
         bool HasTranslate(float deadzone = 0.05f) const;
@@ -90,5 +96,18 @@ namespace Nebula
         bool inertStageNext = false;           // en alttaki bağlı kat itkisiz (kaçış kulesi, kaplama)
         double inertStageTime = 0.0;           // s (kalkıştan): o katın atılma anı (StageSpec::jettisonTime; 0: güdüm programı)
         double timeWarp = 1.0;                 // zaman hızlandırma oranı (çalışma zamanı doldurur)
+        // Savaş (Engine/Combat; araçta CombatComponent varsa)
+        bool hasCombat = false;
+        int team = 0;
+        double hull = 0.0, hullMax = 0.0;      // J: kalan ve en büyük dayanım enerjisi
+        int weapon = -1, weaponCount = 0;      // seçili silah yuvası
+        int weaponKind = -1;                   // Nebula::WeaponKind
+        int ammo = 0;                          // seçili silahın kalan atımı (lazer: −1 sınırsız, ısıyla sınırlı)
+        double weaponReady = 0.0;              // s: seçili silahın yeniden atışa kalan süresi
+        double laserTemperature = 0.0, laserTemperatureLimit = 0.0;   // K: lazerin ısı deposu ve sınırı
+        bool aimAssist = false;
+        bool hasLead = false;
+        double leadDirection[3] = { 0, 1, 0 }; // sahne ekseni: seçili silahın hedefi vuracağı nişan yönü (birim)
+        double leadTime = 0.0;                 // s: merminin hedefe uçuş süresi
     };
 }

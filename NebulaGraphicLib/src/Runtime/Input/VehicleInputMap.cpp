@@ -10,7 +10,8 @@ namespace NebulaApp
         constexpr int KeySpace = 0x20, KeyShift = 0x10, KeyControl = 0x11;
         constexpr int KeyLeft = 0x25, KeyUp = 0x26, KeyRight = 0x27, KeyDown = 0x28;
         constexpr int PadLeftX = 0, PadLeftY = 1, PadRightX = 2, PadRightY = 3, PadRightTrigger = 5;
-        constexpr int PadA = 0, PadY = 3, PadLeftShoulder = 4, PadRightShoulder = 5;
+        constexpr int PadA = 0, PadB = 1, PadX = 2, PadY = 3, PadLeftShoulder = 4, PadRightShoulder = 5;
+        constexpr int KeyEnter = 0x0D;
         float Key(const Nebula::ScriptInputState& k, int vk) { return k.down[vk] ? 1.0f : 0.0f; }
         float Clamp1(float v) { return std::clamp(v, -1.0f, 1.0f); }
     }
@@ -52,6 +53,11 @@ namespace NebulaApp
         if (k.pressed['G']) c.separateStage = true;
         if (k.pressed[0x14]) c.fineControl = fine ? 0 : 1;   // Caps Lock
         if (pad && k.padPressed[PadY]) c.attitudeMode = currentMode == 0 ? 1 : 0;   // SAS: Manual ↔ Hold
+
+        // Silahlar (CombatComponent taşıyan araç): Enter ateş (basılı), B silah değiştir, U nişan yardımı; gamepad X ateş, B değiştir.
+        c.fire = k.down[KeyEnter] || (pad && k.padDown[PadX]);
+        if (k.pressed['B'] || (pad && k.padPressed[PadB])) c.cycleWeapon = 1;
+        if (k.pressed['U']) c.aimAssist = 2;
         return c;
     }
 }
