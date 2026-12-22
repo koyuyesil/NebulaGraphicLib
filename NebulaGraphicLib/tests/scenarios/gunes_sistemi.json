@@ -1,0 +1,140 @@
+{
+ "name": "gunes_sistemi",
+ "scene": "Scenes/ArtemisII/Yorunge.nscene",
+ "output": "captures/gunes_sistemi",
+ "width": 1600,
+ "height": 900,
+ "toneMapper": "pbrneutral",
+ "sensor": "camera",
+ "hud": true,
+ "orbitDisplay": "all",
+ "displayRange": "auto",
+ "shots": [
+  {
+   "name": "a_40bin_km",
+   "time": 3000.0,
+   "settleFrames": 8,
+   "pilotTarget": "-",
+   "mapView": false,
+   "camera": {
+    "target": "Dünya",
+    "yaw": 200,
+    "pitch": 55,
+    "distance": 40000000.0,
+    "fov": 50
+   }
+  },
+  {
+   "name": "b_400bin_km",
+   "time": 3000.01,
+   "settleFrames": 8,
+   "pilotTarget": "-",
+   "mapView": false,
+   "camera": {
+    "target": "Dünya",
+    "yaw": 200,
+    "pitch": 55,
+    "distance": 400000000.0,
+    "fov": 50
+   }
+  },
+  {
+   "name": "c_4milyon_km",
+   "time": 3000.02,
+   "settleFrames": 8,
+   "pilotTarget": "-",
+   "mapView": false,
+   "camera": {
+    "target": "Dünya",
+    "yaw": 200,
+    "pitch": 55,
+    "distance": 4000000000.0,
+    "fov": 50
+   }
+  },
+  {
+   "name": "d_0_3AU",
+   "time": 3000.03,
+   "settleFrames": 8,
+   "pilotTarget": "-",
+   "mapView": false,
+   "camera": {
+    "target": "Dünya",
+    "yaw": 200,
+    "pitch": 55,
+    "distance": 44879361210.0,
+    "fov": 50
+   }
+  },
+  {
+   "name": "e_1_5AU",
+   "time": 3000.04,
+   "settleFrames": 8,
+   "pilotTarget": "-",
+   "mapView": false,
+   "camera": {
+    "target": "Dünya",
+    "yaw": 200,
+    "pitch": 55,
+    "distance": 224396806050.0,
+    "fov": 50
+   }
+  },
+  {
+   "name": "f_4AU",
+   "time": 3000.05,
+   "settleFrames": 8,
+   "pilotTarget": "-",
+   "mapView": false,
+   "camera": {
+    "target": "Dünya",
+    "yaw": 200,
+    "pitch": 55,
+    "distance": 598391482800.0,
+    "fov": 50
+   }
+  },
+  {
+   "name": "g_15AU",
+   "time": 3000.06,
+   "settleFrames": 8,
+   "pilotTarget": "-",
+   "mapView": false,
+   "camera": {
+    "target": "Dünya",
+    "yaw": 200,
+    "pitch": 55,
+    "distance": 2243968060500.0,
+    "fov": 50
+   }
+  },
+  {
+   "name": "h_50AU",
+   "time": 3000.07,
+   "settleFrames": 8,
+   "pilotTarget": "-",
+   "mapView": false,
+   "camera": {
+    "target": "Dünya",
+    "yaw": 200,
+    "pitch": 55,
+    "distance": 7479893535000.0,
+    "fov": 50
+   }
+  },
+  {
+   "name": "i_jupiter_secili_15AU",
+   "time": 3000.08,
+   "settleFrames": 8,
+   "pilotTarget": "Jüpiter",
+   "mapView": false,
+   "camera": {
+    "target": "Dünya",
+    "yaw": 200,
+    "pitch": 55,
+    "distance": 2243968060500.0,
+    "fov": 50
+   }
+  }
+ ]
+}
