@@ -645,8 +645,13 @@ namespace NebulaApp
                     auto seg = [&](const Geometry::DVec3& a, const Geometry::DVec3& b, ImU32 col, const std::string& label) {
                         ImVec2 sa, sb;
                         if (!pr.Point(a, sa) || !pr.Point(b, sb)) return;
+                        // Uzaklığa bağlı ayrıntı: ekranda 3 px'ten kısa basamak çizilmez; yazı yalnız basamak yazının yarısından
+                        // uzunsa (uzakta üç basamağın yazısı tek noktada üst üste biner).
+                        const float len = std::hypot(sb.x - sa.x, sb.y - sa.y);
+                        if (len < 3.0f * dpi) return;
                         list->AddLine(sa, sb, IM_COL32(0, 0, 0, 150), 4.0f * dpi);
                         list->AddLine(sa, sb, col, 2.0f * dpi);
+                        if (len < 0.5f * ImGui::CalcTextSize(label.c_str()).x) return;
                         const ImVec2 m(0.5f * (sa.x + sb.x), 0.5f * (sa.y + sb.y));
                         SmallText(list, ImVec2(m.x + 4.0f * dpi, m.y - 14.0f * dpi), col, label.c_str());
                     };
@@ -687,8 +692,30 @@ namespace NebulaApp
             if (orbit.gm > 0.0)
             {
                 const double eye[3] = { frame.origin.x, frame.origin.y, frame.origin.z };
+                // Ayrıntı uzaklığa bağlı (etiket çakışmasın): yerberi ile yeröte ekranda ApsisLabelPx'ten yakınsa yalnız
+                // işaret, ApsisMarkPx'ten yakınsa hiçbiri (yörünge birkaç piksele inmiş; etiketler cismin adını örter).
+                auto screenOf = [&](double radius, double sign, ImVec2& sp) {
+                    if (!std::isfinite(radius) || radius <= 0.0) return false;
+                    double w[3];
+                    for (int k = 0; k < 3; ++k) w[k] = orbit.bodyCenter[k] + sign * radius * orbit.periapsisDir[k];
+                    return pr.Point(Geometry::DVec3{ w[0], w[1], w[2] }, sp);
+                };
+                int detail = 2;
+                {
+                    // Yörüngenin ekrandaki boyu: iki apsis görünüyorsa aralarındaki uzaklık; çember yörüngede (tek işaret)
+                    // cismin merkezine uzaklığın iki katı.
+                    ImVec2 a, b, c;
+                    const bool hasA = screenOf(orbit.periapsisRadius, 1.0, a);
+                    const bool hasB = orbit.eccentricity > 1e-4 && screenOf(orbit.apoapsisRadius, -1.0, b);
+                    float extent = -1.0f;
+                    if (hasA && hasB) extent = std::hypot(a.x - b.x, a.y - b.y);
+                    else if (hasA && pr.Point(Geometry::DVec3{ orbit.bodyCenter[0], orbit.bodyCenter[1], orbit.bodyCenter[2] }, c))
+                        extent = 2.0f * std::hypot(a.x - c.x, a.y - c.y);
+                    const float ApsisLabelPx = 160.0f * dpi, ApsisMarkPx = 24.0f * dpi;
+                    if (extent >= 0.0f) detail = extent < ApsisMarkPx ? 0 : (extent < ApsisLabelPx ? 1 : 2);
+                }
                 auto apsis = [&](double radius, double sign, const char* name, double altitude, double toGo) {
-                    if (!std::isfinite(radius) || radius <= 0.0) return;
+                    if (!std::isfinite(radius) || radius <= 0.0 || detail == 0) return;
                     double w[3];
                     for (int k = 0; k < 3; ++k) w[k] = orbit.bodyCenter[k] + sign * radius * orbit.periapsisDir[k];
                     ImVec2 sp;
@@ -709,6 +736,10 @@ namespace NebulaApp
                     const ImVec2 q[4] = { ImVec2(sp.x, sp.y - k), ImVec2(sp.x + k, sp.y), ImVec2(sp.x, sp.y + k), ImVec2(sp.x - k, sp.y) };
                     list->AddQuad(q[0], q[1], q[2], q[3], IM_COL32(0, 0, 0, 160), 4.0f * dpi);
                     list->AddQuad(q[0], q[1], q[2], q[3], col, 1.8f * dpi);
+                    if (detail < 2) return;
+                    // Araç apsisin üstündeyse (ekranda 60 px'ten yakın) yazıyı aracın adı taşır: üst üste binmesin.
+                    ImVec2 vs;
+                    if (vehicle && pr.Point(vehicle->transform.position, vs) && std::hypot(vs.x - sp.x, vs.y - sp.y) < 60.0f * dpi) return;
                     std::string label = std::string(name) + " " + Distance(altitude);
                     if (std::isfinite(toGo)) label += "  T−" + Clock(toGo);
                     SmallText(list, ImVec2(sp.x + k + 4.0f * dpi, sp.y - 7.0f * dpi), col, label.c_str());

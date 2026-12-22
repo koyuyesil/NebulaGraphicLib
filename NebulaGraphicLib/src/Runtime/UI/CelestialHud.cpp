@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -128,12 +129,75 @@ namespace NebulaApp
         if (hasAvoid) labels.taken.push_back(*avoid);   // oyun HUD'u: etiketler üstüne yazılmaz
         const bool hasBottom = bottomLimit > origin.y && bottomLimit < origin.y + size.y;
         if (hasBottom) labels.taken.push_back(ImVec4(origin.x, bottomLimit, origin.x + size.x, origin.y + size.y));   // görev yayı
+        // Etiket kümeleme (harita etiketlerindeki çakışma önleme; Christensen, Marks & Shieber, "An Empirical Study of
+        // Algorithms for Point-Feature Label Placement", ACM TOG 14(3), 1995 — öncelikli açgözlü yerleşim): işaretler ekrandaki
+        // tutturma noktalarına (ekranda ▼, dışarıda kenar oku) göre öncelik sırasıyla dolaşılır; daha önemli bir işaretin
+        // ClusterRadius pikselinden yakınına düşen işaretin etiketi yazılmaz, öndekinin etiketine "+N" eklenir. Uzaklığa
+        // bağlıdır: yaklaştıkça (ekrandaki ayrım büyüdükçe) etiketler kendiliğinden ayrılır.
+        // Öncelik: seçili hedef ve izlenen nesne; sonra görünür büyüklük (yarıçap / uzaklık; yarıçapsız nesnede 1 m).
+        struct Anchor { Nebula::EntityId id; float x, y; double priority; bool onScreen; };
+        std::vector<Anchor> anchors;
+        auto inRange = [&](const Nebula::Entity& e) {
+            return !range || e.id == range->keep[0] || e.id == range->keep[1] || Nebula::OrbitSelection::WithinRange(e, range->from, range->range);
+        };
+        for (const Nebula::Entity& e : scene.Entities())
+        {
+            if (!e.active || !e.marker || !inRange(e)) continue;
+            double p[3];
+            Position(e, p);
+            const double d[3] = { p[0] - eye[0], p[1] - eye[1], p[2] - eye[2] };
+            const double distance = std::sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
+            if (distance < 1e-3) continue;
+            double c[3];
+            for (int r = 0; r < 3; ++r) c[r] = frame.view.At(r, 0) * d[0] + frame.view.At(r, 1) * d[1] + frame.view.At(r, 2) * d[2];
+            Anchor a{ e.id, 0.0f, 0.0f, std::max(e.marker->bodyRadius, 1.0) / distance, false };
+            if (range && (e.id == range->keep[0] || e.id == range->keep[1])) a.priority = 1e30;
+            const double sx = c[2] < 0.0 ? c[0] / (-c[2]) / tanX : 0.0, sy = c[2] < 0.0 ? c[1] / (-c[2]) / tanY : 0.0;
+            if (c[2] < 0.0 && std::fabs(sx) <= 1.0 && std::fabs(sy) <= 1.0)
+            {
+                a.onScreen = true;
+                a.x = origin.x + float(0.5 + 0.5 * sx) * size.x;
+                a.y = origin.y + float(0.5 - 0.5 * sy) * size.y;
+            }
+            else
+            {
+                double ex = c[0], ey = c[1];
+                const double l = std::sqrt(ex * ex + ey * ey);
+                if (l < 1e-12) { ex = 0.0; ey = -1.0; } else { ex /= l; ey /= l; }
+                const double hx = 0.5 * size.x, hy = 0.5 * size.y;
+                const double k = std::min(hx / std::max(std::fabs(ex), 1e-9), hy / std::max(std::fabs(ey), 1e-9));
+                a.x = origin.x + float(hx + ex * k);
+                a.y = origin.y + float(hy - ey * k);
+            }
+            anchors.push_back(a);
+        }
+        std::stable_sort(anchors.begin(), anchors.end(), [](const Anchor& a, const Anchor& b) { return a.priority > b.priority; });
+        const float clusterRadius = 30.0f * dpi;
+        std::vector<int> heads;                       // anchors dizinleri
+        std::map<Nebula::EntityId, int> extra;        // baş işaret → kümedeki diğerlerinin sayısı
+        std::map<Nebula::EntityId, bool> hiddenLabel; // kümede baş olmayan
+        for (int i = 0; i < int(anchors.size()); ++i)
+        {
+            const Anchor& a = anchors[size_t(i)];
+            int joined = -1;
+            for (int h : heads)
+            {
+                const Anchor& b = anchors[size_t(h)];
+                if (a.onScreen != b.onScreen) continue;
+                const float dx = a.x - b.x, dy = a.y - b.y;
+                if (dx * dx + dy * dy < clusterRadius * clusterRadius) { joined = h; break; }
+            }
+            if (joined < 0) heads.push_back(i);
+            else { ++extra[anchors[size_t(joined)].id]; hiddenLabel[a.id] = true; }
+        }
+
         list->PushClipRect(origin, ImVec2(origin.x + size.x, origin.y + size.y), true);
         for (const Nebula::Entity& e : scene.Entities())
         {
             if (!e.active || !e.marker) continue;
-            if (range && e.id != range->keep[0] && e.id != range->keep[1] && !Nebula::OrbitSelection::WithinRange(e, range->from, range->range))
-                continue;
+            if (!inRange(e)) continue;
+            const bool labelHidden = hiddenLabel.count(e.id) > 0;
+            const int clusterMore = extra.count(e.id) ? extra[e.id] : 0;
             double p[3];
             Position(e, p);
             const double d[3] = { p[0] - eye[0], p[1] - eye[1], p[2] - eye[2] };
@@ -214,6 +278,7 @@ namespace NebulaApp
                     havePrev = ok;
                 }
             }
+            if (clusterMore > 0) text += "  +" + std::to_string(clusterMore);
             const ImVec2 textSize = ImGui::CalcTextSize(text.c_str());
             const bool front = c[2] < 0.0;
             const double sx = front ? c[0] / (-c[2]) / tanX : 0.0, sy = front ? c[1] / (-c[2]) / tanY : 0.0;
@@ -225,12 +290,14 @@ namespace NebulaApp
                 const ImVec2 tip(px, py - gap), left(px - w, py - gap - h), right(px + w, py - gap - h);
                 list->AddTriangleFilled(ImVec2(tip.x + 1, tip.y + 1), ImVec2(left.x + 1, left.y + 1), ImVec2(right.x + 1, right.y + 1), IM_COL32(0, 0, 0, 160));
                 list->AddTriangleFilled(tip, left, right, Color(col, 0.95f));
+                if (labelHidden) continue;   // kümede: etiketi öndeki işaret taşır ("+N")
                 // Etiket: üçgenin üstünde; başka etiketle çakışıyorsa yukarı kaydır.
                 const ImVec2 t = labels.Place(ImVec2(px - 0.5f * textSize.x, left.y - 2.0f * dpi - textSize.y), textSize, ImVec2(0.0f, -(lineHeight + 1.0f)));
                 ShadowText(list, t, Color(col), text.c_str());
             }
             else
             {
+                if (labelHidden) continue;   // kenarda aynı yöndeki işaretler tek okta toplanır ("+N")
                 // Görüş dışı: ekran kenarında yönü gösteren ok (arkadaysa ekran düzlemindeki yönü).
                 double ex = c[0], ey = c[1];
                 const double l = std::sqrt(ex * ex + ey * ey);

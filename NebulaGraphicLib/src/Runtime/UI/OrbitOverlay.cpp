@@ -78,6 +78,45 @@ namespace NebulaApp
                 spheres.push_back({ { e.transform.position.x, e.transform.position.y, e.transform.position.z }, e.marker->bodyRadius });
 
         const double jd = CF::JulianDate(scene.environment, simulationTime);
+        // Oyuncunun aracının yerberi/yeröte ekran noktaları (etiketlerini PilotHud yazar): hedefin apsisi bunlara
+        // ApsisClearPx'ten yakınsa hedefinkinin yalnız işareti çizilir (aynı yörüngedeki iki etiket üst üste binmesin).
+        std::vector<ImVec2> ownApsides;
+        auto projectWorld = [&](const double w[3], ImVec2& sp) {
+            const double d[3] = { w[0] - eye[0], w[1] - eye[1], w[2] - eye[2] };
+            double c[3];
+            for (int j = 0; j < 3; ++j) c[j] = V[j * 3] * d[0] + V[j * 3 + 1] * d[1] + V[j * 3 + 2] * d[2];
+            if (c[2] >= -1.0) return false;
+            sp = ImVec2(origin.x + float(0.5 + 0.5 * c[0] / (-c[2]) / tanX) * size.x, origin.y + float(0.5 - 0.5 * c[1] / (-c[2]) / tanY) * size.y);
+            return true;
+        };
+        if (const Nebula::Entity* own = scene.Find(query.own))
+        {
+            OS::Orbit o;
+            if (OS::Compute(scene, *own, jd, o))
+            {
+                const double v2 = o.v[0] * o.v[0] + o.v[1] * o.v[1] + o.v[2] * o.v[2];
+                const double rn = std::sqrt(o.r[0] * o.r[0] + o.r[1] * o.r[1] + o.r[2] * o.r[2]);
+                const double rv = o.r[0] * o.v[0] + o.r[1] * o.v[1] + o.r[2] * o.v[2];
+                const double hx = o.r[1] * o.v[2] - o.r[2] * o.v[1], hy = o.r[2] * o.v[0] - o.r[0] * o.v[2], hz = o.r[0] * o.v[1] - o.r[1] * o.v[0];
+                double ev[3];
+                for (int j = 0; j < 3; ++j) ev[j] = ((v2 - o.gm / rn) * o.r[j] - rv * o.v[j]) / o.gm;
+                const double e = std::sqrt(ev[0] * ev[0] + ev[1] * ev[1] + ev[2] * ev[2]);
+                if (e > 1e-4)
+                {
+                    const double p = (hx * hx + hy * hy + hz * hz) / o.gm;
+                    for (int side = 0; side < (e < 1.0 ? 2 : 1); ++side)
+                    {
+                        const double radius = side == 0 ? p / (1.0 + e) : p / (1.0 - e), sign = side == 0 ? 1.0 : -1.0;
+                        const double w[3] = { o.primaryPosition.x + sign * radius * ev[0] / e, o.primaryPosition.y + sign * radius * ev[1] / e,
+                            o.primaryPosition.z + sign * radius * ev[2] / e };
+                        ImVec2 sp;
+                        if (projectWorld(w, sp)) ownApsides.push_back(sp);
+                    }
+                }
+            }
+        }
+        const float ApsisClearPx = 60.0f * dpi;
+
         list->PushClipRect(origin, ImVec2(origin.x + size.x, origin.y + size.y), true);
         std::vector<Nebula::OrbitPath::Point> conic;
         for (const Nebula::Entity* target : targets)
@@ -177,20 +216,50 @@ namespace NebulaApp
             double bodyR = orbit.primaryRadius;
             if (const Nebula::Entity* pe = scene.Find(orbit.primaryEntity)) if (pe->marker && pe->marker->bodyRadius > 0.0) bodyR = pe->marker->bodyRadius;
             const ImU32 apsisColor = Color(color, 1.0f);
-            auto apsis = [&](double radius, double sign, const char* name) {
-                const double w[3] = { P[0] + sign * radius * ev[0] / e, P[1] + sign * radius * ev[1] / e, P[2] + sign * radius * ev[2] / e };
+            // Apsisin ekran noktası (önünde ve ekranda değilse false).
+            auto apsisPoint = [&](double radius, double sign, double w[3], ImVec2& sp) {
+                for (int j = 0; j < 3; ++j) w[j] = P[j] + sign * radius * ev[j] / e;
                 double c[3];
                 const double d[3] = { w[0] - eye[0], w[1] - eye[1], w[2] - eye[2] };
                 for (int j = 0; j < 3; ++j) c[j] = V[j * 3] * d[0] + V[j * 3 + 1] * d[1] + V[j * 3 + 2] * d[2];
-                if (c[2] >= -zn) return;
+                if (c[2] >= -zn) return false;
                 double n[2];
                 toNdc(c, n);
-                if (std::fabs(n[0]) > 1.0 || std::fabs(n[1]) > 1.0) return;
-                const ImVec2 sp = toScreen(n);
+                if (std::fabs(n[0]) > 1.0 || std::fabs(n[1]) > 1.0) return false;
+                sp = toScreen(n);
+                return true;
+            };
+            // Ayrıntı uzaklığa bağlı (PilotHud ile aynı kural): yerberi–yeröte ekranda 160 px'ten yakınsa yalnız işaret,
+            // 24 px'ten yakınsa hiçbiri.
+            int detail = 2;
+            if (e > 1e-4 && hn > 0.0 && e < 1.0)
+            {
+                const double p = hn * hn / orbit.gm;
+                double w[3];
+                ImVec2 a, b;
+                if (apsisPoint(p / (1.0 + e), 1.0, w, a) && apsisPoint(p / (1.0 - e), -1.0, w, b))
+                {
+                    const float extent = std::hypot(a.x - b.x, a.y - b.y);
+                    detail = extent < 24.0f * dpi ? 0 : (extent < 160.0f * dpi ? 1 : 2);
+                }
+            }
+            auto apsis = [&](double radius, double sign, const char* name) {
+                double w[3];
+                ImVec2 sp;
+                if (detail == 0 || !apsisPoint(radius, sign, w, sp)) return;
                 const float q = 5.0f * dpi;
                 const ImU32 col = Occluded(eye, w, spheres) ? Color(color, HiddenLineAlpha) : apsisColor;
                 list->AddQuadFilled(ImVec2(sp.x, sp.y - q), ImVec2(sp.x + q, sp.y), ImVec2(sp.x, sp.y + q), ImVec2(sp.x - q, sp.y), IM_COL32(0, 0, 0, 160));
                 list->AddQuad(ImVec2(sp.x, sp.y - q), ImVec2(sp.x + q, sp.y), ImVec2(sp.x, sp.y + q), ImVec2(sp.x - q, sp.y), col, 1.5f * dpi);
+                if (detail < 2) return;
+                for (const ImVec2& o : ownApsides)
+                    if (target->id != query.own && std::hypot(o.x - sp.x, o.y - sp.y) < ApsisClearPx) return;
+                // Nesne apsisin üstündeyse yazıyı nesnenin adı taşır.
+                {
+                    const double x[3] = { target->transform.position.x, target->transform.position.y, target->transform.position.z };
+                    ImVec2 ts;
+                    if (projectWorld(x, ts) && std::hypot(ts.x - sp.x, ts.y - sp.y) < ApsisClearPx) return;
+                }
                 const std::string text = std::string(name) + " " + FormatDistance(radius - bodyR);
                 list->AddText(ImVec2(sp.x + q + 4.0f * dpi, sp.y - 0.5f * ImGui::GetTextLineHeight()), col, text.c_str());
             };

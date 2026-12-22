@@ -105,12 +105,17 @@ namespace NebulaApp
             if (!P.Point(x, s)) continue;
             const double d[3] = { x[0] - frame.origin.x, x[1] - frame.origin.y, x[2] - frame.origin.z };
             const double dist = std::sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
-            const float r = std::clamp(P.Radius(Nebula::CombatSystem::BoundingRadius(e), dist), 9.0f * dpi, 160.0f * dpi);
+            const float rawRadius = P.Radius(Nebula::CombatSystem::BoundingRadius(e), dist);
+            const float r = std::clamp(rawRadius, 9.0f * dpi, 160.0f * dpi);
+            // Uzaklığa bağlı ayrıntı: hedef ekranda küçükse (birkaç piksel) adı ve uzaklığı ekran işareti (▼) zaten yazar;
+            // burada yalnız çerçeve çizilir, yazılar üst üste binmez.
+            const bool detailed = rawRadius >= 6.0f * dpi;
             const bool hostile = e.combat->team == 2;
             ImU32 col = hostile ? (e.combat->disabled ? Muted : Hostile) : Friendly;
             if (e.id == targetId)
             {
                 Brackets(list, s, r + 4.0f * dpi, IM_COL32(255, 255, 255, 255), dpi);
+                if (!detailed) continue;
                 char t[96];
                 std::snprintf(t, sizeof t, "%s  %.0f m", e.name.c_str(), dist);
                 list->AddText(ImVec2(s.x - r, s.y + r + 6.0f * dpi), Text, t);

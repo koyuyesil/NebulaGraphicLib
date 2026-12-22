@@ -800,6 +800,10 @@ Engine/Orbital
   `OrbitSelection::Targets`; sahne çizimi (`SceneView`) de aynı listeyi kullanır, `orbitLinesOnHud` açıkken yalnız tünelleri çizer.
 - Seçili hedefin göstergesi (KSP, Celestia, SpaceEngine düzeninde): kalın çizgi, nesnenin arkasında parlak önünde soluk (hareket
   yönü), yerberi/yeröte işaretleri (yükseklik), nesnenin üstünde hız oku (kameraya doğru ⊙, uzağa ⊗). Diğerleri ince ve soluk.
+- Etiketler uzaklığa bağlı (çakışmasın): ekranda 30 px içindeki işaretler tek etikette kümelenir ("Orion +3"; öncelik seçili
+  hedef ve izlenen nesne, sonra görünür büyüklük); yerberi/yeröte yazıları yörünge ekranda 160 px'ten küçükse gizlenir, 24 px'ten
+  küçükse işaret de; nesnenin üstündeki ya da aracın apsisine yakın apsis yazısı, LVLH basamak yazıları ve savaş hedef yazısı da
+  ekrandaki boya göre gizlenir.
 - Harita odağı (`Camera/MapView`): H haritası Tab hedefinin yörüngesini kadrajlar (ana cisim merkezde, düzleme 30° eğik);
   hedef yoksa oyuncunun aracı. Haritadayken Tab odağı değiştirir.
 - Gösterim uzaklığı (`OrbitSelection::RangeSteps`, oyuncu ayarı `displayRange`, L / Shift+L): 100 km … 10 AU, sınırsız ya da

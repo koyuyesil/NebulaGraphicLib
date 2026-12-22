@@ -183,6 +183,7 @@ Sık geçen kaynakların kısaltmaları:
 | Gizli çizgi gösterimi: yörünge/tünel çizgisinin cisim arkasındaki kısmı ters derinlik testiyle (GREATER) soluk | `Runtime/Rendering/SceneView.cpp`, `DrawCommand.h` (DepthMode::Occluded) | Real-Time Rendering 4. bs. §15.4 | |
 | Yörünge göstergesi: kameraya göreli çift duyarlıkla perspektif izdüşüm, yakın düzlem kırpması, ekran kırpması (Liang–Barsky); gizli çizgi gözden noktaya doğru parçası–küre kesişimiyle | `Runtime/UI/OrbitOverlay.cpp` | Foley ve ark., *Computer Graphics: Principles and Practice*, 2. bs., §3.12.4, §6.5.3; Ericson §5.3.2; Real-Time Rendering 4. bs. §15.4 | |
 | Yerberi/yeröte (e vektörü, r_p = h²/μ/(1+e), r_a = h²/μ/(1−e)), harita kadrajı a(1+e) | `Runtime/UI/OrbitOverlay.cpp`, `Runtime/Camera/MapView.cpp` | Curtis §2.5–2.7 | |
+| Etiket çakışması: öncelikli açgözlü yerleşim, ekranda 30 px içindeki işaretler kümelenir ("+N"); apsis ve LVLH yazıları ekrandaki boya bağlı (uzaklığa göre ayrıntı) | `Runtime/UI/CelestialHud.cpp`, `PilotHud.cpp`, `OrbitOverlay.cpp`, `CombatHud.cpp` | Christensen, Marks & Shieber, "An Empirical Study of Algorithms for Point-Feature Label Placement", ACM TOG 14(3), 1995 | |
 | Kararlı ışın–küre kesişimi | `Engine/Graphics/Pbr/AtmosphereShaders.h` | Haines ve ark. 2019, *Ray Tracing Gems* böl. 7 | |
 | Tam ekran ışın yönü (ters görüş × izdüşüm) | `Engine/Graphics/Pbr/PbrRenderer.cpp` | RTR 4. bs. §4.7 | |
 | Yıldız kataloğu | `Engine/Graphics/Pbr/StarField.h` | Yale Bright Star Catalogue 5. bs. (Hoffleit & Warren 1991) | |
