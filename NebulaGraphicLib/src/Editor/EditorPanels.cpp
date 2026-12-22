@@ -1078,6 +1078,12 @@ namespace NebulaApp
             HelpMarker("Yüzeye yakın düzgün yerçekimi alanı. Dünya: standart g_n = 9,80665 m/s² (3. CGPM, 1901).\n"
                 "Ay 1,62 ve Mars 3,71 m/s²: NASA gezegen bilgi sayfaları (Moon / Mars Fact Sheet).");
             ImGui::Checkbox("Cisimler arası kütleçekimi", &env.mutualGravity);
+            ImGui::BeginDisabled(!env.celestialFrame);
+            InputString("Efemeris dosyası", env.ephemeris);
+            ImGui::EndDisabled();
+            HelpMarker("Gök cisimlerinin konumu. Boş: düşük duyarlıklı formüller (Ay yaklaşık 0,3 derece).\n"
+                "Assets/Ephemerides/de440_1968_2040.neph: JPL DE440 kesiti (Ay 1 km'den iyi). Değiştirmek, formüllerle\n"
+                "hesaplanmış uçuş planlarını geçersiz kılar.");
             ImGui::BeginDisabled(!env.mutualGravity || !env.celestialFrame);
             ImGui::Checkbox("Dünya'nın basıklığı (J2)", &env.oblateness);
             ImGui::EndDisabled();

@@ -23,6 +23,7 @@
 
 #include "NebulaPlayer.h"
 
+#include "../Engine/Physics/Ephemeris.h"
 #include "../Engine/Gameplay/GameplaySystem.h"
 #include "../Engine/Physics/CelestialFrame.h"
 #include "../Engine/Graphics/PostProcess/PostProcessChain.h"
@@ -171,6 +172,7 @@ namespace
             Nebula::Scene scene;
             std::string error;
             if (!Nebula::SceneSerializer::Load(scene, path, &error)) { problem(path + ": " + error); continue; }
+            if (!Nebula::Ephemeris::Use(scene.environment.ephemeris, &error)) problem(path + ": " + error);
             for (const Nebula::Entity& e : scene.Entities())
             {
                 if (e.script && !e.script->className.empty() && !scripts.HasClass(e.script->className))

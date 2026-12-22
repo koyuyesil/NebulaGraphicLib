@@ -550,6 +550,9 @@ namespace Nebula
         // (rad/s²), sahne eksenlerinde. Sıfırdan farklıysa PhysicsWorld dönen çerçeve ivmelerini uygular.
         double frameOmega[3] = { 0.0, 0.0, 0.0 };
         double frameOmegaDot[3] = { 0.0, 0.0, 0.0 };
+        // Gök cisimlerinin konum kaynağı: içerik köküne göreli JPL DE440 kesiti (Physics/EphemerisKernel; "*.neph"). Boş:
+        // düşük duyarlıklı formüller (Ay ~0,3°). Yörüngesi formüllerle hesaplanmış sahnede değiştirilmez.
+        std::string ephemeris;
         // Basık cisimlerin J2 çekimi (Physics/Oblateness.h). Yalnız gök çerçevesinde ve J2'si bilinen cisimlerde etkilidir.
         // Açıkken kinematik uydular da (ör. ISS) aynı alanda sayısal yayılır (Orbital/SatelliteEphemeris). Varsayılan
         // kapalı: J2'siz kurulmuş sahnelerin yörüngeleri değişmesin.

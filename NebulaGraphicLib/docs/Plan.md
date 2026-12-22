@@ -184,6 +184,9 @@ P2 ile P3 aynı anda yürüyebilir. P1 bitmeden yeni görev sahnesi eklenmez.
 - **P0:** derleme ve testler tamam. Açık kalan: GTX 770 kare hızı ölçümü, `koyuyesil` altındaki kopyanın arşivlenmesi.
 - **P1:** kod ve otomatik testler tamam (`project`, `projectbuild`, `exportgame`; ayrıntı `Architecture.md` §21b). Açık kalan:
   proje yöneticisinin görsel denetimi, Visual Studio'su olan başka bir makinede deneme, sahne kurucu aracı (SceneBuilder) şablonu.
+- **P3:** motor tarafı tamam. Ölçülen: Ay konumu Horizons'tan en çok 3,2 m (ölçüt 1 km); ISS düğüm kayması −4,95°/gün, analitikten
+  %0,07 (ölçüt %1); hızlandırma 24 saatte 2,7 m (ölçüt 100 m); Artemis II'nin itkisiz yaylarında 24 saatte 4,5–14 km. DE440 ve J2
+  sahne ayarıdır; mevcut bölümler henüz eski formüllerle hesaplanmış yörüngelerini kullanıyor.
 
 ### Her özellik için geçiş kapısı
 

@@ -1,6 +1,11 @@
 #include "Ephemeris.h"
 
+#include "EphemerisKernel.h"
+
+#include <atomic>
 #include <cmath>
+#include <map>
+#include <mutex>
 
 namespace Nebula
 {
@@ -102,9 +107,42 @@ namespace Nebula
             }
         }
 
+        namespace
+        {
+            std::atomic<const EphemerisKernel*> g_kernel{ nullptr };
+        }
+
+        bool Use(const std::string& path, std::string* error)
+        {
+            if (path.empty())
+            {
+                g_kernel.store(nullptr, std::memory_order_release);
+                return true;
+            }
+            // Okunan dosyalar programın sonuna kadar tutulur: etkin işaretçi hiç boşa düşmez.
+            static std::mutex mutex;
+            static std::map<std::string, std::shared_ptr<const EphemerisKernel>> loaded;
+            static std::map<std::string, std::string> errors;
+            std::lock_guard<std::mutex> lock(mutex);
+            auto it = loaded.find(path);
+            if (it == loaded.end()) it = loaded.emplace(path, EphemerisKernel::Load(path, &errors[path])).first;
+            g_kernel.store(it->second.get(), std::memory_order_release);
+            if (!it->second && error) *error = errors[path];
+            return it->second != nullptr;
+        }
+
+        const void* ActiveKernel() { return g_kernel.load(std::memory_order_acquire); }
+
         const BodyInfo& Info(Body body) { return Bodies[static_cast<int>(body)]; }
 
         void MoonCentric(Body body, double jd, double out[3])
+        {
+            Centric(Body::Moon, body, jd, out);
+        }
+
+        namespace
+        {
+        void MoonCentricLow(Body body, double jd, double out[3])
         {
             const double T = (jd - JulianDateJ2000) / 36525.0;
             double barycenter[3], moon[3];
@@ -134,6 +172,7 @@ namespace Nebula
             }
             EclipticToEquatorial(ecliptic, out);
         }
+        }
 
         void MoonOrientation(double jd, double& poleRaDeg, double& poleDecDeg, double& primeMeridianDeg)
         {
@@ -158,10 +197,32 @@ namespace Nebula
 
         void Centric(Body center, Body body, double jd, double out[3])
         {
-            MoonCentric(body, jd, out);
-            if (center == Body::Moon) return;
+            if (center == body)
+            {
+                out[0] = out[1] = out[2] = 0.0;
+                return;
+            }
             double c[3];
-            MoonCentric(center, jd, c);
+            if (const EphemerisKernel* kernel = g_kernel.load(std::memory_order_acquire))
+            {
+                if (kernel->Covers(jd))
+                {
+                    const bool moon = center == Body::Earth && body == Body::Moon, earth = center == Body::Moon && body == Body::Earth;
+                    if ((moon || earth) && kernel->MoonFromEarth(jd, out))
+                    {
+                        if (earth) for (int k = 0; k < 3; ++k) out[k] = -out[k];
+                        return;
+                    }
+                    if (kernel->Barycentric(body, jd, out) && kernel->Barycentric(center, jd, c))
+                    {
+                        for (int k = 0; k < 3; ++k) out[k] -= c[k];
+                        return;
+                    }
+                }
+            }
+            MoonCentricLow(body, jd, out);
+            if (center == Body::Moon) return;
+            MoonCentricLow(center, jd, c);
             for (int k = 0; k < 3; ++k) out[k] -= c[k];
         }
 

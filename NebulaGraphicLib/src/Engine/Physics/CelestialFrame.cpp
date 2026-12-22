@@ -374,6 +374,7 @@ namespace Nebula
         {
             SceneEnvironment& env = scene.environment;
             if (!env.celestialFrame) return;
+            Ephemeris::Use(env.ephemeris);   // okunamayan dosya: formüller (içerik denetimi bildirir)
             const Entity* center = nullptr;
             for (const Entity& e : scene.Entities()) if (e.name == env.gravityFrame) { center = &e; break; }
             if (!center) return;

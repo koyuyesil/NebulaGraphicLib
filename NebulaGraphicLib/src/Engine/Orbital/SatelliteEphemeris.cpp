@@ -31,7 +31,7 @@ namespace Nebula
         }
 
         SatelliteEphemeris::SatelliteEphemeris(Ephemeris::Body parent, const Kepler::Elements& elements, double epochJd)
-            : m_parent(parent), m_elements(elements), m_epochJd(epochJd), m_propagator(MakePropagator(parent))
+            : m_parent(parent), m_elements(elements), m_epochJd(epochJd), m_kernel(Ephemeris::ActiveKernel()), m_propagator(MakePropagator(parent))
         {
             const Kepler::State s = Kepler::FromElements(Ephemeris::Info(parent).gm, elements);
             CartesianState c;
@@ -42,7 +42,7 @@ namespace Nebula
 
         bool SatelliteEphemeris::Matches(Ephemeris::Body parent, const Kepler::Elements& e, double epochJd) const
         {
-            return parent == m_parent && epochJd == m_epochJd && e.a == m_elements.a && e.e == m_elements.e &&
+            return m_kernel == Ephemeris::ActiveKernel() && parent == m_parent && epochJd == m_epochJd && e.a == m_elements.a && e.e == m_elements.e &&
                 e.inclinationDeg == m_elements.inclinationDeg && e.raanDeg == m_elements.raanDeg &&
                 e.argPeriapsisDeg == m_elements.argPeriapsisDeg && e.meanAnomalyDeg == m_elements.meanAnomalyDeg;
         }

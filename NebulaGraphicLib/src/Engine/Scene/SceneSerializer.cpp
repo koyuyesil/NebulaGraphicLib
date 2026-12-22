@@ -395,6 +395,7 @@ namespace Nebula
             if (env.frameBody != 4 || !env.frameRotating) o << " " << env.frameBody << " " << (env.frameRotating ? 1 : 0);   // eski biçimle uyumlu
             o << "\n";
         }
+        if (!env.ephemeris.empty()) o << "  ephemeris " << QuoteText(env.ephemeris) << "\n";
         if (env.oblateness) o << "  oblateness 1\n";
         if (env.gravityBackend != ComputeBackend::Cpu) o << "  gravityBackend " << ComputeBackendName(env.gravityBackend) << "\n";
         o << "  orbitPlane " << Number(env.orbitPlaneNormal[0]) << " " << Number(env.orbitPlaneNormal[1]) << " " << Number(env.orbitPlaneNormal[2]) << "\n";
@@ -937,6 +938,7 @@ namespace Nebula
                     int body = 0, rotating = 1;
                     if (ok && in >> body >> rotating) { env.frameBody = body; env.frameRotating = rotating != 0; }
                 }
+                else if (key == "ephemeris") ok = ReadQuotedText(in, env.ephemeris);
                 else if (key == "oblateness") ok = static_cast<bool>(in >> env.oblateness);
                 else if (key == "gravityBackend")
                 {

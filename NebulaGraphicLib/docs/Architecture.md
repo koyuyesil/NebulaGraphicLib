@@ -561,6 +561,8 @@ Engine/Physics
                           cisimleri: model, gök bileşeni, kinematik kütle, işaret), AddCenterBody (yükseklik haritalı küre
                           çarpıştırıcısı + "planet:<ad>" öbekli LOD yüzeyi; dönmeyen çerçevede yönelim tarihten),
                           ModelToBodyFrame. Arazi ve PlanetRenderer cismin dönüşünü kullanır (CraterTerrain::SetOrientation)
+  EphemerisKernel         JPL DE440 kesiti (Assets/Ephemerides/*.neph; env.ephemeris, varsayılan boş). Ephemeris::Use etkin
+                          kesiti seçer (CelestialFrame::Update uygular); aralık dışında düşük duyarlıklı formüller
   Oblateness              J2 çekimi (env.oblateness, varsayılan kapalı); CelestialFrame kutup yönünü yazar, PhysicsWorld ve
                           NBodyPropagator aynı işlevi kullanır; açıkken yapay uydular Orbital/SatelliteEphemeris'ten
   TimeWarp                fiziksel kademe 1–100× (aynı h, kare başına çok adım, gerçek süre bütçesi) | ray kademesi

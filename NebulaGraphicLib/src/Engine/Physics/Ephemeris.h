@@ -12,7 +12,12 @@
 //  - Ay'ın dönme modeli: IAU WGCCRE 2009 (Archinal ve ark. 2011, Celest. Mech. Dyn. Astr. 109, 101): kutup (α0, δ0)
 //    ve asal meridyen W, E1–E13 periyodik terimleriyle.
 // Işık yolu süresi, sapınç (aberration) ve ΔT (TT − UT ≈ 70 s) ihmal edilir; hepsi bu duyarlığın altındadır.
-// Gerçek zamanlı oyun görseli ve gelgit ivmesi (~10⁻⁵ m/s²) için yeterlidir; kesin efemeris (JPL DE440) dosya gerektirir.
+// Gerçek zamanlı oyun görseli ve gelgit ivmesi (~10⁻⁵ m/s²) için yeterlidir.
+//
+// YÜKSEK DUYARLIK: Use() ile bir JPL DE440 kesiti (EphemerisKernel) seçilirse konumlar ondan gelir; kesitin kapsadığı
+// tarihlerin dışında yukarıdaki formüllere dönülür. Seçim sahne ayarıdır (SceneEnvironment::ephemeris).
+
+#include <string>
 
 namespace Nebula
 {
@@ -34,6 +39,12 @@ namespace Nebula
             double j2 = 0.0, j2Radius = 0.0;
         };
         const BodyInfo& Info(Body body);
+
+        // Kullanılacak efemeris dosyası (boş: düşük duyarlıklı formüller). Program genelinde geçerlidir; CelestialFrame::Update
+        // etkin sahnenin seçimini uygular. Dosya bir kez okunur. Okunamazsa formüller kullanılır ve false döner.
+        bool Use(const std::string& path, std::string* error = nullptr);
+        // Etkin dosyanın kimliği (0: formüller). Konumlardan türetilmiş çizelgelerin geçerliliği için.
+        const void* ActiveKernel();
 
         constexpr double JulianDateJ2000 = 2451545.0;
         constexpr double AstronomicalUnit = 1.495978707e11; // m (IAU 2012)

@@ -41,6 +41,7 @@ namespace Nebula
             Ephemeris::Body m_parent;
             Kepler::Elements m_elements;
             double m_epochJd;
+            const void* m_kernel;   // çizelgenin hesaplandığı efemeris (Ay ve Güneş konumları)
             NBodyPropagator m_propagator;
             std::vector<Node> m_forward, m_backward;   // [k]: epoch + k·Interval, epoch − k·Interval
         };

@@ -104,6 +104,7 @@ namespace NebulaApp
         if (scene.environment.stars) add(scene.environment.starCatalog);
         if (scene.environment.stars && !scene.environment.starBackground.empty()) add(scene.environment.starBackground);
         add(scene.environment.encounter);   // karşılaşma dalgaları (Missions/<ad>/dalgalar.json)
+        add(scene.environment.ephemeris);   // JPL DE440 kesiti
         for (const Nebula::Entity& e : scene.Entities())
         {
             if (e.collider) add(e.collider->reliefMap);   // gök cismi topoğrafyası (16 bit yükseklik haritası)
