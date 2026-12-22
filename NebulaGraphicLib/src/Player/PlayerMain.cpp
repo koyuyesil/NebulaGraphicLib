@@ -47,6 +47,7 @@
 #include "../Runtime/UI/CombatHud.h"
 #include "../Runtime/UI/OrbitOverlay.h"
 #include "../Runtime/UI/KeyHelp.h"
+#include "../Runtime/Rendering/IncidentMeter.h"
 #include "../Engine/Control/KeyLayout.h"
 #include "../Runtime/UI/GameHud.h"
 #include "../Runtime/UI/CelestialHud.h"
@@ -1142,6 +1143,8 @@ int main(int argc, char** argv)
                     postSettings.exposure = captureScenario.hasExposureEv && !cl.capture.empty() ? float(std::exp2(captureScenario.exposureEv))
                                                                                                 : settings.exposure;
                     postSettings.autoExposure = scene.environment.autoExposure;
+                    // Uzayda kamera pozlaması gelen ışıkla (Rendering/IncidentMeter): kadrajın siyah uzayı ölçümü bozmasın.
+                    postSettings.incidentIlluminance = float(IncidentIlluminance(scene, camera.EyeWorld()));
                     postSettings.exposureKey = scene.environment.exposureKey; postSettings.exposureCenterWeighted = scene.environment.exposureCenterWeighted; postSettings.exposureCenterSigma = scene.environment.exposureCenterSigma; postSettings.exposureLowPercent = scene.environment.exposureLowPercent; postSettings.exposureHighPercent = scene.environment.exposureHighPercent;
                     postSettings.deltaTime = capture.Active() ? captureDirective.exposureDt : dt;
                     lastPostSettings = postSettings;
@@ -1222,6 +1225,7 @@ int main(int argc, char** argv)
                         {
                             Nebula::OrbitSelection::TargetQuery oq;
                             oq.selected = vp.selectedTarget;
+                            oq.explicitTarget = runtime.pilot.target;
                             oq.own = vp.ownVehicle;
                             oq.mapView = vp.mapView;
                             oq.display = vp.orbitDisplay;

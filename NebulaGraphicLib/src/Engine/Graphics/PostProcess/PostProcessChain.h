@@ -77,6 +77,9 @@ namespace Nebula
         SensorModel sensor = SensorModel::Key;
         float luminanceScale = 0.0f;         // cd/m² / sahne ışıklılık birimi (sahne: Güneş aydınlığı lx / güneş şiddeti)
         bool cameraManual = false;           // true: ölçüm yok, EV100 diyafram/enstantane/ISO'dan
+        // Gelen ışık ölçümü (ISO 2720, düz alıcı C = 250): kameradaki aydınlık (lx). ≥ 0 ise otomatik kamera pozlaması
+        // EV100 = log2(E · 100 / 250) hedefine uyum süresiyle yaklaşır; < 0: yansıyan ölçüm (kadraj histogramı).
+        float incidentIlluminance = -1.0f;
         float cameraAperture = 8.0f;         // N (f sayısı)
         float cameraShutter = 1.0f / 250.0f; // s
         float cameraIso = 100.0f;

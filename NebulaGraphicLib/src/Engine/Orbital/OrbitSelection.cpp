@@ -225,6 +225,20 @@ namespace Nebula
             return out;
         }
 
+        double SphereOfInfluence(const Scene& scene, const Entity& target, const Orbit& orbit)
+        {
+            const int body = BodyOf(scene, target);
+            if (body < 0 || !orbit.valid || orbit.gm <= 0.0) return 0.0;
+            const double gmBody = Ephemeris::Info(static_cast<Body>(body)).gm;
+            if (gmBody <= 0.0) return 0.0;
+            const double rn = std::sqrt(orbit.r[0] * orbit.r[0] + orbit.r[1] * orbit.r[1] + orbit.r[2] * orbit.r[2]);
+            const double v2 = orbit.v[0] * orbit.v[0] + orbit.v[1] * orbit.v[1] + orbit.v[2] * orbit.v[2];
+            const double energy = 0.5 * v2 - orbit.gm / rn;   // özgül yörünge enerjisi
+            if (rn <= 0.0 || energy >= 0.0) return 0.0;
+            const double a = -orbit.gm / (2.0 * energy);
+            return a * std::pow(gmBody / orbit.gm, 0.4);
+        }
+
         void LineColor(const Entity& target, TargetKind kind, float out[4])
         {
             out[0] = 1.0f; out[1] = 0.8f; out[2] = 0.4f; out[3] = 0.55f;

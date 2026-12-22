@@ -35,8 +35,12 @@ VSOutput VSMain(uint id : SV_VertexID)
     return o;
 }
 
-float3 Sample0(float2 uv) { return t0.SampleLevel(s0, uv, 0).rgb; }
-float3 Sample1(float2 uv) { return t1.SampleLevel(s0, uv, 0).rgb; }
+// Sonlu giriş: NaN → 0, ±∞ ve fp16 taşması → [0, 65504] (yarım duyarlığın en büyük sonlu değeri). Tek bir sonsuz
+// teksel çift doğrusal süzgeçte NaN'a (∞ · 0), Karis ağırlığında da NaN'a döner ve bulanıklıkla kare biçiminde yayılır.
+// D3D'de min/max NaN olmayan işleneni döndürür (IEEE 754-2008 minNum/maxNum). Unreal Engine bloom kurulumundaki kırpma.
+float3 Finite(float3 c) { return min(max(c, 0.0f), 65504.0f); }
+float3 Sample0(float2 uv) { return Finite(t0.SampleLevel(s0, uv, 0).rgb); }
+float3 Sample1(float2 uv) { return Finite(t1.SampleLevel(s0, uv, 0).rgb); }
 float  Luma(float3 c)     { return dot(c, float3(0.2126f, 0.7152f, 0.0722f)); } // Rec.709
 )hlsl";
 
@@ -283,7 +287,7 @@ float4 PSMain(VSOutput i) : SV_TARGET
         float lw = exp2(logL + d[4].y);
         key = log2(max(1.03f - 2.0f / (2.0f + log10(lw + 1.0f)), 0.02f));
     }
-    float target = mode == 3 ? d[4].z : clamp(key - logL, d[2].y, d[2].z);
+    float target = mode >= 3 ? d[4].z : clamp(key - logL, d[2].y, d[2].z);
     float logE = target;
     if (prev.b > 0.5f && d[3].w < 0.5f && mode != 3)
     {
@@ -451,8 +455,10 @@ uniform vec4 u_Data[16];
 uniform sampler2D u_Tex0;
 uniform sampler2D u_Tex1;
 uniform sampler2D u_Tex2;
-vec3 Sample0(vec2 uv) { return textureLod(u_Tex0, uv, 0.0).rgb; }
-vec3 Sample1(vec2 uv) { return textureLod(u_Tex1, uv, 0.0).rgb; }
+// Sonlu giriş (HLSL Finite ile aynı): NaN → 0, ∞ → 65504 (GLSL'de min/max NaN davranışı tanımsız: isnan ile).
+vec3 Finite(vec3 c) { c = mix(c, vec3(0.0), isnan(c)); return clamp(c, 0.0, 65504.0); }
+vec3 Sample0(vec2 uv) { return Finite(textureLod(u_Tex0, uv, 0.0).rgb); }
+vec3 Sample1(vec2 uv) { return Finite(textureLod(u_Tex1, uv, 0.0).rgb); }
 float Luma(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); } // Rec.709
 )glsl";
 
@@ -561,7 +567,7 @@ void main()
         float lw = exp2(logL + u_Data[4].y);
         key = log2(max(1.03 - 2.0 / (2.0 + log(lw + 1.0) / log(10.0)), 0.02));
     }
-    float target = mode == 3 ? u_Data[4].z : clamp(key - logL, u_Data[2].y, u_Data[2].z);
+    float target = mode >= 3 ? u_Data[4].z : clamp(key - logL, u_Data[2].y, u_Data[2].z);
     float logE = target;
     if (prev.b > 0.5 && u_Data[3].w < 0.5 && mode != 3)
     {
@@ -1118,6 +1124,16 @@ void main()
                             * 100.0f / std::max(settings.cameraIso, 1.0f));
                         manualLogE = Log2EFromEV100(ev100, s);
                         mode = 3.0f;
+                    }
+                    else if (settings.incidentIlluminance >= 0.0f)
+                    {
+                        // Gelen ışık ölçümü (ISO 2720): EV100 = log2(E S / C), S = 100, C = 250 (düz alıcı). Karanlıkta
+                        // (E = 0, tutulma) kameranın en düşük EV100'ü.
+                        const float E = settings.incidentIlluminance;
+                        float ev100 = E > 0.0f ? std::log2(E * 100.0f / 250.0f) : settings.cameraMinEV100;
+                        ev100 = std::clamp(ev100, settings.cameraMinEV100, settings.cameraMaxEV100);
+                        manualLogE = Log2EFromEV100(ev100, s);
+                        mode = 4.0f;   // hedef verilir, uyum süresiyle yaklaşılır
                     }
                 }
                 else

@@ -52,6 +52,7 @@
 #include "../Runtime/UI/CombatHud.h"
 #include "../Runtime/UI/OrbitOverlay.h"
 #include "../Runtime/UI/KeyHelp.h"
+#include "../Runtime/Rendering/IncidentMeter.h"
 #include "../Runtime/UI/GameHud.h"
 #include "../Runtime/UI/CelestialHud.h"
 #include "../Runtime/UI/SeparationCallouts.h"
@@ -740,6 +741,7 @@ int main(int argc, char** argv)
 						// Yörünge çizgileri ekran göstergesinde (UI/OrbitOverlay): uzak düzlem kesmez.
 						Nebula::OrbitSelection::TargetQuery oq;
 						oq.selected = Nebula::OrbitSelection::Selected(sceneRuntime.pilot.target, camera.followId);
+						oq.explicitTarget = sceneRuntime.pilot.target;
 						oq.own = sceneRuntime.pilot.vehicle;
 						if (!skyMap.open)
 							DrawOrbitOverlay(list, origin, size, editorScene, hudFrame, oq, sceneRuntime.physics.GetDiagnostics().time, dpiScale);
@@ -2487,6 +2489,7 @@ int main(int argc, char** argv)
 						: selection.entity;
 					viewParams.orbitLinesOnHud = playSnapshot.has_value() && Nebula::GameplaySystem::HasGameplay(editorScene);   // Oynat'ta göstergede (drawGameHud), düzenlemede sahnede
 					postSettings.autoExposure = meshScene && editorScene.environment.autoExposure;
+					if (meshScene) postSettings.incidentIlluminance = float(IncidentIlluminance(editorScene, camera.EyeWorld()));   // uzayda gelen ışık ölçümü
 					postSettings.exposureKey = editorScene.environment.exposureKey; postSettings.exposureCenterWeighted = editorScene.environment.exposureCenterWeighted; postSettings.exposureCenterSigma = editorScene.environment.exposureCenterSigma; postSettings.exposureLowPercent = editorScene.environment.exposureLowPercent; postSettings.exposureHighPercent = editorScene.environment.exposureHighPercent;
 					postSettings.deltaTime = dt;
 					sceneView.Pbr().SetExposure(post.Exposure(postSettings));

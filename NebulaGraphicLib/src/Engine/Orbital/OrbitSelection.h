@@ -94,12 +94,20 @@ namespace Nebula
         struct TargetQuery
         {
             EntityId selected = InvalidEntity, own = InvalidEntity;
+            // Oyuncunun açıkça seçtiği hedef (pilot hedefi, Tab). Vurgu ve hız oku yalnız bunda; kameranın izlediği nesne
+            // (selected'a düşen) vurgulanmaz.
+            EntityId explicitTarget = InvalidEntity;
             bool mapView = false;
             OrbitDisplay display = OrbitDisplay::Selected;
             double range = 0.0;          // 0: sınırsız ("tümü" kipinde)
             Math::DVec3 rangeFrom;       // uzaklığın ölçüldüğü nokta (oyuncunun aracı ya da kamera)
         };
         std::vector<const Entity*> Targets(const Scene& scene, const TargetQuery& q);
+        // Etki küresi yarıçapı (m), Laplace: r_SOI = a (μ_cisim / μ_ana)^(2/5) (Bate, Mueller & White, "Fundamentals of
+        // Astrodynamics" §7.4; Curtis, "Orbital Mechanics for Engineering Students" §8.2). Gök cismi değilse ya da
+        // yörünge bağlı değilse 0. Kamera bir cismin etki küresindeyken o cismin kendi yörüngesi çizilmez (KSP): yerel
+        // ölçekte düz bir çizgidir ve sahneyi ikiye böler.
+        double SphereOfInfluence(const Scene& scene, const Entity& target, const Orbit& orbit);
         // Çizgi rengi: hedefin OrbitLineComponent'i; yoksa türe göre (gök cismi yeşil, yapay mavi, araç turuncu).
         void LineColor(const Entity& target, TargetKind kind, float out[4]);
 

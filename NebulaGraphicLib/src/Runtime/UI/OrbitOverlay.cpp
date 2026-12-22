@@ -124,6 +124,16 @@ namespace NebulaApp
             if (!target->active) continue;
             OS::Orbit orbit;
             if (!OS::Compute(scene, *target, jd, orbit)) continue;
+            // Vurgu (KSP, SpaceEngine): oyuncunun seçtiği hedef (Tab) kalın ve parlak; diğerleri ince ve soluk.
+            const bool highlighted = target->id == query.explicitTarget && target->id != query.own;
+            // Kamera cismin etki küresindeyse cismin kendi yörüngesi çizilmez (seçili değilse; OS::SphereOfInfluence).
+            if (!highlighted)
+            {
+                const double soi = OS::SphereOfInfluence(scene, *target, orbit);
+                const double dx = eye[0] - target->transform.position.x, dy = eye[1] - target->transform.position.y,
+                    dz = eye[2] - target->transform.position.z;
+                if (soi > 0.0 && dx * dx + dy * dy + dz * dz < soi * soi) continue;
+            }
             const double P[3] = { orbit.primaryPosition.x, orbit.primaryPosition.y, orbit.primaryPosition.z };
             const double cameraRel[3] = { eye[0] - P[0], eye[1] - P[1], eye[2] - P[2] };
             const int segments = target->orbitLine ? std::max(target->orbitLine->segments, 8) : 256;
@@ -131,8 +141,6 @@ namespace NebulaApp
             if (!Nebula::OrbitPath::AdaptiveConic(orbit.gm, orbit.r, orbit.v, segments, orbit.maxRadius, cameraRel, 4e-4, conic)) continue;
             float color[4];
             OS::LineColor(*target, orbit.kind, color);
-            // Vurgu (KSP, SpaceEngine): seçili hedef kalın ve parlak; "tümü" kipindeki diğerleri ince ve soluk.
-            const bool highlighted = target->id == query.selected && target->id != query.own;
             const bool own = target->id == query.own;
             const float alpha = highlighted || own ? std::max(color[3], 0.9f) : 0.45f;
             const float thickness = (highlighted ? 2.2f : own ? 1.6f : 1.1f) * dpi;
