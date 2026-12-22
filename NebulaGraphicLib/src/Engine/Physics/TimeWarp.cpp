@@ -1,6 +1,7 @@
 #include "TimeWarp.h"
 
 #include "../Orbital/Kepler.h"
+#include "../Orbital/NBodyPropagator.h"
 #include "CelestialFrame.h"
 #include "Ephemeris.h"
 #include "PhysicsWorld.h"
@@ -119,15 +120,25 @@ namespace Nebula
 
     bool TimeWarp::AdvanceRails(Scene& scene, PhysicsWorld& physics, double seconds)
     {
-        // Yamalı konikler (yaklaşık yöntem; Curtis §8.5): her cisim, bulunduğu etki alanının sahibine göre Kepler
-        // yörüngesinde ilerler; alt adım sonunda etkin cisim yeniden seçilir (sınır geçişi alt adım içinde kalır,
-        // geçiş konumu hatası ≲ alt adımdaki yol). Etkin cisim merkezse ve tek alt adımsa sonuç eskisiyle aynıdır.
+        // Tek çekici (yalnız merkez, J2 kapalı): iki cisim problemi, Kepler çözümü kesindir. Birden çok çekici ya da J2:
+        // hareket denklemi uyarlamalı adımlı Dormand–Prince 5(4) ile tümlenir (Orbital/NBodyPropagator); kuvvet modeli
+        // PhysicsWorld ile aynıdır (sahnedeki kütleler, gelgit, J2), yalnız araçların birbirini çekmesi yoktur.
         const SceneEnvironment& env = scene.environment;
         const Entity* center = FindCenter(scene);
         if (!center) return false;
         const double jd0 = CelestialFrame::JulianDate(env, physics.GetDiagnostics().time);
         const Geometry::DVec3 c = center->transform.position;
-        constexpr int MaxSubSteps = 4000;
+        const std::vector<CelestialFrame::Attractor> list = CelestialFrame::Attractors(scene, jd0);
+        if (list.empty()) return false;
+        const bool nBody = env.celestialFrame && (list.size() > 1 || env.oblateness);
+        const auto bodyOf = [](int index) { return static_cast<Ephemeris::Body>(index); };
+        std::vector<Ephemeris::Body> others;
+        for (size_t i = 1; i < list.size(); ++i) others.push_back(bodyOf(list[i].body));
+        Orbital::NBodyPropagator propagator(nBody ? bodyOf(list[0].body) : Ephemeris::Body::Sun, others, 1e-11, 1e-4);
+        if (nBody)
+            for (const CelestialFrame::Attractor& a : list) propagator.SetGm(bodyOf(a.body), a.gm);
+        propagator.SetOblateness(env.oblateness);
+        const CelestialFrame::FrameState f0 = CelestialFrame::FrameAt(env, jd0), f1 = CelestialFrame::FrameAt(env, jd0 + seconds / 86400.0);
         for (Entity& e : scene.Entities())
         {
             if (!e.active || !e.rigidBody || &e == center) continue;
@@ -135,35 +146,23 @@ namespace Nebula
             if (rb.kinematic || Landed(physics, e)) continue;   // gök cisimleri: CelestialFrame; yüzeydekiler yerinde
             double r[3] = { e.transform.position.x - c.x, e.transform.position.y - c.y, e.transform.position.z - c.z };
             double v[3] = { rb.velocity[0], rb.velocity[1], rb.velocity[2] };
-            double t = 0.0;
-            for (int step = 0; t < seconds; ++step)
+            Orbital::CartesianState s0, s1;
+            CelestialFrame::LocalToInertial(f0, r, v, s0.r, s0.v);
+            if (nBody)
             {
-                if (step >= MaxSubSteps) return false;
-                const double jd = jd0 + t / 86400.0;
-                const std::vector<CelestialFrame::Attractor> list = CelestialFrame::Attractors(scene, jd);
-                if (list.empty()) return false;
-                const CelestialFrame::Attractor& a = list[static_cast<size_t>(CelestialFrame::DominantAttractor(list, r))];
-                const double rr[3] = { r[0] - a.r[0], r[1] - a.r[1], r[2] - a.r[2] };
-                const double vr[3] = { v[0] - a.v[0], v[1] - a.v[1], v[2] - a.v[2] };
-                const CelestialFrame::FrameState f0 = CelestialFrame::FrameAt(env, jd);
-                Kepler::State s0, s1;
-                CelestialFrame::LocalToInertial(f0, rr, vr, s0.r, s0.v);
-                // Alt adım: tek çekici cisim (merkez, başka çekici yok) → tümü; yoksa göreli yolun %2'si (etki alanı geçişi).
-                double h = seconds - t;
-                if (list.size() > 1)
-                {
-                    const double speed = std::sqrt(Dot(s0.v, s0.v)), dist = std::sqrt(Dot(s0.r, s0.r));
-                    if (speed > 0.0) h = std::min(h, std::max(1.0, 0.02 * dist / speed));
-                }
-                if (!Kepler::Propagate(a.gm, s0, h, s1)) return false;
-                const double jd1 = jd0 + (t + h) / 86400.0;
-                double ar[3], av[3];
-                if (!CelestialFrame::AttractorState(scene, a, jd1, ar, av)) return false;
-                double r1[3], v1[3];
-                CelestialFrame::InertialToLocal(CelestialFrame::FrameAt(env, jd1), s1.r, s1.v, r1, v1);
-                for (int k = 0; k < 3; ++k) { r[k] = ar[k] + r1[k]; v[k] = av[k] + v1[k]; }
-                t += h;
+                s1 = s0;
+                if (!propagator.PropagateSeconds(jd0, s1, seconds)) return false;
             }
+            else
+            {
+                Kepler::State k0, k1;
+                std::copy(s0.r, s0.r + 3, k0.r);
+                std::copy(s0.v, s0.v + 3, k0.v);
+                if (!Kepler::Propagate(list[0].gm, k0, seconds, k1)) return false;
+                std::copy(k1.r, k1.r + 3, s1.r);
+                std::copy(k1.v, k1.v + 3, s1.v);
+            }
+            CelestialFrame::InertialToLocal(f1, s1.r, s1.v, r, v);
             const Geometry::DVec3 p{ c.x + r[0], c.y + r[1], c.z + r[2] };
             e.transform.position = p;
             rb.writtenPosition = p;
@@ -191,7 +190,7 @@ namespace Nebula
                 return 0;
             }
             m_level = FirstRailsLevel - 1;
-            m_notice = "Ray kademesinden çıkıldı: " + (why.empty() ? std::string("Kepler çözümü yakınsamadı") : why);
+            m_notice = "Ray kademesinden çıkıldı: " + (why.empty() ? std::string("yörünge çözümü yakınsamadı") : why);
         }
         const double before = physics.GetDiagnostics().time;
         const int steps = physics.Update(scene, frameSeconds, Rate(), Rate() > 1.0 ? wallBudget : 0.0);

@@ -216,6 +216,11 @@ namespace Nebula
         double m_frameCenterPos[3] = { 0, 0, 0 };   // dönen çerçevenin merkezi (son hesap)
         std::vector<int> m_massIndex;      // m_masses[k] → m_bodies indisi
         std::vector<double> m_massAcc;
+        // J2'li cisimler (env.oblateBodies'in son adımdaki konumlarıyla)
+        struct OblateSource { int body = -1; double x[3]{}, gm = 0.0, j2 = 0.0, radius = 0.0, pole[3]{}; };
+        std::vector<OblateSource> m_oblate;
+        // x noktasındaki toplam J2 ivmesini a'ya ekler; skip: kendisi atlanacak cismin m_bodies dizini.
+        void AddOblateness(const double x[3], int skip, double a[3]) const;
         std::vector<RestingContact> m_resting;
         std::vector<ContactEvent> m_contacts;
         PhysicsDiagnostics m_diagnostics;

@@ -1,5 +1,7 @@
 #include "NBodyPropagator.h"
 
+#include "../Physics/Oblateness.h"
+
 #include <algorithm>
 #include <cmath>
 
@@ -30,21 +32,37 @@ namespace Nebula
             double absoluteTolerance)
             : m_center(center), m_perturbers(std::move(perturbers)), m_rtol(relativeTolerance), m_atol(absoluteTolerance)
         {
+            for (int b = 0; b < static_cast<int>(Ephemeris::Body::Count); ++b) m_gm[b] = Ephemeris::Info(static_cast<Ephemeris::Body>(b)).gm;
         }
 
         void NBodyPropagator::Acceleration(double jd, const double r[3], double a[3]) const
         {
-            const double muC = Ephemeris::Info(m_center).gm;
+            const double muC = m_gm[static_cast<int>(m_center)];
+            // J2 terimi: rel cisme göre konum (J2000 ekvatoral); kutup IAU dönme modelinden.
+            const auto oblate = [&](Ephemeris::Body b, const double rel[3], double sign) {
+                const Ephemeris::BodyInfo& info = Ephemeris::Info(b);
+                if (!m_oblateness || info.j2 == 0.0) return;
+                constexpr double Deg = 3.14159265358979323846 / 180.0;
+                const double ra = info.poleRa * Deg, dec = info.poleDec * Deg;
+                const double pole[3] = { std::cos(dec) * std::cos(ra), std::cos(dec) * std::sin(ra), std::sin(dec) };
+                double j[3];
+                OblatenessAcceleration(m_gm[static_cast<int>(b)], info.j2, info.j2Radius, pole, rel, j);
+                for (int k = 0; k < 3; ++k) a[k] += sign * j[k];
+            };
             const double r2 = Dot(r, r), rl = std::sqrt(r2);
             for (int k = 0; k < 3; ++k) a[k] = -muC * r[k] / (r2 * rl);
+            oblate(m_center, r, 1.0);
             for (Ephemeris::Body b : m_perturbers)
             {
                 double s[3];
                 Ephemeris::Centric(m_center, b, jd, s);
-                const double mu = Ephemeris::Info(b).gm;
+                const double mu = m_gm[static_cast<int>(b)];
                 const double d[3] = { s[0] - r[0], s[1] - r[1], s[2] - r[2] };
                 const double dl = std::sqrt(Dot(d, d)), sl = std::sqrt(Dot(s, s));
                 for (int k = 0; k < 3; ++k) a[k] += mu * (d[k] / (dl * dl * dl) - s[k] / (sl * sl * sl));
+                const double fromBody[3] = { -d[0], -d[1], -d[2] }, centerFromBody[3] = { -s[0], -s[1], -s[2] };
+                oblate(b, fromBody, 1.0);
+                oblate(b, centerFromBody, -1.0);   // merkezin aynı cisme düşüşü (dolaylı terim)
             }
         }
 
@@ -67,7 +85,14 @@ namespace Nebula
         bool NBodyPropagator::Propagate(double jd0, CartesianState& s, double jd1,
             const std::function<bool(double, const CartesianState&)>& onStep) const
         {
-            const double span = (jd1 - jd0) * Day;
+            if (!onStep) return PropagateSeconds(jd0, s, (jd1 - jd0) * Day);
+            return PropagateSeconds(jd0, s, (jd1 - jd0) * Day, [&](double t, const CartesianState& c) { return onStep(jd0 + t / Day, c); });
+        }
+
+        bool NBodyPropagator::PropagateSeconds(double jd0, CartesianState& s, double seconds,
+            const std::function<bool(double, const CartesianState&)>& onStep) const
+        {
+            const double span = seconds;
             if (span == 0.0) return true;
             const double dir = span > 0.0 ? 1.0 : -1.0;
             double y[6] = { s.r[0], s.r[1], s.r[2], s.v[0], s.v[1], s.v[2] };
@@ -117,7 +142,7 @@ namespace Nebula
                         CartesianState c;
                         std::copy(y, y + 3, c.r);
                         std::copy(y + 3, y + 6, c.v);
-                        if (!onStep(jd0 + t / Day, c)) { s = c; return true; }
+                        if (!onStep(t, c)) { s = c; return true; }
                     }
                     h *= fac;
                 }

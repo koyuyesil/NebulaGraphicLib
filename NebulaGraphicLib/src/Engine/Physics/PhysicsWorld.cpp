@@ -1,4 +1,5 @@
 #include "PhysicsWorld.h"
+#include "Oblateness.h"
 
 #include <algorithm>
 #include <chrono>
@@ -283,6 +284,18 @@ namespace Nebula
         }
     }
 
+    void PhysicsWorld::AddOblateness(const double x[3], int skip, double a[3]) const
+    {
+        for (const OblateSource& s : m_oblate)
+        {
+            if (s.body == skip) continue;
+            const double r[3] = { x[0] - s.x[0], x[1] - s.x[1], x[2] - s.x[2] };
+            double j[3];
+            OblatenessAcceleration(s.gm, s.j2, s.radius, s.pole, r, j);
+            for (int k = 0; k < 3; ++k) a[k] += j[k];
+        }
+    }
+
     void PhysicsWorld::ComputeAccelerations(const SceneEnvironment& env, bool next)
     {
         const size_t n = m_bodies.size();
@@ -330,6 +343,32 @@ namespace Nebula
                 double* a = next ? b.a1 : b.a;
                 for (int k = 0; k < 3; ++k) a[k] += m_massAcc[3 * q + k];
             }
+            // Basıklık (J2, Oblateness.h): kütleli her dinamik cisme. Kaynak kinematik gök cismi olduğundan tepkisi yoktur
+            // (dış kuvvet; enerji ölçümü zaten kinematik kaynakta korunum aramaz).
+            m_oblate.clear();
+            if (env.oblateness && env.celestialFrame)
+            {
+                for (const SceneEnvironment::OblateBody& o : env.oblateBodies)
+                    for (int index : m_massIndex)
+                    {
+                        const Body& b = m_bodies[static_cast<size_t>(index)];
+                        if (b.entity->id != o.entity) continue;
+                        OblateSource s;
+                        s.body = index;
+                        s.gm = G * b.m;
+                        s.j2 = o.j2;
+                        s.radius = o.radius;
+                        for (int k = 0; k < 3; ++k) { s.x[k] = b.x[k]; s.pole[k] = o.pole[k]; }
+                        m_oblate.push_back(s);
+                        break;
+                    }
+                if (!m_oblate.empty())
+                    for (int index : m_massIndex)
+                    {
+                        Body& b = m_bodies[static_cast<size_t>(index)];
+                        if (b.dynamic) AddOblateness(b.x, index, next ? b.a1 : b.a);
+                    }
+            }
             // Serbest düşen referans çerçevesi: çerçevenin (referans cismin merkezinin) ivmesi a_ref her dinamik cisimden
             // çıkarılır. Dinamik cismin toplam ivmesi böylece Σ GMⱼ [(xⱼ − x)/|xⱼ − x|³ − (xⱼ − x_ref)/|xⱼ − x_ref|³]
             // olur: uzak cisimlerin (Güneş, Dünya) düzgün kısmı düşer, gelgit (üçüncü cisim) kısmı kalır. Fark iki ayrı
@@ -343,7 +382,9 @@ namespace Nebula
                 m_hasFrameRef = ref >= 0;
                 if (ref >= 0)
                 {
-                    const double aRef[3] = { m_massAcc[3 * ref + 0], m_massAcc[3 * ref + 1], m_massAcc[3 * ref + 2] };
+                    double aRef[3] = { m_massAcc[3 * ref + 0], m_massAcc[3 * ref + 1], m_massAcc[3 * ref + 2] };
+                    const int refBody = m_massIndex[static_cast<size_t>(ref)];
+                    AddOblateness(m_bodies[static_cast<size_t>(refBody)].x, refBody, aRef);   // merkezin başka basık cisme düşüşü
                     for (int k = 0; k < 3; ++k) m_frameRef[k] = aRef[k];
                     for (Body& b : m_bodies)
                     {
@@ -392,6 +433,7 @@ namespace Nebula
             double f[3];
             FieldAt(m_masses.data(), m_masses.size(), x, f);
             for (int k = 0; k < 3; ++k) a[k] += f[k];
+            if (env.oblateness) AddOblateness(x, -1, a);
             if (!env.gravityFrame.empty() && m_hasFrameRef)
                 for (int k = 0; k < 3; ++k) a[k] -= m_frameRef[k];
         }

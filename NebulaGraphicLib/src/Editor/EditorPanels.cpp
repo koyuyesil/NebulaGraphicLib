@@ -1078,6 +1078,11 @@ namespace NebulaApp
             HelpMarker("Yüzeye yakın düzgün yerçekimi alanı. Dünya: standart g_n = 9,80665 m/s² (3. CGPM, 1901).\n"
                 "Ay 1,62 ve Mars 3,71 m/s²: NASA gezegen bilgi sayfaları (Moon / Mars Fact Sheet).");
             ImGui::Checkbox("Cisimler arası kütleçekimi", &env.mutualGravity);
+            ImGui::BeginDisabled(!env.mutualGravity || !env.celestialFrame);
+            ImGui::Checkbox("Dünya'nın basıklığı (J2)", &env.oblateness);
+            ImGui::EndDisabled();
+            HelpMarker("İkinci bölgesel harmonik J2 = 1,0826359e-3 (IERS 2010). Alçak yörüngenin düğümünü kaydırır: ISS'de günde\n"
+                "yaklaşık -5 derece. Gök çerçevesi gerektirir; açıkken ISS gibi yörüngedeki cisimler de aynı alanda yayılır.");
             {
                 int backend = static_cast<int>(env.gravityBackend);
                 const char* names[] = { Nebula::ComputeBackendDisplayName(Nebula::ComputeBackend::Cpu),

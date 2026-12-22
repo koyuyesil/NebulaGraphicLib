@@ -550,6 +550,13 @@ namespace Nebula
         // (rad/s²), sahne eksenlerinde. Sıfırdan farklıysa PhysicsWorld dönen çerçeve ivmelerini uygular.
         double frameOmega[3] = { 0.0, 0.0, 0.0 };
         double frameOmegaDot[3] = { 0.0, 0.0, 0.0 };
+        // Basık cisimlerin J2 çekimi (Physics/Oblateness.h). Yalnız gök çerçevesinde ve J2'si bilinen cisimlerde etkilidir.
+        // Açıkken kinematik uydular da (ör. ISS) aynı alanda sayısal yayılır (Orbital/SatelliteEphemeris). Varsayılan
+        // kapalı: J2'siz kurulmuş sahnelerin yörüngeleri değişmesin.
+        bool oblateness = false;
+        // Çalışma anı (CelestialFrame yazar, kaydedilmez): J2'li cisimler; kutup yönü sahne eksenlerinde.
+        struct OblateBody { EntityId entity = InvalidEntity; double j2 = 0.0, radius = 0.0, pole[3] = { 0.0, 1.0, 0.0 }; };
+        std::vector<OblateBody> oblateBodies;
         // Cisimler arası çekim ivmesinin hesaplandığı yer (NBodyGravity.h). GPU: fp64 compute; cihaz desteklemiyorsa CPU.
         ComputeBackend gravityBackend = ComputeBackend::Cpu;
         double orbitPlaneNormal[3] = { 0.0, 1.0, 0.0 };    // gök haritası: yörünge (ekliptik) düzleminin normali, sahne eksenlerinde

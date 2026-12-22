@@ -32,6 +32,9 @@ Sık geçen kaynakların kısaltmaları:
 | Yeriberi/yeröte, dışmerkezlik (r_p = h²/μ(1+e)) | `Engine/Orbital/Kepler.h` | Curtis §2.6 | |
 | Yörünge öğelerinden durum (perifokal → referans, R3 R1 R3) | `Engine/Orbital/Kepler.cpp` | Curtis §4.6, denk. 4.49 | |
 | Durumdan yörünge öğeleri (a, e, i, …) | `Engine/Orbital/RelativeMotion.cpp`, `Engine/Vehicle/PilotAssist.cpp` | Curtis Alg. 4.2 | |
+| J2 (basıklık) ivmesi a = −(3/2) J2 μ R²/r⁵ [(1 − 5 (r̂·p̂)²) r + 2 (r·p̂) p̂]; Dünya J2 = 1,0826359·10⁻³, R = 6378136,6 m | `Engine/Physics/Oblateness.h`, `Engine/Physics/PhysicsWorld.cpp`, `Engine/Orbital/NBodyPropagator.cpp` | Montenbruck & Gill, *Satellite Orbits*, §3.2; değerler IERS Conventions (2010) Tablo 1.1 | J3 ve üstü yok. Ölçülen (`j2`): ISS düğüm kayması −4,952°/gün, birinci derece formül −4,948°/gün (fark %0,07) |
+| Düğümün uzun süreli kayması Ω̇ = −(3/2) n J2 (R/p)² cos i (yalnız sınama) | `Engine/Physics/Oblateness.h` | Curtis §10.6 | birinci derece |
+| Kinematik uydunun çizelgeli yörüngesi: aynı kuvvet modeliyle yayılım, 30 s aralıklı düğümlerde beşinci derece Hermite ara değer | `Engine/Orbital/SatelliteEphemeris.h/.cpp` | Hairer, Nørsett & Wanner §II.6 | |
 | Lambert problemi (evrensel değişkenler, tek tur) | `Engine/Orbital/Lambert.h/.cpp` | Curtis §5.3, Alg. 5.2, denk. 5.35 | |
 | Oskülatör konik örnekleme (yörünge çizgisi) r(ν) = p/(1+e cos ν) | `Engine/Orbital/OrbitPath.h/.cpp` | Curtis §2.6 denk. 2.45, §4.4 | |
 | LVLH çerçevesi (R-bar, V-bar, H-bar) | `Engine/Orbital/RelativeMotion.h/.cpp` | Curtis §7.2 | |
@@ -54,8 +57,8 @@ Sık geçen kaynakların kısaltmaları:
 | Gövde sabit çerçeve, yerel ufuk sistemi | `Engine/Math/CelestialMath.h` | Meeus §13; IAU WGCCRE | |
 | Dönen çerçevede eylemsizlik ivmeleri a_rel = a − ω̇×r − 2ω×v − ω×(ω×r) | `Engine/Physics/PhysicsWorld.cpp`, `Engine/Physics/CelestialFrame.h` | Goldstein §4.10 | |
 | Serbest düşen çerçevede gelgit (üçüncü cisim) ivmesi | `Engine/Scene/Scene.h`, `Engine/Physics/PhysicsWorld.cpp` | Curtis §10.10; Montenbruck & Gill, *Satellite Orbits* §3.2 | |
-| Etki alanı (SOI) ve yamalı konikler | `Engine/Physics/CelestialFrame.h`, `Engine/Physics/TimeWarp.cpp` | Curtis §8.5; BMW §7.4 | yaklaşık (yamalı konik) |
-| Zaman hızlandırma: Kepler rayı | `Engine/Physics/TimeWarp.h/.cpp` | Curtis §3.7 | yaklaşık (ray süresince itki/temas yok) |
+| Etki alanı (SOI, Laplace yarıçapı): baskın çekici seçimi | `Engine/Physics/CelestialFrame.h` | Curtis §8.5; BMW §7.4 | gösterim ve planlama için |
+| Zaman hızlandırma, ray kademesi: tek çekicide kesin Kepler; birden çok çekici ya da J2'de uyarlamalı adımlı N-cisim (Dormand–Prince 5(4)) | `Engine/Physics/TimeWarp.h/.cpp`, `Engine/Orbital/NBodyPropagator.cpp` | Curtis §3.7; Hairer, Nørsett & Wanner §II.4–II.5 | araçların birbirini çekmesi yok. Ölçülen (`j2`): 420 km yörüngede 24 saat sonra 1× fizikten (h = 0,1 s) fark 1000×'te 2,7 m, 100 000×'te 2,1 m |
 | Dönen çerçevede iz kayması Δλ = −ωT | `Engine/Scene/Scene.cpp` | Goldstein §4.10 (döner çerçeve kinematiği) | |
 | Newton kütleçekim sabiti G | `Engine/Scene/Scene.h` | CODATA 2018 (Tiesinga ve ark. 2021) | |
 | Standart yerçekimi g_n | `Engine/Scene/Scene.h` | 3. CGPM, 1901 | |

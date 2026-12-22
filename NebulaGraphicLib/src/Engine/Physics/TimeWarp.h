@@ -5,13 +5,12 @@
 //  - Fiziksel kademeler (1×–100×): adım boyu h değişmez, kare başına daha çok adım atılır. Sonuç 1×'teki ile aynıdır
 //    (belirlenimci; kare başına örneklenen girdi dışında). Kare başına gerçek süre bütçesi aşılırsa oynatma yavaşlar,
 //    yörünge değişmez; gerçekleşen hız ayrıca gösterilir.
-//  - Ray kademeleri (1000×–100 000×): itkisiz araçlar bulundukları etki alanının sahibi (gravityFrame cismi ya da
-//    sahnedeki kütleli gök cismi; Laplace yarıçapı r = a (m/M)^(2/5)) etrafında iki cisim (Kepler) yörüngesiyle
-//    analitik ilerletilir; etki alanı geçişinde yamalı konikle (Curtis §8.5) diğer cisme geçilir (yaklaşık yöntem:
-//    sınırda çekim süreksiz değişir; geçiş alt adımla, göreli yolun %2'si ile çözülür) (Curtis §3.7, evrensel değişkenler; Orbital/Kepler.h). Yaklaşık yöntem: ray süresince üçüncü
-//    cisimlerin gelgit ivmesi (Ay yörüngesinde Dünya ~2·10⁻⁵ m/s²) ve cisimlerin birbirini çekmesi ihmal edilir; yol
-//    haritasında onaylı (Aşama 4). Gök çerçevesi dönüyorsa durum, IAU dönme modelinin tam dönüşümüyle eylemsiz eksenlere
-//    çevrilir: v_eylemsiz = v + ω × r, ilerletilir, yeni anın eksenlerine geri çevrilir.
+//  - Ray kademeleri (1000×–100 000×): itkisiz araçlar sabit adımlı fizik yerine doğrudan yörünge çözümüyle ilerler.
+//    Tek çekici varsa kesin Kepler çözümü (Curtis §3.7); birden çok çekici ya da J2 varsa N-cisim denklemi uyarlamalı
+//    adımlı Dormand–Prince 5(4) ile tümlenir (Orbital/NBodyPropagator). Kuvvet modeli fizikle aynıdır (gelgit ve J2
+//    dahil); yalnız araçların birbirini çekmesi yoktur. 1× benzetimle farkı `j2` testinde ölçülür. Gök çerçevesi dönüyorsa
+//    durum, IAU dönme modelinin tam dönüşümüyle eylemsiz eksenlere çevrilir: v_eylemsiz = v + ω × r, ilerletilir, yeni
+//    anın eksenlerine geri çevrilir.
 //  - Yüzeyde duran (kalıcı temastaki, hızı ~0) araçlar dönen çerçevede yerinde kalır (cisimle birlikte döner).
 //  - Ray kademesinden çıkış (ve girişin reddi): itki, düzgün yerçekimi alanı, hava direnci, uçuşta olup yüzeye yakın
 //    geçen yörünge (etkin cisme göre yeriberi < arazinin üst sınırı + minAltitude; uzaklaşan kaçış yolu hariç),
@@ -44,7 +43,7 @@ namespace Nebula
         void Decrease();
         void Reset();
 
-        // Bir kare: fiziksel kademede PhysicsWorld::Update, ray kademesinde Kepler ilerletmesi. Atılan fizik adımı sayısı.
+        // Bir kare: fiziksel kademede PhysicsWorld::Update, ray kademesinde yörünge çözümü. Atılan fizik adımı sayısı.
         int Advance(Scene& scene, PhysicsWorld& physics, double frameSeconds);
 
         // Ray kademesine izin var mı? Değilse reason doldurulur.

@@ -561,9 +561,11 @@ Engine/Physics
                           cisimleri: model, gök bileşeni, kinematik kütle, işaret), AddCenterBody (yükseklik haritalı küre
                           çarpıştırıcısı + "planet:<ad>" öbekli LOD yüzeyi; dönmeyen çerçevede yönelim tarihten),
                           ModelToBodyFrame. Arazi ve PlanetRenderer cismin dönüşünü kullanır (CraterTerrain::SetOrientation)
+  Oblateness              J2 çekimi (env.oblateness, varsayılan kapalı); CelestialFrame kutup yönünü yazar, PhysicsWorld ve
+                          NBodyPropagator aynı işlevi kullanır; açıkken yapay uydular Orbital/SatelliteEphemeris'ten
   TimeWarp                fiziksel kademe 1–100× (aynı h, kare başına çok adım, gerçek süre bütçesi) | ray kademesi
-                          1000–100 000× (yamalı konikler: alt adımda baskın çekici etrafında Kepler, Curtis §8.5; dönen
-                          çerçevede IAU dönüşümüyle; yaklaşık yöntem: ray süresince gelgit ihmal). Çıkış: itki, düzgün alan,
+                          1000–100 000× (tek çekicide kesin Kepler; birden çok çekici ya da J2'de uyarlamalı N-cisim, aynı
+                          kuvvet modeli; araçların birbirini çekmesi yok). Çıkış: itki, düzgün alan,
                           direnç, baskın cismin yüzeyine yakın yeriberi.
                           SceneRuntime sahiplenir; ',' '.' tuşları (klavye düzenindeki karakter), HUD: DrawTimeWarpHud
 Engine/Vehicle

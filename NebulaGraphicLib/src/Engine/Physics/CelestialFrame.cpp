@@ -2,6 +2,7 @@
 
 #include "../Math/CelestialMath.h"
 #include "../Orbital/Kepler.h"
+#include "../Orbital/SatelliteEphemeris.h"
 #include "Ephemeris.h"
 
 #include <algorithm>
@@ -213,8 +214,13 @@ namespace Nebula
                 el.a = cb.semiMajorAxis; el.e = cb.eccentricity; el.inclinationDeg = cb.inclinationDeg;
                 el.raanDeg = cb.raanDeg; el.argPeriapsisDeg = cb.argPeriapsisDeg; el.meanAnomalyDeg = cb.meanAnomalyDeg;
                 if (el.a <= 0.0) return false;
-                Kepler::State s = Kepler::FromElements(mu, el);
-                Kepler::Propagate(mu, s, (jd - env.epochJd) * 86400.0, s);
+                Kepler::State s;
+                if (env.oblateness) s = Orbital::SatelliteEphemeris::State(parent, el, env.epochJd, jd);   // J2 + Ay + Güneş
+                else
+                {
+                    s = Kepler::FromElements(mu, el);
+                    Kepler::Propagate(mu, s, (jd - env.epochJd) * 86400.0, s);
+                }
                 double p[3] = { 0.0, 0.0, 0.0 };
                 if (parent != center) Ephemeris::Centric(center, parent, jd, p);
                 for (int k = 0; k < 3; ++k) eq[k] = p[k] + s.r[k];
@@ -424,6 +430,25 @@ namespace Nebula
                 }
             }
             FrameRotation(env, jd, env.frameOmega, env.frameOmegaDot);
+
+            // J2'li cisimler: merkez (env.frameBody) ve kütleli gök cisimleri; kutup sahne eksenlerinde.
+            env.oblateBodies.clear();
+            if (env.oblateness)
+                for (const Entity& e : scene.Entities())
+                {
+                    const int body = &e == center ? env.frameBody : e.celestial ? e.celestial->body : -1;
+                    if (!e.active || !e.rigidBody || e.rigidBody->mass <= 0.0 || body < 0 || body >= static_cast<int>(Ephemeris::Body::Count)) continue;
+                    const Ephemeris::BodyInfo& info = Ephemeris::Info(static_cast<Ephemeris::Body>(body));
+                    if (info.j2 == 0.0) continue;
+                    SceneEnvironment::OblateBody o;
+                    o.entity = e.id;
+                    o.j2 = info.j2;
+                    o.radius = info.j2Radius;
+                    double bx[3], by[3], bz[3];
+                    BodyAxes(info.poleRa, info.poleDec, 0.0, bx, by, bz);
+                    local(by, o.pole);
+                    env.oblateBodies.push_back(o);
+                }
 
             for (Entity& e : scene.Entities())
             {
