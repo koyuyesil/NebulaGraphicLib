@@ -1,0 +1,12 @@
+# Derleme çıktıları
+bin/
+obj/
+.vs/
+Scripts/.build/
+.build/
+*.user
+
+# Makineye özel
+Nebula.local.props
+imgui_viewer.ini
+recent_scenes.txt

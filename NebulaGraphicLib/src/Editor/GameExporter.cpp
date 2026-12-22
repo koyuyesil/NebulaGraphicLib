@@ -97,9 +97,13 @@ namespace NebulaApp
         Nebula::Scene scene;
         if (!Nebula::SceneSerializer::Load(scene, scenePath, error)) return out;
         std::set<std::string> seen;
-        auto add = [&](const std::string& path) { if (!path.empty() && seen.insert(path).second) out.push_back(path); };
+        // "builtin:" ile başlayanlar motorun ürettiği dokulardır (ör. builtin:noise), dosyaları yoktur.
+        auto add = [&](const std::string& path) {
+            if (!path.empty() && path.rfind("builtin:", 0) != 0 && seen.insert(path).second) out.push_back(path);
+        };
         if (scene.environment.stars) add(scene.environment.starCatalog);
         if (scene.environment.stars && !scene.environment.starBackground.empty()) add(scene.environment.starBackground);
+        add(scene.environment.encounter);   // karşılaşma dalgaları (Missions/<ad>/dalgalar.json)
         for (const Nebula::Entity& e : scene.Entities())
         {
             if (e.collider) add(e.collider->reliefMap);   // gök cismi topoğrafyası (16 bit yükseklik haritası)
@@ -179,6 +183,16 @@ namespace NebulaApp
             if (error) *error = "NebulaPlayer.exe bulunamadı. Çözümde NebulaPlayer projesini derleyin.";
             return false;
         }
+        return Launch(exe, args, error);
+    }
+
+    bool GameExporter::LaunchEditor(const std::vector<std::string>& args, std::string* error)
+    {
+        return Launch(Paths::ExecutableDirectory() / "NebulaEditor.exe", args, error);
+    }
+
+    bool GameExporter::Launch(const fs::path& exe, const std::vector<std::string>& args, std::string* error)
+    {
 #if defined(_WIN32)
         // CommandLineToArgvW kuralına göre tırnaklama (ters eğik çizgiler tırnaktan önce ikilenir).
         auto quote = [](const std::wstring& a) {
@@ -202,7 +216,7 @@ namespace NebulaApp
         PROCESS_INFORMATION pi{};
         if (!CreateProcessW(nullptr, cmd.data(), nullptr, nullptr, FALSE, 0, nullptr, exe.parent_path().c_str(), &si, &pi))
         {
-            if (error) *error = "Oyuncu programı başlatılamadı (hata " + std::to_string(GetLastError()) + ").";
+            if (error) *error = "Program başlatılamadı: " + U8(exe.filename()) + " (hata " + std::to_string(GetLastError()) + ").";
             return false;
         }
         CloseHandle(pi.hThread);
@@ -228,6 +242,8 @@ namespace NebulaApp
 
         // ---- Doğrulama ----
         if (project.levels.empty()) return fail("Projede bölüm yok. Proje Ayarları'ndan en az bir sahne ekleyin.");
+        if (std::none_of(project.levels.begin(), project.levels.end(), [](const GameLevel& l) { return l.Playable(); }))
+            return fail("Projede oynanabilir bölüm yok: hiçbir bölümün sahnesi tanımlı değil.");
         if (options.outputDir.empty()) return fail("Hedef klasör seçilmedi.");
         bool debugPlayer = false;
         const fs::path player = FindPlayerExecutable(&debugPlayer);
@@ -266,7 +282,11 @@ namespace NebulaApp
         exported.exportZip = false;
         std::set<std::string> copiedAssets;
         std::vector<std::string> scenes;
-        for (const GameLevel& l : project.levels) scenes.push_back(l.scene);
+        // Sahnesi olmayan bölüm ("hazırlanıyor") kopyalanmaz; game.json'da kalır, menüde "hazırlanıyor" görünür.
+        for (const GameLevel& l : project.levels)
+            if (l.Playable()) scenes.push_back(l.scene);
+        const size_t pendingLevels = project.levels.size() - scenes.size();
+        if (pendingLevels > 0) report.log.push_back("Hazırlanan (sahnesiz) bölüm: " + std::to_string(pendingLevels) + ", atlandı");
         if (!project.menu.backgroundScene.empty()) scenes.push_back(project.menu.backgroundScene);
         std::set<std::string> doneScenes;
         for (const std::string& sceneRel : scenes)
@@ -313,6 +333,19 @@ namespace NebulaApp
             if (!WriteText(dst, sceneText)) return fail("Sahne yazılamadı: " + U8(dst));
             ++report.fileCount;
             report.log.push_back("Sahne: " + sceneRel + " (" + std::to_string(deps.size()) + " bağımlılık)");
+        }
+
+        // ---- Görev paketleri (zaman çizelgesi, tarih, amaç) ----
+        std::set<std::string> missions;
+        for (const GameLevel& l : project.levels)
+            if (!l.mission.empty()) missions.insert(l.mission);
+        for (const std::string& mission : missions)
+        {
+            const fs::path src = projectRoot / fs::u8path(mission);
+            const std::string rel = RelativeInside(src, projectRoot);
+            if (rel.empty()) report.warnings.push_back("Görev paketi proje klasörünün dışında, atlandı: " + mission);
+            else if (!fs::is_regular_file(src, ec)) report.warnings.push_back("Görev paketi yok, atlandı: " + mission);
+            else if (copyFile(src, contentDir / fs::u8path(rel))) report.log.push_back("Görev paketi: " + rel);
         }
 
         // ---- Betikler ----

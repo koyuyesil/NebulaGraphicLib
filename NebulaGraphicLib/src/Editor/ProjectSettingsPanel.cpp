@@ -77,6 +77,12 @@ namespace NebulaApp
             m_project = GameProject{};
             m_project.menu.subtitle = "Nebula motoru ile yapılmış bir simülasyon oyunu";
         }
+        // Hedef klasör makineye özeldir: kullanıcı verisinden gelir. Eski game.json'daki değer yalnız kayıt yoksa kullanılır.
+        if (const ProjectExportTarget* target = m_userData.ExportTarget(Paths::ContentRoot()))
+        {
+            m_project.exportDir = target->outputDir;
+            m_project.exportZip = target->zip;
+        }
         m_dirty = false;
     }
 
@@ -85,6 +91,11 @@ namespace NebulaApp
         if (!HasProject()) return false;
         std::string error;
         if (!m_project.Save(m_file, &error)) { m_message = "Kaydedilemedi: " + error; return false; }
+        if (!m_project.exportDir.empty() || m_project.exportZip)
+        {
+            m_userData.SetExportTarget(Paths::ContentRoot(), m_project.exportDir, m_project.exportZip);
+            m_userData.Save();
+        }
         m_dirty = false;
         m_message = "Kaydedildi: " + m_file;
         return true;
@@ -143,6 +154,12 @@ namespace NebulaApp
         ImGui::BeginDisabled(m_exporter.Busy());
         if (ImGui::Button(WithIcon(Icon::Build, m_exporter.Busy() ? "Dışa aktarılıyor..." : "Oyunu dışa aktar").c_str())) StartExport(context.window);
         ImGui::EndDisabled();
+        ImGui::SameLine();
+        if (ImGui::Button(WithIcon(Icon::Code, "Visual Studio'da aç").c_str()) && context.openInVisualStudio) context.openInVisualStudio();
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("Projede .sln yoksa Visual Studio dosyalarını ekler, sonra çözümü açar.");
+        ImGui::SameLine();
+        if (ImGui::Button(WithIcon(Icon::Folder, "VS projesi olarak ver...").c_str()) && context.exportVisualStudio) context.exportVisualStudio();
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("Projeyi gömülü SDK ile başka bir klasöre kopyalar; alan kişiye yalnız Visual Studio gerekir.");
         ImGui::TextDisabled("%s", m_file.c_str());
         ImGui::Separator();
 

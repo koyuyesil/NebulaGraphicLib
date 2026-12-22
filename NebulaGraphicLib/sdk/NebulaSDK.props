@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  NebulaSDK bağlantı ayarları. Oyunun Game.vcxproj ve araç projeleri bunu Nebula.props üzerinden içe aktarır.
+    NebulaUseSource=true ve NebulaSourceDir: hazır .lib yerine motor projeleri derlenir (Nebula.local.props içinde ayarlanır).
+    NebulaLink=false: motora bağlanmayan proje (betik DLL'i).
+  NebulaSdkVersion ve NebulaSdkToolset değerlerini tools/build_sdk.py yazar (kaynak ağacında NebulaVersion.h okunur).
+-->
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <PropertyGroup>
+    <NebulaSdkVersion></NebulaSdkVersion>
+    <NebulaSdkToolset></NebulaSdkToolset>
+    <!-- Paket: include\ bu dosyanın yanında; kaynak ağacı: ..\include. -->
+    <NebulaIncludeDir>$(MSBuildThisFileDirectory)include\</NebulaIncludeDir>
+    <NebulaEngineHeaderDir>$(MSBuildThisFileDirectory)include\Nebula\</NebulaEngineHeaderDir>
+  </PropertyGroup>
+  <PropertyGroup Condition="!Exists('$(MSBuildThisFileDirectory)include\NebulaPlayer.h')">
+    <NebulaIncludeDir>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..\include'))\</NebulaIncludeDir>
+    <NebulaEngineHeaderDir>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..\src'))\</NebulaEngineHeaderDir>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(NebulaSdkVersion)'==''">
+    <NebulaSdkVersion>$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(NebulaIncludeDir)NebulaVersion.h')), '(?&lt;=NEBULA_ENGINE_VERSION .)[0-9.]+').Value)</NebulaSdkVersion>
+  </PropertyGroup>
+  <PropertyGroup>
+    <NebulaLibConfiguration>Release</NebulaLibConfiguration>
+    <NebulaLibConfiguration Condition="'$(UseDebugLibraries)'=='true'">Debug</NebulaLibConfiguration>
+    <NebulaLibDir>$(MSBuildThisFileDirectory)lib\x64\$(NebulaLibConfiguration)\</NebulaLibDir>
+  </PropertyGroup>
+
+  <ItemDefinitionGroup Condition="'$(NebulaLink)'!='false'">
+    <ClCompile>
+      <AdditionalIncludeDirectories>$(NebulaIncludeDir);$(NebulaEngineHeaderDir);$(NebulaIncludeDir)third_party\imgui;$(NebulaIncludeDir)third_party\cgltf;$(NebulaIncludeDir)third_party\stb;$(NebulaIncludeDir)third_party\glad;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalOptions>/utf-8 %(AdditionalOptions)</AdditionalOptions>
+      <LanguageStandard>stdcpp17</LanguageStandard>
+      <ConformanceMode>true</ConformanceMode>
+      <PreprocessorDefinitions>_WINDOWS;NEBULA_ENABLE_D3D11;NEBULA_ENABLE_OPENGL;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(NebulaLink)'!='false' and '$(NebulaUseSource)'!='true'">
+    <Link>
+      <AdditionalLibraryDirectories>$(NebulaLibDir);%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
+      <AdditionalDependencies>NebulaPlayerLib.lib;NebulaEngine.lib;%(AdditionalDependencies)</AdditionalDependencies>
+    </Link>
+  </ItemDefinitionGroup>
+  <ItemGroup Condition="'$(NebulaLink)'!='false' and '$(NebulaUseSource)'=='true'">
+    <ProjectReference Include="$(NebulaSourceDir)NebulaPlayerLib.vcxproj"><Project>{b7d0c1f4-2e6a-4f38-9a5b-6c1e8d2f7a03}</Project></ProjectReference>
+    <ProjectReference Include="$(NebulaSourceDir)NebulaEngine.vcxproj"><Project>{6b1e3a52-3c1d-4b8f-9e1a-2f4c7d8e9a01}</Project></ProjectReference>
+  </ItemGroup>
+
+  <!-- Sürüm uyumu: kural NebulaVersion.h içinde yazılı. -->
+  <Target Name="NebulaCheckSdk" BeforeTargets="PrepareForBuild">
+    <PropertyGroup Condition="'$(NebulaEngineVersion)'!=''">
+      <_NebulaP>$([System.Version]::Parse('$(NebulaEngineVersion)'))</_NebulaP>
+      <_NebulaPMajor>$([System.Version]::Parse('$(NebulaEngineVersion)').Major)</_NebulaPMajor>
+      <_NebulaPMinor>$([System.Version]::Parse('$(NebulaEngineVersion)').Minor)</_NebulaPMinor>
+      <_NebulaSMajor>$([System.Version]::Parse('$(NebulaSdkVersion)').Major)</_NebulaSMajor>
+      <_NebulaSMinor>$([System.Version]::Parse('$(NebulaSdkVersion)').Minor)</_NebulaSMinor>
+      <_NebulaCompatible>false</_NebulaCompatible>
+      <_NebulaCompatible Condition="'$(_NebulaPMajor)'=='0' and '$(_NebulaSMajor)'=='0' and '$(_NebulaPMinor)'=='$(_NebulaSMinor)'">true</_NebulaCompatible>
+      <_NebulaCompatible Condition="'$(_NebulaPMajor)'!='0' and '$(_NebulaPMajor)'=='$(_NebulaSMajor)' and $(_NebulaPMinor) &lt;= $(_NebulaSMinor)">true</_NebulaCompatible>
+    </PropertyGroup>
+    <Error Condition="'$(NebulaEngineVersion)'==''" Code="NEBULA002" Text="game.json içinde engineVersion yok. Projeyi düzenleyicide açıp kaydedin." />
+    <Error Condition="'$(NebulaEngineVersion)'!='' and '$(_NebulaCompatible)'!='true'" Code="NEBULA003" Text="Proje Nebula $(NebulaEngineVersion) ile yazılmış, SDK sürümü $(NebulaSdkVersion): uyumsuz ($(MSBuildThisFileDirectory))." />
+    <Error Condition="'$(Platform)'!='x64'" Code="NEBULA004" Text="NebulaSDK yalnız x64 destekler." />
+    <Error Condition="'$(NebulaLink)'!='false' and '$(NebulaUseSource)'!='true' and !Exists('$(NebulaLibDir)NebulaPlayerLib.lib')" Code="NEBULA005" Text="SDK kütüphanesi yok: $(NebulaLibDir)NebulaPlayerLib.lib" />
+    <Error Condition="'$(NebulaLink)'!='false' and '$(NebulaUseSource)'!='true' and '$(NebulaSdkToolset)'!='' and '$(PlatformToolsetVersion)'!='' and '$(PlatformToolsetVersion)' &lt; '$(NebulaSdkToolset)'" Code="NEBULA006" Text="SDK v$(NebulaSdkToolset) derleyicisiyle üretildi; bu proje daha eski v$(PlatformToolsetVersion) kullanıyor. Visual Studio'yu güncelleyin." />
+  </Target>
+</Project>

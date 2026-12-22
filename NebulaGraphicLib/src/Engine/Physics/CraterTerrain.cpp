@@ -1,6 +1,7 @@
 #include "CraterTerrain.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 
 namespace Nebula
@@ -65,6 +66,23 @@ namespace Nebula
             shape.craters = &craters;
             shape.radius = radius;
             if (craters.empty() || radius <= 0.0) return shape;
+            // Şekil her fizik adımında yeniden kurulur (kare içinde düzenlenebilir), sınırlar ise yalnız kraterlere bağlıdır.
+            // O(n²) hesap içerik değişmedikçe yinelenmez: önbellek kaydı kraterlerin tamamıyla karşılaştırılır (işaretçiye
+            // güvenilmez), sonuç bit düzeyinde aynıdır. İş parçacığı başına ayrı olduğundan kilit gerekmez.
+            struct Bounds { std::vector<CraterFeature> craters; double radius = 0.0, maxHeight = 0.0, minHeight = 0.0, maxReach = 0.0; };
+            thread_local std::array<Bounds, 4> cache;
+            thread_local size_t nextSlot = 0;
+            const auto same = [](const CraterFeature& x, const CraterFeature& y) {
+                return x.radius == y.radius && x.direction[0] == y.direction[0] && x.direction[1] == y.direction[1] && x.direction[2] == y.direction[2];
+            };
+            for (const Bounds& b : cache)
+                if (b.radius == radius && b.craters.size() == craters.size() && std::equal(craters.begin(), craters.end(), b.craters.begin(), same))
+                {
+                    shape.maxHeight = b.maxHeight;
+                    shape.minHeight = b.minHeight;
+                    shape.maxReach = b.maxReach;
+                    return shape;
+                }
             // Bir noktadaki yükseklik, etki bölgesi o noktayı içeren kraterlerin toplamıdır; bu kraterlerin hepsi, etki
             // bölgesi noktayı içeren herhangi birinin bölgesiyle kesişir. Böylece sınırlar O(n²) ile kesin üst/alt sınırdır.
             const size_t n = craters.size();
@@ -85,6 +103,8 @@ namespace Nebula
                 shape.minHeight = std::min(shape.minHeight, lo);
                 shape.maxReach = std::max(shape.maxReach, Reach * ci.radius);
             }
+            cache[nextSlot] = { craters, radius, shape.maxHeight, shape.minHeight, shape.maxReach };
+            nextSlot = (nextSlot + 1) % cache.size();
             return shape;
         }
 
@@ -266,8 +286,41 @@ namespace Nebula
             // çıkar ve yakınsama yavaşlar. Tam Newton (Nocedal & Wright §3.3) artık-eğrilik terimini içerir: ikinci
             // dereceden yakınsar; Hessiyen pozitif tanımlı değilse Gauss-Newton adımına dönülür. Adım, maliyet ya da
             // durağanlık artığı |F| azalınca kabul edilir (çözüme yakın maliyet farkı yuvarlama düzeyindedir).
+            // Aramanın bütün örnekleri birkaç metrelik bir bölgededir; her örnekte bütün kraterleri taramak yerine bölgeyi
+            // etkileyebilecekler bir kez süzülür. Kiriş uzaklığı üçgen eşitsizliğini sağlar: |u − u₀| ≤ m ve |u − c| < etki ise
+            // |u₀ − c| < etki + m. Süzgeç yalnız etkisiz kraterleri atar ve sırayı korur: toplam bit düzeyinde aynıdır.
+            // Örnek bölgeden çıkarsa süzgeç o nokta çevresinde yeniden kurulur.
+            thread_local std::vector<CraterFeature> nearby;
+            Shape local = shape;
+            double regionCenter[3] = { 0.0, 0.0, 0.0 };
+            const double margin = 100.0 / R;   // rad: 100 m yay
+            const bool filtered = shape.craters && shape.craters->size() > 8;
+            const auto heightAt = [&](const double uu[3], double gradient[3]) {
+                if (!filtered) return Height(shape, uu, gradient);
+                const double dx = uu[0] - regionCenter[0], dy = uu[1] - regionCenter[1], dz = uu[2] - regionCenter[2];
+                if (local.craters != &nearby || dx * dx + dy * dy + dz * dz > margin * margin)
+                {
+                    const double* M = shape.orientation;
+                    double c0[3] = { uu[0], uu[1], uu[2] };
+                    if (shape.oriented)
+                        for (int row = 0; row < 3; ++row) c0[row] = M[row * 3] * uu[0] + M[row * 3 + 1] * uu[1] + M[row * 3 + 2] * uu[2];
+                    nearby.clear();
+                    for (const CraterFeature& c : *shape.craters)
+                    {
+                        // 1 + 1e-9: yuvarlama payı (sınırdaki krater elenmez, HeightLocal kesin denetimi yapar).
+                        const double limit = (Reach * c.radius / R + margin) * (1.0 + 1e-9);
+                        const double x = c0[0] - c.direction[0], y = c0[1] - c.direction[1], z = c0[2] - c.direction[2];
+                        if (x * x + y * y + z * z <= limit * limit) nearby.push_back(c);
+                    }
+                    // Boş liste "krater yok" demektir ve topoğrafyasız şekilde tesviye bölgelerini de kapatır (Shape::Valid).
+                    if (nearby.empty()) nearby.push_back(shape.craters->front());
+                    local.craters = &nearby;
+                    std::copy(uu, uu + 3, regionCenter);
+                }
+                return Height(local, uu, gradient);
+            };
             double grad[3];
-            double h = Height(shape, u, grad);
+            double h = heightAt( u, grad);
             // gradientAt: δ noktasındaki φ eğimi (u0, e1, e2 sabit); hh, uu çıktıları o noktadaki yükseklik ve yön.
             auto gradientAt = [&](const double u0[3], const double e1[3], const double e2[3], double d1, double d2,
                 double F[2], double& hh, double uu[3], double gg[3], double JtJ[3]) {
@@ -275,7 +328,7 @@ namespace Nebula
                 for (int k = 0; k < 3; ++k) v[k] = u0[k] + d1 * e1[k] + d2 * e2[k];
                 const double l = Length(v);
                 for (int k = 0; k < 3; ++k) uu[k] = v[k] / l;
-                hh = Height(shape, uu, gg);
+                hh = heightAt( uu, gg);
                 double res[3];
                 residual(uu, hh, res);
                 double J[2][3];

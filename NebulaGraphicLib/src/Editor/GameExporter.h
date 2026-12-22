@@ -10,6 +10,7 @@
 //   <hedef>/<Oyun>/Game/game.json
 //   <hedef>/<Oyun>/Game/Scenes/...      bölümler (proje köküne göreli yolları korunur)
 //   <hedef>/<Oyun>/Game/Assets/...      modeller (model klasörü: .bin, dokular dahil) ve malzeme dokuları
+//   <hedef>/<Oyun>/Game/Missions/...    görev paketleri (mission.json) ve karşılaşma dalgaları
 //   <hedef>/<Oyun>/Game/scripts.dll     Scripts/*.cpp'nin Release derlemesi
 //
 // İş arka plan iş parçacığında yürür; düzenleyici donmaz. Poll sonucu bir kez verir.
@@ -66,7 +67,12 @@ namespace NebulaApp
         // Oyuncu programını ayrı süreç olarak başlatır (düzenleyiciyle aynı yapılandırma öncelikli). Argümanlar UTF-8.
         static bool LaunchPlayer(const std::vector<std::string>& args, std::string* error);
 
+        // Düzenleyicinin yeni bir örneğini başlatır (proje değişimi).
+        static bool LaunchEditor(const std::vector<std::string>& args, std::string* error);
+
     private:
+        static bool Launch(const std::filesystem::path& exe, const std::vector<std::string>& args, std::string* error);
+
         std::thread m_thread;
         std::atomic<bool> m_busy{ false };
         std::mutex m_mutex;

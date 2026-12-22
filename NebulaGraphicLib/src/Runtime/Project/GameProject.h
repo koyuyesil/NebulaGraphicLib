@@ -103,6 +103,7 @@ namespace NebulaApp
         static constexpr const char* FileName = "game.json";
 
         std::string name = "Nebula Oyunu";
+        std::string engineVersion;             // projenin yazıldığı motor sürümü (boş: sürüm alanından önceki proje)
         std::string version = "1.0.0";
         std::string developer;
         std::string about;
@@ -110,7 +111,8 @@ namespace NebulaApp
         std::vector<GameLevel> levels;
         MenuTheme menu;
         PlayerSettings defaults;               // oyuncunun ilk açılıştaki ayarları
-        // Düzenleyici: son dışa aktarma hedefi (oyuna etkisi yok; dışa aktarılan kopyada boşaltılır).
+        // Düzenleyici: son dışa aktarma hedefi. Makineye özeldir, game.json'a yazılmaz (düzenleyicinin kullanıcı ayarında
+        // durur: Editor/EditorUserData); eski projelerin "export" alanı yalnız okunur.
         std::string exportDir;
         bool exportZip = false;
 
@@ -118,6 +120,9 @@ namespace NebulaApp
         void FromJson(const Json& j);
         bool Load(const std::string& path, std::string* error);
         bool Save(const std::string& path, std::string* error) const;
+
+        // Proje sürümü bu motorla çalışır mı (kural: include/NebulaVersion.h). Boş sürüm: eski proje, uyumlu sayılır.
+        static bool IsCompatible(const std::string& projectVersion, const std::string& engineVersion);
 
         std::string DisplayTitle() const { return menu.title.empty() ? name : menu.title; }
         // Pencere başlığı: oyun adı ve yapımcı ("developer", ör. "aerospace.tr | KoyuMavi team").

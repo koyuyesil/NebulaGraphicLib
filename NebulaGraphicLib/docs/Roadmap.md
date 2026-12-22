@@ -370,6 +370,9 @@ sonra menü o chapter'ın sahnesini (yer ve tarih) gösterir.
 ---
 
 ## Bekleyen / sonraki işler
+- **Bekleyen karar: simülasyon modunda gerçek astronomik birimler (2026-12-13).** AU, gün, Güneş kütlesi gibi birimler
+  kullanıcıyla birlikte plan modunda tasarlanacak; kullanıcı istemeden başlanmaz.
+- **Bekleyen karar: HUD'daki yanlış simgeler.** Ayrıntı kullanıcıdan bekleniyor (Ara adım 4c listesindeki madde).
 - **Hata: göz parlaması çok yavaş (2026-12-20).** "İnsan gözü" algılayıcısında göz parlaması (Spencer ve ark. 1995) her
   1/4 çözünürlük pikseli için bütün fazla ışık texellerini doğrudan topluyor (O(N·M)). Kalkışta gökyüzü beyaz noktanın
   üstünde kaldığından bütün döşemeler dolu: 1600×900'de kare ~410 ms (Kamera algılayıcısında 28 ms). Çözüm: evrişim FFT

@@ -1,5 +1,6 @@
 {
   "format": "NebulaGame 1",
+  "engineVersion": "0.1.0",
   "name": "Ay Görevi",
   "version": "1.0.0",
   "developer": "aerospace.tr | KoyuMavi team",
@@ -313,9 +314,5 @@
     "mouseSensitivity": 1,
     "showFps": false,
     "developerMode": false
-  },
-  "export": {
-    "outputDir": "C:\\Users\\Asus\\Desktop\\AD",
-    "zip": false
   }
 }

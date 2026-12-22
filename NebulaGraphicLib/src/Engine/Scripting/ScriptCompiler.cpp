@@ -55,18 +55,6 @@ namespace Nebula
             return Narrow(w);
         }
 
-        // Toplu iş dosyası OEM kod sayfasında okunur: ASCII dışı yollar için 8.3 kısa yol kullanılır (varsa).
-        std::string ShortPath(const std::string& utf8)
-        {
-            const std::wstring wide = Widen(utf8);
-            const DWORD n = GetShortPathNameW(wide.c_str(), nullptr, 0);
-            if (n == 0) return utf8;
-            std::wstring shortPath(n, L'\0');
-            GetShortPathNameW(wide.c_str(), shortPath.data(), n);
-            shortPath.resize(wcslen(shortPath.c_str()));
-            return Narrow(shortPath, CP_OEMCP);
-        }
-
         // Bir komutu çalıştırır, stdout+stderr'i toplar. Dönen değer çıkış kodu (-1: başlatılamadı).
         int RunProcess(const std::wstring& commandLine, std::string& output)
         {
@@ -99,6 +87,60 @@ namespace Nebula
             CloseHandle(pi.hProcess);
             CloseHandle(pi.hThread);
             return static_cast<int>(code);
+        }
+
+        bool WriteIfChanged(const fs::path& file, const std::string& text)
+        {
+            {
+                std::ifstream in(file, std::ios::binary);
+                std::ostringstream old;
+                old << in.rdbuf();
+                if (in && old.str() == text) return true;
+            }
+            std::ofstream out(file, std::ios::binary);
+            out << text;
+            return static_cast<bool>(out);
+        }
+
+        std::string XmlEscape(const std::string& s)
+        {
+            std::string out;
+            for (const char c : s)
+            {
+                if (c == '&') out += "&amp;";
+                else if (c == '<') out += "&lt;";
+                else if (c == '>') out += "&gt;";
+                else if (c == '"') out += "&quot;";
+                // MSBuild'in yol içinde özel saydığı karakterler (%XX kaçışı).
+                else if (c == '%') out += "%25";
+                else if (c == '$') out += "%24";
+                else if (c == '@') out += "%40";
+                else if (c == ';') out += "%3B";
+                else if (c == '\'') out += "%27";
+                else out += c;
+            }
+            return out;
+        }
+
+        // Scripts.vcxproj'u olmayan betik klasörü için geçici proje (.build/Scripts.vcxproj).
+        std::string GeneratedProject(const std::vector<std::string>& sources, const std::string& sdkInclude)
+        {
+            std::ostringstream x;
+            x << "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<!-- Otomatik üretildi (ScriptCompiler). -->\n"
+                 "<Project DefaultTargets=\"Build\" xmlns=\"http://schemas.microsoft.com/developer/msbuild/2003\">\n"
+                 "  <ItemGroup Label=\"ProjectConfigurations\">\n"
+                 "    <ProjectConfiguration Include=\"Release|x64\"><Configuration>Release</Configuration><Platform>x64</Platform></ProjectConfiguration>\n"
+                 "  </ItemGroup>\n"
+                 "  <PropertyGroup Label=\"Globals\"><WindowsTargetPlatformVersion>10.0</WindowsTargetPlatformVersion></PropertyGroup>\n"
+                 "  <Import Project=\"$(VCTargetsPath)\\Microsoft.Cpp.Default.props\" />\n"
+                 "  <PropertyGroup Label=\"Configuration\"><ConfigurationType>DynamicLibrary</ConfigurationType>"
+                 "<PlatformToolset>$(DefaultPlatformToolset)</PlatformToolset><CharacterSet>Unicode</CharacterSet><UseDebugLibraries>false</UseDebugLibraries></PropertyGroup>\n"
+                 "  <Import Project=\"$(VCTargetsPath)\\Microsoft.Cpp.props\" />\n"
+                 "  <Import Project=\"" << XmlEscape(sdkInclude) << "\\NebulaScripts.props\" />\n"
+                 "  <ItemGroup>\n";
+            for (const std::string& s : sources) x << "    <ClCompile Include=\"" << XmlEscape(s) << "\" />\n";
+            x << "  </ItemGroup>\n  <Import Project=\"$(VCTargetsPath)\\Microsoft.Cpp.targets\" />\n</Project>\n";
+            return x.str();
         }
 
         std::string ExeDirectory()
@@ -156,6 +198,19 @@ namespace Nebula
 #endif
     }
 
+    std::string ScriptCompiler::FindMSBuild(std::string* error)
+    {
+        // <VS>/VC/Auxiliary/Build/vcvars64.bat → <VS>/MSBuild/Current/Bin/amd64/MSBuild.exe
+        const std::string vcvars = FindVcVars(error);
+        if (vcvars.empty()) return {};
+        const fs::path vs = fs::u8path(vcvars).parent_path().parent_path().parent_path().parent_path();
+        std::error_code ec;
+        for (const char* relative : { "MSBuild/Current/Bin/amd64/MSBuild.exe", "MSBuild/Current/Bin/MSBuild.exe" })
+            if (fs::exists(vs / relative, ec)) return (vs / relative).lexically_normal().u8string();
+        if (error) *error = "MSBuild.exe bulunamadı: " + vs.u8string();
+        return {};
+    }
+
     std::string ScriptCompiler::FindSdkInclude()
     {
         std::error_code ec;
@@ -166,6 +221,7 @@ namespace Nebula
         {
             candidates.push_back(fs::u8path(exe) / "ScriptSDK");
             candidates.push_back(fs::u8path(exe) / ".." / ".." / "include"); // x64/Release -> proje klasörü
+            candidates.push_back(fs::u8path(exe) / ".." / "include");         // NebulaSDK/bin -> NebulaSDK/include
         }
 #endif
         for (const fs::path& c : candidates)
@@ -208,6 +264,9 @@ namespace Nebula
                 msg.error = m[4].str() != "warning";
                 msg.code = m[5].str();
                 msg.text = m[6].str();
+                // MSBuild iletinin sonuna proje yolunu ekler: "... [C:\\...\\Scripts.vcxproj]".
+                const size_t tail = msg.text.rfind(" [");
+                if (tail != std::string::npos && msg.text.size() > 9 && msg.text.compare(msg.text.size() - 9, 9, ".vcxproj]") == 0) msg.text.resize(tail);
             }
             else if (std::regex_match(line, m, linkerLine))
             {
@@ -219,7 +278,9 @@ namespace Nebula
             {
                 continue;
             }
-            messages.push_back(std::move(msg));
+            const bool repeated = std::any_of(messages.begin(), messages.end(), [&](const CompileMessage& o) {
+                return o.file == msg.file && o.line == msg.line && o.column == msg.column && o.code == msg.code && o.text == msg.text; });
+            if (!repeated) messages.push_back(std::move(msg));
         }
         return messages;
     }
@@ -237,8 +298,8 @@ namespace Nebula
         };
 #if defined(_WIN32)
         std::string error;
-        const std::string vcvars = FindVcVars(&error);
-        if (vcvars.empty()) return finish(error);
+        const std::string msbuild = FindMSBuild(&error);
+        if (msbuild.empty()) return finish(error);
         const std::string sdk = FindSdkInclude();
         if (sdk.empty()) return finish("NebulaScript.h bulunamadı (çalışma klasöründe include/ veya exe yanında ScriptSDK/ olmalı).");
         std::error_code ec;
@@ -250,12 +311,9 @@ namespace Nebula
 
         const fs::path build = dir / ".build";
         fs::create_directories(build, ec);
-        {
-            std::ofstream module(build / "_module.cpp", std::ios::binary);
-            module << "// Otomatik üretildi: betik DLL'inin dışa aktarılan işlevleri.\n#define NEBULA_SCRIPT_MODULE_IMPLEMENTATION\n#include \"NebulaScript.h\"\n";
-        }
         const auto stamp = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
-        const fs::path dll = build / ("NebulaScripts_" + std::to_string(stamp) + ".dll");
+        const std::string target = "NebulaScripts_" + std::to_string(stamp);
+        const fs::path dll = build / (target + ".dll");
 
         // Eski derleme çıktıları (yüklü olan kilitlidir, silinemez; sorun değil).
         for (const auto& entry : fs::directory_iterator(build, ec))
@@ -264,27 +322,28 @@ namespace Nebula
             if (name.rfind("NebulaScripts_", 0) == 0) fs::remove(entry.path(), ec);
         }
 
-        std::ostringstream bat;
-        bat << "@echo off\r\n";
-        bat << "call \"" << ShortPath(vcvars) << "\" >nul 2>&1\r\n";
-        bat << "if errorlevel 1 (echo vcvars64.bat calistirilamadi & exit /b 1)\r\n";
-        bat << "cd /d \"" << ShortPath(build.u8string()) << "\"\r\n";
-        bat << "cl /nologo /std:c++17 /EHsc /LD /MD /O2 /utf-8 /W3 /FC /I\"" << ShortPath(sdk) << "\" /I\"" << ShortPath(dir.u8string()) << "\" _module.cpp";
-        for (const std::string& s : sources) bat << " \"" << ShortPath(s) << "\"";
-        bat << " /Fe\"" << dll.filename().u8string() << "\" /link /NOLOGO /INCREMENTAL:NO\r\n";
-        bat << "exit /b %errorlevel%\r\n";
-        const fs::path batPath = build / "build.bat";
+        // Projenin kendi Scripts.vcxproj'u varsa o derlenir (Visual Studio ile aynı ayarlar); yoksa aynı ortak ayarları
+        // (NebulaScripts.props) içe aktaran geçici bir proje üretilir. İçerik değişmediyse dosya yeniden yazılmaz:
+        // MSBuild yalnız değişen betikleri derler.
+        fs::path projectFile = dir / "Scripts.vcxproj";
+        if (!fs::exists(projectFile, ec))
         {
-            std::ofstream out(batPath, std::ios::binary);
-            out << bat.str();
+            projectFile = build / "Scripts.vcxproj";
+            WriteIfChanged(projectFile, GeneratedProject(sources, sdk));
         }
+        const std::wstring outDir = (build / "").wstring(), intDir = (build / "obj" / "").wstring();
+        // Sonu ters eğik çizgiyle biten değer tırnak içinde ikilenir (CommandLineToArgvW kuralı).
+        const std::wstring cmd = L"\"" + Widen(msbuild) + L"\" \"" + projectFile.wstring() + L"\" -nologo -v:m -nr:false -clp:NoSummary"
+            L" -p:Configuration=Release -p:Platform=x64 -p:IgnoreWarnIntDirInTempDetected=true -p:TargetName=" + Widen(target) + L" \"-p:OutDir=" + outDir + L"\\\" \"-p:IntDir=" + intDir + L"\\\"";
         std::string raw;
-        const int code = RunProcess(L"cmd.exe /d /c \"\"" + batPath.wstring() + L"\"\"", raw);
+        const int code = RunProcess(cmd, raw);
         result.output = ToUtf8(raw);
         result.success = code == 0 && fs::exists(dll, ec);
         if (result.success) result.dllPath = dll.u8string();
-        if (code == -1) return finish("cmd.exe başlatılamadı.");
-        return finish(result.success ? "" : "");
+        // Ara kütüphane ve dışa aktarma dosyaları her derlemede yeni adla çıkar; biriktirilmez.
+        for (const char* ext : { ".lib", ".exp" }) fs::remove(build / (target + ext), ec);
+        if (code == -1) return finish("MSBuild başlatılamadı: " + msbuild);
+        return finish("");
 #else
         (void)scriptsDir;
         return finish("Betik derleme yalnız Windows'ta (MSVC) destekleniyor.");

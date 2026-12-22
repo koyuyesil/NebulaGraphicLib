@@ -10,6 +10,8 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
+#include <shellapi.h>
+#pragma comment(lib, "shell32.lib")
 #endif
 
 namespace NebulaApp::Paths
@@ -35,6 +37,22 @@ namespace NebulaApp::Paths
 #endif
     }
 
+    fs::path FindContentRoot(const fs::path& exeDirectory, const char* projectFile)
+    {
+        std::error_code ec;
+        const fs::path packaged = exeDirectory / "Game";
+        if (fs::exists(packaged / projectFile, ec)) return packaged;
+        fs::path dir = exeDirectory;
+        for (int level = 0; level <= 4 && !dir.empty(); ++level)
+        {
+            if (fs::exists(dir / projectFile, ec)) return dir;
+            const fs::path parent = dir.parent_path();
+            if (parent == dir) break;
+            dir = parent;
+        }
+        return packaged;
+    }
+
     bool EnterContentRoot(const fs::path& root)
     {
         std::error_code ec;
@@ -48,6 +66,24 @@ namespace NebulaApp::Paths
         std::error_code ec;
         const fs::path p = fs::current_path(ec);
         return ec ? fs::path(".") : p;
+    }
+
+    std::vector<std::string> CommandLineArguments(int argc, char** argv)
+    {
+        std::vector<std::string> args;
+#if defined(_WIN32)
+        int count = 0;
+        if (wchar_t** wide = CommandLineToArgvW(GetCommandLineW(), &count))
+        {
+            // Çağıran kendi argv'sini verdiyse (sayı farklı) o kullanılır.
+            if (count == argc)
+                for (int i = 0; i < count; ++i) args.push_back(fs::path(wide[i]).u8string());
+            LocalFree(wide);
+        }
+#endif
+        if (args.empty())
+            for (int i = 0; i < argc; ++i) args.emplace_back(argv[i]);
+        return args;
     }
 
     fs::path UserDataDirectory(const std::string& appName)

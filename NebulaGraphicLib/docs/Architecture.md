@@ -497,7 +497,8 @@ Uygulama sırası ve kabul ölçütleri: [Roadmap.md](Roadmap.md).
 |---|---|---|
 | NebulaEngine (static lib) | `src/Engine/**`, `src/Runtime/**` | Motor: matematik, sahne, fizik, yörünge, oyun mantığı, betik sistemi, grafik (RenderCore/Backends/Pbr), çalışma zamanı (kamera, sahne döngüsü, çizim köprüleri, HUD, menü, AI köprüsü) |
 | NebulaEditor (exe) | `src/Editor/**` | Düzenleyici arayüzü, hazır sahneler (yalnız içerik), dışa aktarma |
-| NebulaPlayer (exe) | `src/Player/**` | Oyuncu programı; `--headless --ai-port` ile pencerisiz eğitim sunucusu |
+| NebulaPlayerLib (static lib) | `src/Player/**`, `include/NebulaPlayer.h` | Oynatıcı: pencere, menü, bölüm geçişi, ayarlar, kayıt (`Nebula::RunGame`); `--check` ile penceresiz içerik denetimi |
+| NebulaPlayer (exe) | `src/PlayerExe/Main.cpp` | Hazır oynatıcı: yalnız `RunGame`'i çağırır; tek tıkla dışa aktarmada kopyalanır |
 | NebulaTests (konsol exe) | `tests/*.cpp` | Motor testleri: `NebulaTests` (hızlılar), `all`, `list`, `<ad>`; bkz. §27 |
 | Betikler | `Scripts/*.cpp` → DLL | Yalnız göreve özgü kurallar ve metinler |
 | Araçlar | `tools/*.py` | Varlık üretimi/dönüştürme, `tools/nebula_gym/` (Python Gymnasium ortamı) |
@@ -505,6 +506,33 @@ Uygulama sırası ve kabul ölçütleri: [Roadmap.md](Roadmap.md).
 **Yeniden kullanılabilirlik kuralı (CLAUDE.md):** Harita, sahne yerleşimi, görev kuralları ve metinleri içeriktir. Bunların
 dışındaki her şey motora girer: kontroller, araç dinamiği, otomatik pilot, HUD öğeleri, efektler, LOD geçişleri, rota ve yörünge
 hesapları, zaman hızlandırma, otonomi arayüzü. Betik bunları yalnız API üzerinden kullanır.
+
+## 21b) SDK ve oyun projesi
+
+Her oyun, motorun sürümlenmiş SDK'sına bağlanan kendi Visual Studio çözümüdür; düzenleyici bu projeyi yalnız açar.
+
+```text
+<Oyun>/                         NebulaSDK/ (x64/NebulaSDK/0.1, kurulu: %LOCALAPPDATA%/NebulaSDK/0.1)
+  <Oyun>.sln                      sdk.json, NebulaSDK.props      sürüm, derleyici, bağlantı ayarları
+  game.json  (engineVersion)      include/                       NebulaPlayer.h, NebulaScript.h, NebulaScripts.props
+  Nebula.props  → SDK'yı bulur    include/Nebula/                Engine ve Runtime başlıkları
+  Source/Game.vcxproj, main.cpp   lib/x64/{Debug,Release}/       NebulaEngine.lib, NebulaPlayerLib.lib
+  Scripts/Scripts.vcxproj         bin/                           NebulaEditor.exe, NebulaPlayer.exe
+  Scenes/ Missions/ Objects/ …    templates/                     yeni proje şablonu
+```
+
+- **Üretim:** `python tools/build_sdk.py [--install]`. Sürümün tek kaynağı `include/NebulaVersion.h`.
+- **SDK'nın bulunması** (`Nebula.props`): `Nebula.local.props` → proje içindeki `NebulaSDK/` → `NEBULA_SDK` → kurulu SDK.
+  `NebulaUseSource=true` + `NebulaSourceDir` ile hazır `.lib` yerine motor projeleri derlenir.
+- **Sürüm uyumu:** 0.x'te ana ve alt sürüm aynı olmalı, 1.0'dan sonra SemVer. Uyumsuzlukta derleme (NEBULA003), oynatıcı
+  ve düzenleyici açık hata verir (`GameProject::IsCompatible`).
+- **Kütüphaneler `/GL` olmadan derlenir:** `/GL` nesneleri derleyicinin tam sürümüne bağlıdır, başka makinede bağlanmayabilir.
+- **Betiklerin tek derleme yolu:** `ScriptCompiler`, `Scripts.vcxproj`'u MSBuild ile derler; dosya yoksa aynı ayarları
+  (`NebulaScripts.props`) kullanan geçici bir proje üretir. Düzenleyici ve Visual Studio aynı sonucu verir.
+- **Editör:** `ProjectGenerator` (şablondan proje, eksik VS dosyaları, "VS projesi olarak ver"), `ProjectManagerPanel`,
+  `EditorUserData` (son projeler, dışa aktarma hedefi: makineye özel, `game.json`'a yazılmaz). Proje değişince düzenleyici
+  `--project <klasör>` ile yeniden başlar.
+- Yalnız x64. OpenGX dışındaki projelerde Win32 yapılandırması yoktur.
 
 ## 22) Koordinatlar ve duyarlık
 
@@ -899,6 +927,9 @@ Engine/Orbital
   (`argv[1]` içerik kökü, sonrası ek bağımsız değişkenler), 0 döndürürse başarılıdır. Çalışma klasörü içerik köküdür.
 - `NebulaTests` hızlı testleri, `NebulaTests all` hepsini çalıştırır; çıkış kodu başarısız test sayısıdır. `--root` içerik kökünü verir
   (varsayılan: exe'nin iki üst klasörü).
+- `python tools/run_tests.py [all | <ad>…]` testleri ayrı süreçlerde koşut çalıştırır; günlük her test için ayrı dosyadadır.
+- `project` şablonları ve sürüm kuralını, `projectbuild` üretilen projenin kurulu ve gömülü SDK ile derlenmesini, `exportgame`
+  depodaki oyunun dışa aktarılıp paketten eksiksiz yüklendiğini denetler (son ikisi Visual Studio ister).
 - Doğrulama ilkesi: her sayısal yöntem bağımsız bir çözümle ya da türetilmiş bir hata sınırıyla karşılaştırılır (ör. CW ↔ Kepler
   ikinci derece sınırı, CPU ↔ GPU bit eşitliği, iz sadeleştirme ↔ ε). Kaynaklar: `docs/MatematikselModeller.md`.
 - Sahne üretimi: `NebulaTests moon --generate` hazır sahnelerden `Scenes/*.nscene` dosyalarını yeniden yazar.

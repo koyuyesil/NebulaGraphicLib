@@ -8,15 +8,24 @@
 
 #include <filesystem>
 #include <string>
+#include <vector>
 
 namespace NebulaApp::Paths
 {
     // Çalışan exe'nin klasörü.
     std::filesystem::path ExecutableDirectory();
 
+    // İçerik kökünü arar: <exe>/Game, <exe>, sonra exe'nin üst klasörleri (en çok 4 düzey) içinde projectFile'ı taşıyan ilki.
+    // Bulunamazsa <exe>/Game döner (dışa aktarılan oyunun beklenen yeri; hata iletisi orayı gösterir).
+    std::filesystem::path FindContentRoot(const std::filesystem::path& exeDirectory, const char* projectFile);
+
     // İçerik kökünü ayarlar ve süreç çalışma klasörü yapar. Başarısızsa false.
     bool EnterContentRoot(const std::filesystem::path& root);
     std::filesystem::path ContentRoot();
+
+    // Komut satırı bağımsız değişkenleri, UTF-8. Windows'ta main'in argv'si ANSI kod sayfasındadır (1254 dışındaki harfler
+    // kaybolur); bu yüzden süreç komut satırı CommandLineToArgvW ile okunur. argc/argv yalnız yedektir.
+    std::vector<std::string> CommandLineArguments(int argc, char** argv);
 
     // Kullanıcıya özel yazılabilir klasör (yoksa oluşturulur). Windows: %APPDATA%\<appName>.
     std::filesystem::path UserDataDirectory(const std::string& appName);

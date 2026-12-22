@@ -5,6 +5,9 @@
 #include "Engine/Scene/SceneSerializer.h"
 #include "Runtime/Core/Json.h"
 #include "Runtime/Core/Paths.h"
+#include "NebulaVersion.h"
+#define NOMINMAX
+#include <windows.h>
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
@@ -82,7 +85,8 @@ int Run([[maybe_unused]] int argc, [[maybe_unused]] char** argv)
     GameProject q;
     CHECK(q.Load(GameProject::FileName, &err));
     CHECK(q.name == p.name && q.levels.size() == 2 && q.levels[1].lockedUntilPrevious && q.menu.layout == 1 && q.menu.accent[0] == 0.25f);
-    CHECK(q.exportDir == p.exportDir);
+    CHECK(q.exportDir.empty());   // makineye özel yol proje dosyasına yazılmaz (EditorUserData)
+    CHECK(q.engineVersion == NEBULA_ENGINE_VERSION);
     CHECK(q.LevelId(0) == "bolum1");
     GameProgress prog;
     CHECK(prog.IsUnlocked(q, 0) && !prog.IsUnlocked(q, 1));
@@ -118,9 +122,99 @@ int Run([[maybe_unused]] int argc, [[maybe_unused]] char** argv)
     // İkinci dışa aktarma eski çıktının üstüne yazabilmeli
     ExportReport r2 = GameExporter::Export(q, proj, o);
     CHECK(r2.success);
+
+    std::printf("[4] Görev paketi ve karşılaşma dalgaları\n");
+    {
+        fs::create_directories(proj / "Missions/Deneme");
+        std::ofstream(proj / "Missions/Deneme/mission.json") << "{}";
+        std::ofstream(proj / "Missions/Deneme/dalgalar.json") << "{}";
+        Nebula::Scene scene;
+        scene.name = "Bolum3";
+        scene.CreateEntity("Zemin");
+        scene.environment.encounter = "Missions/Deneme/dalgalar.json";
+        CHECK(Nebula::SceneSerializer::Save(scene, "Scenes/Bolum3.nscene", &err));
+        GameProject withMission = q;
+        withMission.levels.push_back({ "gorev", u8"Görev", "", "Scenes/Bolum3.nscene", false, "", "Missions/Deneme/mission.json", "" });
+        const ExportReport r5 = GameExporter::Export(withMission, proj, o);
+        const fs::path game = fs::u8path(r5.gameDir) / "Game";
+        CHECK(r5.success && fs::exists(game / "Missions/Deneme/mission.json") && fs::exists(game / "Missions/Deneme/dalgalar.json"));
+        // Eksik görev paketi dışa aktarmayı durdurmaz, uyarı verir.
+        withMission.levels.back().mission = "Missions/Yok/mission.json";
+        const ExportReport r6 = GameExporter::Export(withMission, proj, o);
+        CHECK(r6.success && r6.warnings.size() == r5.warnings.size() + 1);
+    }
+
+    std::printf("[5] Sahnesiz (hazırlanan) bölümler\n");
+    {
+        GameProject mixed = q;
+        mixed.levels.push_back({ "hazirlaniyor", u8"Hazırlanan bölüm", "", "", false });
+        const ExportReport r3 = GameExporter::Export(mixed, proj, o);
+        CHECK(r3.success);
+        GameProject e;
+        CHECK(e.Load((fs::u8path(r3.gameDir) / "Game/game.json").u8string(), &err) && e.levels.size() == 3 && !e.levels[2].Playable());
+        // Oynanabilir bölüm yoksa açık hata; önceki çıktı korunur.
+        GameProject pending = q;
+        for (GameLevel& l : pending.levels) l.scene.clear();
+        const ExportReport r4 = GameExporter::Export(pending, proj, o);
+        CHECK(!r4.success && !r4.error.empty() && fs::exists(g / "Game/game.json"));
+    }
+    std::printf("\nSonuç: %s (%d hata)\n", failures ? "BAŞARISIZ" : "TAMAM", failures);
+    return failures ? 1 : 0;
+}
+
+// Plan P0 ölçütü: bugünkü oyun dışa aktarılır. Exe, depo klasörünü göremeyeceği geçici klasörde, geliştirme araçları PATH'te
+// olmadan --check ile çalıştırılır: bölümler, modeller, görev paketleri ve betikler yalnız paketin içinden gelir.
+int RunGameExport(int, char** argv)
+{
+    failures = 0;
+    const fs::path repo = fs::u8path(argv[1]);
+    const fs::path out = fs::temp_directory_path() / "NebulaTests_exportgame";
+    std::error_code ec;
+    fs::remove_all(out, ec);
+    fs::create_directories(out);
+    GameProject p;
+    std::string err;
+    CHECK(p.Load((repo / GameProject::FileName).u8string(), &err));
+    ExportOptions o;
+    o.outputDir = out.u8string();
+    const ExportReport r = GameExporter::Export(p, repo, o);
+    if (!r.success) std::printf("  hata: %s\n", r.error.c_str());
+    for (const std::string& w : r.warnings) std::printf("  uyarı: %s\n", w.c_str());
+    CHECK(r.success && r.warnings.empty());
+    if (r.success)
+    {
+        std::printf("  %zu dosya, %.0f MB, %.1f s\n", r.fileCount, double(r.totalBytes) / 1048576.0, r.seconds);
+        wchar_t windows[MAX_PATH] = {};
+        GetWindowsDirectoryW(windows, MAX_PATH);
+        SetEnvironmentVariableW(L"PATH", (std::wstring(windows) + L"\\System32").c_str());   // bu süreç yalnız bu testi çalıştırır
+        SECURITY_ATTRIBUTES sa{ sizeof(sa), nullptr, TRUE };
+        const fs::path log = out / "check.txt";
+        HANDLE file = CreateFileW(log.c_str(), GENERIC_WRITE, FILE_SHARE_READ, &sa, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+        STARTUPINFOW si{};
+        si.cb = sizeof(si);
+        si.dwFlags = STARTF_USESTDHANDLES;
+        si.hStdOutput = si.hStdError = file;
+        PROCESS_INFORMATION pi{};
+        std::wstring cmd = L"\"" + fs::u8path(r.exePath).wstring() + L"\" --check";
+        DWORD code = 99;
+        if (CreateProcessW(nullptr, cmd.data(), nullptr, nullptr, TRUE, CREATE_NO_WINDOW, nullptr, out.c_str(), &si, &pi))
+        {
+            WaitForSingleObject(pi.hProcess, INFINITE);
+            GetExitCodeProcess(pi.hProcess, &code);
+            CloseHandle(pi.hProcess);
+            CloseHandle(pi.hThread);
+        }
+        CloseHandle(file);
+        std::ifstream in(log, std::ios::binary);
+        for (std::string line; std::getline(in, line);) std::printf("  %s\n", line.c_str());
+        in.close();
+        CHECK(code == 0);
+    }
+    fs::remove_all(out, ec);
     std::printf("\nSonuç: %s (%d hata)\n", failures ? "BAŞARISIZ" : "TAMAM", failures);
     return failures ? 1 : 0;
 }
 }
 
+NEBULA_TEST(exportgame, "Depodaki oyun (game.json) dışa aktarılır, dışa aktarılan exe içeriğini eksiksiz bulur (Visual Studio gerekir)", RunGameExport, true)
 NEBULA_TEST(export, "Json, GameProject ve oyun dışa aktarma", Run, false)

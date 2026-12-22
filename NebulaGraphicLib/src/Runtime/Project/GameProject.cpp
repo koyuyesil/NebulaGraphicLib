@@ -1,6 +1,7 @@
 #include "GameProject.h"
 
 #include "../../Engine/Orbital/OrbitSelection.h"
+#include "NebulaVersion.h"
 
 #include <algorithm>
 #include <cctype>
@@ -80,6 +81,22 @@ namespace NebulaApp
 
     // ---------------- GameProject ----------------
 
+    bool GameProject::IsCompatible(const std::string& projectVersion, const std::string& engine)
+    {
+        if (projectVersion.empty()) return true;
+        int project[2] = { -1, -1 }, sdk[2] = { -1, -1 };
+        auto parse = [](const std::string& text, int out[2]) {
+            const size_t dot = text.find('.');
+            if (dot == std::string::npos) return false;
+            try { out[0] = std::stoi(text.substr(0, dot)); out[1] = std::stoi(text.substr(dot + 1)); }
+            catch (const std::exception&) { return false; }
+            return out[0] >= 0 && out[1] >= 0;
+        };
+        if (!parse(projectVersion, project) || !parse(engine, sdk)) return false;
+        if (project[0] != sdk[0]) return false;
+        return project[0] == 0 ? project[1] == sdk[1] : project[1] <= sdk[1];
+    }
+
     std::string GameProject::MakeId(const std::string& text)
     {
         std::string stem = std::filesystem::u8path(text).stem().u8string();
@@ -106,6 +123,7 @@ namespace NebulaApp
     {
         Json j = Json::MakeObject();
         j.Set("format", "NebulaGame 1");
+        j.Set("engineVersion", engineVersion.empty() ? std::string(NEBULA_ENGINE_VERSION) : engineVersion);
         j.Set("name", name);
         j.Set("version", version);
         j.Set("developer", developer);
@@ -161,19 +179,13 @@ namespace NebulaApp
         j.Set("menu", std::move(m));
 
         j.Set("defaults", defaults.ToJson());
-        if (!exportDir.empty() || exportZip)
-        {
-            Json e = Json::MakeObject();
-            e.Set("outputDir", exportDir);
-            e.Set("zip", exportZip);
-            j.Set("export", std::move(e));
-        }
         return j;
     }
 
     void GameProject::FromJson(const Json& j)
     {
         *this = GameProject{};
+        engineVersion = Str(j, "engineVersion", "");
         name = Str(j, "name", name);
         version = Str(j, "version", version);
         developer = Str(j, "developer", developer);
@@ -232,6 +244,12 @@ namespace NebulaApp
         Json j;
         if (!Json::LoadFile(path, j, error)) return false;
         if (!j.IsObject()) { if (error) *error = path + ": kök bir JSON nesnesi olmalı"; return false; }
+        const std::string writtenWith = j["engineVersion"].AsString("");
+        if (!IsCompatible(writtenWith, NEBULA_ENGINE_VERSION))
+        {
+            if (error) *error = "Proje Nebula " + writtenWith + " ile yazılmış; bu motorun sürümü " NEBULA_ENGINE_VERSION ", uyumsuz.";
+            return false;
+        }
         FromJson(j);
         return true;
     }

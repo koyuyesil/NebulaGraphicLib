@@ -1,4 +1,4 @@
-// Nebula Player — dışa aktarılan oyunun çalışma zamanı.
+// NebulaPlayerLib — oyunun çalışma zamanı (Nebula::RunGame; include/NebulaPlayer.h).
 //
 // Klasör düzeni (dışa aktarma çıktısı):
 //   <Oyun>.exe              bu program
@@ -11,12 +11,17 @@
 // Komut satırı: --content <klasör>   içerik kökü (varsayılan: exe yanındaki Game)
 //               --level <n>          menüyü atlayıp n. bölümü aç (0 tabanlı)
 //               --scene <dosya>      game.json olmadan tek sahne oyna (düzenleyicinin "Oyunu test et"i)
-//               --scripts <dll>      betik modülü (varsayılan: içerik kökündeki scripts.dll)
+//               --scripts <dll>      betik modülü (varsayılan: içerik kökündeki, yoksa exe yanındaki scripts.dll)
 //               --windowed           tam ekran ayarı olsa da pencerede başlat (ayar dosyası değişmez)
 //               --developer          geliştirici modunu bu oturum için aç (ayar dosyası değişmez)
 //               --skymap             gök haritası (M) açık başlar
 //               --capture <json>     yakalama senaryosu: arayüzsüz görüntü + telemetri yazar, bitince çıkar
 //                                    (Runtime/Capture/CaptureSession.h)
+
+//               --check              pencere açmadan içeriği denetler (bölüm sahneleri, varlık dosyaları, görev paketleri,
+//                                    betik sınıfları); sorunları standart çıktıya yazar. Çıkış kodu 0: sorun yok
+
+#include "NebulaPlayer.h"
 
 #include "../Engine/Gameplay/GameplaySystem.h"
 #include "../Engine/Physics/CelestialFrame.h"
@@ -78,15 +83,6 @@
 using namespace NebulaApp;
 namespace fs = std::filesystem;
 
-#if defined(_WIN32)
-// Çift GPU'lu dizüstülerde (NVIDIA Optimus / AMD PowerXpress) sürücüden yüksek performanslı GPU'yu ister.
-extern "C"
-{
-    __declspec(dllexport) unsigned long NvOptimusEnablement = 0x00000001;
-    __declspec(dllexport) int AmdPowerXpressRequestHighPerformance = 1;
-}
-#endif
-
 namespace
 {
     enum class Mode { Menu, Loading, Playing, Paused, Result };
@@ -101,30 +97,36 @@ namespace
         bool windowed = false;
         bool developer = false;
         bool skyMap = false;
+        bool check = false;
     };
 
-    CommandLine ParseCommandLine(int argc, char** argv)
+    CommandLine ParseCommandLine(const std::vector<std::string>& argv)
     {
+        const int argc = static_cast<int>(argv.size());
         CommandLine cl;
         for (int i = 1; i < argc; ++i)
         {
-            const std::string a = argv[i];
-            auto next = [&]() { return i + 1 < argc ? std::string(argv[++i]) : std::string(); };
+            const std::string& a = argv[static_cast<size_t>(i)];
+            auto next = [&]() { return i + 1 < argc ? argv[static_cast<size_t>(++i)] : std::string(); };
             if (a == "--content") cl.content = next();
             else if (a == "--scene") cl.scene = next();
             else if (a == "--scripts") cl.scripts = next();
             else if (a == "--windowed") cl.windowed = true;
             else if (a == "--developer") cl.developer = true;
             else if (a == "--skymap") cl.skyMap = true;
+            else if (a == "--check") cl.check = true;
             else if (a == "--capture") cl.capture = next();
             else if (a == "--level") { try { cl.level = std::stoi(next()); } catch (...) {} }
         }
         return cl;
     }
 
+    bool g_silent = false;   // --check: hata iletişim kutusu açılmaz, yalnız standart hataya yazılır
+
     void ShowFatal(const std::string& text)
     {
         std::cerr << "[Hata] " << text << "\n";
+        if (g_silent) return;
 #if defined(_WIN32)
         const int n = MultiByteToWideChar(CP_UTF8, 0, text.c_str(), -1, nullptr, 0);
         std::wstring w(static_cast<size_t>(std::max(n, 1)), L'\0');
@@ -144,6 +146,43 @@ namespace
 #else
         return std::wstring(s.begin(), s.end());
 #endif
+    }
+
+    // İçerik denetimi (--check): çizim aygıtı ve pencere gerekmez.
+    int CheckContent(const GameProject& project, const Nebula::ScriptSystem& scripts, const std::string& scriptError)
+    {
+        int problems = 0;
+        auto problem = [&](const std::string& text) { ++problems; std::cout << "[Sorun] " << text << "\n"; };
+        if (!scriptError.empty()) problem("betik modülü: " + scriptError);
+        std::vector<std::string> scenes;
+        int pending = 0;
+        for (const GameLevel& l : project.levels)
+        {
+            if (l.Playable()) scenes.push_back(l.scene);
+            else ++pending;
+            MissionPackage package;
+            if (!l.mission.empty() && !package.Load((Paths::ContentRoot() / fs::u8path(l.mission)).u8string())) problem(l.title + ": görev paketi okunamadı: " + l.mission);
+        }
+        if (scenes.empty()) problem("oynanabilir bölüm yok");
+        const size_t playable = scenes.size();
+        if (!project.menu.backgroundScene.empty()) scenes.push_back(project.menu.backgroundScene);
+        for (const std::string& path : scenes)
+        {
+            Nebula::Scene scene;
+            std::string error;
+            if (!Nebula::SceneSerializer::Load(scene, path, &error)) { problem(path + ": " + error); continue; }
+            for (const Nebula::Entity& e : scene.Entities())
+            {
+                if (e.script && !e.script->className.empty() && !scripts.HasClass(e.script->className))
+                    problem(path + ": '" + e.name + "' nesnesinin betik sınıfı yok: " + e.script->className);
+                std::error_code ec;
+                if (e.meshRenderer && ModelLibrary::IsModelMesh(e.meshRenderer->mesh) && !fs::exists(fs::u8path(ModelLibrary::PathOf(e.meshRenderer->mesh)), ec))
+                    problem(path + ": '" + e.name + "' nesnesinin modeli yok: " + ModelLibrary::PathOf(e.meshRenderer->mesh));
+            }
+        }
+        std::cout << "[Denetim] " << project.name << ": " << playable << " bölüm, " << pending << " hazırlanan, "
+            << scripts.Classes().size() << " betik sınıfı, " << problems << " sorun\n";
+        return problems == 0 ? 0 : 6;
     }
 
     // Kamerayı sahneye sığdırır (düzenleyicideki "tüm sahneyi sığdır" ile aynı).
@@ -273,11 +312,12 @@ namespace
 }
 #endif
 
-int main(int argc, char** argv)
+int Nebula::RunGame(int argc, char** argv, const GameLaunch& launch)
 {
     try
     {
-        CommandLine cl = ParseCommandLine(argc, argv);
+        CommandLine cl = ParseCommandLine(Paths::CommandLineArguments(argc, argv));
+        g_silent = cl.check;
 #if defined(_WIN32)
         if (!cl.capture.empty()) InstallCrashReporter();
 #endif
@@ -300,9 +340,8 @@ int main(int argc, char** argv)
         }
 
         // ---- İçerik kökü ve proje ----
-        fs::path content = cl.content.empty() ? Paths::ExecutableDirectory() / "Game" : fs::u8path(cl.content);
-        if (cl.content.empty() && !fs::exists(content / GameProject::FileName) && fs::exists(Paths::ExecutableDirectory() / GameProject::FileName))
-            content = Paths::ExecutableDirectory();
+        if (cl.content.empty() && launch.contentRoot) cl.content = launch.contentRoot;
+        const fs::path content = cl.content.empty() ? Paths::FindContentRoot(Paths::ExecutableDirectory(), GameProject::FileName) : fs::u8path(cl.content);
         if (!Paths::EnterContentRoot(content))
         {
             ShowFatal("Oyun içeriği bulunamadı: " + content.u8string());
@@ -361,11 +400,13 @@ int main(int argc, char** argv)
         scripts.SetAudio(&audio);
         scripts.SetDeveloperMode(settings.developerMode || cl.developer);
         {
-            const fs::path module = cl.scripts.empty() ? Paths::ContentRoot() / "scripts.dll" : fs::u8path(cl.scripts);
             std::error_code ec;
+            fs::path module = cl.scripts.empty() ? Paths::ContentRoot() / "scripts.dll" : fs::u8path(cl.scripts);
+            if (cl.scripts.empty() && !fs::exists(module, ec)) module = Paths::ExecutableDirectory() / "scripts.dll";   // VS çıktı klasörü
             std::string scriptError;
             if (fs::exists(module, ec) && !scripts.LoadModule(module.u8string(), &scriptError))
                 std::cerr << "[Betik] " << scriptError << "\n";
+            if (cl.check) return CheckContent(project, scripts, scriptError);
         }
         Nebula::Scene scene;               // oynanan bölüm (ya da menü arka planı)
         int currentLevel = -1;             // -1: menü arka planı

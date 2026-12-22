@@ -1,10 +1,10 @@
 #pragma once
 
-// Betik derleyicisi: Scripts klasöründeki *.cpp dosyalarını makinedeki Visual Studio derleyicisiyle (MSVC cl.exe)
-// tek bir DLL'e derler. Visual Studio, Microsoft'un vswhere aracıyla bulunur; derleme ortamı vcvars64.bat ile kurulur.
-// Derleme arka plan iş parçacığında çalışır (düzenleyici donmaz). Her derleme benzersiz adlı bir DLL üretir: yüklü
-// (kilitli) eski DLL'in üzerine yazılmaz, sıcak yükleme bu sayede mümkündür.
-// Komut: cl /std:c++17 /EHsc /LD /MD /O2 /utf-8 /FC /I<SDK> _module.cpp betikler.cpp /Fe<dll>
+// Betik derleyicisi: Scripts klasöründeki *.cpp dosyalarını makinedeki Visual Studio ile (MSBuild) tek bir DLL'e derler.
+// Tek derleme yolu vardır: klasörde Scripts.vcxproj varsa o, yoksa aynı ortak ayarları (include/NebulaScripts.props)
+// kullanan geçici bir proje derlenir; Visual Studio'da F5 ile düzenleyicide Ctrl+B aynı sonucu verir. Visual Studio,
+// Microsoft'un vswhere aracıyla bulunur. Derleme arka plan iş parçacığında çalışır (düzenleyici donmaz) ve artımlıdır.
+// Her derleme benzersiz adlı bir DLL üretir: yüklü (kilitli) eski DLL'in üzerine yazılmaz, sıcak yükleme bu sayede mümkündür.
 
 #include <atomic>
 #include <memory>
@@ -42,7 +42,9 @@ namespace Nebula
 
         // Visual Studio C++ araçlarının vcvars64.bat yolu; bulunamazsa boş (error açıklar). Sonuç önbelleğe alınır.
         static std::string FindVcVars(std::string* error);
-        // NebulaScript.h'nin bulunduğu klasör: <çalışma klasörü>/include veya <exe>/ScriptSDK.
+        // Aynı Visual Studio kurulumunun MSBuild.exe yolu; bulunamazsa boş.
+        static std::string FindMSBuild(std::string* error);
+        // NebulaScript.h'nin bulunduğu klasör: <çalışma klasörü>/include, <exe>/ScriptSDK, kaynak ağacı ya da SDK paketi.
         static std::string FindSdkInclude();
         // Betik kaynakları (scriptsDir/*.cpp, alfabetik).
         static std::vector<std::string> ListSources(const std::string& scriptsDir);

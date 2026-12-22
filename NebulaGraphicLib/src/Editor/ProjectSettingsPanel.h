@@ -3,6 +3,7 @@
 // Proje Ayarları penceresi: game.json düzenleme (kimlik, bölüm listesi, başlangıç menüsü teması, varsayılan
 // grafik ayarları) ve tek tıkla dışa aktarma / oyunu test etme.
 
+#include "EditorUserData.h"
 #include "GameExporter.h"
 #include "../Runtime/Project/GameProject.h"
 
@@ -17,13 +18,16 @@ namespace NebulaApp
         std::string currentScenePath;           // açık sahne dosyası (boş: kaydedilmemiş)
         std::function<void()> playProject;      // oyuncu programını proje menüsüyle başlat
         std::function<void()> testScene;        // açık sahneyi oyuncu programında dene
+        std::function<void()> openInVisualStudio;
+        std::function<void()> exportVisualStudio;
     };
 
     class ProjectSettingsPanel
     {
     public:
         // Açılışta proje yüklenmez: kullanıcı Örnekler'den ya da "Proje aç/oluştur" ile seçer.
-        ProjectSettingsPanel() = default;
+        // userData: dışa aktarma hedefi projeye değil kullanıcı verisine yazılır.
+        explicit ProjectSettingsPanel(EditorUserData& userData) : m_userData(userData) {}
 
         // projectFile (UTF-8) varsa okunur, yoksa yeni boş proje olarak açılır (ilk Kaydet'te yazılır).
         void Open(const std::string& projectFile);
@@ -51,6 +55,7 @@ namespace NebulaApp
         void DrawDefaults();
         void DrawExport(const ProjectPanelContext& context);
 
+        EditorUserData& m_userData;
         std::string m_file;                     // boş: proje açık değil
         GameProject m_project;
         bool m_dirty = false;

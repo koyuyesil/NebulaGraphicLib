@@ -179,6 +179,12 @@ Her görev motora kalıcı bir yetenek bırakır; sıra bu yeteneklere göre se�
 
 P2 ile P3 aynı anda yürüyebilir. P1 bitmeden yeni görev sahnesi eklenmez.
 
+**Durum (23 Aralık 2026):**
+
+- **P0:** derleme ve testler tamam. Açık kalan: GTX 770 kare hızı ölçümü, `koyuyesil` altındaki kopyanın arşivlenmesi.
+- **P1:** kod ve otomatik testler tamam (`project`, `projectbuild`, `exportgame`; ayrıntı `Architecture.md` §21b). Açık kalan:
+  proje yöneticisinin görsel denetimi, Visual Studio'su olan başka bir makinede deneme, sahne kurucu aracı (SceneBuilder) şablonu.
+
 ### Her özellik için geçiş kapısı
 
 1. Motorda durur, API'si göreve özgü ad taşımaz.

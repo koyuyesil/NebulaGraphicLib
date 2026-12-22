@@ -54,7 +54,7 @@
       "objective": "Serbest dönüş rotasında Ay'a ilerle, Orion sistemlerini izle ve bilimsel flyby gözlemlerine hazırlan.",
       "tasks": ["Orion uçuş yolunu yalnız efemeris kapsamı içinde gerçek konumla göster.", "Uçuş günü kontrolleri ve kayıtlı dönüş düzeltmelerini görev adımlarına bağla.", "Ay yakın geçişi için gözlem hedeflerini ve pencere tutumunu hazırla."],
       "events": [
-        { "label": "Dünya'dan en uzak nokta, 248.655 mil", "atUtc": "2026-04-06T17:56:00Z", "sourceId": "artemis-nasa-coverage" },
+        { "label": "Apollo 13'ün uzaklık rekoru geçildi, 248.655 mil", "atUtc": "2026-04-06T17:56:00Z", "sourceId": "artemis-nasa-coverage" },
         { "label": "Lunar flyby gözlem penceresi açıldı", "atUtc": "2026-04-06T18:45:00Z", "sourceId": "artemis-report" }
       ]
     },
@@ -78,6 +78,7 @@
       "objective": "Ay yakın geçişinden sonra dönüş serbest dönüş yolunu koru; tutulma ve son Ay gözlemlerini tamamla.",
       "tasks": ["Yakın geçiş sonrasında Orion'u termal/güç gereksinimlerine göre yönlendir.", "7 Nisan 00:34–01:30 UTC güneş tutulması gözlem dönemini kaydet.", "01:30 UTC'de Ay flyby gözlemini kapat ve Dünya dönüş seyrine geç."],
       "events": [
+        { "label": "Dünya'dan en uzak nokta, 252.756 mil", "atUtc": "2026-04-06T23:02:00Z", "sourceId": "artemis-flyby" },
         { "label": "Güneş tutulması gözlem aralığı başladı", "atUtc": "2026-04-07T00:34:00Z", "sourceId": "artemis-report" },
         { "label": "Güneş tutulması gözlemi bitti", "atUtc": "2026-04-07T01:30:00Z", "sourceId": "artemis-report" },
         { "label": "Flyby Ay gözlem penceresi sona erdi", "atUtc": "2026-04-07T01:30:00Z", "sourceId": "artemis-report" }
@@ -116,6 +117,7 @@
     { "id": "artemis-trajectory", "title": "NASA Artemis II flight-derived trajectory visualization and SPK data reference", "url": "https://science.nasa.gov/svs/artemis-ii-mission-trajectory/" },
     { "id": "artemis-tli", "title": "NASA Artemis II Flight Day 2 TLI report", "url": "https://www.nasa.gov/blogs/missions/2026/04/02/artemis-ii-flight-day-2-orion-completes-tli-burn-crew-begins-journey-to-the-moon/" },
     { "id": "artemis-nasa-coverage", "title": "NASA Artemis II return and lunar-distance coverage", "url": "https://www.nasa.gov/blogs/missions/2026/04/10/artemis-ii-flight-day-10-crew-sets-for-final-burn-splashdown/" },
+    { "id": "artemis-flyby", "title": "NASA Artemis II Flight Day 6 lunar flyby report", "url": "https://www.nasa.gov/blogs/missions/2026/04/06/artemis-ii-flight-day-6-crew-wraps-historic-lunar-flyby/" },
     { "id": "artemis-return", "title": "NASA Artemis II Flight Day 10 reentry timeline", "url": "https://www.nasa.gov/blogs/missions/2026/04/10/artemis-ii-flight-day-10-crew-sets-for-final-burn-splashdown/" },
     { "id": "artemis-sls-model", "title": "NASA Space Launch System Block 1 3D model", "url": "https://science.nasa.gov/3d-resources/space-launch-system-block-1/" },
     { "id": "artemis-orion-model", "title": "NASA Orion Capsule 3D model", "url": "https://science.nasa.gov/3d-resources/orion-capsule/" },

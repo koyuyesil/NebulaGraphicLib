@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Betik DLL'inin ortak derleme ayarları. Projenin Scripts.vcxproj dosyası da, düzenleyicinin Scripts.vcxproj'u olmayan
+  klasörler için ürettiği geçici proje de bunu içe aktarır: betikler Visual Studio'da ve düzenleyicide aynı derlenir.
+  Betik DLL'i motora bağlanmaz (C arayüzü, NebulaScript.h); motor .lib dosyası gerekmez.
+-->
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemDefinitionGroup>
+    <ClCompile>
+      <AdditionalIncludeDirectories>$(MSBuildThisFileDirectory);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalOptions>/utf-8 %(AdditionalOptions)</AdditionalOptions>
+      <LanguageStandard>stdcpp17</LanguageStandard>
+      <WarningLevel>Level3</WarningLevel>
+      <MultiProcessorCompilation>true</MultiProcessorCompilation>
+    </ClCompile>
+    <Link>
+      <SubSystem>Windows</SubSystem>
+    </Link>
+  </ItemDefinitionGroup>
+  <ItemGroup>
+    <ClCompile Include="$(MSBuildThisFileDirectory)NebulaScriptModule.cpp" />
+  </ItemGroup>
+</Project>

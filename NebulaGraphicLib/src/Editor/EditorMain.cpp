@@ -34,6 +34,8 @@
 #include "ScriptEditorPanel.h"
 #include "ProjectSettingsPanel.h"
 #include "GameExporter.h"
+#include "ProjectGenerator.h"
+#include "ProjectManagerPanel.h"
 #include "../Runtime/Core/Paths.h"
 #include "../Runtime/Audio/MidiAudio.h"
 #include "../Runtime/UI/ImGuiLayer.h"
@@ -199,6 +201,7 @@ namespace
 		bool code = false;      // Kod (betik düzenleyici); ortada Sahne'nin yanında sekme olarak açılır
 		bool console = true;    // Konsol (betik günlüğü, derleme iletileri)
 		bool project = false;   // Proje ayarları (game.json, dışa aktarma)
+		bool projectManager = false;   // Proje yöneticisi (yeni, aç, son projeler)
 	};
 
 	// Sahne penceresi (viewport) ve dönüştürme tutamacı (gizmo) durumu.
@@ -252,9 +255,35 @@ int main(int argc, char** argv)
 {
 	try
 	{
-		const std::filesystem::path settingsPath = "settings.json";
+		// --project <klasör>: düzenlenecek oyun projesi (içerik kökü). Kalan bağımsız değişkenler: [backend] [sahne].
+		std::string projectArgument;
+		std::vector<std::string> arguments = Paths::CommandLineArguments(argc, argv);
+		if (const auto at = std::find(arguments.begin(), arguments.end(), "--project"); at != arguments.end() && at + 1 != arguments.end())
+		{
+			projectArgument = *(at + 1);
+			arguments.erase(at, at + 2);
+		}
+
+		// Ayarlar ve pencere yerleşimi: başlatılan klasörde settings.json varsa orada (kaynak ağacı), yoksa kullanıcı
+		// klasöründe. Mutlak yol: içerik kökü (çalışma klasörü) projeyle değişse de aynı dosyalar kullanılır.
+		std::error_code pathError;
+		const std::filesystem::path startDirectory = std::filesystem::current_path(pathError);
+		const std::filesystem::path configDirectory = std::filesystem::exists(startDirectory / "settings.json", pathError)
+			? startDirectory : Paths::UserDataDirectory("NebulaEditor");
+		const std::filesystem::path settingsPath = configDirectory / "settings.json";
+		const std::string iniPath = (configDirectory / "imgui_viewer.ini").u8string();
+		if (!projectArgument.empty() && !Paths::EnterContentRoot(std::filesystem::u8path(projectArgument)))
+			throw std::runtime_error("Proje klasörü açılamadı: " + projectArgument);
+		const bool startedInProject = std::filesystem::exists(GameProject::FileName, pathError);
+		// Projesiz başlatma (ör. SDK/bin/NebulaEditor.exe çift tıklama): çalışma dosyaları kullanıcı klasöründe durur.
+		if (!startedInProject && !std::filesystem::exists("Scripts", pathError))
+		{
+			const std::filesystem::path scratch = Paths::UserDataDirectory("NebulaEditor") / "Projesiz";
+			std::filesystem::create_directories(scratch, pathError);
+			Paths::EnterContentRoot(scratch);
+		}
 		AppSettings settings = LoadSettings(settingsPath);
-		std::string requestedBackend = argc > 1 ? ToLower(argv[1]) : settings.backend;
+		std::string requestedBackend = arguments.size() > 1 ? ToLower(arguments[1]) : settings.backend;
 		if (!IsBackendSupportedOnPlatform(requestedBackend))
 		{
 			std::cout << "[Startup] Komut satiri backend desteklenmiyor: " << requestedBackend << ". "
@@ -287,7 +316,16 @@ int main(int argc, char** argv)
 		scripts.SetAudio(&audio);
 		sceneRuntime.audio = &audio;
 		ScriptEditorPanel scriptPanel("Scripts");     // Kod penceresi + arka plan derleyicisi (scripts'ten sonra yok edilir)
-		ProjectSettingsPanel projectPanel;            // game.json + tek tıkla dışa aktarma
+		EditorUserData userData;                      // son projeler, dışa aktarma hedefleri (%APPDATA%/NebulaEditor)
+		ProjectSettingsPanel projectPanel(userData);  // game.json + tek tıkla dışa aktarma
+		ProjectManagerPanel projectManager(userData);
+		if (!projectArgument.empty() && startedInProject)
+		{
+			projectPanel.Open(GameProject::FileName);
+			userData.PushRecent(Paths::ContentRoot(), projectPanel.Project().name);
+			userData.Save();
+		}
+		windows.projectManager = !startedInProject;
 		SkyMapState skyMap;                           // Oynat: gök haritası (M)
 		ModelLibrary models;                          // içe aktarılan 3B modeller (OBJ, glTF)
 		std::vector<std::string> recentScenes = LoadRecentScenes();
@@ -352,7 +390,7 @@ int main(int argc, char** argv)
 
 			NebulaApp::ImGuiLayer ui;
 #if defined(_WIN32)
-				ui.Initialize(window.GetHandle(), renderer, dpiScale);
+				ui.Initialize(window.GetHandle(), renderer, dpiScale, iniPath.c_str());
 				// Türkçe karakterler, vektör ikonlar (bulunamazsa WithIcon yalnız metin döner), semboller, Consolas.
 				const SystemFonts fonts = LoadSystemFonts(17.0f);
 				g_iconFontLoaded = fonts.iconFont;
@@ -764,11 +802,14 @@ int main(int argc, char** argv)
 					// Betikler açılışta arka planda derlenir (Visual Studio yoksa Konsol'a açıklama yazılır).
 					scriptPanel.Refresh();
 					if (!Nebula::ScriptCompiler::ListSources(scriptPanel.ScriptsDir()).empty()) scriptPanel.Build();
-					if (argc > 2 && ToLower(argv[2]) == "galaxy") setScene(DemoScene::Galaxy);
-					if (argc > 2 && ToLower(argv[2]) == "physical") setScene(DemoScene::PhysicalGalaxy);
-					if (argc > 2 && ToLower(argv[2]) == "waves") setScene(DemoScene::GravitationalWaves);
-					if (argc > 2 && ToLower(argv[2]) == "localgroup") setScene(DemoScene::LocalGroup);
-					if (argc > 2 && ToLower(argv[2]) == "blackhole") setScene(DemoScene::BlackHole);
+					// --project ile açılan projenin ilk oynanabilir bölümü.
+					for (const GameLevel& level : projectPanel.Project().levels)
+						if (level.Playable()) { openSceneAt((Paths::ContentRoot() / std::filesystem::u8path(level.scene)).u8string()); break; }
+					if (arguments.size() > 2 && ToLower(arguments[2]) == "galaxy") setScene(DemoScene::Galaxy);
+					if (arguments.size() > 2 && ToLower(arguments[2]) == "physical") setScene(DemoScene::PhysicalGalaxy);
+					if (arguments.size() > 2 && ToLower(arguments[2]) == "waves") setScene(DemoScene::GravitationalWaves);
+					if (arguments.size() > 2 && ToLower(arguments[2]) == "localgroup") setScene(DemoScene::LocalGroup);
+					if (arguments.size() > 2 && ToLower(arguments[2]) == "blackhole") setScene(DemoScene::BlackHole);
 				}
 				else
 				{
@@ -785,6 +826,7 @@ int main(int argc, char** argv)
 
 				// ---- Komutlar: menüler, komut paleti (Ctrl+Shift+P) ve Kısayollar penceresi bu kayıttan beslenir ----
 				CommandRegistry commands;
+				std::function<std::string(const std::string&)> openProjectCommand;   // proje yöneticisi penceresi kullanır
 				{
 					const auto editing = [&]() { return demoScene == DemoScene::Editor; };
 					const auto hasSelection = [&]() { return demoScene == DemoScene::Editor && editorScene.Find(selection.entity) != nullptr; };
@@ -892,6 +934,39 @@ int main(int argc, char** argv)
 						std::string error;
 						if (!GameExporter::LaunchPlayer(args, &error)) sceneMessage = error;
 					};
+					// Proje değişimi: düzenleyici yeni klasörle yeniden başlar. Kaydedilmemiş iş varsa bu pencere açık kalır.
+					const auto openProject = [&](const std::string& root) -> std::string {
+						std::error_code ec;
+						if (!std::filesystem::exists(std::filesystem::u8path(root) / GameProject::FileName, ec)) return "Klasörde game.json yok: " + root;
+						GameProject probe;
+						std::string error;
+						if (!probe.Load((std::filesystem::u8path(root) / GameProject::FileName).u8string(), &error)) return error;
+						if (!GameExporter::LaunchEditor({ "--project", root }, &error)) return error;
+						if (history.IsDirty() || scriptPanel.HasUnsaved() || projectPanel.Dirty())
+							return "Proje yeni pencerede açıldı. Bu pencerede kaydedilmemiş değişiklik var, açık bırakıldı.";
+#if defined(_WIN32)
+						PostMessageW(window.GetHandle(), WM_CLOSE, 0, 0);
+#endif
+						return {};
+					};
+					openProjectCommand = openProject;
+					add("project.manager", "Proje", "Proje yöneticisi...", Icon::Folder, "", [&] { uiVisible = true; windows.projectManager = !windows.projectManager; }, {},
+						[&] { return windows.projectManager; }, "Yeni proje oluşturur, proje açar, son projeleri listeler.");
+					add("project.visualStudio", "Proje", "Visual Studio'da aç", Icon::Code, "", [&] {
+						if (projectPanel.Dirty()) projectPanel.Save();
+						const ProjectResult r = ProjectGenerator::AddVisualStudioFiles(Paths::ContentRoot());
+						if (!r.success) { sceneMessage = r.error; return; }
+						sceneMessage = "Açılıyor: " + r.solution.u8string();
+						OpenInShell(r.solution.u8string());
+					}, [&] { return projectPanel.HasProject(); }, {}, "Projede .sln yoksa Visual Studio dosyalarını ekler, sonra çözümü açar.");
+					add("project.exportVs", "Proje", "VS projesi olarak ver...", Icon::Build, "", [&] {
+						if (projectPanel.Dirty()) projectPanel.Save();
+						const std::string dir = PickFolderDialog(window.GetHandle(), "VS projesinin yazılacağı klasör", "");
+						if (dir.empty()) return;
+						const ProjectResult r = ProjectGenerator::ExportVisualStudio(Paths::ContentRoot(), std::filesystem::u8path(dir));
+						sceneMessage = r.success ? "Verildi: " + r.root.u8string() : r.error;
+						if (r.success) OpenInShell(r.root.u8string());
+					}, [&] { return projectPanel.HasProject(); }, {}, "Proje + gömülü SDK: alan kişiye yalnız Visual Studio gerekir.");
 					add("game.developer", "Oyun", "Geliştirici modu", Icon::Code, "", [&] { scripts.SetDeveloperMode(!scripts.DeveloperMode()); }, {},
 						[&] { return scripts.DeveloperMode(); }, "Betiklere bildirilir: ör. Ay Görevi'nde sonsuz yakıt ve oyun alanı sınırı yok.");
 					add("game.test", "Oyun", "Oyunu test et", Icon::Game, "Ctrl+F5", testScene, [&] { return editing() && !playSnapshot.has_value(); }, {},
@@ -1946,6 +2021,10 @@ int main(int argc, char** argv)
 						{
 							if (ImGui::BeginMenu("Dosya"))
 							{
+								commands.MenuItem("project.manager");
+								commands.MenuItem("project.visualStudio");
+								commands.MenuItem("project.exportVs");
+								ImGui::Separator();
 								commands.MenuItem("file.new");
 								commands.MenuItem("file.open");
 								std::string recentToOpen;
@@ -2184,8 +2263,11 @@ int main(int argc, char** argv)
 							projectContext.currentScenePath = scenePath;
 							projectContext.playProject = [&]() { commands.Run("game.playProject"); };
 							projectContext.testScene = [&]() { commands.Run("game.test"); };
+							projectContext.openInVisualStudio = [&]() { commands.Run("project.visualStudio"); };
+							projectContext.exportVisualStudio = [&]() { commands.Run("project.exportVs"); };
 							projectPanel.Draw(&windows.project, projectContext);
 						}
+						if (windows.projectManager) projectManager.Draw(&windows.projectManager, window.GetHandle(), openProjectCommand);
 						commands.DrawPalette(dpiScale);
 						if (showAbout)
 						{
