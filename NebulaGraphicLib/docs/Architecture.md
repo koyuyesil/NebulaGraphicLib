@@ -798,6 +798,10 @@ Engine/Orbital
 - Yörünge göstergesi (`Runtime/UI/OrbitOverlay`): oyunda seçili hedefin (Tab), "tümü" kipinde gösterim uzaklığındaki nesnelerin
   ve haritada oyuncunun aracının yörüngesi ekran göstergesi olarak çizilir (pencere değil). Hedef listesi tek yerde:
   `OrbitSelection::Targets`; sahne çizimi (`SceneView`) de aynı listeyi kullanır, `orbitLinesOnHud` açıkken yalnız tünelleri çizer.
+- Seçili hedefin göstergesi (KSP, Celestia, SpaceEngine düzeninde): kalın çizgi, nesnenin arkasında parlak önünde soluk (hareket
+  yönü), yerberi/yeröte işaretleri (yükseklik), nesnenin üstünde hız oku (kameraya doğru ⊙, uzağa ⊗). Diğerleri ince ve soluk.
+- Harita odağı (`Camera/MapView`): H haritası Tab hedefinin yörüngesini kadrajlar (ana cisim merkezde, düzleme 30° eğik);
+  hedef yoksa oyuncunun aracı. Haritadayken Tab odağı değiştirir.
 - Gösterim uzaklığı (`OrbitSelection::RangeSteps`, oyuncu ayarı `displayRange`, L / Shift+L): 100 km … 10 AU, sınırsız ya da
   otomatik (kamera uzaklığına göre; haritada uzaklaştıkça genişler). İşaretleri (`DrawSceneMarkers`), Tab adaylarını
   (`PilotAssist::selectionRange`) ve "tümü" yörüngelerini sınırlar; uzaklık yüzeye ölçülür. Seçili hedef her zaman görünür.

@@ -7,24 +7,24 @@
  "toneMapper": "pbrneutral",
  "sensor": "camera",
  "hud": true,
- "orbitDisplay": "all",
+ "orbitDisplay": "selected",
  "displayRange": "auto",
  "shots": [
   {
-   "name": "a_tumu_yakin",
+   "name": "a_iss_yakin",
    "time": 5,
    "settleFrames": 5,
    "pilotTarget": "ISS",
    "camera": {
     "target": "Muhafız",
-    "yaw": 200,
-    "pitch": 10,
+    "yaw": 250,
+    "pitch": 20,
     "distance": 60,
     "fov": 60
    }
   },
   {
-   "name": "b_tumu_harita",
+   "name": "b_iss_harita",
    "time": 5.02,
    "settleFrames": 5,
    "pilotTarget": "ISS",

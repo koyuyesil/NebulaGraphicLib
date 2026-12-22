@@ -806,7 +806,7 @@ int main(int argc, char** argv)
                     if (shot.du3Page >= 0) cockpitDisplays.du3Page = shot.du3Page;
                     // Harita aç/kapat kameradan önce: kamera verilen çekimde de "mapView": false haritayı kapatır.
                     if (shot.mapView >= 0 && (shot.mapView == 1) != mapView.open)
-                        ToggleMapView(mapView, scene, runtime.pilot, camera, runtime.gameplay.State().cockpitView);
+                        ToggleMapView(mapView, scene, runtime.pilot, camera, runtime.gameplay.State().cockpitView, runtime.physics.GetDiagnostics().time);
                     if (!shot.camera.set)
                     {
                         if (mapView.open) runtime.gameplay.SetCameraFree(true);
@@ -1005,7 +1005,7 @@ int main(int argc, char** argv)
 #endif
                         input.game = ReadPlayerInput(camera, &input.keys);
                         if (HasCelestialMarkers(scene)) UpdateSkyMap(skyMap, input.keys);
-                        UpdateMapView(mapView, input.keys, scene, runtime.pilot, camera, runtime.gameplay.State().cockpitView);
+                        UpdateMapView(mapView, input.keys, scene, runtime.pilot, camera, runtime.gameplay.State().cockpitView, runtime.physics.GetDiagnostics().time);
                         if (mapView.open) runtime.gameplay.SetCameraFree(true);   // takip kamerası yönü araçtan almasın
                         // Duraklat / devam (K ya da Pause; üstteki düğme): benzetim zamanı durur, kamera serbest kalır.
                         if (!io.WantTextInput && (ImGui::IsKeyPressed(ImGuiKey_K, false) || ImGui::IsKeyPressed(ImGuiKey_Pause, false)))

@@ -24,6 +24,20 @@ namespace Nebula
                 return -1;
             }
 
+            EntityId EntityOfBody(const Scene& scene, int body)
+            {
+                if (body < 0) return InvalidEntity;
+                for (const Entity& e : scene.Entities()) if (BodyOf(scene, e) == body) return e.id;
+                return InvalidEntity;
+            }
+
+            void SetPrimary(const Scene& scene, Orbit& out)
+            {
+                out.primaryEntity = EntityOfBody(scene, out.primaryBody);
+                if (out.primaryBody >= 0 && out.primaryBody < static_cast<int>(Body::Count))
+                    out.primaryRadius = Ephemeris::Info(static_cast<Body>(out.primaryBody)).radius;
+            }
+
             // Ana cisim: Ay → Dünya; Güneş → yok; diğer gezegenler → Güneş.
             int PrimaryOf(int body)
             {
@@ -44,6 +58,8 @@ namespace Nebula
             }
             if (e.vehicle) return TargetKind::Spacecraft;
             if (e.rigidBody && !e.rigidBody->kinematic) return TargetKind::ArtificialSatellite;
+            // Kepler öğeleriyle sürülen yapay nesne (celestial body −1; ör. ISS kinematik): yörüngesi de yapay uydu yörüngesidir.
+            if (e.celestial && e.celestial->body < 0) return TargetKind::ArtificialSatellite;
             return TargetKind::None;
         }
 
@@ -104,6 +120,7 @@ namespace Nebula
                 out.primaryPosition = Math::DVec3{ c.x + rl[0] - out.r[0], c.y + rl[1] - out.r[1], c.z + rl[2] - out.r[2] };
                 out.maxRadius = 0.0;
                 out.tunnel = false;
+                SetPrimary(scene, out);
                 out.valid = out.gm > 0.0;
                 return out.valid;
             }
@@ -132,6 +149,7 @@ namespace Nebula
             const double e = std::sqrt(ev[0] * ev[0] + ev[1] * ev[1] + ev[2] * ev[2]);
             const double periapsis = h2 / out.gm / (1.0 + e);
             out.tunnel = rn > 0.0 && periapsis > s.radius;
+            SetPrimary(scene, out);
             out.valid = true;
             return true;
         }

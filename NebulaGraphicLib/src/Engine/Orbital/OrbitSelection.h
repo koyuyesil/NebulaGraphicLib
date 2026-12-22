@@ -34,6 +34,8 @@ namespace Nebula
             bool valid = false;
             TargetKind kind = TargetKind::None;
             int primaryBody = -1;                    // Ephemeris::Body sırası (Güneş, gezegen ya da baskın çekici)
+            EntityId primaryEntity = InvalidEntity;  // ana cismin sahnedeki nesnesi (yoksa InvalidEntity)
+            double primaryRadius = 0.0;              // m: ana cismin ortalama yarıçapı (efemeris)
             double gm = 0.0;                         // m³/s²
             double r[3] = { 0, 0, 0 }, v[3] = { 0, 0, 0 };   // ana cisme göre, sahne eksenlerinde (v eylemsiz hız)
             Math::DVec3 primaryPosition;         // ana cismin sahnedeki (dünya) konumu

@@ -1,0 +1,63 @@
+{
+ "name": "yorunge_odak",
+ "scene": "Scenes/ArtemisII/Yorunge.nscene",
+ "output": "captures/yorunge_odak",
+ "width": 1600,
+ "height": 900,
+ "toneMapper": "pbrneutral",
+ "sensor": "camera",
+ "hud": true,
+ "orbitDisplay": "selected",
+ "displayRange": "auto",
+ "shots": [
+  {
+   "name": "a_ay_harita",
+   "time": 3000,
+   "settleFrames": 5,
+   "pilotTarget": "Ay",
+   "mapView": true
+  },
+  {
+   "name": "b_uydu_harita",
+   "time": 3000.02,
+   "settleFrames": 5,
+   "pilotTarget": "PITIPITIPIW PIW PIW",
+   "mapView": false
+  },
+  {
+   "name": "b2_uydu_harita",
+   "time": 3000.03,
+   "settleFrames": 5,
+   "pilotTarget": "PITIPITIPIW PIW PIW",
+   "mapView": true
+  },
+  {
+   "name": "c_mars_harita",
+   "time": 3000.04,
+   "settleFrames": 5,
+   "pilotTarget": "Mars",
+   "mapView": false
+  },
+  {
+   "name": "c2_mars_harita",
+   "time": 3000.05,
+   "settleFrames": 5,
+   "pilotTarget": "Mars",
+   "mapView": true
+  },
+  {
+   "name": "d_uydu_yakin",
+   "time": 3000.06,
+   "settleFrames": 5,
+   "pilotTarget": "PITIPITIPIW PIW PIW",
+   "mapView": false,
+   "camera": {
+    "target": "Orion",
+    "yaw": 200,
+    "pitch": 10,
+    "distance": 40,
+    "fov": 60
+   }
+  }
+ ]
+}
