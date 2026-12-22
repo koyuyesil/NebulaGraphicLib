@@ -159,6 +159,12 @@ int Run(int, char** argv)
         CHECK(!ProjectGenerator::Create("Proje bos", root, "bos").success);   // klasör dolu
         CHECK(!ProjectGenerator::Create("X", root / "olmayan", "bos").success && !ProjectGenerator::Create("X", root, "yok").success);
         const fs::path p = root / "Projebos";
+        // Elle yazılmış yerel ayara ve şablondan gelmeyen Nebula.props'a (motor deposu) dokunulmaz.
+        std::ofstream(p / "Nebula.local.props", std::ios::binary) << "<!-- elle -->";
+        CHECK(ProjectGenerator::EnsureSdkPath(p) && ReadText(p / "Nebula.local.props") == "<!-- elle -->");
+        fs::create_directories(root / "motor");
+        std::ofstream(root / "motor/Nebula.props", std::ios::binary) << "<Project />";
+        CHECK(ProjectGenerator::EnsureSdkPath(root / "motor") && !fs::exists(root / "motor/Nebula.local.props"));
         std::ofstream(p / "Source/main.cpp", std::ios::binary) << "// elle";
         const std::string before = ReadText(p / "Source/Game.vcxproj");
         CHECK(ProjectGenerator::AddVisualStudioFiles(p).success && ReadText(p / "Source/main.cpp") == "// elle" && ReadText(p / "Source/Game.vcxproj") == before);
@@ -193,6 +199,8 @@ int RunBuild(int, char** argv)
     const ProjectResult given = ProjectGenerator::ExportVisualStudio(project.root, root / "verilen");
     if (!given.success) std::printf("  hata: %s\n", given.error.c_str());
     CHECK(given.success && fs::exists(given.root / "NebulaSDK/lib/x64/Debug/NebulaEngine.lib"));
+    // Düzenleyicinin bulduğu paket standart yerde değilse yolu projeye yazılır; verilen projeye makine yolu girmez.
+    CHECK(!fs::exists(given.root / "Nebula.local.props"));
     if (failures) return 1;
 
     const auto build = [&](const ProjectResult& p, const wchar_t* configuration, const std::wstring& env, const fs::path& log) {
@@ -202,7 +210,7 @@ int RunBuild(int, char** argv)
     // Gömülü kip: kurulu SDK'yı ve kaynağı göremez (NEBULA_SDK silinir, LOCALAPPDATA boş klasöre bakar).
     const std::wstring isolated = EnvironmentWith({ { L"NEBULA_SDK", L"" }, { L"LOCALAPPDATA", (root / "bos").wstring() } });
     const std::wstring installed = EnvironmentWith({ { L"NEBULA_SDK", package.wstring() } });
-    auto first = std::async(std::launch::async, [&] { return build(project, L"Release", installed, root / "release.txt"); });
+    auto first = std::async(std::launch::async, [&] { return build(project, L"Release", isolated, root / "release.txt"); });
     auto second = std::async(std::launch::async, [&] { return build(given, L"Debug", isolated, root / "debug.txt"); });
     const int releaseCode = first.get(), debugCode = second.get();
     if (releaseCode) std::printf("%s\n", ReadText(root / "release.txt").c_str());
@@ -224,7 +232,6 @@ int RunBuild(int, char** argv)
 
     std::printf("  düzenleyicinin betik derlemesi, aynı Scripts.vcxproj ile\n");
     {
-        SetEnvironmentVariableW(L"NEBULA_SDK", package.wstring().c_str());
         fs::current_path(project.root);
         const std::string scripts = (project.root / "Scripts").u8string();
         const Nebula::CompileResult r = Nebula::ScriptCompiler::Compile(scripts);
@@ -242,7 +249,6 @@ int RunBuild(int, char** argv)
             std::printf("    %s(%d): %s %s\n", m.file.c_str(), m.line, m.code.c_str(), m.text.c_str());
             CHECK(m.code == "C2065" && m.line == 3 && fs::u8path(m.file).filename() == "Bozuk.cpp" && m.text.find(".vcxproj") == std::string::npos);
         }
-        SetEnvironmentVariableW(L"NEBULA_SDK", nullptr);
     }
 
     std::printf("  uyumsuz sürüm açık hata verir\n");
@@ -254,6 +260,7 @@ int RunBuild(int, char** argv)
         std::ofstream(project.root / GameProject::FileName, std::ios::binary) << json;
         const int code = build(project, L"Release", installed, root / "surum.txt");
         CHECK(code != 0 && ReadText(root / "surum.txt").find("NEBULA003") != std::string::npos);
+        fs::remove(project.root / "Nebula.local.props");
         const int missing = build(project, L"Release", isolated, root / "yok.txt");
         CHECK(missing != 0 && ReadText(root / "yok.txt").find("NEBULA001") != std::string::npos);
     }

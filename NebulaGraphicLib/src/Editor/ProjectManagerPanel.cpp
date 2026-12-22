@@ -8,12 +8,41 @@
 
 #include <filesystem>
 
+#if defined(_WIN32)
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#include <objbase.h>
+#include <shlobj.h>
+#pragma comment(lib, "shell32.lib")
+#pragma comment(lib, "ole32.lib")
+#endif
+
 namespace NebulaApp
 {
     namespace fs = std::filesystem;
 
     namespace
     {
+        // Yeni projenin önerilen üst klasörü: son projenin yanı, yoksa Belgeler.
+        std::string SuggestedParent(const EditorUserData& userData)
+        {
+            std::error_code ec;
+            for (const RecentProject& p : userData.RecentProjects())
+                if (const fs::path parent = fs::u8path(p.root).parent_path(); fs::is_directory(parent, ec)) return parent.u8string();
+            std::string documents;
+#if defined(_WIN32)
+            PWSTR path = nullptr;
+            if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_Documents, 0, nullptr, &path))) documents = fs::path(path).u8string();
+            CoTaskMemFree(path);
+#endif
+            return documents;
+        }
+
         bool InputString(const char* label, std::string& value)
         {
             return ImGui::InputText(label, value.data(), value.capacity() + 1, ImGuiInputTextFlags_CallbackResize,
@@ -31,6 +60,13 @@ namespace NebulaApp
 
     void ProjectManagerPanel::Draw(bool* open, void* window, const std::function<std::string(const std::string&)>& openProject)
     {
+        if (!m_parentSuggested)
+        {
+            m_parentSuggested = true;
+            if (m_parent.empty()) m_parent = SuggestedParent(m_userData);
+        }
+        ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_FirstUseEver, ImVec2(0.5f, 0.5f));
+        ImGui::SetNextWindowBgAlpha(1.0f);   // panellerin üstünde yüzer: arkadaki yazılar karışmasın
         ImGui::SetNextWindowSize(ImVec2(ImGui::GetFontSize() * 38.0f, ImGui::GetFontSize() * 30.0f), ImGuiCond_FirstUseEver);
         if (!ImGui::Begin("Proje yöneticisi", open)) { ImGui::End(); return; }
 
@@ -86,6 +122,8 @@ namespace NebulaApp
         }
         if (!m_parent.empty())
             ImGui::TextDisabled("Oluşacak klasör: %s", (fs::u8path(m_parent) / fs::u8path(ProjectGenerator::FileNameOf(m_name))).u8string().c_str());
+        else ImGui::TextDisabled("Oluşturmak için bir üst klasör seçin.");
+        if (m_name.empty()) ImGui::TextDisabled("Projeye bir ad verin.");
         ImGui::BeginDisabled(m_parent.empty() || m_name.empty());
         if (ImGui::Button(WithIcon(Icon::Add, "Oluştur ve aç").c_str()))
         {

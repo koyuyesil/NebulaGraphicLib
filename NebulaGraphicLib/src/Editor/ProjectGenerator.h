@@ -58,6 +58,9 @@ namespace NebulaApp
         // Derlenmiş kütüphaneleri de içeren paket: NEBULA_SDK, düzenleyicinin paketi, <repo>/x64/NebulaSDK/<sürüm>,
         // %LOCALAPPDATA%/NebulaSDK/<ana.alt>. Yoksa boş.
         static std::filesystem::path FindSdkPackage();
+        // Derleme (Nebula.props) SDK'yı kendi arama sırasıyla bulamıyorsa Nebula.local.props'a paketin yolunu yazar.
+        // Elle yazılmış Nebula.local.props'a dokunmaz; paket yoksa bir şey yapmaz (derleme NEBULA001 verir).
+        static bool EnsureSdkPath(const std::filesystem::path& root, std::string* error = nullptr);
         // Dosya, klasör ve exe adı: boşluklar ve dosya adında geçersiz karakterler atılır (Türkçe harfler kalır).
         static std::string FileNameOf(const std::string& projectName);
     };

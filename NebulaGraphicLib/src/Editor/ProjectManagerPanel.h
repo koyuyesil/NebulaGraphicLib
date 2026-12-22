@@ -23,6 +23,7 @@ namespace NebulaApp
         EditorUserData& m_userData;
         std::string m_name = "Yeni Oyun";
         std::string m_parent;
+        bool m_parentSuggested = false;
         int m_template = 0;
         std::string m_message;
     };

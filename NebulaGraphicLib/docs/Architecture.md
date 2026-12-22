@@ -523,6 +523,8 @@ Her oyun, motorun sürümlenmiş SDK'sına bağlanan kendi Visual Studio çözü
 
 - **Üretim:** `python tools/build_sdk.py [--install]`. Sürümün tek kaynağı `include/NebulaVersion.h`.
 - **SDK'nın bulunması** (`Nebula.props`): `Nebula.local.props` → proje içindeki `NebulaSDK/` → `NEBULA_SDK` → kurulu SDK.
+  Düzenleyicinin bulduğu paket bu sıranın dışındaysa (ör. `x64/NebulaSDK`) yolu, proje oluşturulurken ve açılırken
+  `Nebula.local.props`'a yazılır (`ProjectGenerator::EnsureSdkPath`); elle yazılmış dosyaya dokunulmaz.
   `NebulaUseSource=true` + `NebulaSourceDir` ile hazır `.lib` yerine motor projeleri derlenir.
 - **Sürüm uyumu:** 0.x'te ana ve alt sürüm aynı olmalı, 1.0'dan sonra SemVer. Uyumsuzlukta derleme (NEBULA003), oynatıcı
   ve düzenleyici açık hata verir (`GameProject::IsCompatible`).

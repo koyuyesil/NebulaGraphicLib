@@ -283,8 +283,10 @@ namespace NebulaApp
             submitLines(Nebula::DepthMode::TestWrite, Nebula::BlendMode::Alpha);
             break;
         }
-        case RenderMode::Realistic: // PBR çizicisinin çizemediği mesh'ler (ör. üçgensiz) için katı görünüm
+        case RenderMode::Realistic: // PBR çizicisinin çizemediği mesh'ler için katı görünüm
         case RenderMode::Solid:
+            // Yalnız çizgiden oluşan mesh'in (ızgara düzlemi, çember) doldurulacak yüzeyi yoktur: çizgileri çizilir.
+            if (entry.data.triangles.empty()) { submitLines(Nebula::DepthMode::TestWrite, Nebula::BlendMode::Alpha); break; }
             submitFill(lineColor, true, true);
             break;
         case RenderMode::SolidWireframe:

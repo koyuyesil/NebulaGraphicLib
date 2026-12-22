@@ -28,6 +28,7 @@ namespace NebulaApp
     namespace
     {
         constexpr const char* ExportMarker = ".nebula-vs-export";
+        constexpr const char* LocalPropsMarker = "Nebula düzenleyicisi yazdı.";
 
         bool ReadFile(const fs::path& p, std::string& text)
         {
@@ -221,9 +222,44 @@ NEBULA_SCRIPT(SureSayaci)
             project.engineVersion = NEBULA_ENGINE_VERSION;
             if (!project.Save((root / GameProject::FileName).u8string(), &r.error)) return r;
         }
+        if (!EnsureSdkPath(root, &r.error)) return r;
         r.solution = FindSolution(root);
         r.success = true;
         return r;
+    }
+
+    bool ProjectGenerator::EnsureSdkPath(const fs::path& root, std::string* error)
+    {
+        std::error_code ec;
+        const auto hasProps = [&](const fs::path& dir) { return fs::exists(dir / "NebulaSDK.props", ec); };
+        // Yalnız şablondan üretilen projeler Nebula.local.props okur (motor deposunun Nebula.props'u başka bir dosyadır).
+        std::string props;
+        if (!ReadFile(root / "Nebula.props", props) || props.find("Nebula.local.props") == std::string::npos || hasProps(root / "NebulaSDK")) return true;
+        const fs::path package = FindSdkPackage();
+        if (package.empty()) return true;
+
+        const fs::path file = root / "Nebula.local.props";
+        const std::string path = XmlEscape(package.lexically_normal().u8string());
+        std::string current;
+        if (ReadFile(file, current))
+        {
+            // Kullanıcının dosyasına ve hâlâ geçerli olan kendi kaydımıza dokunulmaz.
+            if (current.find(LocalPropsMarker) == std::string::npos || current.find(">" + path + "\\<") != std::string::npos) return true;
+        }
+        else
+        {
+            // Nebula.props'un arama sırası: NEBULA_SDK, sonra kurulu SDK.
+            const std::string env = EnvironmentPath(L"NEBULA_SDK"), local = EnvironmentPath(L"LOCALAPPDATA");
+            const std::string version = NEBULA_ENGINE_VERSION;
+            if (!env.empty() ? hasProps(fs::u8path(env))
+                : !local.empty() && hasProps(fs::u8path(local) / "NebulaSDK" / version.substr(0, version.rfind('.')))) return true;
+        }
+        if (WriteFile(file, std::string("<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<!-- ") + LocalPropsMarker +
+            " Bu makineye özeldir, git'e girmez. Elle düzenlemek için bu satırı silin. -->\n"
+            "<Project xmlns=\"http://schemas.microsoft.com/developer/msbuild/2003\">\n  <PropertyGroup>\n    <NebulaSdkDir>" + path +
+            "\\</NebulaSdkDir>\n  </PropertyGroup>\n</Project>\n")) return true;
+        if (error) *error = "Yazılamadı: " + file.u8string();
+        return false;
     }
 
     ProjectResult ProjectGenerator::Create(const std::string& name, const fs::path& parent, const std::string& templateId)
@@ -251,8 +287,12 @@ NEBULA_SCRIPT(SureSayaci)
         scene.name = name;
         if (templateId == "bos") CreateGroundEntity(scene, -1.0f);
         if (templateId == "fizik")
+        {
+            scene.environment.showGrid = true;       // düzenleme ızgarası; oyunda çizilmez
+            scene.environment.gridHeight = -0.01f;   // zemin çizgilerinin (y = 0) hemen altında
             for (Nebula::Entity& e : scene.Entities())
                 if (e.playerController && !e.script) e.script = Nebula::ScriptComponent{ "SureSayaci", true };
+        }
         if (!Nebula::SceneSerializer::Save(scene, (root / "Scenes/Bolum1.nscene").u8string(), &r.error)) return fail("Sahne yazılamadı: " + r.error);
         if (!WriteFile(root / "Scripts/Oyun.cpp", ScriptSource)) return fail("Betik yazılamadı.");
 

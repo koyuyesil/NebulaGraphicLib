@@ -271,7 +271,7 @@ int main(int argc, char** argv)
 		const std::filesystem::path configDirectory = std::filesystem::exists(startDirectory / "settings.json", pathError)
 			? startDirectory : Paths::UserDataDirectory("NebulaEditor");
 		const std::filesystem::path settingsPath = configDirectory / "settings.json";
-		const std::string iniPath = (configDirectory / "imgui_viewer.ini").u8string();
+		const std::string iniPath = (configDirectory / "editor_layout.ini").u8string();
 		if (!projectArgument.empty() && !Paths::EnterContentRoot(std::filesystem::u8path(projectArgument)))
 			throw std::runtime_error("Proje klasörü açılamadı: " + projectArgument);
 		const bool startedInProject = std::filesystem::exists(GameProject::FileName, pathError);
@@ -319,9 +319,11 @@ int main(int argc, char** argv)
 		EditorUserData userData;                      // son projeler, dışa aktarma hedefleri (%APPDATA%/NebulaEditor)
 		ProjectSettingsPanel projectPanel(userData);  // game.json + tek tıkla dışa aktarma
 		ProjectManagerPanel projectManager(userData);
-		if (!projectArgument.empty() && startedInProject)
+		if (startedInProject)
 		{
 			projectPanel.Open(GameProject::FileName);
+			std::string sdkError;
+			if (!ProjectGenerator::EnsureSdkPath(std::filesystem::current_path(pathError), &sdkError)) std::cout << "[Startup] " << sdkError << "\n";
 			userData.PushRecent(Paths::ContentRoot(), projectPanel.Project().name);
 			userData.Save();
 		}
@@ -2223,10 +2225,10 @@ int main(int argc, char** argv)
 							ImGui::DockBuilderSetNodeSize(dockspaceId, mainViewport->WorkSize);
 							ImGuiID center = dockspaceId;
 							ImGuiID left = ImGui::DockBuilderSplitNode(center, ImGuiDir_Left, 0.19f, nullptr, &center);
-							ImGuiID right = ImGui::DockBuilderSplitNode(center, ImGuiDir_Right, 0.28f, nullptr, &center);
+							ImGuiID right = ImGui::DockBuilderSplitNode(center, ImGuiDir_Right, 0.30f, nullptr, &center);
 							ImGuiID leftBottom = ImGui::DockBuilderSplitNode(left, ImGuiDir_Down, 0.58f, nullptr, &left);
 							ImGuiID rightBottom = ImGui::DockBuilderSplitNode(right, ImGuiDir_Down, 0.45f, nullptr, &right);
-							ImGuiID bottom = ImGui::DockBuilderSplitNode(center, ImGuiDir_Down, 0.18f, nullptr, &center);
+							ImGuiID bottom = ImGui::DockBuilderSplitNode(center, ImGuiDir_Down, 0.27f, nullptr, &center);
 							ImGui::DockBuilderDockWindow("Sahne", center);
 							ImGui::DockBuilderDockWindow("Hiyerarşi", left);
 							ImGui::DockBuilderDockWindow("Özellikler", leftBottom);
@@ -2299,7 +2301,8 @@ int main(int argc, char** argv)
 						if (sceneWindowOpen)
 						{
 							// Araç çubuğu: Oynat / Duraklat / Adım / Durdur, simülasyon modu, gizmo işlemi ve ekseni.
-							ImGui::SetCursorPos(ImVec2(6.0f * dpiScale, 4.0f * dpiScale));
+							// İmleç sekme çubuğunun altından başlar; mutlak konum (6, 4) çubuğun arkasında kalırdı.
+							ImGui::SetCursorPos(ImVec2(ImGui::GetCursorPosX() + 6.0f * dpiScale, ImGui::GetCursorPosY() + 4.0f * dpiScale));
 							ImGui::BeginGroup();
 							if (demoScene == DemoScene::Editor)
 							{
@@ -2645,6 +2648,7 @@ int main(int argc, char** argv)
 							{
 								titleTimer = 0.0f;
 								std::ostringstream title;
+								if (projectPanel.HasProject()) title << projectPanel.Project().name << "  |  ";
 								title << settings.title << (history.IsDirty() ? " *" : "") << "  |  " << backendName << "  |  " << static_cast<int>(stats.fps + 0.5f) << " FPS";
 								window.SetTitle(title.str());
 							}

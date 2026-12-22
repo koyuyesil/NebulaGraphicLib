@@ -111,7 +111,8 @@ namespace NebulaApp
         ImGui::InputTextWithHint("##filter", "Ara (ad veya kategori)", m_filter, sizeof(m_filter));
 
         const float listWidth = ImGui::GetContentRegionAvail().x * 0.55f;
-        ImGui::BeginChild("##assets", ImVec2(listWidth, 0), ImGuiChildFlags_Borders | ImGuiChildFlags_ResizeX);
+        // Genişlik her karede orandan: ResizeX ilk karenin (yerleşim oturmadan) genişliğini saklayıp ayrıntıları sıkıştırıyordu.
+        ImGui::BeginChild("##assets", ImVec2(listWidth, 0), ImGuiChildFlags_Borders);
         const Nebula::ObjectAsset* selected = nullptr;
         auto listAsset = [&](const Nebula::ObjectAsset& a) {
             if (!Matches(a, m_filter)) return;

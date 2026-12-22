@@ -944,6 +944,8 @@ namespace NebulaApp
             return;
         }
         Nebula::SceneEnvironment& env = scene.environment;
+        // Etiketler sağda: en uzun etiketin yeri ayrılır, dar panelde de kesilmez.
+        ImGui::PushItemWidth(-ImGui::GetFontSize() * 8.5f);
         if (editorScene) InputString("Sahne adı", scene.name);
 
         ImGui::SeparatorText("Ortam");
@@ -1138,6 +1140,7 @@ namespace NebulaApp
         ImGui::SliderFloat("Dikey açı", &camera.pitchDeg, -89.0f, 89.0f, "%.0f°");
         ImGui::DragScalarN("Hedef", ImGuiDataType_Double, &camera.target.x, 3, 0.01f, nullptr, nullptr, "%.3f");
         if (editorScene && focusSelection && ImGui::Button("Seçili nesneye odaklan")) focusSelection();
+        ImGui::PopItemWidth();
         ImGui::End();
     }
 
@@ -1154,7 +1157,10 @@ namespace NebulaApp
             ImGui::BeginDisabled(playing);
             if (ImGui::Button("Bir adım")) action = PlayAction::StepOnce;
             ImGui::EndDisabled();
+            // Dar panelde kesilmek yerine alt satıra iner.
+            const float stopWidth = ImGui::CalcTextSize("Durdur (başa dön)").x + 2.0f * ImGui::GetStyle().FramePadding.x;
             ImGui::SameLine();
+            if (ImGui::GetContentRegionAvail().x < stopWidth) ImGui::NewLine();
             ImGui::BeginDisabled(!inPlayMode);
             if (ImGui::Button("Durdur (başa dön)")) action = PlayAction::Stop;
             ImGui::EndDisabled();
@@ -1223,7 +1229,9 @@ namespace NebulaApp
             }
             else
             {
+                ImGui::PushTextWrapPos(0.0f);
                 ImGui::TextDisabled("Sahnede etkin rijit cisim yok (Oluştur > Fiziksel küre).");
+                ImGui::PopTextWrapPos();
             }
         }
         return action;
