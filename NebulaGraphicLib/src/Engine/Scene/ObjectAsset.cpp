@@ -232,22 +232,4 @@ namespace Nebula
         }
         return count;
     }
-
-    size_t ObjectAssetLibrary::WriteMissing(const std::string& directory, std::vector<std::string>* errors)
-    {
-        std::error_code ec;
-        const fs::path dir = fs::u8path(directory);
-        size_t count = 0;
-        for (ObjectAsset& a : m_assets)
-        {
-            if (!a.path.empty()) continue;
-            fs::create_directories(dir, ec);
-            const fs::path file = dir / fs::u8path(a.id + Extension);
-            if (fs::exists(file, ec)) { a.path = file.u8string(); continue; }   // kullanıcının dosyası korunur
-            std::string error;
-            if (SaveFile(a, file.u8string(), &error)) { a.path = file.u8string(); ++count; }
-            else if (errors) errors->push_back(error);
-        }
-        return count;
-    }
 }

@@ -44,7 +44,7 @@ namespace Nebula
         static std::string FindVcVars(std::string* error);
         // Aynı Visual Studio kurulumunun MSBuild.exe yolu; bulunamazsa boş.
         static std::string FindMSBuild(std::string* error);
-        // NebulaScript.h'nin bulunduğu klasör: <çalışma klasörü>/include, <exe>/ScriptSDK, kaynak ağacı ya da SDK paketi.
+        // NebulaScript.h'nin bulunduğu klasör: <çalışma klasörü>/include, <exe>/Editor/include, kaynak ağacı ya da SDK paketi.
         static std::string FindSdkInclude();
         // Betik kaynakları (scriptsDir/*.cpp, alfabetik).
         static std::vector<std::string> ListSources(const std::string& scriptsDir);

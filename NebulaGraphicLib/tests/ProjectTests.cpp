@@ -147,7 +147,7 @@ int Run(int, char** argv)
         Nebula::Scene scene;
         CHECK(Nebula::SceneSerializer::Load(scene, (r.root / "Scenes/Bolum1.nscene").u8string(), &error) && !scene.Entities().empty());
         bool placeholders = false, all = true;
-        for (const char* f : { "Nebula.props", ".gitignore", "Source/Game.vcxproj", "Source/main.cpp", "Scripts/Scripts.vcxproj", "Scripts/Oyun.cpp" })
+        for (const char* f : { "Nebula.props", ".gitignore", "Source/Game.vcxproj", "Source/main.cpp", "Scripts/Scripts.vcxproj", "Scripts/Oyun.cpp", "Assets/Objects/player.nobject", "Assets/Objects/ball_steel.nobject" })
         {
             all &= fs::exists(r.root / f);
             placeholders |= ReadText(r.root / f).find("{{") != std::string::npos;
@@ -188,7 +188,7 @@ int RunBuild(int, char** argv)
     const fs::path package = ProjectGenerator::FindSdkPackage();
     if (msbuild.empty() || package.empty())
     {
-        std::printf("  BAŞARISIZ: %s\n", msbuild.empty() ? error.c_str() : "NebulaSDK paketi yok (python tools/build_sdk.py)");
+        std::printf("  BAŞARISIZ: %s\n", msbuild.empty() ? error.c_str() : "NebulaSDK paketi yok (SDK Yayınla projesi ya da python tools/build_sdk.py)");
         return 1;
     }
     std::printf("  SDK: %s\n", package.u8string().c_str());
@@ -196,6 +196,11 @@ int RunBuild(int, char** argv)
     // Yolda Türkçe harf ve boşluk: MSBuild, betik derleyicisi ve oynatıcı üçü de bununla çalışmalı.
     const fs::path parent = root / fs::u8path(u8"oyun geliştirme ğş");
     fs::create_directories(parent);
+    // Paket kurulu SDK değilse kurulu SDK gizlenir: düzenleyicinin projeye yazdığı yol (Nebula.local.props) sınanır.
+    wchar_t local[MAX_PATH] = {};
+    GetEnvironmentVariableW(L"LOCALAPPDATA", local, MAX_PATH);
+    const bool usesInstalled = package.parent_path() == fs::path(local) / "NebulaSDK";
+    if (!usesInstalled) SetEnvironmentVariableW(L"LOCALAPPDATA", (root / "bos").c_str());
     const ProjectResult project = ProjectGenerator::Create(u8"Çarpışma Oyunu", parent, "fizik");
     CHECK(project.success);
     const ProjectResult given = ProjectGenerator::ExportVisualStudio(project.root, root / "verilen");
@@ -203,6 +208,7 @@ int RunBuild(int, char** argv)
     CHECK(given.success && fs::exists(given.root / "NebulaSDK/lib/x64/Debug/NebulaEngine.lib"));
     // Düzenleyicinin bulduğu paket standart yerde değilse yolu projeye yazılır; verilen projeye makine yolu girmez.
     CHECK(!fs::exists(given.root / "Nebula.local.props"));
+    CHECK(fs::exists(project.root / "Nebula.local.props") != usesInstalled);
     if (failures) return 1;
 
     const auto build = [&](const ProjectResult& p, const wchar_t* configuration, const std::wstring& env, const fs::path& log) {
@@ -212,7 +218,7 @@ int RunBuild(int, char** argv)
     // Gömülü kip: kurulu SDK'yı ve kaynağı göremez (NEBULA_SDK silinir, LOCALAPPDATA boş klasöre bakar).
     const std::wstring isolated = EnvironmentWith({ { L"NEBULA_SDK", L"" }, { L"LOCALAPPDATA", (root / "bos").wstring() } });
     const std::wstring installed = EnvironmentWith({ { L"NEBULA_SDK", package.wstring() } });
-    auto first = std::async(std::launch::async, [&] { return build(project, L"Release", isolated, root / "release.txt"); });
+    auto first = std::async(std::launch::async, [&] { return build(project, L"Release", usesInstalled ? installed : isolated, root / "release.txt"); });
     auto second = std::async(std::launch::async, [&] { return build(given, L"Debug", isolated, root / "debug.txt"); });
     const int releaseCode = first.get(), debugCode = second.get();
     if (releaseCode) std::printf("%s\n", ReadText(root / "release.txt").c_str());
@@ -251,6 +257,23 @@ int RunBuild(int, char** argv)
             std::printf("    %s(%d): %s %s\n", m.file.c_str(), m.line, m.code.c_str(), m.text.c_str());
             CHECK(m.code == "C2065" && m.line == 3 && fs::u8path(m.file).filename() == "Bozuk.cpp" && m.text.find(".vcxproj") == std::string::npos);
         }
+    }
+
+    // Depodaki oyun: SDK ile verilen kopyası derlenir, çıktısı kendi içeriğiyle açılır.
+    std::printf("  Oyunlar/AyGorevi, SDK ile\n");
+    {
+        const ProjectResult game = ProjectGenerator::ExportVisualStudio(fs::u8path(argv[1]), root / "oyun");
+        if (!game.success) std::printf("  hata: %s\n", game.error.c_str());
+        CHECK(game.success);
+        const int code = game.success ? build(game, L"Release", isolated, root / "oyun.txt") : 1;
+        if (code) std::printf("%s\n", ReadText(root / "oyun.txt").c_str());
+        CHECK(code == 0);
+        const fs::path bin = root / "tasinan";   // çıktı klasörü projeden ayrı durur
+        fs::rename(game.root / "bin/x64/Release", bin);
+        CHECK(fs::exists(bin / "Game/game.json") && fs::exists(bin / "Game/Assets/Earth"));
+        const int check = RunProgram(L"\"" + (bin / fs::u8path(u8"AyGörevi.exe")).wstring() + L"\" --check", root, root / "oyun_denetim.txt", {});
+        std::printf("    %s", ReadText(root / "oyun_denetim.txt").c_str());
+        CHECK(check == 0);
     }
 
     std::printf("  uyumsuz sürüm açık hata verir\n");

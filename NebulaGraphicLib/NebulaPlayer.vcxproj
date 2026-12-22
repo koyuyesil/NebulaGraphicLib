@@ -41,7 +41,7 @@
   <PropertyGroup>
     <TargetName>NebulaPlayer</TargetName>
     <LocalDebuggerWorkingDirectory>$(ProjectDir)</LocalDebuggerWorkingDirectory>
-    <LocalDebuggerCommandArguments>--content "$(ProjectDir)"</LocalDebuggerCommandArguments>
+    <LocalDebuggerCommandArguments>--content "$(ProjectDir)..\Oyunlar\AyGorevi"</LocalDebuggerCommandArguments>
   </PropertyGroup>
   <ItemGroup>
     <ClCompile Include="src\PlayerExe\*.cpp" />

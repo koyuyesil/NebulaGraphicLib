@@ -14,6 +14,9 @@ namespace NebulaApp::ProjectAssets
     // missing: modelin andığı ama bulunamayan ya da model klasörünün dışında kalan dosyalar.
     std::string AdoptModel(const std::string& path, const std::filesystem::path& projectRoot, std::vector<std::string>* missing, std::string* error);
 
+    // Editörün kendi dosyaları (Assets/Objects altında temel şekiller): <exe>/Editor, SDK paketi ya da motor kaynağı. Yoksa boş.
+    std::filesystem::path EditorResources();
+
     // Projedeki sahneler: Scenes/**/*.nscene, projeye göreli yol, adla sıralı.
     std::vector<std::string> SceneFiles(const std::filesystem::path& projectRoot);
 }

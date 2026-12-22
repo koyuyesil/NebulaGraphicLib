@@ -9,7 +9,7 @@
 #include "Engine/Orbital/FlybyTargeter.h"
 #include "Engine/Orbital/Kepler.h"
 #include "Runtime/Project/MissionPackage.h"
-#include "../tools/SceneBuilder/MissionScenes.h"
+#include "../../Oyunlar/AyGorevi/Tools/SceneBuilder/MissionScenes.h"
 #include "Engine/Scene/SceneSerializer.h"
 #include <filesystem>
 #include <cmath>
@@ -83,7 +83,7 @@ namespace
                 std::string e;
                 if (!SceneSerializer::Save(scene, "Scenes/IssSavunma/IssSavunma.nscene", &e)) { std::printf("sahne: %s\n", e.c_str()); return 1; }
                 std::printf("Scenes/IssSavunma/IssSavunma.nscene yazıldı\n");
-                // Görsel test (tests/scenarios/savas_modelleri.json): şablonlar etkin, oyuncunun önünde dizili.
+                // Görsel test (Tests/scenarios/savas_modelleri.json): şablonlar etkin, oyuncunun önünde dizili.
                 std::filesystem::create_directories("Scenes/Test");
                 const Entity* player = nullptr;
                 for (const Entity& x : scene.Entities()) if (x.name == "Muhafız") player = &x;
@@ -110,7 +110,7 @@ namespace
                 if (!SceneSerializer::Save(scene, "Scenes/Test/SavasModelleri.nscene", &e)) { std::printf("sahne: %s\n", e.c_str()); return 1; }
                 std::printf("Scenes/Test/SavasModelleri.nscene yazıldı\n");
             }
-            // Görsel test sahnesi: gökyüzü doğrulama (tests/scenarios/gokyuzu_dogrulama.json).
+            // Görsel test sahnesi: gökyüzü doğrulama (Tests/scenarios/gokyuzu_dogrulama.json).
             if (wanted("Scenes/Test/GokyuzuDogrulama.nscene"))
             {
                 std::filesystem::create_directories("Scenes/Test");

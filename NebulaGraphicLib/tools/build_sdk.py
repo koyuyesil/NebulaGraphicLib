@@ -1,7 +1,7 @@
 """NebulaSDK paketini üretir: başlıklar, x64 Debug/Release kütüphaneleri, MSBuild ayarları, şablonlar, düzenleyici.
 
   python tools/build_sdk.py               derle, x64/NebulaSDK/<ana.alt> altına topla
-  python tools/build_sdk.py --install     ayrıca %LOCALAPPDATA%/NebulaSDK/<ana.alt> altına kur
+  python tools/build_sdk.py --install     derle, %LOCALAPPDATA%/NebulaSDK/<ana.alt> altına kur (çözümdeki "SDK Yayınla" projesi)
   python tools/build_sdk.py --no-build    derlemeden, var olan çıktılardan topla
 
 Paket:
@@ -12,6 +12,7 @@ Paket:
   lib/x64/<Yapılandırma>/        NebulaEngine.lib, NebulaPlayerLib.lib ve .pdb dosyaları
   bin/                           NebulaEditor.exe, NebulaPlayer.exe
   templates/                     yeni proje şablonu
+  Assets/Objects/                editörün temel şekilleri
 """
 import argparse
 import json
@@ -107,8 +108,9 @@ def pack(target, version):
     for exe in ("NebulaEditor.exe", "NebulaPlayer.exe"):
         shutil.copy2(BUILD / "x64/Release" / exe, target / "bin" / exe)
     shutil.copytree(ROOT / "sdk/templates", target / "templates")
+    shutil.copytree(ROOT / "Assets", target / "Assets")
     size = sum(f.stat().st_size for f in target.rglob("*") if f.is_file()) / 2**20
-    print(f"NebulaSDK {version}: {target} ({size:.0f} MB)")
+    print(f"NebulaSDK {version}: {size:.0f} MB")
 
 
 def main():
@@ -124,13 +126,14 @@ def main():
         build(msbuild, "NebulaPlayerLib", "Debug")
         for project in ("NebulaPlayer", "NebulaEditor"):
             build(msbuild, project, "Release")
-    package = BUILD / "x64/NebulaSDK" / line
-    pack(package, version)
-    if a.install:
-        target = Path(os.environ["LOCALAPPDATA"]) / "NebulaSDK" / line
-        reset(target)
-        shutil.copytree(package, target, dirs_exist_ok=True)
-        print(f"kuruldu: {target}")
+    target = Path(os.environ["LOCALAPPDATA"]) / "NebulaSDK" / line if a.install else BUILD / "x64/NebulaSDK" / line
+    # Önce yanına toplanır, tamamlanınca yerine konur: yarıda kalırsa kurulu SDK bozulmaz.
+    fresh = target.with_name(line + ".yeni")
+    pack(fresh, version)
+    reset(target)
+    target.rmdir()
+    fresh.rename(target)
+    print(f"{'kuruldu' if a.install else 'paket'}: {target}")
 
 
 if __name__ == "__main__":

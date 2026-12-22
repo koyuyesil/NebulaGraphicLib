@@ -277,13 +277,9 @@ int main(int argc, char** argv)
 		const std::string iniPath = (configDirectory / "editor_layout.ini").u8string();
 		if (!projectArgument.empty() && !Paths::EnterContentRoot(std::filesystem::u8path(projectArgument)))
 			throw std::runtime_error("Proje klasörü açılamadı: " + projectArgument);
-		// Doğrudan exe'den açılış: derlemenin çıkardığı içerik (kaynağı duruyorsa projenin aslı).
-		if (projectArgument.empty() && !std::filesystem::exists(GameProject::FileName, pathError))
-			if (const std::filesystem::path project = Paths::FindEditorProject(Paths::ExecutableDirectory(), GameProject::FileName); !project.empty())
-				Paths::EnterContentRoot(project);
 		const bool startedInProject = std::filesystem::exists(GameProject::FileName, pathError);
-		// Projesiz başlatma (ör. SDK/bin/NebulaEditor.exe çift tıklama): çalışma dosyaları kullanıcı klasöründe durur.
-		if (!startedInProject && !std::filesystem::exists("Scripts", pathError))
+		// Projesiz başlatma (çift tıklama ya da motor çözümünden F5): proje yöneticisi açılır, çalışma dosyaları kullanıcı klasöründe durur.
+		if (!startedInProject)
 		{
 			const std::filesystem::path scratch = Paths::UserDataDirectory("NebulaEditor") / "Projesiz";
 			std::filesystem::create_directories(scratch, pathError);
@@ -416,15 +412,15 @@ int main(int argc, char** argv)
 
 				PrimitiveCache primitives(renderer, NebulaApp::CreatePrimitivePipeline());
 				NebulaApp::GpuComputeBinding gpuCompute(renderer, physics);
-				// Nesne varlıkları: yerleşik katalog + Assets/Objects klasörü (dosyadaki hal geçerlidir; eksikler yazılır).
+				// Nesne varlıkları: temel şekiller (editörün dosyaları) + projenin Assets/Objects klasörü (aynı kimlikte projeninki geçerlidir).
 				Nebula::ObjectAssetLibrary objectAssets;
 				{
 					std::vector<std::string> shapes;
 					for (size_t i = 0; i < primitives.BuiltInCount() && i < primitives.Count(); ++i) shapes.push_back(primitives.Name(i));
 					AddBuiltInObjectAssets(objectAssets, shapes);
 					std::vector<std::string> errors;
+					objectAssets.LoadDirectory((ProjectAssets::EditorResources() / ObjectAssetDirectory).u8string(), &errors);
 					objectAssets.LoadDirectory(ObjectAssetDirectory, &errors);
-					objectAssets.WriteMissing(ObjectAssetDirectory, &errors);
 					for (const std::string& error : errors) std::fprintf(stderr, "Nesne varlığı: %s\n", error.c_str());
 				}
 				const Nebula::MeshVolumeQuery meshVolume = MakeMeshVolumeQuery(primitives);

@@ -55,29 +55,26 @@
   <ItemGroup>
     <None Include="docs\**\*.md" />
     <None Include="settings.json" />
-    <None Include="Scripts\*.cpp" />
-    <!-- Oyun içeriği: düzenleyicide kaydedilen sahneler burada görünür, derlemede <çıktı>\Game\ altına kopyalanır. -->
-    <None Include="game.json" />
-    <None Include="Scenes\**\*" />
-    <None Include="Missions\**\*" />
+    <!-- Editörün kendi dosyaları: temel şekiller ve yeni proje şablonları. Oyun içeriği Oyunlar\ altındadır. -->
     <None Include="Assets\**\*" />
+    <None Include="sdk\**\*" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="NebulaEngine.vcxproj">
       <Project>{6b1e3a52-3c1d-4b8f-9e1a-2f4c7d8e9a01}</Project>
     </ProjectReference>
   </ItemGroup>
-  <PropertyGroup>
-    <NebulaContentDir>$(MSBuildProjectDirectory)\</NebulaContentDir>
-    <NebulaContentMarker>true</NebulaContentMarker>
-  </PropertyGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
-  <Import Project="sdk\NebulaContent.targets" />
-  <!-- Çıktı klasörü başka yere taşınınca da betik derlenebilsin: betik API'si içerikle gider (ScriptCompiler: <proje>\include). -->
-  <Target Name="NebulaCopyScriptSdk" AfterTargets="Build">
+  <!-- Editörün kaynakları tek klasörde (<çıktı>\Editor): çıktı klasörü başka yere taşınınca da şekiller, proje şablonları ve
+       betik derleme çalışır (ProjectAssets::EditorResources, ProjectGenerator::FindSdkFiles, ScriptCompiler::FindSdkInclude). -->
+  <Target Name="NebulaCopyEditorResources" AfterTargets="Build">
     <ItemGroup>
-      <_NebulaScriptSdk Include="include\NebulaScript.h;include\NebulaVersion.h;include\NebulaScripts.props;include\NebulaScriptModule.cpp" />
+      <_NebulaInclude Include="include\NebulaScript.h;include\NebulaVersion.h;include\NebulaScripts.props;include\NebulaScriptModule.cpp" />
+      <_NebulaTemplates Include="sdk\templates\**\*" />
+      <_NebulaShapes Include="Assets\**\*" />
     </ItemGroup>
-    <Copy SourceFiles="@(_NebulaScriptSdk)" DestinationFolder="$(OutDir)Game\include" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(_NebulaInclude)" DestinationFolder="$(OutDir)Editor\include" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(_NebulaTemplates)" DestinationFiles="@(_NebulaTemplates->'$(OutDir)Editor\templates\%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(_NebulaShapes)" DestinationFiles="@(_NebulaShapes->'$(OutDir)Editor\Assets\%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
   </Target>
 </Project>

@@ -1,0 +1,12 @@
+NebulaObject 1
+asset "Fiziksel küre (yörünge)" "Fizik"
+description "Rijit cisim + çarpıştırıcı + iz; kütle elle (1 kg). Yörünge ve kütleçekimi sahneleri için."
+entity "Fiziksel küre (yörünge)" 0
+  active 1
+  transform 0 0 0 0 0 0 0.25 0.25 0.25
+  mesh "Ico Sphere" 1
+  material 0.80000001192092896 0.80000001192092896 0.80000001192092896 1 0 0.5 0 0 0 0 1 1 1 0 0
+  rigidbody 1 0 0 0 0 0 0 1 1 0
+  collider Sphere 1 0.29999999999999999 0.5
+  trail 600 0.019999999552965164 1 0.75 0.30000001192092896 0.80000001192092896
+end

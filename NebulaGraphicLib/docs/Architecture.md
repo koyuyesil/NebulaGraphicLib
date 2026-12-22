@@ -471,7 +471,7 @@ Visual Studio derleyicisiyle (MSVC, `vswhere` ile bulunur) tek bir DLL'e derleni
   kapatılır, eski DLL boşaltılır, yenisi yüklenir; oynarken örnekler bir sonraki karede yeni kodla yeniden oluşur.
 - Kod penceresi: dosya listesi, düzenleyici (Consolas), Kaydet (Ctrl+S, kaydedince derle), Derle (Ctrl+B); derleme hatasına
   tıklamak dosyayı açıp satıra gider. Konsol: betik günlüğü ve derleme iletileri. Açılışta betikler arka planda derlenir.
-- Sahne dosyası: `script "Sınıf" etkin`. Hazır sahne "Betik örneği" `Scripts/Ornekler.cpp` sınıflarını kullanır.
+- Sahne dosyası: `script "Sınıf" etkin`. Örnek sınıflar: `Oyunlar/AyGorevi/Scripts/Ornekler.cpp`.
 
 **3B model içe aktarma** (`src/Engine/Assets/ModelImporter`, `Game.Runtime/Editor/ModelLibrary`): Wavefront OBJ (çokgenler
 yelpaze üçgenlemesiyle, kenarlar çokgen çevresi; negatif dizinler) ve glTF 2.0 (`.gltf`, `.glb`; cgltf, MIT). glTF düğüm ağacı
@@ -501,7 +501,7 @@ Uygulama sırası ve kabul ölçütleri: [Roadmap.md](Roadmap.md).
 | NebulaPlayer (exe) | `src/PlayerExe/Main.cpp` | Hazır oynatıcı: yalnız `RunGame`'i çağırır; tek tıkla dışa aktarmada kopyalanır |
 | NebulaTests (konsol exe) | `tests/*.cpp` | Motor testleri: `NebulaTests` (hızlılar), `all`, `list`, `<ad>`; bkz. §27 |
 | Betikler | `Scripts/*.cpp` → DLL | Yalnız göreve özgü kurallar ve metinler |
-| Araçlar | `tools/*.py` | Varlık üretimi/dönüştürme, `tools/nebula_gym/` (Python Gymnasium ortamı) |
+| Araçlar | `tools/*.py`, `Oyunlar/<Oyun>/Tools/` | SDK paketi ve test koşusu; oyunun varlık üretimi/dönüştürmesi, `tools/nebula_gym/` (Python Gymnasium ortamı) |
 
 **Yeniden kullanılabilirlik kuralı (CLAUDE.md):** Harita, sahne yerleşimi, görev kuralları ve metinleri içeriktir. Bunların
 dışındaki her şey motora girer: kontroller, araç dinamiği, otomatik pilot, HUD öğeleri, efektler, LOD geçişleri, rota ve yörünge
@@ -509,31 +509,35 @@ hesapları, zaman hızlandırma, otonomi arayüzü. Betik bunları yalnız API �
 
 ## 21b) SDK ve oyun projesi
 
-Her oyun, motorun sürümlenmiş SDK'sına bağlanan kendi Visual Studio çözümüdür; düzenleyici bu projeyi yalnız açar.
+Her oyun, motorun sürümlenmiş SDK'sına bağlanan kendi Visual Studio çözümüdür; düzenleyici bu projeyi yalnız açar. Motor
+`NebulaGraphicLib/`, oyunlar `Oyunlar/<Oyun>/` altındadır (ilk oyun `Oyunlar/AyGorevi`); belgelerdeki `Scenes/`, `Scripts/`, `Missions/`
+ve `Assets/` yolları oyunun klasörüne göredir. Motorun kendi `Assets` klasöründe yalnız temel şekiller (`shape_*`) durur.
 
 ```text
-<Oyun>/                         NebulaSDK/ (x64/NebulaSDK/0.1, kurulu: %LOCALAPPDATA%/NebulaSDK/0.1)
+<Oyun>/                         NebulaSDK/ (kurulu: %LOCALAPPDATA%/NebulaSDK/0.1)
   <Oyun>.sln                      sdk.json, NebulaSDK.props      sürüm, derleyici, bağlantı ayarları
   game.json  (engineVersion)      include/                       NebulaPlayer.h, NebulaScript.h, NebulaScripts.props
   Nebula.props  → SDK'yı bulur    include/Nebula/                Engine ve Runtime başlıkları
   Source/Game.vcxproj, main.cpp   lib/x64/{Debug,Release}/       NebulaEngine.lib, NebulaPlayerLib.lib
   Scripts/Scripts.vcxproj         bin/                           NebulaEditor.exe, NebulaPlayer.exe
-  Scenes/ Missions/ Objects/ …    templates/                     yeni proje şablonu
+  Scenes/ Missions/ Objects/ …    templates/, Assets/Objects/    yeni proje şablonu, temel şekiller
 ```
 
-- **Üretim:** `python tools/build_sdk.py [--install]`. Sürümün tek kaynağı `include/NebulaVersion.h`.
+- **Üretim:** motor çözümündeki "SDK Yayınla" projesi (`NebulaSdk.vcxproj`) → `tools/build_sdk.py --install`: `%LOCALAPPDATA%`'ya kurar.
+  Çözüm derlemesine dahil değildir. `--install` olmadan paket `x64/NebulaSDK` altına çıkar (testler için). Sürümün tek kaynağı `include/NebulaVersion.h`.
 - **SDK'nın bulunması** (`Nebula.props`): `Nebula.local.props` → proje içindeki `NebulaSDK/` → `NEBULA_SDK` → kurulu SDK.
   Düzenleyicinin bulduğu paket bu sıranın dışındaysa (ör. `x64/NebulaSDK`) yolu, proje oluşturulurken ve açılırken
   `Nebula.local.props`'a yazılır (`ProjectGenerator::EnsureSdkPath`); elle yazılmış dosyaya dokunulmaz.
   `NebulaUseSource=true` + `NebulaSourceDir` ile hazır `.lib` yerine motor projeleri derlenir.
 - **İçerik dosyadır:** sahne kodda üretilmez; `Scenes/**/*.nscene` düzenleyicide değiştirilir. `Game.vcxproj` içeriği listeler,
   `NebulaContent.targets` her derlemede `<çıktı>/Game/` altına çıkarır (Assets aynı diskte sabit bağ), kaynaktan silineni
-  çıktıdan da siler. Düzenleyicinin çıktısında `Game/.nebula-kaynak` kaynak projenin yolunu taşır (`Paths::FindEditorProject`).
-- **Depodaki oyun** (`AyGörevi.sln`) paket yerine motor kaynağını derler (`Nebula.props`: `NebulaUseSource`). Motorun kendi
-  derleme ayarları `NebulaBuild.props` dosyasındadır.
+  çıktıdan da siler.
+- **Editörün kaynakları** çıktısında tek klasördedir (`<çıktı>/Editor/`: temel şekiller, proje şablonları, betik API'si); klasör
+  taşınınca da çalışır (`ProjectAssets::EditorResources`). Yeni projeye başlangıç nesneleri şablondan kopyalanır.
+- Motorun kendi derleme ayarları `NebulaBuild.props` dosyasındadır.
 - **Derleme kökü:** `NebulaBuildRoot` ortam değişkeni verilirse motor projeleri, `run_tests.py` ve `build_sdk.py` `x64/` ve `obj/`
   yerine oraya yazar ve oradan okur; deneme derlemeleri depodaki çıktıya karışmaz.
-- **Görev sahnesi üreticisi** `tools/SceneBuilder`: yalnız `NebulaTests mission --generate [--force]` ile çalışır.
+- **Görev sahnesi üreticisi** `Oyunlar/AyGorevi/Tools/SceneBuilder`: yalnız `NebulaTests mission --generate [--force]` ile çalışır.
 - **Sürüm uyumu:** 0.x'te ana ve alt sürüm aynı olmalı, 1.0'dan sonra SemVer. Uyumsuzlukta derleme (NEBULA003), oynatıcı
   ve düzenleyici açık hata verir (`GameProject::IsCompatible`).
 - **Kütüphaneler `/GL` olmadan derlenir:** `/GL` nesneleri derleyicinin tam sürümüne bağlıdır, başka makinede bağlanmayabilir.
@@ -729,11 +733,11 @@ Engine/Orbital
 - Kat ayırma: `StageSpec::jettisonTime` her itkisiz kata ayrı atılma anı verir (kaplamalar T+3:13, LAS T+3:30);
   `StageSpec::inertia` asal eksenleri gövdeyle çakışmayan serbest parçalar için tam tensör. Sahne anahtarları
   `stagejettison`, `stageinertia`. Kalkış Orion'u `SLS_Orion_ESM.glb` (kanatlar katlı), kaplamalar `SLS_SAJ_1..3.glb`
-  (`tools/orion_launch_parts.py`).
+  (`Oyunlar/AyGorevi/Tools/orion_launch_parts.py`).
 - `Engine/Vehicle/Appendages`: menteşeli eklentiler (`AppendageComponent`, sahne anahtarları `appendage`, `appendagetrack`):
   ebeveyne bağlı kinematik zincir, açılma programı, Güneş izleme (SADM). Orion'un dört kanadı (kök + iki Z katlı panel,
   `orion_kanat_kok.glb`, `orion_kanat_panel.glb`) Yörünge bölümünde T+18 dk'da açılır. Şaka konuğu: kırık panelli Soyuz
-  "PITIPITIPIW PIW PIW" (`tools/soyuz_pitipiw.py`), 250 m yanda, 0,15 m/s yavaş. Kütleli eklentiler (`appendagemass`
+  "PITIPITIPIW PIW PIW" (`Oyunlar/AyGorevi/Tools/soyuz_pitipiw.py`), 250 m yanda, 0,15 m/s yavaş. Kütleli eklentiler (`appendagemass`
   m cx cy cz Ixx Iyy Izz) araç dinamiğine katılır: `Appendages::BodyProperties` her fizik adımında eylemsizlik tensörünü,
   türevini ve göreli açısal momentumu verir; `VehicleDynamics` tam tensörle çözer (açılırken gövde tepki torku alır).
 - Ay ışığı: `SceneEnvironment::moonAzimuthDeg/moonElevationDeg/moonIlluminanceRatio` (`CelestialFrame` doldurur),
@@ -752,7 +756,7 @@ Engine/Orbital
   SAS ve buluşma kazançları eksen kapasitesinden (`ControlTorqueAxes`, `TranslateThrustAxes`).
 - `Runtime/Capture`: görsel test yakalaması (`NebulaPlayer --capture senaryo.json`): `CaptureSession` (ileri sarma, canlı adım,
   pozlama oturması, PNG/PFM + telemetri JSON), `SkyTelemetry` (gözlem yeri/anı, gök cisimleri ve yıldızlar için az/yük ve piksel).
-  Senaryolar `tests/scenarios/`.
+  Senaryolar `Oyunlar/AyGorevi/Tests/scenarios/`.
 - `Engine/Physics/StandardAtmosphere`: U.S. Standard Atmosphere 1976 ve `Aerodynamics::Air` (merkez cismin elipsoidine göre
   yükseklik, havaya göre hız, Mach, q). `AirData` (`Physics/AirData.h`) her fizik adımında `VehicleComponent::air`'e yazılır.
 - `VehicleDynamics`: paralel katlar (`parallel`: üstündeki katla birlikte yanar), birlikte ayrılma (`withNext`), yan konum
@@ -777,12 +781,12 @@ Engine/Orbital
   penceresi). `MeshRendererComponent::emissiveScale` (`emissivescale`): modelin yayıcı ışımasını sahnenin ölçeğine uydurur.
 - `Engine/Assets/ImageryPyramid` + `SurfaceMaterial::imagery` (`imagery "klasör"`): kademeli gezegen görüntüsü. Her LOD öbeği
   kurulurken kendi çözünürlüğüne uyan paftalardan renk dokusu hazırlar (CPU), çizimde t6/t7 (öbek ve ebeveyn rengi).
-  Dünya: `Assets/Earth/Paftalar` (Blue Marble Nisan 2004 z0–z5, KSC çevresi USGS NAIP z7–z12), üretici `tools/build_imagery_pyramid.py`.
+  Dünya: `Assets/Earth/Paftalar` (Blue Marble Nisan 2004 z0–z5, KSC çevresi USGS NAIP z7–z12), üretici `Oyunlar/AyGorevi/Tools/build_imagery_pyramid.py`.
 - `Engine/Effects`: `ParticleSystem` (sahnede `Scene::particles`, durumsuz parçacıklar: konum/yarıçap/optik kalınlık
   zamanın kapalı fonksiyonu), `ExhaustEffects::Step` (fizik adımında: `ThrusterComponent::smoke` > 0 iticilerin izi ve jeti,
   rampa bulutu, serbest katların ayırma motorları). Çizim `Engine/Graphics/Pbr/ParticleRenderer` (duman: alfa, uzaktan
   yakına sıralı; parlama: toplamalı; her derinlik diliminde). Oynatıcıda F1 arayüzü gizler.
-- İçerik: `tools/SceneBuilder/MissionScenes` (SLS Block 1, LC-39B, dönen Dünya çerçevesi), `Scripts/ArtemisII.cpp` (`ArtemisLaunch`:
+- İçerik: `Oyunlar/AyGorevi/Tools/SceneBuilder/MissionScenes` (SLS Block 1, LC-39B, dönen Dünya çerçevesi), `Scripts/ArtemisII.cpp` (`ArtemisLaunch`:
   olay günlüğü, HUD, başarı). Test `artemis`: oyun fiziğiyle MECO'ya dek uçuş, NASA zaman çizelgesi ve ilk yörüngeyle.
 
 ## 24b) Savaş: silahlar, parçalanma, karşılaşma yöneticisi
@@ -808,7 +812,7 @@ Engine/Orbital
   `GameplaySystem::FinishLevel` ile.
 - `Runtime/UI/CombatHud`: silah paneli, dayanım çubukları, dalga ve puan, hedef ayraçları, nişan halkası, lazer çizgisi (arayüz).
 - İçerik: `Scenes/IssSavunma/IssSavunma.nscene`, `game.json` bölümü "ISS Muhafızı (kurgu)",
-  modeller `Assets/Models/Araclar/Savas/` (`tools/combat_vehicles.py`). Testler: `combat` (hızlı), `issdefense` (yavaş, tam oyun).
+  modeller `Assets/Models/Araclar/Savas/` (`Oyunlar/AyGorevi/Tools/combat_vehicles.py`). Testler: `combat` (hızlı), `issdefense` (yavaş, tam oyun).
 
 ## 25) Gezegen çizimi
 
@@ -818,7 +822,7 @@ Engine/Orbital
   - Öbekler arka iş parçacıklarında kurulur.
 - **Normal haritası** (Aşama 1): öbek başına nesne uzayı normal dokusu ve mip zinciri; Toksvig pürüzlülük düzeltmesi.
 - **Geomorphing** (Aşama 2): köşeler ebeveyn konumuna doğru morph farkı taşır; t ekran hatasından hesaplanır.
-- Veri: NASA CGI Moon Kit (LOLA 16 ppd, LROC 8k), `tools/prepare_moon_maps.py`, `Assets/Moon/KAYNAK.txt`.
+- Veri: NASA CGI Moon Kit (LOLA 16 ppd, LROC 8k), `Oyunlar/AyGorevi/Tools/prepare_moon_maps.py`, `Assets/Moon/KAYNAK.txt`.
 
 ## 25b) Gök küresi ve ana menü
 
@@ -833,17 +837,16 @@ Engine/Orbital
   - `stars`: katman pozlaması `starExposureEV`.
   - `skybackground "<hdr>" <kutup mag/″²>`.
 - Veri:
-  - NASA SVS Deep Star Maps 2020 (`milkyway_2020_4k`, EXR → HDR: `tools/convert_exr_to_hdr.py`).
-  - BSC5 (`tools/generate_moon_assets.py`).
+  - NASA SVS Deep Star Maps 2020 (`milkyway_2020_4k`, EXR → HDR: `Oyunlar/AyGorevi/Tools/convert_exr_to_hdr.py`).
+  - BSC5 (`Oyunlar/AyGorevi/Tools/generate_moon_assets.py`).
 - Güneş merkezli gök çerçevesi (`frameBody` 0):
   - Güneş yönü tanımsızdır; yönlü ışık kapanır.
   - Güneş nokta ışıktır (`LightComponent`, ters kare).
-- Ana menü (`ScenePreset::SolarSystem` → `Scenes/GunesSistemi.nscene`):
+- Ana menü (`Scenes/GunesSistemi.nscene`):
   - Gezegenler JPL ortalama elemanlarından, gerçek uzaklık ve yöndedir.
   - Boyutlar şematiktir (×1500, Güneş ×5).
   - Oynatıcı menüde tarihi bugüne alır (`menu.currentDate`).
   - Kamera ayarları: `menu.cameraDistance`, `menu.cameraPitchDeg`.
-  - Sahne yeniden üretimi: `NebulaTests sky --generate-menu`.
 
 ## 26) Rota tüneli ve HUD
 
@@ -932,19 +935,19 @@ Engine/Orbital
   sonra yerel buluşma planı kurulur.
 - Rota ve sapma çizgileri merkez cismin eylemsiz çerçevesindeki koniklerdir; bütün örnekler cismin ŞU ANKİ konumu ve
   yönelimiyle sahneye taşınır (yörünge çizgileri ve hedef yörünge tüneliyle üst üste oturur).
-- Dünya merkezli sahnelerde Dünya da Ay gibi `planet:` öbekli LOD ile çizilir (`Assets/Earth`, `tools/prepare_earth_maps.py`).
+- Dünya merkezli sahnelerde Dünya da Ay gibi `planet:` öbekli LOD ile çizilir (`Assets/Earth`, `Oyunlar/AyGorevi/Tools/prepare_earth_maps.py`).
 
 ## 27) Testler
 
 - `tests/TestRegistry.h`: her dosya `NEBULA_TEST(ad, açıklama, işlev, yavaş)` ile kaydolur; işlev bir program girişi gibidir
   (`argv[1]` içerik kökü, sonrası ek bağımsız değişkenler), 0 döndürürse başarılıdır. Çalışma klasörü içerik köküdür.
-- `NebulaTests` hızlı testleri, `NebulaTests all` hepsini çalıştırır; çıkış kodu başarısız test sayısıdır. `--root` içerik kökünü verir
-  (varsayılan: exe'nin iki üst klasörü).
+- `NebulaTests` hızlı testleri, `NebulaTests all` hepsini çalıştırır; çıkış kodu başarısız test sayısıdır. `--engine` motor kaynağını verir
+  (varsayılan: exe'nin iki üst klasörü), `--root` içerik kökünü (varsayılan: `<motor>/../Oyunlar/AyGorevi`).
 - `python tools/run_tests.py [all | <ad>…]` testleri ayrı süreçlerde koşut çalıştırır; günlük her test için ayrı dosyadadır.
-- `project` şablonları ve sürüm kuralını, `projectbuild` üretilen projenin kurulu ve gömülü SDK ile derlenmesini, `exportgame`
+- `project` şablonları ve sürüm kuralını, `projectbuild` üretilen projenin ve depodaki oyunun SDK ile derlenip açılmasını, `exportgame`
   depodaki oyunun dışa aktarılıp paketten eksiksiz yüklendiğini denetler (son ikisi Visual Studio ister).
-- `layers` katman kuralını denetler: Engine, Runtime, Player, include ve sdk içinde görev adı geçmez, alt katman üsttekini içermez.
+- `layers` katman kuralını denetler: Engine, Runtime, Player, include ve sdk içinde görev adı geçmez, alt katman üsttekini içermez, motor klasöründe oyun
+  içeriği durmaz. `content` oyunun sahnelerinin andığı her dosyanın oyunun klasöründe olduğunu denetler.
 - Doğrulama ilkesi: her sayısal yöntem bağımsız bir çözümle ya da türetilmiş bir hata sınırıyla karşılaştırılır (ör. CW ↔ Kepler
   ikinci derece sınırı, CPU ↔ GPU bit eşitliği, iz sadeleştirme ↔ ε). Kaynaklar: `docs/MatematikselModeller.md`.
-- Sahne üretimi: `NebulaTests moon --generate` hazır sahnelerden `Scenes/*.nscene` dosyalarını yeniden yazar.
 - Derleme: kendi kodumuz `/W4` ve uyarı = hata (`NebulaBuild.props`); dış kütüphaneler `/W3`.

@@ -1,10 +1,9 @@
 // NebulaTests (content): proje içeriği eksiksiz mi? Sahnenin andığı her dosya projede ve göreli yolla durmalı; bölümler ve menü
-// var olan sahnelere bakmalı; dışarıdan alınan model yan dosyalarıyla projeye kopyalanmalı; exe'den açılışta proje bulunmalı.
+// var olan sahnelere bakmalı; dışarıdan alınan model yan dosyalarıyla projeye kopyalanmalı.
 #include "TestRegistry.h"
 #include "Editor/GameExporter.h"
 #include "Editor/ProjectAssets.h"
 #include "Engine/Scene/SceneSerializer.h"
-#include "Runtime/Core/Paths.h"
 #include "Runtime/Project/GameProject.h"
 
 #include <cstdio>
@@ -85,15 +84,6 @@ namespace
         Write(out / "b/kutu.gltf", "{}");
         Check(ProjectAssets::AdoptModel((out / "b/kutu.gltf").u8string(), game, nullptr, &error) == "Assets/Models/kutu_2/kutu.gltf", "aynı adlı başka model üzerine yazmaz");
 
-        // Exe'den açılış: kaynak duruyorsa projenin aslı, yoksa çıktıdaki kopya.
-        const fs::path exe = temp / "cikti", source = temp / fs::u8path(u8"proje aslı");
-        Check(Paths::FindEditorProject(exe, GameProject::FileName).empty(), "içerik yoksa boş");
-        Write(exe / "Game/game.json", "{}");
-        Write(source / "game.json", "{}");
-        Write(exe / "Game/.nebula-kaynak", "\xEF\xBB\xBF" + source.u8string() + "\r\n");
-        Check(Paths::FindEditorProject(exe, GameProject::FileName) == source, "kaynak proje açılır");
-        fs::remove(source / "game.json");
-        Check(Paths::FindEditorProject(exe, GameProject::FileName) == exe / "Game", "kaynak yoksa çıktıdaki kopya");
         fs::remove_all(temp, ec);
 
         std::printf("\nSonuç: %s (%d hata)\n", failures ? "BAŞARISIZ" : "TAMAM", failures);
@@ -101,4 +91,4 @@ namespace
     }
 }
 
-NEBULA_TEST(content, "Proje içeriği: sahnelerin bütün dosyaları projede, model içe aktarma, exe'den açılış", Run, false)
+NEBULA_TEST(content, "Proje içeriği: sahnelerin bütün dosyaları projede, model içe aktarma", Run, false)

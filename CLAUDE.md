@@ -16,28 +16,37 @@ hile/kestirme kullanılmaz.
 
 ## Yeniden kullanılabilirlik: içerik dışındaki her şey motora
 
-- Oyuna/göreve özgü **içerik**: harita, sahne yerleşimi, görev kuralları, metinler. Yalnız bunlar betikte (`Scripts/`),
-  sahne dosyasında (`Scenes/**/*.nscene`) ve görev paketinde (`Missions/`) durur.
+- Oyuna/göreve özgü **içerik**: harita, sahne yerleşimi, görev kuralları, metinler. Yalnız bunlar oyunun klasöründe
+  (`Oyunlar/<Oyun>/`) durur: betik (`Scripts/`), sahne (`Scenes/**/*.nscene`), görev paketi (`Missions/`), varlık (`Assets/`).
 - Bunun dışındaki her şey motor kütüphanesine (`src/Engine`, `src/Runtime`) eklenir ve başka oyunlarda kullanılabilir olur:
   kontroller ve girdi eşlemesi, araç dinamiği, otomatik pilot, HUD öğeleri, efektler, LOD geçişleri, rota/yörünge hesapları,
   zaman hızlandırma, otonomi arayüzü. Betik bunlara yalnız betik API'si üzerinden erişir.
 - Mimari ve yol haritası: `NebulaGraphicLib/docs/Architecture.md`, `NebulaGraphicLib/docs/Roadmap.md`. Yeni bir modül
   eklenince Architecture.md güncellenir.
 
+## Motor ve oyun ayrı klasörlerdedir
+
+- `NebulaGraphicLib/` motordur (`NebulaGraphicLib.sln`): motor, editör, oynatıcı, testler, SDK. Oyun dosyası konmaz; `Assets` altında
+  yalnız editörün temel şekilleri (`Assets/Objects/shape_*.nobject`) bulunur. `layers` testi denetler.
+- `Oyunlar/<Oyun>/` oyundur, kendi çözümü vardır (`Oyunlar/AyGorevi/AyGörevi.sln`): kod, betik, sahne, görev, model, doku ve bunları
+  üreten araçlar (`Tools/`). Motor kaynağını değil kurulu SDK'yı kullanır.
+- **Sıra:** motoru derle → "SDK Yayınla" projesini derle (`%LOCALAPPDATA%/NebulaSDK`) → oyunun çözümünü derle. Motor değişince SDK
+  yeniden yayınlanır; yalnız sahne ya da betik değiştiyse oyunu derlemek yeter.
+- Editör projesiz açılınca proje yöneticisi gelir; oyun, klasörü seçilerek açılır ve sahneler doğrudan o klasöre kaydedilir.
+
 ## İçerik: sahneler ve varlıklar projede dosyadır
 
 - **Sahne kodda üretilmez.** Her sahne `Scenes/**/*.nscene` dosyasıdır: düzenleyicide açılır, değiştirilir, kaydedilir. Yeni proje
   şablonlarının sahneleri de dosyadır (`sdk/templates/Scenes`). Yörünge çözümü gibi hesapla kurulan ilk sürüm için
-  `tools/SceneBuilder` kullanılır; bu araç düzenleyiciye ve oyuna bağlanmaz, var olan sahnenin üzerine kendiliğinden yazmaz.
+  oyunun `Tools/SceneBuilder` aracı kullanılır; bu araç düzenleyiciye ve oyuna bağlanmaz, var olan sahnenin üzerine kendiliğinden yazmaz.
 - **Sahnenin kullandığı her nesne proje klasöründedir** (model, doku, efemeris, yıldız, ses, görev dosyası) ve göreli yolla
   yazılır. Dışarıdan alınan dosya önce projeye kopyalanır (`ProjectAssets::AdoptModel`). `content` testi denetler.
 - **İçerik Visual Studio projesinin parçasıdır:** `Scenes`, `Missions`, `Objects`, `Assets` oyunun `Game.vcxproj` dosyasında
-  (depoda ayrıca `NebulaEditor.vcxproj`) listelenir; düzenleyicide kaydedilen sahne elle eklenmeden projeye girer.
+  listelenir; düzenleyicide kaydedilen sahne elle eklenmeden projeye girer.
 - **Derleme bütün içeriği çıktı klasörüne verir** (`<çıktı>/Game/`, `sdk/NebulaContent.targets`). Çıktı klasörü başka yere
   taşınsa da exe çift tıklamayla eksiksiz açılmalıdır. Yeni bir içerik klasörü eklenirse hem bu hedefe hem proje dosyalarına yazılır.
 - **Çıktı klasörü temiz kalır:** `x64/` ve `bin/` kullanıcının derlemesidir. Yapay zekâ ve deneme derlemeleri oraya yazmaz;
   `NebulaBuildRoot` ortam değişkeniyle depo dışındaki ayrı bir klasöre çıkar (`run_tests.py`, `build_sdk.py` aynı değişkeni okur).
-- Düzenleyici exe'den açılınca derlendiği projeyi yükler: kaynak klasör duruyorsa onu, yoksa çıktıdaki kopyayı.
 
 ## Hesaplama yolu: CPU ve GPU
 
@@ -54,4 +63,4 @@ hile/kestirme kullanılmaz.
 
 ## Kapsam
 
-- Çalışma alanı `NebulaGraphicLib/` projesidir. `OpenGX/` projesine dokunulmaz.
+- Çalışma alanı `NebulaGraphicLib/` (motor) ve `Oyunlar/` (oyunlar) klasörleridir. `OpenGX/` projesine dokunulmaz.

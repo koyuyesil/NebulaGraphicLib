@@ -4,7 +4,6 @@
   Derlenmiş exe böylece Visual Studio ve proje klasörü olmadan da çift tıklamayla bütün içeriğiyle açılır.
     NebulaContentDir      içeriğin kökü (varsayılan: proje klasörü)
     NebulaCopyContent     false: kopyalama kapalı
-    NebulaContentMarker   true: kaynak klasörün yolu Game\.nebula-kaynak dosyasına yazılır (düzenleyici aslını açar, kopyayı değil)
   Dosya listesi her derlemede klasörden okunur: düzenleyicide kaydedilen yeni sahne projeye elle eklenmese de çıkar.
   Assets yalnız okunur ve büyüktür: aynı diskte sabit bağ (hard link) kullanılır, ek yer kaplamaz.
 -->
@@ -34,7 +33,6 @@
     </ItemGroup>
     <Copy SourceFiles="@(_NebulaText)" DestinationFiles="@(_NebulaText->'$(_NebulaGameOut)%(Rel)')" SkipUnchangedFiles="true" />
     <Copy SourceFiles="@(_NebulaAsset)" DestinationFiles="@(_NebulaAsset->'$(_NebulaGameOut)%(Rel)')" SkipUnchangedFiles="true" UseHardlinksIfPossible="true" />
-    <WriteLinesToFile Condition="'$(NebulaContentMarker)'=='true'" File="$(_NebulaGameOut).nebula-kaynak" Lines="$([System.IO.Path]::GetFullPath('$(NebulaContentDir).'))" Overwrite="true" Encoding="UTF-8" WriteOnlyWhenDifferent="true" />
     <!-- Kaynaktan silinen dosya çıktıda kalmaz. -->
     <ItemGroup>
       <_NebulaOld Include="$(_NebulaGameOut)Scenes\**\*;$(_NebulaGameOut)Missions\**\*;$(_NebulaGameOut)Objects\**\*;$(_NebulaGameOut)Assets\**\*;$(_NebulaGameOut)Scripts\**\*.cpp;$(_NebulaGameOut)Scripts\**\*.h"

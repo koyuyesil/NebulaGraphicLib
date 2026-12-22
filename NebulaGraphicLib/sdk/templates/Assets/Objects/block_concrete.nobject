@@ -1,0 +1,13 @@
+NebulaObject 1
+asset "Beton blok" "Yapı"
+description "1 m küp, durağan görsel nesne. Rijit cisim eklenirse kütle = ρ · 1 m³."
+entity "Beton blok" 0
+  active 1
+  transform 0 0.5 0 0 0 0 0.86602538824081421 0.86602538824081421 0.86602538824081421
+  mesh "Cube" 1
+  color 0.62000000476837158 0.62000000476837158 0.60000002384185791
+  material 0.62000000476837158 0.62000000476837158 0.60000002384185791 1 0 0.89999997615814209 0 0 0 0 1 1 2 0 0
+  maps "builtin:noise" "" "" "" ""
+  modelMaterials 0
+  physmat "concrete" 1
+end

@@ -46,6 +46,16 @@
     <ProjectReference Include="$(NebulaSourceDir)NebulaEngine.vcxproj"><Project>{6b1e3a52-3c1d-4b8f-9e1a-2f4c7d8e9a01}</Project></ProjectReference>
   </ItemGroup>
 
+  <!-- Çıktı klasöründe yalnız gerekenler: exe ve betik DLL'inin .lib/.exp dosyaları kullanılmaz, Release'te .ilk oluşmaz. -->
+  <PropertyGroup>
+    <LinkIncremental Condition="'$(UseDebugLibraries)'!='true'">false</LinkIncremental>
+  </PropertyGroup>
+  <ItemDefinitionGroup>
+    <Link>
+      <AdditionalOptions>/NOIMPLIB /NOEXP %(AdditionalOptions)</AdditionalOptions>
+    </Link>
+  </ItemDefinitionGroup>
+
   <!-- Oyun içeriği derleme klasörüne çıkar (betik DLL'i projesi hariç). -->
   <Import Project="$(MSBuildThisFileDirectory)NebulaContent.targets" Condition="'$(NebulaLink)'!='false'" />
 

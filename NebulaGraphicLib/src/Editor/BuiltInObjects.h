@@ -1,8 +1,8 @@
 #pragma once
 
-// Yerleşik nesne varlıkları: şimdiye kadar düzenleyicide oluşturulabilen tüm nesneler (şekiller, fiziksel malzemeden
-// toplar ve bloklar, zemin, duvar, ışık, oyuncu, toplanabilir). Proje klasöründe Assets/Objects altına .nobject
-// dosyası olarak yazılır; kullanıcı dosyayı değiştirirse dosyadaki hali kullanılır.
+// Yerleşik nesne varlıkları: yalnız temel şekiller (shape_*). Dosyadaki hali (editörün Assets/Objects klasörü, sonra projenin
+// Assets/Objects klasörü) geçerlidir. Top, blok, zemin, ışık, oyuncu gibi nesneler projenin dosyalarıdır; yeni projeye
+// şablondan (sdk/templates/Assets/Objects) kopyalanır.
 
 #include "../Engine/Scene/ObjectAsset.h"
 

@@ -167,7 +167,7 @@ NEBULA_SCRIPT(SureSayaci)
     {
         const fs::path exe = Paths::ExecutableDirectory();
         std::error_code ec;
-        for (const fs::path& c : { exe.parent_path(), exe.parent_path().parent_path() / "sdk" })
+        for (const fs::path& c : { exe / "Editor", exe.parent_path(), exe.parent_path().parent_path() / "sdk" })   // çıktı, SDK/bin, motor kaynağı
             if (fs::exists(c / "templates/VisualStudio/Game.sln", ec)) return c;
         return FindSdkPackage();
     }
@@ -256,8 +256,6 @@ NEBULA_SCRIPT(SureSayaci)
     {
         std::error_code ec;
         const auto hasProps = [&](const fs::path& dir) { return fs::exists(dir / "NebulaSDK.props", ec); };
-        // Motor deposunun içindeki proje paketi değil motor kaynağını derler (Nebula.props: NebulaUseSource).
-        if (fs::exists(root / "sdk/NebulaSDK.props", ec)) return true;
         std::string props;
         if (!ReadFile(root / "Nebula.props", props) || props.find("Nebula.local.props") == std::string::npos || hasProps(root / "NebulaSDK")) return true;
         const fs::path package = FindSdkPackage();
@@ -311,6 +309,9 @@ NEBULA_SCRIPT(SureSayaci)
         Nebula::Scene scene;
         if (!Nebula::SceneSerializer::Load(scene, sceneTemplate.u8string(), &r.error)) return fail("Şablon sahnesi okunamadı: " + sceneTemplate.u8string() + " (" + r.error + ")");
         scene.name = name;
+        // Başlangıç nesneleri (top, blok, zemin, ışık, oyuncu…): projenin kendi dosyaları olur.
+        fs::copy(FindSdkFiles() / "templates" / "Assets", root / "Assets", fs::copy_options::recursive | fs::copy_options::skip_existing, ec);
+        if (ec) return fail("Şablon nesneleri kopyalanamadı: " + ec.message());
         if (!Nebula::SceneSerializer::Save(scene, (root / "Scenes/Bolum1.nscene").u8string(), &r.error)) return fail("Sahne yazılamadı: " + r.error);
         if (!WriteFile(root / "Scripts/Oyun.cpp", ScriptSource)) return fail("Betik yazılamadı.");
 
@@ -330,7 +331,7 @@ NEBULA_SCRIPT(SureSayaci)
         ProjectResult r;
         const auto fail = [&](const std::string& message) { r.success = false; r.error = message; return r; };
         const fs::path package = FindSdkPackage();
-        if (package.empty()) return fail("Derlenmiş NebulaSDK bulunamadı. Önce: python tools/build_sdk.py --install");
+        if (package.empty()) return fail("Derlenmiş NebulaSDK bulunamadı. Motor çözümünde \"SDK Yayınla\" projesini derleyin (tools/build_sdk.py --install).");
         if (FindSolution(root).empty()) return fail("Projede .sln yok. Önce \"Visual Studio'da aç\" ile Visual Studio dosyalarını ekleyin.");
         std::error_code ec;
         const fs::path source = fs::weakly_canonical(root, ec);

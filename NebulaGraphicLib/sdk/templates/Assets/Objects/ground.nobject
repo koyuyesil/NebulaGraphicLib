@@ -1,0 +1,11 @@
+NebulaObject 1
+asset "Zemin" "Yapı"
+description "Görünür ızgara düzlemi + sonsuz düzlem çarpıştırıcısı (durağan)."
+entity "Zemin" 0
+  active 1
+  transform 0 -1 0 0 0 0 20 1 20
+  mesh "Grid Plane" 1
+  material 0.80000001192092896 0.80000001192092896 0.80000001192092896 1 0 0.5 0 0 0 0 1 1 1 0 0
+  collider Plane 1 0.20000000000000001 0.59999999999999998
+  physmat "concrete" 1
+end

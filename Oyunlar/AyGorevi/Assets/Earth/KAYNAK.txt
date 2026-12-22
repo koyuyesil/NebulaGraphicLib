@@ -1,0 +1,19 @@
+NASA Earth Observatory, Blue Marble: Next Generation (Reto Stöckli; atıf: "NASA Earth Observatory").
+https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/
+Renk: world.topo.200412 (Aralık 2004, MODIS). Yükseklik: gebco_08_rev_elev (GEBCO, British Oceanographic
+Data Centre; görüntü Jesse Allen, NASA Earth Observatory), 0–6400 m.
+Hazırlayan: Tools/prepare_earth_maps.py
+
+dunya_yukseklik_8k.png: 16 bit işaretsiz, yarıçap = 6 352 000 m + 0,5 m × değer (WGS 84 elipsoidi + kara
+  yüksekliği; denizler elipsoit yüzeyinde, geoit farkı eklenmez: yaklaşık yöntem, en çok ~±100 m).
+  Eşdikdörtgen 8192×4096, satırlar JEOSANTRİK enlem: sütun 0 = 180° B, satır 0 = 90° K,
+  piksel merkezi: boylam = −180 + (i + 0,5)·360/8192, enlem = 90 − (j + 0,5)·180/4096 (derece).
+dunya_renk_8k.jpg: sRGB, aynı düzen.
+
+dunya_gece_8k.jpg: NASA Earth Observatory, Black Marble 2016 (Suomi NPP VIIRS; Joshua Stevens, Miguel Román,
+  NASA GSFC). https://science.nasa.gov/earth/earth-observatory/earth-at-night/maps/  BlackMarble_2016_3km.jpg.
+  Yalnız ışık: kara taban katmanı ayrılmış (yaklaşık yöntem); doğrusal değer radyansla orantılı, 1,0 = tepe.
+  sRGB, aynı düzen 8192×4096.
+dunya_bulut_2k.png: NASA Earth Observatory, The Blue Marble (2002; Reto Stöckli), cloud_combined_2048.jpg.
+  https://science.nasa.gov/earth/earth-observatory/the-blue-marble-true-color-global-imagery-at-1km-resolution/
+  Gri: bulut örtücülüğü (0 açık, 255 tam). 2048×1024, satırlar jeosantrik enlem.

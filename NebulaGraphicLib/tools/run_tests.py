@@ -1,7 +1,7 @@
 """NebulaTests'i koşut çalıştırır: her test ayrı süreçtir, sonuçlar tek özet hâlinde yazılır.
 
   python tools/run_tests.py                 hızlı testler
-  python tools/run_tests.py all             yavaşlar dahil hepsi (eski bölümler hariç)
+  python tools/run_tests.py all             yavaşlar dahil hepsi
   python tools/run_tests.py artemis export  adıyla seçilen testler
   --jobs N      aynı anda çalışan süreç (varsayılan: mantıksal çekirdek - 2)
   --config C    Release (varsayılan) ya da Debug
@@ -30,7 +30,7 @@ def list_tests(exe):
     tests = []
     for line in out.splitlines():
         if line.strip():
-            tests.append((line.split()[0], "(yavaş)" in line, "(eski, önemsiz)" in line))
+            tests.append((line.split()[0], "(yavaş)" in line))
     return tests
 
 
@@ -38,7 +38,7 @@ def run_one(exe, name, logs):
     start = time.monotonic()
     log = logs / f"{name}.txt"
     with open(log, "wb") as out:
-        code = subprocess.run([exe, name, "--root", str(ROOT)], stdout=out, stderr=subprocess.STDOUT).returncode
+        code = subprocess.run([exe, name, "--engine", str(ROOT)], stdout=out, stderr=subprocess.STDOUT).returncode
     return name, code, time.monotonic() - start, log
 
 
@@ -67,10 +67,10 @@ def main():
     exe = copy
     known = list_tests(exe)
     if a.tests in ([], ["all"]):
-        names = [n for n, slow, legacy in known if not legacy and (a.tests or not slow)]
+        names = [n for n, slow in known if a.tests or not slow]
     else:
         names = a.tests
-        unknown = set(names) - {n for n, _, _ in known}
+        unknown = set(names) - {n for n, _ in known}
         if unknown:
             sys.exit("Bilinmeyen test: " + ", ".join(sorted(unknown)))
     names.sort(key=lambda n: LONG_FIRST.index(n) if n in LONG_FIRST else len(LONG_FIRST))

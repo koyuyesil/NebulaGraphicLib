@@ -189,7 +189,8 @@ P2 ile P3 aynı anda yürüyebilir. P1 bitmeden yeni görev sahnesi eklenmez.
   sahne ayarıdır. Artemis II'nin beş bölümü bu modele geçti; ISS savunması eski modelde kaldı.
 - **P2:** motor, çalışma zamanı, oynatıcı ve SDK kaynağında görev adı kalmadı (`layers` testi). Düzenleyicide
   sahne üreten kod da kalmadı: sahneler proje dosyasıdır ve derlemede çıktı klasörüne verilir (CLAUDE.md, "İçerik"). Altı eski
-  bölüm (Ay'a iniş, Orion üçlüsü, ISS ↔ Ay) ile fizik, oyun ve betik örnek sahneleri kullanıcı kararıyla kaldırıldı. Açık kalan:
+  bölüm (Ay'a iniş, Orion üçlüsü, ISS ↔ Ay) ile fizik, oyun ve betik örnek sahneleri kullanıcı kararıyla kaldırıldı. Oyun motordan ayrıldı: `Oyunlar/AyGorevi`, kurulu SDK ile
+  derlenir ("SDK Yayınla"). Açık kalan:
   `TarihiGorevler` ve ISS Muhafızı'nın ayrı projelere bölünmesi.
 
 ### Her özellik için geçiş kapısı

@@ -19,11 +19,6 @@ namespace NebulaApp::Paths
     // Bulunamazsa <exe>/Game döner (dışa aktarılan oyunun beklenen yeri; hata iletisi orayı gösterir).
     std::filesystem::path FindContentRoot(const std::filesystem::path& exeDirectory, const char* projectFile);
 
-    // Düzenleyici doğrudan exe'den açıldığında düzenlenecek proje. Derleme, içeriği <exe>/Game altına kopyalar ve kaynak
-    // klasörün yolunu <exe>/Game/.nebula-kaynak dosyasına yazar: kaynak duruyorsa o döner (kaydedilen sahne projeye gider),
-    // yoksa <exe>/Game. İkisi de yoksa boş.
-    std::filesystem::path FindEditorProject(const std::filesystem::path& exeDirectory, const char* projectFile);
-
     // İçerik kökünü ayarlar ve süreç çalışma klasörü yapar. Başarısızsa false.
     bool EnterContentRoot(const std::filesystem::path& root);
     std::filesystem::path ContentRoot();

@@ -1,0 +1,14 @@
+NebulaObject 1
+asset "Alüminyum top" "Fizik"
+description "Yarıçap 0,1 m küre: rijit cisim + küre çarpıştırıcı. Kütle = ρ · 4/3 π r³; μ ve e malzemeden."
+entity "Alüminyum top" 0
+  active 1
+  transform 0 1 0 0 0 0 0.10000000149011612 0.10000000149011612 0.10000000149011612
+  mesh "Ico Sphere" 1
+  color 0.96073848009109497 0.96489852666854858 0.96581977605819702
+  material 0.96073848009109497 0.96489852666854858 0.96581977605819702 1 1 0.30000001192092896 0 0 0 0 1 1 1 0 0
+  modelMaterials 0
+  rigidbody 11.309734058507752 0 0 0 0 1 0 1 0 0
+  collider Sphere 1 0.5 0.46999999999999997
+  physmat "aluminium" 1
+end

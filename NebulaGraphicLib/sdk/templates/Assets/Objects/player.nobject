@@ -1,0 +1,14 @@
+NebulaObject 1
+asset "Oyuncu topu" "Oyun"
+description "Rijit cisim + küre çarpıştırıcı + hava direnci + Oyuncu kontrolü (WASD, Boşluk)."
+entity "Oyuncu topu" 0
+  active 1
+  transform 0 0.5 0 0 0 0 0.34999999403953552 0.34999999403953552 0.34999999403953552
+  mesh "Ico Sphere" 1
+  color 1 0.55000001192092896 0.10000000149011612
+  material 0.80000001192092896 0.80000001192092896 0.80000001192092896 1 0 0.5 0 0 0 0 1 1 1 0 0
+  rigidbody 1 0 0 0 0 0.5 0 1 0 0
+  drag 0.33000000000000002
+  collider Sphere 1 0.20000000000000001 0.5
+  player 12 5 -5 1 1
+end

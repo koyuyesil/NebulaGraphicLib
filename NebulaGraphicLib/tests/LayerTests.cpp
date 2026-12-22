@@ -15,10 +15,10 @@ namespace fs = std::filesystem;
 
 namespace
 {
-    int Run(int, char** argv)
+    int Run(int, char**)
     {
         SetConsoleOutputCP(CP_UTF8);
-        const fs::path root = fs::u8path(argv[1]);
+        const fs::path root = NebulaTests::EngineRoot();
         // Üst katman klasörü yalnız #include satırında aranır.
         struct Rule { const char* folder; std::vector<std::string> includes; };
         const Rule rules[] = { { "src/Engine", { "/Runtime/", "/Player/", "/Editor/" } }, { "src/Runtime", { "/Player/", "/Editor/" } },
@@ -48,6 +48,19 @@ namespace
                 }
             }
         }
+        // Motor klasöründe oyun içeriği durmaz: Assets altında yalnız temel şekiller (shape_*), gerisi Oyunlar/ altında.
+        for (const char* name : { "game.json", "Scenes", "Missions", "Scripts", "Source" })
+            if (fs::exists(root / name)) { std::printf("  HATA: motor klasöründe oyun içeriği: %s\n", name); ++errors; }
+        int shapes = 0;
+        for (const auto& entry : fs::recursive_directory_iterator(root / "Assets"))
+        {
+            if (!entry.is_regular_file()) continue;
+            const std::string rel = entry.path().lexically_relative(root).generic_u8string();
+            if (rel.rfind("Assets/Objects/shape_", 0) == 0) { ++shapes; continue; }
+            std::printf("  HATA: temel şekil olmayan dosya: %s\n", rel.c_str());
+            ++errors;
+        }
+        if (shapes == 0) { std::printf("  HATA: temel şekil dosyası yok\n"); ++errors; }
         std::printf("  %d dosya, %d ihlal\n", files, errors);
         if (files < 100) { std::printf("  HATA: beklenenden az dosya tarandı\n"); ++errors; }
         return errors ? 1 : 0;

@@ -63,8 +63,6 @@ namespace Nebula
 
         // Klasördeki .nobject dosyalarını okur (aynı kimlikli bellekteki varlığın yerine geçer). Okunan sayı.
         size_t LoadDirectory(const std::string& directory, std::vector<std::string>* errors = nullptr);
-        // Dosyası olmayan varlıkları klasöre <kimlik>.nobject olarak yazar (klasör yoksa oluşturur). Yazılan sayı.
-        size_t WriteMissing(const std::string& directory, std::vector<std::string>* errors = nullptr);
 
     private:
         std::vector<ObjectAsset> m_assets;

@@ -1,0 +1,14 @@
+NebulaObject 1
+asset "Plastik top" "Fizik"
+description "Yarıçap 0,1 m küre: rijit cisim + küre çarpıştırıcı. Kütle = ρ · 4/3 π r³; μ ve e malzemeden."
+entity "Plastik top" 0
+  active 1
+  transform 0 1 0 0 0 0 0.10000000149011612 0.10000000149011612 0.10000000149011612
+  mesh "Ico Sphere" 1
+  color 0.80000001192092896 0.11999999731779099 0.10000000149011612
+  material 0.80000001192092896 0.11999999731779099 0.10000000149011612 1 0 0.40000000596046448 0 0 0 0 1 1 1 0 0
+  modelMaterials 0
+  rigidbody 4.398229911641903 0 0 0 0 1 0 1 0 0
+  collider Sphere 1 0.5 0.34999999999999998
+  physmat "abs" 1
+end

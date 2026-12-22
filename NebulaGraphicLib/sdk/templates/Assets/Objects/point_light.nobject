@@ -1,0 +1,11 @@
+NebulaObject 1
+asset "Nokta ışık" "Işık"
+description "Kendi ışığını yayan küçük küre + nokta ışık (gölge düşürmez: ışık içinden çıkar)."
+entity "Nokta ışık" 0
+  active 1
+  transform 0 2 0 0 0 0 0.079999998211860657 0.079999998211860657 0.079999998211860657
+  mesh "Ico Sphere" 1
+  material 0.80000001192092896 0.80000001192092896 0.80000001192092896 1 0 0.5 1 0.85000002384185791 0.60000002384185791 4 1 1 1 0 0
+  shadows 0 1
+  light 1 0.85000002384185791 0.60000002384185791 15 8 1
+end

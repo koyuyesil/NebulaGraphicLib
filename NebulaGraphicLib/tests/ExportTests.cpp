@@ -31,7 +31,7 @@ static int failures = 0;
 
 int Run([[maybe_unused]] int argc, [[maybe_unused]] char** argv)
 {
-    const fs::path repo = fs::u8path(argv[1]);   // NebulaGraphicLib proje klasörü (içerik kökü)
+    const fs::path repo = NebulaTests::EngineRoot();
     const fs::path root = fs::temp_directory_path() / "NebulaTests_export";   // geçici çalışma klasörü
     std::error_code cleanup;
     fs::remove_all(root, cleanup);

@@ -1,5 +1,7 @@
 #include "ProjectAssets.h"
 
+#include "../Runtime/Core/Paths.h"
+
 #include <algorithm>
 #include <fstream>
 #include <regex>
@@ -129,6 +131,15 @@ namespace NebulaApp::ProjectAssets
             if (ec && missing) missing->push_back(side.generic_u8string());
         }
         return (folder / source.filename()).lexically_relative(root).generic_u8string();
+    }
+
+    fs::path EditorResources()
+    {
+        const fs::path exe = Paths::ExecutableDirectory();
+        std::error_code ec;
+        for (const fs::path& c : { exe / "Editor", exe.parent_path(), exe.parent_path().parent_path() })   // çıktı, SDK/bin, x64/Release
+            if (fs::is_directory(c / "Assets" / "Objects", ec)) return c;
+        return {};
     }
 
     std::vector<std::string> SceneFiles(const fs::path& projectRoot)
