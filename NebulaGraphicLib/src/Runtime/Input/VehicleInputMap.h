@@ -1,12 +1,9 @@
 #pragma once
 
-// İnsan girdi eşlemesi: klavye ve gamepad → VehicleCommand (ControlSource::Human). Tuş düzeni Ay Görevi betiğiyle aynı:
-//   Shift / Ctrl gaz artır / azalt (0,6/s)   Z tam gaz   X motoru kes   Boşluk (basılı) tam itki   G kat ayır
-//   W S A D öteleme (ileri, geri, sol, sağ)   R F öteleme yukarı / aşağı (burun yönü)
-//   ↑ ↓ pitch   ← → roll   Q E yaw   (açısal hız ister: RCAH; Caps Lock hassas/kaba kumanda)
-//   Gamepad: sağ tetik gaz, A tam itki, sol çubuk öteleme, sağ çubuk pitch/roll, LB/RB yaw, Y SAS aç/kapat
-// Hedef (Tab), yönelim kipleri (T, 1–0), plan (P) ve otonom yaklaşma (O) PilotAssist::HandleInput'tadır; burada tekrar
-// edilmez. Zaman hızlandırma (',' '.') SceneRuntime'dadır.
+// İnsan girdi eşlemesi: klavye ve gamepad → VehicleCommand (ControlSource::Human). Tuşlar sabit tuş düzeninden
+// (Engine/Control/KeyLayout; fiziksel tuş, klavye dilinden bağımsız); burada tuş kodu yazılmaz.
+//   Gamepad: sağ tetik gaz, A tam itki, sol çubuk öteleme, sağ çubuk pitch/roll, LB/RB yaw, Y SAS, X ateş / kademe, B silah
+// Hedef, yönelim kipleri, plan ve otonom yaklaşma PilotAssist::HandleInput'tadır; zaman hızlandırma SceneRuntime'dadır.
 
 #include "../../Engine/Control/VehicleControl.h"
 #include "../../Engine/Scripting/ScriptSystem.h"
@@ -22,6 +19,9 @@ namespace NebulaApp
         void Reset() { throttleSetting = 0.0f; }
         // currentMode: pilot yardımcısının kipi (gamepad Y düğmesi SAS'ı açıp kapatır).
         // fine: aracın şu anki kumanda ölçeği (Caps Lock değiştirir).
-        Nebula::VehicleCommand Read(const Nebula::ScriptInputState& keys, float dt, int currentMode, bool fine = false);
+        // armed: araç silah taşıyor (ateş tuşu ateş eder); değilse ateş tuşu kademe ayırır.
+        // hasMainEngine: ileri itki ana motoru yakar; yoksa ileri öteleme yapar.
+        Nebula::VehicleCommand Read(const Nebula::ScriptInputState& keys, float dt, int currentMode, bool fine = false, bool armed = false,
+            bool hasMainEngine = true);
     };
 }

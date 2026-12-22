@@ -1,4 +1,5 @@
 #include "CelestialHud.h"
+#include "../../Engine/Control/KeyLayout.h"
 
 #include "../../Engine/Gameplay/GameplaySystem.h"
 #include "../../Engine/Physics/CelestialFrame.h"
@@ -108,11 +109,9 @@ namespace NebulaApp
 
     void UpdateSkyMap(SkyMapState& state, const Nebula::ScriptInputState& in)
     {
-        if (in.pressed['M']) state.open = !state.open;
+        if (Nebula::KeyLayout::Pressed(in, Nebula::GameAction::SkyMap)) state.open = !state.open;
         if (!state.open) return;
-        // Uzaklık: +/− (ana klavye ve sayısal tuş takımı); boyut: Page Up / Page Down. Fare tekerleği DrawSkyMap'te.
-        if ((in.pressed[0xBB] || in.pressed[0x6B]) && state.distanceScale > 0.0) state.distanceScale *= 1.25;
-        if ((in.pressed[0xBD] || in.pressed[0x6D]) && state.distanceScale > 0.0) state.distanceScale /= 1.25;
+        // Boyut: Page Up / Page Down. Uzaklık fare tekerleğiyle (DrawSkyMap); +/− gaz tuşlarıdır (Control/KeyLayout).
         if (in.pressed[0x21] && state.sizeScale > 0.0) state.sizeScale *= 1.25;
         if (in.pressed[0x22] && state.sizeScale > 0.0) state.sizeScale /= 1.25;
     }
@@ -403,12 +402,12 @@ namespace NebulaApp
         }
         if (state.distanceScale <= 0.0) state.distanceScale = 0.44 * side / std::max(std::min(outer, 6.0 * AU), 1.0);
         if (state.sizeScale <= 0.0) state.sizeScale = 8.0 * dpi / std::max(secondRadius, 1.0);
-        // Fare tekerleği (panel üzerindeyken): uzaklık; Shift ile boyut.
+        // Fare tekerleği (panel üzerindeyken): uzaklık; sağ tuş basılıyken boyut (Ctrl ters iticidir).
         const ImGuiIO& io = ImGui::GetIO();
         if (io.MouseWheel != 0.0f && io.MousePos.x >= a.x && io.MousePos.x <= b.x && io.MousePos.y >= a.y && io.MousePos.y <= b.y)
         {
             const double f = std::pow(1.15, io.MouseWheel);
-            if (io.KeyShift) state.sizeScale *= f; else state.distanceScale *= f;
+            if (ImGui::IsMouseDown(ImGuiMouseButton_Right)) state.sizeScale *= f; else state.distanceScale *= f;
         }
         const double kd = state.distanceScale, ks = state.sizeScale;
 
@@ -505,8 +504,8 @@ namespace NebulaApp
         // Açıklama: ayrı uzaklık ve boyut çarpanları
         char line[3][160];
         std::snprintf(line[0], sizeof(line[0]), "Gök haritası — yörünge düzlemine yukarıdan bakış   (M: kapat)");
-        std::snprintf(line[1], sizeof(line[1]), "Uzaklık çarpanı: 1 px = %s   (+/− veya tekerlek)", FormatDistance(1.0 / kd).c_str());
-        std::snprintf(line[2], sizeof(line[2]), "Boyut çarpanı: 1 px = %s, boyutlar uzaklığa göre ×%s büyük   (PgUp/PgDn, Shift+tekerlek)",
+        std::snprintf(line[1], sizeof(line[1]), "Uzaklık çarpanı: 1 px = %s   (tekerlek)", FormatDistance(1.0 / kd).c_str());
+        std::snprintf(line[2], sizeof(line[2]), "Boyut çarpanı: 1 px = %s, boyutlar uzaklığa göre ×%s büyük   (PgUp/PgDn, sağ tık + tekerlek)",
             FormatDistance(1.0 / ks).c_str(), Comma([&] { char t[32]; std::snprintf(t, sizeof(t), "%.0f", ks / kd); return std::string(t); }()).c_str());
         float y = legendTop;
         for (int i = 0; i < 3; ++i)

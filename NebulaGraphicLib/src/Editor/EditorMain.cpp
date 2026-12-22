@@ -51,6 +51,7 @@
 #include "../Runtime/UI/PilotHud.h"
 #include "../Runtime/UI/CombatHud.h"
 #include "../Runtime/UI/OrbitOverlay.h"
+#include "../Runtime/UI/KeyHelp.h"
 #include "../Runtime/UI/GameHud.h"
 #include "../Runtime/UI/CelestialHud.h"
 #include "../Runtime/UI/SeparationCallouts.h"
@@ -264,6 +265,7 @@ int main(int argc, char** argv)
 		EffectSettings fx;
 		EditorWindows windows;
 		bool uiVisible = true;
+		bool keyHelp = false;                         // F1: tuş düzeni paneli (her yerde; Runtime/UI/KeyHelp)
 		Nebula::Scene editorScene;                    // düzenleyici sahnesi (oyun nesneleri)
 		BuildScenePreset(editorScene, ScenePreset::Empty);   // açılışta boş sahne; örnekler "Örnekler" menüsünde
 		editorScene.name = "Yeni sahne";
@@ -733,7 +735,7 @@ int main(int argc, char** argv)
 					// Gök cismi işaretleri (▼) ve gök haritası (M), sahne görüntüsünün kamerasıyla.
 					const FrameContext hudFrame = SceneView::MakeFrame(camera, size.x / std::max(size.y, 1.0f), 1.0f, 0.0f, nullptr, size.y);
 					const ImVec4 hudBounds = DrawGameHud(list, origin, gameplay.State(), dpiScale,
-						HasCelestialMarkers(editorScene) && !skyMap.open ? "Esc: düzenlemeye dön   M: gök haritası" : "Esc: düzenlemeye dön", &scripts.Hud());
+						HasCelestialMarkers(editorScene) && !skyMap.open ? "Esc: düzenlemeye dön   F4: gök haritası" : "Esc: düzenlemeye dön", &scripts.Hud());
 					{
 						// Yörünge çizgileri ekran göstergesinde (UI/OrbitOverlay): uzak düzlem kesmez.
 						Nebula::OrbitSelection::TargetQuery oq;
@@ -928,7 +930,7 @@ int main(int argc, char** argv)
 						[&] { return postSettings.bloomEnabled; });
 					add("view.frame", "Görünüm", "Tüm sahneyi sığdır", Icon::Focus, "", [&] { frameEditorScene(); }, editing);
 					add("view.resetEffects", "Görünüm", "Efektleri sıfırla", Icon::Refresh, "Backspace", [&] { resetEffects(); });
-					add("view.ui", "Görünüm", "Arayüzü gizle / göster", Icon::Eye, "F1 / Tab", [&] { uiVisible = !uiVisible; });
+					add("view.ui", "Görünüm", "Arayüzü gizle / göster", Icon::Eye, "Tab", [&] { uiVisible = !uiVisible; });
 
 					add("window.hierarchy", "Pencere", "Hiyerarşi", Icon::List, "", [&] { windows.hierarchy = !windows.hierarchy; }, {}, [&] { return windows.hierarchy; });
 					add("window.objects", "Pencere", "Nesne tarayıcı", Icon::Model, "", [&] { windows.objectBrowser = !windows.objectBrowser; }, {},
@@ -991,12 +993,18 @@ int main(int argc, char** argv)
 					ImGuiIO& io = ImGui::GetIO();
 
 					// Her yerde geçerli kısayollar (kod yazarken de): komut paleti, derle, model içe aktar, Kod penceresi.
+					// Oyun oynatılırken kapalı: Ctrl ters itici, Shift ileri itki (Engine/Control/KeyLayout).
+					const bool playingGame = demoScene == DemoScene::Editor && physicsPlaying && Nebula::GameplaySystem::HasGameplay(editorScene);
+					if (!playingGame)
+					{
 					if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_P, ImGuiInputFlags_RouteGlobal)) commands.Run("edit.palette");
 					if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_B, ImGuiInputFlags_RouteGlobal)) commands.Run("code.build");
 					if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_I, ImGuiInputFlags_RouteGlobal)) commands.Run("file.import");
 					if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_K, ImGuiInputFlags_RouteGlobal)) commands.Run("code.window");
 					if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_F5, ImGuiInputFlags_RouteGlobal)) commands.Run("game.test");
 					if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_E, ImGuiInputFlags_RouteGlobal)) commands.Run("game.export");
+					}
+					if (ImGui::IsKeyPressed(ImGuiKey_F1, false)) keyHelp = !keyHelp;
 					if (projectPanel.Update()) sceneMessage = projectPanel.Message();
 					// Derleme bitti: başarılıysa DLL yüklendi (sıcak yükleme); hata varsa Kod penceresi açılır.
 					if (scriptPanel.Update(scripts, editorScene) && !scriptPanel.LastResult().success)
@@ -1019,6 +1027,9 @@ int main(int argc, char** argv)
 					// Oyun kontrolleri: oynatılan sahnede Oyuncu/Toplanabilir varsa WASD, oklar, Boşluk ve Esc oyuna gider;
 					// bu tuşların düzenleyici karşılıkları (gizmo, kaydırma, oynat/duraklat) o sürede devre dışıdır.
 					const bool gameControls = demoScene == DemoScene::Editor && physicsPlaying && Nebula::GameplaySystem::HasGameplay(editorScene);
+					// Oyun oynatılırken düzenleyici kısayolları kapalı: oyunun sabit tuş düzeni (Engine/Control/KeyLayout) F tuşlarını,
+					// Ctrl'i (ters itici), Tab, Delete, P, G, T, V'yi kullanır.
+					auto editorKey = [&](ImGuiKey key, bool repeat) { return !gameControls && ImGui::IsKeyPressed(key, repeat); };
 					Nebula::GameInput gameInput;
 					// Betik girdisi: Windows sanal tuş kodlarıyla (NebulaScript.h Key::), pencere öndeyken ve metin kutusu odakta değilken.
 					Nebula::ScriptInputState scriptInput;
@@ -1042,18 +1053,18 @@ int main(int argc, char** argv)
 							}
 							if (!io.KeyCtrl && !ImGuizmo::IsUsing() && !gameControls)
 							{
-								if (ImGui::IsKeyPressed(ImGuiKey_Q, false)) viewportUi.gizmoVisible = false;
-								if (ImGui::IsKeyPressed(ImGuiKey_W, false)) { viewportUi.gizmoVisible = true; viewportUi.operation = ImGuizmo::TRANSLATE; }
-								if (ImGui::IsKeyPressed(ImGuiKey_E, false)) { viewportUi.gizmoVisible = true; viewportUi.operation = ImGuizmo::ROTATE; }
-								if (ImGui::IsKeyPressed(ImGuiKey_R, false)) { viewportUi.gizmoVisible = true; viewportUi.operation = ImGuizmo::SCALE; }
-								if (ImGui::IsKeyPressed(ImGuiKey_L, false))
+								if (editorKey(ImGuiKey_Q, false)) viewportUi.gizmoVisible = false;
+								if (editorKey(ImGuiKey_W, false)) { viewportUi.gizmoVisible = true; viewportUi.operation = ImGuizmo::TRANSLATE; }
+								if (editorKey(ImGuiKey_E, false)) { viewportUi.gizmoVisible = true; viewportUi.operation = ImGuizmo::ROTATE; }
+								if (editorKey(ImGuiKey_R, false)) { viewportUi.gizmoVisible = true; viewportUi.operation = ImGuizmo::SCALE; }
+								if (editorKey(ImGuiKey_L, false))
 									viewportUi.space = viewportUi.space == ImGuizmo::LOCAL ? ImGuizmo::WORLD : ImGuizmo::LOCAL;
 							}
-							if (io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_N, false)) newScene();
-							if (io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_O, false)) openScene();
-							if (io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_S, false) && !scriptPanel.WindowFocused()) { if (io.KeyShift) saveSceneAs(); else saveScene(); }
-							if (io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_Z, false)) applyHistory(io.KeyShift);
-							if (io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_Y, false)) applyHistory(true);
+							if (io.KeyCtrl && editorKey(ImGuiKey_N, false)) newScene();
+							if (io.KeyCtrl && editorKey(ImGuiKey_O, false)) openScene();
+							if (io.KeyCtrl && editorKey(ImGuiKey_S, false) && !scriptPanel.WindowFocused()) { if (io.KeyShift) saveSceneAs(); else saveScene(); }
+							if (io.KeyCtrl && editorKey(ImGuiKey_Z, false)) applyHistory(io.KeyShift);
+							if (io.KeyCtrl && editorKey(ImGuiKey_Y, false)) applyHistory(true);
 							Nebula::Entity* sel = (io.KeyCtrl || gameControls) ? nullptr : editorScene.Find(selection.entity);
 							if (sel)
 							{
@@ -1063,8 +1074,8 @@ int main(int argc, char** argv)
 								if (ImGui::IsKeyDown(ImGuiKey_LeftArrow)) t.position.x -= move;
 								if (ImGui::IsKeyDown(ImGuiKey_RightArrow)) t.position.x += move;
 
-								const bool next = ImGui::IsKeyPressed(ImGuiKey_M, false) || ImGui::IsKeyPressed(ImGuiKey_PageDown, false);
-								const bool previous = ImGui::IsKeyPressed(ImGuiKey_N, false) || ImGui::IsKeyPressed(ImGuiKey_PageUp, false);
+								const bool next = editorKey(ImGuiKey_M, false) || editorKey(ImGuiKey_PageDown, false);
+								const bool previous = editorKey(ImGuiKey_N, false) || editorKey(ImGuiKey_PageUp, false);
 								if ((next || previous) && sel->meshRenderer && primitives.Count() > 0)
 								{
 									const int count = static_cast<int>(primitives.Count());
@@ -1073,63 +1084,63 @@ int main(int argc, char** argv)
 									focusEntity(sel->id);
 								}
 							}
-							if (ImGui::IsKeyPressed(ImGuiKey_V, false))
+							if (editorKey(ImGuiKey_V, false))
 							{
 								fx.renderMode = static_cast<RenderMode>((static_cast<int>(fx.renderMode) + 1) % static_cast<int>(RenderMode::Count));
 							}
 							// F: seçili nesneye odaklan (Unity "Frame Selected"); seçim yoksa tüm sahne.
-							if (ImGui::IsKeyPressed(ImGuiKey_F, false))
+							if (editorKey(ImGuiKey_F, false))
 							{
 								if (editorScene.Find(selection.entity)) focusEntity(selection.entity);
 								else frameEditorScene();
 							}
-							if (!gameControls && ImGui::IsKeyPressed(ImGuiKey_Space, false)) applyPlayAction(physicsPlaying ? PlayAction::Pause : PlayAction::Play);
-							if (ImGui::IsKeyPressed(ImGuiKey_G, false)) environment.showGrid = !environment.showGrid;
-							if (ImGui::IsKeyPressed(ImGuiKey_T, false)) fx.featureEdges = !fx.featureEdges;
-							if (ImGui::IsKeyPressed(ImGuiKey_Delete, false)) destroySelection();
-							if (ImGui::IsKeyDown(ImGuiKey_LeftCtrl) && ImGui::IsKeyPressed(ImGuiKey_D, false)) duplicateSelection();
+							if (!gameControls && editorKey(ImGuiKey_Space, false)) applyPlayAction(physicsPlaying ? PlayAction::Pause : PlayAction::Play);
+							if (editorKey(ImGuiKey_G, false)) environment.showGrid = !environment.showGrid;
+							if (editorKey(ImGuiKey_T, false)) fx.featureEdges = !fx.featureEdges;
+							if (editorKey(ImGuiKey_Delete, false)) destroySelection();
+							if (ImGui::IsKeyDown(ImGuiKey_LeftCtrl) && editorKey(ImGuiKey_D, false)) duplicateSelection();
 						}
 						else if (demoScene == DemoScene::BlackHole)
 						{
-							if (ImGui::IsKeyPressed(ImGuiKey_R, false)) frameBlackHole();
+							if (editorKey(ImGuiKey_R, false)) frameBlackHole();
 						}
 						else if (demoScene == DemoScene::GravitationalWaves)
 						{
-							if (ImGui::IsKeyPressed(ImGuiKey_Space, false)) gravitationalWaveStep.paused = !gravitationalWaveStep.paused;
-							if (ImGui::IsKeyPressed(ImGuiKey_Enter, false) || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter, false))
+							if (editorKey(ImGuiKey_Space, false)) gravitationalWaveStep.paused = !gravitationalWaveStep.paused;
+							if (editorKey(ImGuiKey_Enter, false) || editorKey(ImGuiKey_KeypadEnter, false))
 								gravitationalWaves.Reset(gravitationalWaveSetup);
-							if (ImGui::IsKeyPressed(ImGuiKey_R, false)) frameGravitationalWaves();
+							if (editorKey(ImGuiKey_R, false)) frameGravitationalWaves();
 						}
 						else
 						{
-							if (ImGui::IsKeyPressed(ImGuiKey_Space, false)) galaxyStep.paused = !galaxyStep.paused;
-							if (ImGui::IsKeyPressed(ImGuiKey_Enter, false) || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter, false)) restartGalaxy();
-							if (ImGui::IsKeyPressed(ImGuiKey_R, false)) frameGalaxy();
-							if (ImGui::IsKeyPressed(ImGuiKey_G, false)) environment.showGrid = !environment.showGrid;
+							if (editorKey(ImGuiKey_Space, false)) galaxyStep.paused = !galaxyStep.paused;
+							if (editorKey(ImGuiKey_Enter, false) || editorKey(ImGuiKey_KeypadEnter, false)) restartGalaxy();
+							if (editorKey(ImGuiKey_R, false)) frameGalaxy();
+							if (editorKey(ImGuiKey_G, false)) environment.showGrid = !environment.showGrid;
 						}
-						if (ImGui::IsKeyPressed(ImGuiKey_F2, false))
+						if (editorKey(ImGuiKey_F2, false))
 							setScene(demoScene == DemoScene::Galaxy ? DemoScene::Editor : DemoScene::Galaxy);
-						if (ImGui::IsKeyPressed(ImGuiKey_F7, false))
+						if (editorKey(ImGuiKey_F7, false))
 							setScene(demoScene == DemoScene::LocalGroup ? DemoScene::Editor : DemoScene::LocalGroup);
-						if (ImGui::IsKeyPressed(ImGuiKey_F6, false))
+						if (editorKey(ImGuiKey_F6, false))
 							setScene(demoScene == DemoScene::GravitationalWaves ? DemoScene::Editor : DemoScene::GravitationalWaves);
-						if (ImGui::IsKeyPressed(ImGuiKey_F5, false) && !ImGui::GetIO().KeyCtrl) // Ctrl+F5: Oyunu test et
+						if (editorKey(ImGuiKey_F5, false) && !ImGui::GetIO().KeyCtrl) // Ctrl+F5: Oyunu test et
 							setScene(demoScene == DemoScene::PhysicalGalaxy ? DemoScene::Editor : DemoScene::PhysicalGalaxy);
-						if (ImGui::IsKeyPressed(ImGuiKey_F3, false))
+						if (editorKey(ImGuiKey_F3, false))
 							setScene(demoScene == DemoScene::BlackHole ? DemoScene::Editor : DemoScene::BlackHole);
-						if (ImGui::IsKeyPressed(ImGuiKey_F4, false)) windows.graphics = !windows.graphics;
-						if (ImGui::IsKeyPressed(ImGuiKey_F8, false)) windows.effects = !windows.effects;
-						if (ImGui::IsKeyPressed(ImGuiKey_Backspace, false)) resetEffects();
-						if (ImGui::IsKeyPressed(ImGuiKey_P, false)) camera.orthographic = !camera.orthographic;
-						if (ImGui::IsKeyPressed(ImGuiKey_F1, false) || ImGui::IsKeyPressed(ImGuiKey_Tab, false)) uiVisible = !uiVisible;
-						if (ImGui::IsKeyDown(ImGuiKey_LeftCtrl) && ImGui::IsKeyPressed(ImGuiKey_Keypad1, false))
+						if (editorKey(ImGuiKey_F4, false)) windows.graphics = !windows.graphics;
+						if (editorKey(ImGuiKey_F8, false)) windows.effects = !windows.effects;
+						if (editorKey(ImGuiKey_Backspace, false)) resetEffects();
+						if (editorKey(ImGuiKey_P, false)) camera.orthographic = !camera.orthographic;
+						if (editorKey(ImGuiKey_Tab, false)) uiVisible = !uiVisible;
+						if (ImGui::IsKeyDown(ImGuiKey_LeftCtrl) && editorKey(ImGuiKey_Keypad1, false))
 						{
 							settings.antialiasing = !settings.antialiasing;
 							renderer.SetAntiAliasingEnabled(settings.antialiasing);
 							post.Resize(sceneWidth, sceneHeight, sceneSampleCount());
 							SaveSettings(settingsPath, settings);
 						}
-						if (ImGui::IsKeyPressed(ImGuiKey_B, false)) postSettings.bloomEnabled = !postSettings.bloomEnabled;
+						if (editorKey(ImGuiKey_B, false)) postSettings.bloomEnabled = !postSettings.bloomEnabled;
 					}
 
 					// Arayüz açıkken sahne "Sahne" penceresinde gösterilir: kamera yalnızca fare sahne görüntüsünün
@@ -2538,6 +2549,7 @@ int main(int argc, char** argv)
 								const float uiClear[4] = { 0.02f, 0.025f, 0.03f, 1.0f };
 								renderer.BeginRenderPass(nullptr, uiClear, true);
 							}
+							DrawKeyHelpWindow(keyHelp, dpiScale);   // F1: tuş düzeni
 							ui.Render();
 							renderer.EndFrame();
 							retiredSceneOutput.reset(); // kare gönderildi; eski görüntü hedefi artık kullanılmıyor

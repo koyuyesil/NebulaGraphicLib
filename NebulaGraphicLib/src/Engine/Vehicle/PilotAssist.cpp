@@ -5,6 +5,7 @@
 #include "../Orbital/Kepler.h"
 #include "../Orbital/Lambert.h"
 #include "../Orbital/OrbitSelection.h"
+#include "../Control/KeyLayout.h"
 #include "../Orbital/PatchedConic.h"
 #include "../Physics/CelestialFrame.h"
 #include "../Physics/Ephemeris.h"
@@ -33,8 +34,6 @@ namespace Nebula
             return true;
         }
 
-        // Klavye (Windows sanal tuş kodları)
-        constexpr int KeyTab = 0x09, KeyShift = 0x10, KeyP = 0x50, KeyT = 0x54, KeyO = 0x4F;
         constexpr AttitudeMode DigitModes[10] = {   // '0'..'9'
             AttitudeMode::Maneuver, AttitudeMode::Prograde, AttitudeMode::Retrograde, AttitudeMode::Normal, AttitudeMode::AntiNormal,
             AttitudeMode::RadialOut, AttitudeMode::RadialIn, AttitudeMode::Target, AttitudeMode::AntiTarget, AttitudeMode::KillRelative };
@@ -328,22 +327,21 @@ namespace Nebula
 
     void PilotAssist::HandleInput(const Scene& scene, const ScriptInputState& keys, double time)
     {
-        const bool shift = keys.down[KeyShift];
-        if (keys.pressed[KeyTab]) CycleTarget(scene, shift ? -1 : 1);
-        if (keys.pressed[KeyT]) SetMode(mode == AttitudeMode::Manual ? AttitudeMode::Hold : AttitudeMode::Manual);
+        // Tuşlar sabit tuş düzeninden (Control/KeyLayout): hedef sonraki / önceki / bırak, SAS, 1–0 kipler, plan, yanaşma.
+        if (KeyLayout::Pressed(keys, GameAction::NextTarget)) CycleTarget(scene, 1);
+        if (KeyLayout::Pressed(keys, GameAction::PreviousTarget)) CycleTarget(scene, -1);
+        if (KeyLayout::Pressed(keys, GameAction::ClearTarget)) target = InvalidEntity;
+        if (KeyLayout::Pressed(keys, GameAction::Sas)) SetMode(mode == AttitudeMode::Manual ? AttitudeMode::Hold : AttitudeMode::Manual);
         for (int d = 0; d < 10; ++d)
-            if (keys.pressed[0x30 + d]) SetMode(mode == DigitModes[d] ? AttitudeMode::Hold : DigitModes[d]);
-        if (keys.pressed[KeyO])
+            if (KeyLayout::DigitPressed(keys, d)) SetMode(mode == DigitModes[d] ? AttitudeMode::Hold : DigitModes[d]);
+        if (KeyLayout::Pressed(keys, GameAction::Rendezvous))
         {
             if (m_guidance.Active()) StopRendezvous();
             else StartRendezvous(time);
         }
-        if (keys.pressed[KeyP])
-        {
-            // P: dinamik manevra yardımı açılır ve plan hemen kurulur; Shift+P: yardım kapanır, plan silinir.
-            if (shift) { assist = false; ClearPlan(); }
-            else { assist = true; MakePlan(scene, time); m_nextAssist = time + 5.0; }
-        }
+        // Manevra yardımı açılır ve plan hemen kurulur; kapatma tuşu yardımı kapatır, planı siler.
+        if (KeyLayout::Pressed(keys, GameAction::ManeuverAssist)) { assist = true; MakePlan(scene, time); m_nextAssist = time + 5.0; }
+        if (KeyLayout::Pressed(keys, GameAction::AssistOff)) { assist = false; ClearPlan(); }
     }
 
     void PilotAssist::CycleTarget(const Scene& scene, int direction)

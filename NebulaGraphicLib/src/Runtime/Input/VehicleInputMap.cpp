@@ -1,5 +1,7 @@
 #include "VehicleInputMap.h"
 
+#include "../../Engine/Control/KeyLayout.h"
+
 #include <algorithm>
 #include <cmath>
 
@@ -7,41 +9,44 @@ namespace NebulaApp
 {
     namespace
     {
-        constexpr int KeySpace = 0x20, KeyShift = 0x10, KeyControl = 0x11;
-        constexpr int KeyLeft = 0x25, KeyUp = 0x26, KeyRight = 0x27, KeyDown = 0x28;
+        using Nebula::GameAction;
         constexpr int PadLeftX = 0, PadLeftY = 1, PadRightX = 2, PadRightY = 3, PadRightTrigger = 5;
         constexpr int PadA = 0, PadB = 1, PadX = 2, PadY = 3, PadLeftShoulder = 4, PadRightShoulder = 5;
-        constexpr int KeyEnter = 0x0D;
-        float Key(const Nebula::ScriptInputState& k, int vk) { return k.down[vk] ? 1.0f : 0.0f; }
+        float Act(const Nebula::ScriptInputState& k, GameAction a) { return Nebula::KeyLayout::Down(k, a) ? 1.0f : 0.0f; }
         float Clamp1(float v) { return std::clamp(v, -1.0f, 1.0f); }
     }
 
-    Nebula::VehicleCommand VehicleInputMap::Read(const Nebula::ScriptInputState& k, float dt, int currentMode, bool fine)
+    Nebula::VehicleCommand VehicleInputMap::Read(const Nebula::ScriptInputState& k, float dt, int currentMode, bool fine, bool armed,
+        bool hasMainEngine)
     {
+        namespace KL = Nebula::KeyLayout;
         Nebula::VehicleCommand c;
         const bool pad = k.padConnected;
-        if (k.down[KeyShift]) throttleSetting += ThrottleRate * dt;
-        if (k.down[KeyControl]) throttleSetting -= ThrottleRate * dt;
-        if (k.pressed['Z']) throttleSetting = 1.0f;
-        if (k.pressed['X']) throttleSetting = 0.0f;
+        // Gaz: artır / azalt basılı tutunca kademeli (0,6/s); tam gaz, gazı kes.
+        if (KL::Down(k, GameAction::ThrottleUp)) throttleSetting += ThrottleRate * dt;
+        if (KL::Down(k, GameAction::ThrottleDown)) throttleSetting -= ThrottleRate * dt;
+        if (KL::Pressed(k, GameAction::ThrottleFull)) throttleSetting = 1.0f;
+        if (KL::Pressed(k, GameAction::ThrottleCut)) throttleSetting = 0.0f;
         throttleSetting = std::clamp(throttleSetting, 0.0f, 1.0f);
         float throttle = throttleSetting;
-        if (k.down[KeySpace] || (pad && k.padDown[PadA])) throttle = 1.0f;
+        // İleri itki: ana motorlu araçta ana motor tam itki, ana motoru olmayan araçta ileri öteleme.
+        const bool forward = KL::Down(k, GameAction::Forward);
+        if ((forward && hasMainEngine) || (pad && k.padDown[PadA])) throttle = 1.0f;
         if (pad) throttle = std::max(throttle, k.padAxes[PadRightTrigger]);
         c.throttle = throttle;
 
-        // Öteleme (gövde): x sağ, y burun, z geri
-        c.translate[0] = Key(k, 'D') - Key(k, 'A');
-        c.translate[1] = Key(k, 'R') - Key(k, 'F');
-        c.translate[2] = Key(k, 'S') - Key(k, 'W');
+        // Öteleme (gövde): x sağ, y burun (yukarı), z geri. Ters itici geri öteleme yapar (yavaşlama).
+        c.translate[0] = Act(k, GameAction::TranslateRight) - Act(k, GameAction::TranslateLeft);
+        c.translate[1] = Act(k, GameAction::TranslateUp) - Act(k, GameAction::TranslateDown);
+        c.translate[2] = Act(k, GameAction::Reverse) - (forward && !hasMainEngine ? 1.0f : 0.0f);
         if (pad) { c.translate[0] += k.padAxes[PadLeftX]; c.translate[2] -= k.padAxes[PadLeftY]; }
         const float tl = std::sqrt(c.translate[0] * c.translate[0] + c.translate[1] * c.translate[1] + c.translate[2] * c.translate[2]);
         if (tl > 1.0f) for (float& t : c.translate) t /= tl;
 
-        // Dönme (gövde): x pitch (↑ burun öne), y yaw (Q sola), z roll (← burun sola)
-        c.rotate[0] = Key(k, KeyDown) - Key(k, KeyUp);
-        c.rotate[1] = Key(k, 'Q') - Key(k, 'E');
-        c.rotate[2] = Key(k, KeyLeft) - Key(k, KeyRight);
+        // Dönme (gövde): x pitch, y yaw, z roll
+        c.rotate[0] = Act(k, GameAction::NoseUp) - Act(k, GameAction::NoseDown);
+        c.rotate[1] = Act(k, GameAction::YawLeft) - Act(k, GameAction::YawRight);
+        c.rotate[2] = Act(k, GameAction::RollLeft) - Act(k, GameAction::RollRight);
         if (pad)
         {
             c.rotate[0] -= k.padAxes[PadRightY];
@@ -50,14 +55,14 @@ namespace NebulaApp
         }
         for (float& r : c.rotate) r = Clamp1(r);
 
-        if (k.pressed['G']) c.separateStage = true;
-        if (k.pressed[0x14]) c.fineControl = fine ? 0 : 1;   // Caps Lock
+        if (KL::Pressed(k, GameAction::FineControl)) c.fineControl = fine ? 0 : 1;
         if (pad && k.padPressed[PadY]) c.attitudeMode = currentMode == 0 ? 1 : 0;   // SAS: Manual ↔ Hold
 
-        // Silahlar (CombatComponent taşıyan araç): Enter ateş (basılı), B silah değiştir, U nişan yardımı; gamepad X ateş, B değiştir.
-        c.fire = k.down[KeyEnter] || (pad && k.padDown[PadX]);
-        if (k.pressed['B'] || (pad && k.padPressed[PadB])) c.cycleWeapon = 1;
-        if (k.pressed['U']) c.aimAssist = 2;
+        // Eylem tuşu: silahlı araçta ateş (basılı), silahsız araçta kademe ayırma (Artemis ayrılmaları).
+        if (armed) c.fire = KL::Down(k, GameAction::Fire) || (pad && k.padDown[PadX]);
+        else if (KL::Pressed(k, GameAction::Fire) || (pad && k.padPressed[PadX])) c.separateStage = true;
+        if (KL::Pressed(k, GameAction::CycleWeapon) || (pad && k.padPressed[PadB])) c.cycleWeapon = 1;
+        if (KL::Pressed(k, GameAction::AimAssist)) c.aimAssist = 2;
         return c;
     }
 }

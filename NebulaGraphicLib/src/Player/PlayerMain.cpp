@@ -46,6 +46,8 @@
 #include "../Runtime/UI/PilotHud.h"
 #include "../Runtime/UI/CombatHud.h"
 #include "../Runtime/UI/OrbitOverlay.h"
+#include "../Runtime/UI/KeyHelp.h"
+#include "../Engine/Control/KeyLayout.h"
 #include "../Runtime/UI/GameHud.h"
 #include "../Runtime/UI/CelestialHud.h"
 #include "../Runtime/Camera/MapView.h"
@@ -398,8 +400,9 @@ int main(int argc, char** argv)
         constexpr float AutoPauseSeconds = 180.0f;
         bool captureFinishLogged = false;
         auto saveSettings = [&]() { if (!cl.capture.empty()) return; std::string e; settings.ToJson().SaveFile(settingsPath, &e); };
-        // F1: arayüzü gizle (fotoğraf kipi; oyun ve kumanda sürer).
+        // F2: arayüzü gizle (fotoğraf kipi; oyun ve kumanda sürer). F1: tuş düzeni paneli.
         bool hideHud = false;
+        bool keyHelp = false;
         // Gösterim uzaklığı (L): ayar (yakalamada senaryonun değeri) ve kameranın uzaklığından metre; 0 sınırsız.
         float rangeNoticeUntil = -1.0f;
         auto displayRangeNow = [&]() {
@@ -805,6 +808,7 @@ int main(int argc, char** argv)
                     if (shot.du2Page >= 0) cockpitDisplays.du2Page = shot.du2Page;
                     if (shot.du3Page >= 0) cockpitDisplays.du3Page = shot.du3Page;
                     // Harita aç/kapat kameradan önce: kamera verilen çekimde de "mapView": false haritayı kapatır.
+                    if (shot.keyHelp >= 0) keyHelp = shot.keyHelp == 1;
                     if (shot.mapView >= 0 && (shot.mapView == 1) != mapView.open)
                         ToggleMapView(mapView, scene, runtime.pilot, camera, runtime.gameplay.State().cockpitView, runtime.physics.GetDiagnostics().time);
                     if (!shot.camera.set)
@@ -1007,16 +1011,18 @@ int main(int argc, char** argv)
                         if (HasCelestialMarkers(scene)) UpdateSkyMap(skyMap, input.keys);
                         UpdateMapView(mapView, input.keys, scene, runtime.pilot, camera, runtime.gameplay.State().cockpitView, runtime.physics.GetDiagnostics().time);
                         if (mapView.open) runtime.gameplay.SetCameraFree(true);   // takip kamerası yönü araçtan almasın
-                        // Duraklat / devam (K ya da Pause; üstteki düğme): benzetim zamanı durur, kamera serbest kalır.
-                        if (!io.WantTextInput && (ImGui::IsKeyPressed(ImGuiKey_K, false) || ImGui::IsKeyPressed(ImGuiKey_Pause, false)))
+                        // Duraklat / devam (F7 ya da Pause; üstteki düğme): benzetim zamanı durur, kamera serbest kalır.
+                        if (!io.WantTextInput && (Nebula::KeyLayout::Pressed(input.keys, Nebula::GameAction::Pause) || ImGui::IsKeyPressed(ImGuiKey_Pause, false)))
                             simPaused = !simPaused;
-                        // Gösterim uzaklığı (L / Shift+L): işaretler, Tab adayları, "tümü" yörüngeleri (Orbital/OrbitSelection).
-                        if (!io.WantTextInput && ImGui::IsKeyPressed(ImGuiKey_L, false))
+                        // Gösterim uzaklığı (F9 büyüt / F8 küçült; Control/KeyLayout): işaretler, hedef adayları, "tümü" yörüngeleri.
+                        const bool rangeUp = Nebula::KeyLayout::Pressed(input.keys, Nebula::GameAction::RangeUp);
+                        const bool rangeDown = Nebula::KeyLayout::Pressed(input.keys, Nebula::GameAction::RangeDown);
+                        if (!io.WantTextInput && (rangeUp || rangeDown))
                         {
                             namespace OSel = Nebula::OrbitSelection;
                             const int n = OSel::RangeStepCount + 2;   // otomatik + basamaklar + sınırsız
                             const int cur = OSel::ParseRangeSetting(settings.displayRange) + 1;
-                            settings.displayRange = OSel::RangeSettingName(((cur + (io.KeyShift ? -1 : 1)) % n + n) % n - 1);
+                            settings.displayRange = OSel::RangeSettingName(((cur + (rangeDown ? -1 : 1)) % n + n) % n - 1);
                             rangeNoticeUntil = time + 2.5f;
                             saveSettings();
                         }
@@ -1038,14 +1044,15 @@ int main(int argc, char** argv)
                                 camera.yawDeg -= io.MouseDelta.x * k;
                                 camera.pitchDeg = std::clamp(camera.pitchDeg + io.MouseDelta.y * k, -85.0f, 85.0f);
                             }
-                            // Shift + tekerlek: yakınlaştırma (dürbün gibi görüş açısını daraltır, ×1–×64); orta tuş sıfırlar.
-                            if (io.MouseWheel != 0.0f && io.KeyShift) viewZoom = std::clamp(viewZoom * std::pow(1.25f, io.MouseWheel), 1.0f, 64.0f);
+                            // Sağ tık + tekerlek: yakınlaştırma (dürbün gibi görüş açısını daraltır, ×1–×64); orta tuş sıfırlar.
+                            // (Ctrl ters itici, Shift ileri itkidir: Control/KeyLayout.)
+                            if (io.MouseWheel != 0.0f && ImGui::IsMouseDown(ImGuiMouseButton_Right)) viewZoom = std::clamp(viewZoom * std::pow(1.25f, io.MouseWheel), 1.0f, 64.0f);
                             else if (io.MouseWheel != 0.0f && !skyMap.open)
                                 camera.distance = std::clamp(camera.distance * std::pow(0.88f, io.MouseWheel), mapView.open ? mapView.minDistance : 0.5f,
                                     mapView.open ? 1.0e12f : 2000.0f);
                             if (ImGui::IsMouseClicked(ImGuiMouseButton_Middle)) viewZoom = 1.0f;
                         }
-                        if (ImGui::IsKeyPressed(ImGuiKey_Escape, false) || ImGui::IsKeyPressed(ImGuiKey_GamepadStart, false) || input.keys.padPressed[7])
+                        if (!keyHelp && (ImGui::IsKeyPressed(ImGuiKey_Escape, false) || ImGui::IsKeyPressed(ImGuiKey_GamepadStart, false) || input.keys.padPressed[7]))
                         {
                             mode = Mode::Paused;
                             audio.StopAllTones();
@@ -1198,9 +1205,10 @@ int main(int argc, char** argv)
                     if (captureDirective.grabAfterDraw && !captureHud) capture.EndFrame(captureHost);
 
                     ImVec4 hudBounds(0.0f, 0.0f, -1.0f, 0.0f);
-                    // F1: arayüzü gizle (fotoğraf kipi; oyun ve kumanda sürer).
-                    if (ImGui::IsKeyPressed(ImGuiKey_F1, false)) hideHud = !hideHud;
-                    const bool sceneOnly = (hideHud && mode == Mode::Playing) || (!cl.capture.empty() && !captureHud);
+                    // F2: arayüzü gizle (fotoğraf kipi; oyun ve kumanda sürer). F1: tuş düzeni (her ekranda).
+                    if (ImGui::IsKeyPressed(ImGuiKey_F2, false)) hideHud = !hideHud;   // GameAction::HideHud
+                    if (ImGui::IsKeyPressed(ImGuiKey_F1, false)) keyHelp = !keyHelp;
+                    const bool sceneOnly = ((hideHud || keyHelp) && mode == Mode::Playing) || (!cl.capture.empty() && !captureHud);   // F1 paneli göstergelerin üstünde kalsın
                     if (sceneOnly) { /* yalnız sahne (F1 ya da yakalama) */ }
                     else if (mode == Mode::Playing && (Nebula::GameplaySystem::HasGameplay(scene) || !scripts.Hud().empty()))
                         hudBounds = DrawGameHud(ImGui::GetForegroundDrawList(), ImVec2(0.0f, 0.0f), runtime.gameplay.State(), dpiScale, "Esc / Start: menü",
@@ -1278,8 +1286,8 @@ int main(int argc, char** argv)
                         {
                             // Gösterim uzaklığı: L ile değişince bir süre belirgin.
                             const bool autoRange = Nebula::OrbitSelection::ParseRangeSetting(settings.displayRange) < 0;
-                            std::string hint = "L: gösterim " + Nebula::OrbitSelection::RangeLabel(vp.displayRange) + (autoRange ? " (otomatik)" : "") +
-                                (mapView.open ? "  ·  H: haritadan çık · M: gök haritası" : "  ·  H: harita · M: gök haritası");
+                            std::string hint = "F8 / F9: gösterim " + Nebula::OrbitSelection::RangeLabel(vp.displayRange) + (autoRange ? " (otomatik)" : "") +
+                                (mapView.open ? "  ·  F3: haritadan çık · F4: gök haritası · F1: tuşlar" : "  ·  F3: harita · F4: gök haritası · F1: tuşlar");
                             const ImVec2 ts = ImGui::CalcTextSize(hint.c_str());
                             const bool fresh = time < rangeNoticeUntil;
                             const ImVec2 at(io.DisplaySize.x - ts.x - 12.0f * dpiScale, io.DisplaySize.y - ts.y - 10.0f * dpiScale);
@@ -1307,6 +1315,7 @@ int main(int argc, char** argv)
                                 IM_COL32(255, 255, 255, 160), lod);
                         }
                     }
+                    DrawKeyHelpWindow(keyHelp, dpiScale);   // F1: tuş düzeni (menüde de)
                     ui.Render();
                     if (captureDirective.grabAfterDraw && captureHud) capture.EndFrame(captureHost);   // göstergelerle birlikte
                     renderer.EndFrame();

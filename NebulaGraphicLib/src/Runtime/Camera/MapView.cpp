@@ -1,4 +1,5 @@
 #include "MapView.h"
+#include "../../Engine/Control/KeyLayout.h"
 
 #include "../../Engine/Orbital/OrbitSelection.h"
 #include "../../Engine/Physics/CelestialFrame.h"
@@ -104,7 +105,7 @@ namespace NebulaApp
     void UpdateMapView(MapViewState& state, const Nebula::ScriptInputState& keys, const Nebula::Scene& scene,
         const Nebula::PilotAssist& pilot, OrbitCamera& camera, bool cockpit, double simulationTime)
     {
-        if (keys.pressed['H']) { ToggleMapView(state, scene, pilot, camera, cockpit, simulationTime); return; }
+        if (Nebula::KeyLayout::Pressed(keys, Nebula::GameAction::Map)) { ToggleMapView(state, scene, pilot, camera, cockpit, simulationTime); return; }
         if (!state.open) return;
         // Odak değişti (Tab): yeni yörüngeyi kadrajla. Aynı odakta oyuncunun yakınlaştırması korunur.
         const Nebula::EntityId want = pilot.target != Nebula::InvalidEntity && pilot.target != pilot.vehicle ? pilot.target : pilot.vehicle;

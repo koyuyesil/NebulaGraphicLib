@@ -1,0 +1,14 @@
+{
+ "name": "tus_duzeni",
+ "scene": "Scenes/IssSavunma/IssSavunma.nscene",
+ "output": "captures/tus_duzeni",
+ "width": 1600,
+ "height": 900,
+ "toneMapper": "pbrneutral",
+ "sensor": "camera",
+ "hud": true,
+ "shots": [
+  { "name": "a_tus_paneli", "time": 4, "settleFrames": 10, "keyHelp": true },
+  { "name": "b_savas_ipuclari", "time": 40, "settleFrames": 10, "keyHelp": false, "pilotTarget": "Avcı 1" }
+ ]
+}

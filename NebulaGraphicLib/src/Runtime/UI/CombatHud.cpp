@@ -1,4 +1,5 @@
 #include "CombatHud.h"
+#include "../../Engine/Control/KeyLayout.h"
 
 #include <algorithm>
 #include <cmath>
@@ -245,9 +246,13 @@ namespace NebulaApp
                 y += rowH;
             }
             y += 4.0f * dpi;
-            list->AddText(ImVec2(a.x + pad, y), c.aimAssist ? Friendly : Muted, c.aimAssist ? "Nişan yardımı AÇIK (U)" : "Nişan yardımı kapalı (U)");
+            const std::string aimKey = Nebula::KeyLayout::KeysText(Nebula::GameAction::AimAssist);
+            list->AddText(ImVec2(a.x + pad, y), c.aimAssist ? Friendly : Muted,
+                ((c.aimAssist ? "Nişan yardımı AÇIK (" : "Nişan yardımı kapalı (") + aimKey + ")").c_str());
             y += line + 2.0f * dpi;
-            list->AddText(ImVec2(a.x + pad, y), Muted, "Enter ateş · B silah · Tab hedef");
+            const std::string hint = Nebula::KeyLayout::KeysText(Nebula::GameAction::Fire) + " ateş · " + Nebula::KeyLayout::KeysText(Nebula::GameAction::CycleWeapon) + " silah · " +
+                Nebula::KeyLayout::KeysText(Nebula::GameAction::NextTarget) + " / " + Nebula::KeyLayout::KeysText(Nebula::GameAction::PreviousTarget) + " hedef";
+            list->AddText(ImVec2(a.x + pad, y), Muted, hint.c_str());
         }
     }
 }

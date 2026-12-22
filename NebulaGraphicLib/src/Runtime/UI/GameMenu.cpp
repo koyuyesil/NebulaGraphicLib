@@ -1,4 +1,5 @@
 #include "GameMenu.h"
+#include "KeyHelp.h"
 
 #include "../../Engine/Orbital/OrbitSelection.h"
 #include "imgui_internal.h" // FindRenderedTextEnd: "##" sonrası gizli kimlik
@@ -429,7 +430,7 @@ namespace NebulaApp
             items.push_back('\0');
             if (ImGui::Combo("##range", &cur, items.c_str())) s.displayRange = OSel::RangeSettingName(cur - 1);
             if (ImGui::IsItemHovered())
-                ImGui::SetTooltip("İşaretler, Tab ile seçilebilen hedefler ve \"tüm yörüngeler\" bu uzaklıktaki nesnelerle sınırlı.\nOyunda L / Shift+L ile değişir. Otomatik: haritada uzaklaştıkça genişler.");
+                ImGui::SetTooltip("İşaretler, Tab ile seçilebilen hedefler ve \"tüm yörüngeler\" bu uzaklıktaki nesnelerle sınırlı.\nOyunda F9 büyütür, F8 küçültür. Otomatik: haritada uzaklaştıkça genişler.");
         }
         row("Göz parlaması");
         ImGui::Checkbox("##glare", &s.glare);
@@ -454,6 +455,10 @@ namespace NebulaApp
         section("Kontroller");
         row("Fare hassasiyeti");
         ImGui::SliderFloat("##mouse", &s.mouseSensitivity, 0.2f, 3.0f, "%.2f");
+        // Tuş düzeni (sabit; Engine/Control/KeyLayout): tuş adları o anki klavye dilinde. Oyunda F1 aynı tabloyu açar.
+        row("Tuş düzeni");
+        ImGui::TextUnformatted("Oyunda F1");
+        DrawKeyLayoutTable(dpi);
         section("Geliştirici");
         row("Geliştirici modu");
         ImGui::Checkbox("##devmode", &s.developerMode);

@@ -1,4 +1,5 @@
 #include "GameHud.h"
+#include "../../Engine/Control/KeyLayout.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -128,7 +129,9 @@ namespace NebulaApp
 
     bool DrawPauseButton(ImDrawList* list, ImVec2 origin, ImVec2 size, bool paused, float dpiScale)
     {
-        const char* label = paused ? "DURAKLATILDI  ·  devam (K)" : "duraklat (K)";
+        const std::string pauseKey = Nebula::KeyLayout::KeysText(Nebula::GameAction::Pause);
+        const std::string labelText = paused ? "DURAKLATILDI  ·  devam (" + pauseKey + ")" : "duraklat (" + pauseKey + ")";
+        const char* label = labelText.c_str();
         const float pad = 8.0f * dpiScale, icon = 12.0f * dpiScale, rounding = 6.0f * dpiScale;
         const ImVec2 ts = ImGui::CalcTextSize(label);
         const float w = icon + 8.0f * dpiScale + ts.x + 2.0f * pad, h = std::max(icon, ts.y) + 2.0f * pad;
@@ -157,7 +160,7 @@ namespace NebulaApp
         std::string line = detail;
         for (char& c : line) if (c == '\n') c = ' ';
         char sub[96];
-        if (autoPauseIn < 0.0f) std::snprintf(sub, sizeof(sub), "Benzetim duraklatıldı · K: devam");
+        if (autoPauseIn < 0.0f) std::snprintf(sub, sizeof(sub), "Benzetim duraklatıldı · %s: devam", Nebula::KeyLayout::KeysText(Nebula::GameAction::Pause).c_str());
         else std::snprintf(sub, sizeof(sub), "Benzetim sürüyor · %d:%02d sonra duraklar", int(autoPauseIn) / 60, int(autoPauseIn) % 60);
         const char* title = "GÖREV TAMAMLANDI";
         const char* nextLabel = "Sonraki bölüm (N)";

@@ -636,6 +636,15 @@ Engine/Orbital
   - Kipler: eğitim için lockstep (benzetim eylemi bekler, pencere gerekmez, gerçek zamandan hızlı); izleme için gerçek zamanlı.
 - **Ödül:** görev tanımından gelir (`Mission::Reward`: hedefe ilerleme, yakıt, sapma, kaza cezası).
 - **Python:** `tools/nebula_gym/` paketinde `NebulaEnv(gymnasium.Env)` var; süreci başlatır ve bağlanır.
+- **Sabit tuş düzeni** (`Engine/Control/KeyLayout`, 2026-12-22):
+  - Her `GameAction` klavyedeki fiziksel tuşa bağlıdır: PC tarama kodu (küme 1, `0xE0xx` genişletilmiş). Klavye dili değişse de tuşun yeri aynıdır.
+  - Çalışırken o anki düzende sanal tuşa çevrilir (`MapVirtualKeyExW`, düzen değişince önbellek yenilenir).
+  - Ekrandaki tuş adı o anki klavye dilindedir (`GetKeyNameTextW`, düzenin dil kuralıyla büyük harf). Karakter üretmeyen tuşların adları sabittir (oklar, Boşluk, Shift, Ctrl).
+  - Okuyanlar: `VehicleInputMap` (insan → `VehicleCommand`), `PilotAssist::HandleInput`, `SceneRuntime`, `MapView`, gök haritası, oyuncu programı.
+  - Betik ve senaryo tuş kodu yazmaz. Testler `KeyLayout::Press` ile eyleme basar.
+  - `Runtime/UI/KeyHelp`: F1 paneli (oyuncu ve düzenleyici, her ekranda) ve Ayarlar > Kontroller aynı tablodan üretilir.
+  - Düzenleyicide oyun oynatılırken düzenleyici kısayolları kapalıdır (F tuşları, Ctrl birleşimleri, Tab, Delete…).
+  - Yapılandırılabilir eşleme (dosyadan okuma) ileride bu tablonun üstüne kurulacak.
 
 **Uygulanan (2026-12-17, ilk dilim):**
 - `Engine/Vehicle/VehicleController`: `VehicleComponent` (sahne satırı `vehicle …`, katlar `stage "ad" …`) taşıyan aracı

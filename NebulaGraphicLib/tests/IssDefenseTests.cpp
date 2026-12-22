@@ -5,6 +5,7 @@
 //   - parçalanan araçların enkazı yörüngede yayılır; benzetim belirlenimcidir (iki koşu aynı sonuç).
 // "issdefense --seconds 600" ile süre değiştirilir.
 #include "TestRegistry.h"
+#include "../src/Engine/Control/KeyLayout.h"
 #define NOMINMAX
 #include <windows.h>
 #include "Editor/ScenePresets.h"
@@ -75,7 +76,7 @@ static Result Play(double seconds, bool verbose)
                     if (d < bd) { bd = d; best = &e; }
                 }
             rt.pilot.target = best ? best->id : InvalidEntity;
-            if (best && !assisted) { input.keys.pressed['U'] = true; assisted = true; }
+            if (best && !assisted) { KeyLayout::Press(input.keys, GameAction::AimAssist); assisted = true; }
             if (best && bd < 2500.0)
             {
                 VehicleObservation o;
@@ -84,7 +85,7 @@ static Result Play(double seconds, bool verbose)
                 RotationMatrix(me->transform, R);
                 const double nose[3] = { R[1], R[4], R[7] };
                 const double c = nose[0] * o.leadDirection[0] + nose[1] * o.leadDirection[1] + nose[2] * o.leadDirection[2];
-                if (o.hasLead && c > std::cos(2.5 * 3.14159265358979 / 180.0)) input.keys.down[0x0D] = true;
+                if (o.hasLead && c > std::cos(2.5 * 3.14159265358979 / 180.0)) KeyLayout::Press(input.keys, GameAction::Fire, false);
             }
         }
         rt.Update(s, input, dt, nullptr);
@@ -134,7 +135,7 @@ int Run(int argc, char** argv)
     const Result a = Play(seconds, true);
     Check(a.waves >= 1, "dalga yöneticisi en az bir dalga başlattı", a.waves, 1);
     Check(a.protectHits - a.debrisHits > 0, "düşmanlar ISS'yi vurdu (mermi/çarpma)", a.protectHits - a.debrisHits, 1);
-    Check(a.shotsFired > 0, "oyuncu Enter ile ateş etti (atış)", a.shotsFired, 1);
+    Check(a.shotsFired > 0, "oyuncu ateş tuşuyla ateş etti (atış)", a.shotsFired, 1);
     Check(a.hunterKills >= 1, "oyuncu en az bir avcıyı parçaladı", a.hunterKills, 1);
     Check(a.debris > 0, "enkaz yörüngede yayılıyor (parça)", a.debris, 1);
     std::printf("[2] Belirlenimcilik: aynı koşu (60 s)\n");

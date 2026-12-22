@@ -1,4 +1,5 @@
 #include "PilotHud.h"
+#include "../../Engine/Control/KeyLayout.h"
 #include "HudDock.h"
 
 #include <algorithm>
@@ -986,15 +987,16 @@ namespace NebulaApp
                 {
                     std::snprintf(b, sizeof b, "OTONOM  %s  ·  %s", RendezvousPhaseName(rv.phase), rv.message.c_str());
                     lines.emplace_back(b, rv.phase == RendezvousPhase::Failed ? Bad : GuidanceC);
-                    std::snprintf(b, sizeof b, "ara noktaya %s   v_g %.2f m/s   (O: durdur)", Clock(rv.timeToWaypoint).c_str(), Len(rv.velocityToGain));
+                    std::snprintf(b, sizeof b, "ara noktaya %s   v_g %.2f m/s   (%s: durdur)", Clock(rv.timeToWaypoint).c_str(), Len(rv.velocityToGain),
+                        Nebula::KeyLayout::KeysText(Nebula::GameAction::Rendezvous).c_str());
                     lines.emplace_back(b, Muted);
                 }
-                else lines.emplace_back("P manevra yardımı (Shift+P kapat) · O otonom yanaşma", Muted);
+                else lines.emplace_back(Nebula::KeyLayout::KeysText(Nebula::GameAction::ManeuverAssist) + " manevra yardımı (" + Nebula::KeyLayout::KeysText(Nebula::GameAction::AssistOff) + " kapat) · " + Nebula::KeyLayout::KeysText(Nebula::GameAction::Rendezvous) + " otonom yanaşma", Muted);
             }
-            else lines.emplace_back("Tab: hedef seç", Muted);
+            else lines.emplace_back(Nebula::KeyLayout::KeysText(Nebula::GameAction::NextTarget) + " / " + Nebula::KeyLayout::KeysText(Nebula::GameAction::PreviousTarget) + ": hedef seç", Muted);
             if (!pilot.Notice().empty()) lines.emplace_back(pilot.Notice(), Warn);
-            lines.emplace_back("T SAS · 1/2 ileri/geri · 3/4 normal · 5/6 radyal", Fade(Muted, 0.8f));
-            lines.emplace_back("7/8 hedef · 9 göreli · 0 manevra · V kokpit", Fade(Muted, 0.8f));
+            lines.emplace_back(Nebula::KeyLayout::KeysText(Nebula::GameAction::Sas) + " SAS · 1/2 ileri/geri · 3/4 normal · 5/6 radyal", Fade(Muted, 0.8f));
+            lines.emplace_back("7/8 hedef · 9 göreli · 0 manevra · " + Nebula::KeyLayout::KeysText(Nebula::GameAction::Cockpit) + " kokpit · F1 tuşlar", Fade(Muted, 0.8f));
             const float lh = ImGui::GetTextLineHeight() * 0.9f + 3.0f * dpi;
             ImVec2 a; float w;
             if (!dock.Take(side, 20.0f * dpi + lines.size() * lh + 6.0f * dpi, a, w)) return;

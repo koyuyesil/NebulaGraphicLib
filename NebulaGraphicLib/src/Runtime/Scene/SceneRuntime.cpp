@@ -1,5 +1,7 @@
 #include "SceneRuntime.h"
 
+#include "../../Engine/Control/KeyLayout.h"
+
 #include "../../Engine/Effects/BlinkingLights.h"
 #include "../../Engine/Physics/CelestialFrame.h"
 #include "../../Engine/Vehicle/Appendages.h"
@@ -120,7 +122,9 @@ namespace NebulaApp
                 control.Submit(Nebula::ControlSource::Autonomy, ac);
                 if (!ascent.Active() && !maneuver.Active() && !entry.Active()) control.SetController(Nebula::ControlSource::Human);
             }
-            control.Submit(Nebula::ControlSource::Human, humanInput.Read(input.keys, dt, static_cast<int>(pilot.mode), vehicle->vehicle->fineControl));
+            const bool armed = vehicle->combat && !vehicle->combat->weapons.empty();
+            control.Submit(Nebula::ControlSource::Human, humanInput.Read(input.keys, dt, static_cast<int>(pilot.mode), vehicle->vehicle->fineControl, armed,
+                vehicle->vehicle->spec.thrust > 0.0));
             Nebula::VehicleCommand command = control.Resolve();
             if (hasCombat && vehicle->combat)
             {
@@ -158,7 +162,7 @@ namespace NebulaApp
                 const double span = vehicle->combat ? 6.0 * Nebula::CombatSystem::BoundingRadius(*vehicle) : 0.0;
                 gameplay.RequestCameraView(float(std::max({ 4.0, 8.5 * spec.radius, 2.0 * length, span })), std::numeric_limits<float>::quiet_NaN(), 4.0f);
             }
-            if (input.keys.pressed['C']) gameplay.SetCameraFree(!gameplay.State().cameraFree);
+            if (Nebula::KeyLayout::Pressed(input.keys, Nebula::GameAction::CameraFree)) gameplay.SetCameraFree(!gameplay.State().cameraFree);
             if (!gameplay.State().cameraFree && vehicle->vehicle->chaseAxes)
             {
                 // Araç eksenleriyle: kameraya yön c = −F cos p cos s + U sin p + S cos p sin s (S = F × U; dünya),
@@ -196,19 +200,11 @@ namespace NebulaApp
         if (hasCombat)
             physics.postStep = [this](Nebula::Scene& s, double t, double h) { combat.PostStep(s, physics, t, h); };
         else physics.postStep = nullptr;
-        // V: araç içi görünüm (kamera hedefinin CockpitComponent'i varsa) ↔ takip kamerası.
-        if (input.keys.pressed['V']) gameplay.SetCockpitView(!gameplay.State().cockpitView);
-        // Zaman hızlandırma tuşları: ',' ve '.' karakterlerinin bu klavye düzenindeki sanal tuşu (TR-Q dahil).
-        {
-            int slower = 0xBC, faster = 0xBE;   // VK_OEM_COMMA, VK_OEM_PERIOD (ABD düzeni)
-#if defined(_WIN32)
-            const SHORT c = VkKeyScanW(L','), p = VkKeyScanW(L'.');
-            if (c != -1 && (c & 0xFF00) == 0) slower = c & 0xFF;
-            if (p != -1 && (p & 0xFF00) == 0) faster = p & 0xFF;
-#endif
-            if (input.keys.pressed[slower]) timeWarp.Decrease();
-            if (input.keys.pressed[faster]) timeWarp.Increase(scene, physics);
-        }
+        // Kokpit tuşu (Control/KeyLayout): araç içi görünüm (kamera hedefinin CockpitComponent'i varsa) ↔ takip kamerası.
+        if (Nebula::KeyLayout::Pressed(input.keys, Nebula::GameAction::Cockpit)) gameplay.SetCockpitView(!gameplay.State().cockpitView);
+        // Zaman hızlandırma (F5 yavaşlat, F6 hızlandır; Control/KeyLayout).
+        if (Nebula::KeyLayout::Pressed(input.keys, Nebula::GameAction::WarpSlower)) timeWarp.Decrease();
+        if (Nebula::KeyLayout::Pressed(input.keys, Nebula::GameAction::WarpFaster)) timeWarp.Increase(scene, physics);
         timeWarp.Advance(scene, physics, dt);
         // Gök çerçevesi fiziğin vardığı ana: fizik kare başına tam sayıda sabit adım atar (0, 1, 2…), araç bu adımların
         // sonundaki konumda çizilir. Raydaki cisimler (ISS, Ay) karenin başlangıç anında kalırsa araçla aralarındaki

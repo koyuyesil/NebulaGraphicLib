@@ -200,7 +200,8 @@ extern "C"
         int (*isDeveloperMode)(void* context);
 
         // ---- Sürüm 5: pilot yardımcısı (Engine/Vehicle/PilotAssist) ve çift duyarlık konum ----
-        // Oyuncu tuşları motorda: Tab / Shift+Tab hedef, T SAS, 1–0 yönelim modları, P plan (Shift+P sil).
+        // Oyuncu tuşları motorda, sabit tuş düzeninde (Engine/Control/KeyLayout; F1 paneli): F / R hedef, G SAS, 1–0 yönelim
+        // modları, P plan (End sil). Betik tuş kodu yazmaz.
         void (*setPilotVehicle)(void* context, NebulaEntity entity);   // yardımcının denetlediği araç
         NebulaEntity (*getTarget)(void* context);
         void (*setTarget)(void* context, NebulaEntity entity);
