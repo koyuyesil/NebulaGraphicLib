@@ -1,10 +1,13 @@
 #pragma once
 
+// Geliştirici aracı: görev sahnelerinin İLK sürümünü hesaplar (yörünge çözümü elle yazılamaz). Düzenleyiciye ve oyuna
+// bağlanmaz. Sahnenin aslı Scenes/**/*.nscene dosyasıdır; araç var olan dosyanın üzerine yalnız --force ile yazar.
+//
 // Tarihî görev bölümlerinin sahneleri (içerik). Tarih ve olaylar görev paketinden (Missions/<Görev>/mission.json), başlangıç
 // durumları fizikle hedeflenir (Engine/Orbital/FlybyTargeter, NBodyPropagator); uçuş verisi (SPK/CSV) kullanılmaz.
 
-#include "../Engine/Orbital/FlybyTargeter.h"
-#include "../Engine/Scene/Scene.h"
+#include "../../src/Engine/Orbital/FlybyTargeter.h"
+#include "../../src/Engine/Scene/Scene.h"
 
 namespace NebulaApp
 {
@@ -73,4 +76,7 @@ namespace NebulaApp
     // "Muhafız" devriye aracı (dört silah) ve etkin olmayan düşman şablonları (avcı uydu, kamikaze dron). Dalgalar
     // Missions/IssSavunma/dalgalar.json'dan (Runtime/Combat/EncounterDirector).
     void BuildIssDefenseScene(Nebula::Scene& scene);
+
+    // Ana menü arka planı: Güneş merkezli gök çerçevesi, gezegenler şematik boyutta (Scenes/GunesSistemi.nscene).
+    void BuildSolarSystemScene(Nebula::Scene& scene);
 }

@@ -9,8 +9,7 @@
 #include "Engine/Orbital/FlybyTargeter.h"
 #include "Engine/Orbital/Kepler.h"
 #include "Runtime/Project/MissionPackage.h"
-#include "Editor/MissionPresets.h"
-#include "Editor/ScenePresets.h"
+#include "../tools/SceneBuilder/MissionScenes.h"
 #include "Engine/Scene/SceneSerializer.h"
 #include <filesystem>
 #include <cmath>
@@ -37,26 +36,50 @@ namespace
         const double muE = Ephemeris::Info(Body::Earth).gm;
         if (argc >= 3 && std::string(argv[2]) == "--generate")
         {
-            // Artemis II bölüm sahneleri: Scenes/ArtemisII/*.nscene (diğer bölümlere dokunmaz)
-            std::filesystem::create_directories("Scenes/ArtemisII");
-            struct Item { NebulaApp::ScenePreset preset; const char* file; };
-            for (const Item& it : { Item{ NebulaApp::ScenePreset::ArtemisLaunch, "Scenes/ArtemisII/Kalkis.nscene" },
-                     Item{ NebulaApp::ScenePreset::ArtemisOrbit, "Scenes/ArtemisII/Yorunge.nscene" },
-                     Item{ NebulaApp::ScenePreset::ArtemisReturn, "Scenes/ArtemisII/Donus.nscene" },
-                     Item{ NebulaApp::ScenePreset::ArtemisTli, "Scenes/ArtemisII/AyaGecis.nscene" },
-                     Item{ NebulaApp::ScenePreset::ArtemisFlyby, "Scenes/ArtemisII/AyYakinGecisi.nscene" } })
+            // Geliştirici aracı. Sahnenin aslı dosyadır (düzenleyicide değiştirilir): var olanın üzerine yalnız --force ile yazılır.
+            const bool force = argc >= 4 && std::string(argv[3]) == "--force";
+            const auto wanted = [&](const char* file) {
+                if (force || !std::filesystem::exists(file)) return true;
+                std::printf("%s var, atlandı (üzerine yazmak için: --generate --force)\n", file);
+                return false;
+            };
+            const auto put = [&](const Scene& scene, const char* file) {
+                std::string e;
+                std::filesystem::create_directories(std::filesystem::path(file).parent_path());
+                const bool ok = !scene.Entities().empty() && SceneSerializer::Save(scene, file, &e);
+                std::printf(ok ? "%s yazıldı\n" : "sahne: %s %s\n", file, e.c_str());
+                return ok;
+            };
+            using Section = NebulaApp::ArtemisSection;
+            struct Item { Section section; const char* file; const char* name; };
+            for (const Item& it : { Item{ Section::Launch, "Scenes/ArtemisII/Kalkis.nscene", "Artemis II · Kalkış ve kademe ayrılmaları" },
+                     Item{ Section::Orbit, "Scenes/ArtemisII/Yorunge.nscene", "Artemis II · Yörünge ve sistem kontrolleri" },
+                     Item{ Section::Return, "Scenes/ArtemisII/Donus.nscene", "Artemis II · Dönüş ve servis modülü ayrılması" },
+                     Item{ Section::Tli, "Scenes/ArtemisII/AyaGecis.nscene", "Artemis II · Ay'a geçiş (TLI)" },
+                     Item{ Section::Flyby, "Scenes/ArtemisII/AyYakinGecisi.nscene", "Artemis II · Ay yakın geçişi" } })
+            {
+                if (!wanted(it.file)) continue;
+                Scene scene;
+                Ephemeris::Use("");
+                scene.name = it.name;
+                NebulaApp::BuildArtemisScene(scene, it.section);
+                if (!put(scene, it.file)) return 1;
+            }
+            if (wanted("Scenes/GunesSistemi.nscene"))
             {
                 Scene scene;
-                NebulaApp::BuildScenePreset(scene, it.preset);
-                std::string e;
-                if (scene.Entities().empty() || !SceneSerializer::Save(scene, it.file, &e)) { std::printf("sahne: %s %s\n", it.file, e.c_str()); return 1; }
-                std::printf("%s yazıldı\n", it.file);
+                Ephemeris::Use("");
+                NebulaApp::BuildSolarSystemScene(scene);
+                scene.name = "Güneş sistemi";
+                if (!put(scene, "Scenes/GunesSistemi.nscene")) return 1;
             }
-            // ISS savunması (kurgu oyun bölümü): Scenes/IssSavunma/IssSavunma.nscene
+            Ephemeris::Use("");
+            // ISS savunması (kurgu oyun bölümü) ve ondan türetilen görsel test sahnesi
+            if (wanted("Scenes/IssSavunma/IssSavunma.nscene"))
             {
                 std::filesystem::create_directories("Scenes/IssSavunma");
                 Scene scene;
-                NebulaApp::BuildScenePreset(scene, NebulaApp::ScenePreset::IssDefense);
+                NebulaApp::BuildIssDefenseScene(scene);
                 std::string e;
                 if (!SceneSerializer::Save(scene, "Scenes/IssSavunma/IssSavunma.nscene", &e)) { std::printf("sahne: %s\n", e.c_str()); return 1; }
                 std::printf("Scenes/IssSavunma/IssSavunma.nscene yazıldı\n");
@@ -88,6 +111,7 @@ namespace
                 std::printf("Scenes/Test/SavasModelleri.nscene yazıldı\n");
             }
             // Görsel test sahnesi: gökyüzü doğrulama (tests/scenarios/gokyuzu_dogrulama.json).
+            if (wanted("Scenes/Test/GokyuzuDogrulama.nscene"))
             {
                 std::filesystem::create_directories("Scenes/Test");
                 Scene scene;

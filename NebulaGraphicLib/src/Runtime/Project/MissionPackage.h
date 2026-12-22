@@ -2,7 +2,7 @@
 
 // Görev paketi (Missions/<Görev>/mission.json, "NebulaMission 1"; şema Missions/mission.schema.json): tarihî görevin
 // bölümleri (chapter'ın adımları), UTC olay zamanları, amaç ve görev listeleri, kaynaklar. Bölüm sahneleri tarihlerini
-// buradan alır (ScenePresets görev sahneleri, testler); menü ve HUD amaç/görev metnini buradan gösterir.
+// buradan alır (görev sahnesi üreticisi, testler); menü ve HUD amaç/görev metnini buradan gösterir.
 // Uçuş efemerisi (trajectory.pathAsset) yalnız testte referanstır: oyundaki rota fizikle yürütülür.
 
 #include <string>

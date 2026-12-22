@@ -7,7 +7,7 @@
 #include "Engine/Physics/CelestialFrame.h"
 #include "Engine/Physics/Ephemeris.h"
 #include "Engine/Math/CelestialMath.h"
-#include "Editor/ScenePresets.h"
+#include "Engine/Scene/SceneSerializer.h"
 #define NOMINMAX
 #include <windows.h>
 #include <chrono>
@@ -129,7 +129,7 @@ int Run(int, char**)
 
     std::printf("[4] Ay iniş sahnesi: gök çerçevesi, ISS ve Orion\n");
     {
-        Scene s; NebulaApp::BuildScenePreset(s, NebulaApp::ScenePreset::MoonLanding);
+        Scene s; if (!SceneSerializer::Load(s, "Scenes/Test/OrionBulusma.nscene", nullptr)) { std::printf("sahne okunamadı\n"); return 1; }
         const Entity *iss = nullptr, *orion = nullptr, *earth = nullptr, *moon = nullptr;
         for (const Entity& e : s.Entities()) { if (e.name == "ISS") iss = &e; if (e.name == "Orion") orion = &e; if (e.name == "Dünya") earth = &e; if (e.name == "Ay") moon = &e; }
         Check(iss && orion && earth && moon, "ISS, Orion, Dünya, Ay sahnede");

@@ -7,7 +7,7 @@
 #include "Engine/Graphics/Renderer/Renderer.h"
 #include "Engine/Graphics/Backends/DirectX11/DirectX11Backend.h"
 #include "Engine/Graphics/Backends/OpenGL/OpenGLBackend.h"
-#include "Editor/ScenePresets.h"
+#include "Engine/Scene/SceneSerializer.h"
 #include <windows.h>
 #include <chrono>
 #include <cmath>
@@ -188,8 +188,8 @@ static void RunBackend(const char* name, std::unique_ptr<IRenderBackend> backend
         std::printf("[4] PhysicsWorld: Ay iniş sahnesi, sahne ayarı gravityBackend = cpu / gpu, 2 s (480 adım)\n");
         {
             Scene sc, sg;
-            NebulaApp::BuildScenePreset(sc, NebulaApp::ScenePreset::MoonLanding);
-            NebulaApp::BuildScenePreset(sg, NebulaApp::ScenePreset::MoonLanding);
+            if (!SceneSerializer::Load(sc, "Scenes/Test/OrionBulusma.nscene", nullptr)) { Check(false, "sahne okunur: Scenes/Test/OrionBulusma.nscene"); return; }
+            if (!SceneSerializer::Load(sg, "Scenes/Test/OrionBulusma.nscene", nullptr)) { Check(false, "sahne okunur: Scenes/Test/OrionBulusma.nscene"); return; }
             sg.environment.gravityBackend = ComputeBackend::Gpu;
             PhysicsWorld wc, wg; wg.SetGpuGravity(&gpu);
             for (int i = 0; i < 480; ++i) { wc.Step(sc); wg.Step(sg); }

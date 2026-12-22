@@ -410,7 +410,7 @@ Blueprint'in ilk somut adımı; tek `main()` içindeki görüntüleyici katmanla
 | `Engine/Simulation` | (mevcut) | GPU simülasyonları: N-cisim, Kerr ışın izleme, kütleçekim dalgası. |
 | `Game.Runtime/App` | `AppSettings`, `Win32Window` | settings.json, işletim sistemi penceresi. |
 | `Game.Runtime/Rendering` | `ViewerRendering` | Malzeme/efekt ayarları, shader sabitleri, mesh önbelleği, görünüm modlarıyla çizim. |
-| `Game.Runtime/Editor` | `EditorPanels`, `OrbitCamera`, `ScenePresets` | Hiyerarşi, Özellikler, Sahne ayarları, fizik denetimi (Oynat/Duraklat/Durdur), hazır sahneler. |
+| `Game.Runtime/Editor` | `EditorPanels`, `OrbitCamera`, `EntityFactory`, `ProjectAssets` | Hiyerarşi, Özellikler, Sahne ayarları, fizik denetimi (Oynat/Duraklat/Durdur), hazır nesneler, projedeki sahne listesi, model içe aktarma. |
 | `Game.Runtime/Example.cpp` | | Ana döngü, girdi, ana menü; Simülasyon/Efekt/Grafik pencereleri. |
 
 Yeni bir nesne özelliği eklemek: `Scene.h`'de bileşen yapısı (yalnızca veri) → onu işleyen sistem (`PhysicsWorld` gibi) →
@@ -526,6 +526,14 @@ Her oyun, motorun sürümlenmiş SDK'sına bağlanan kendi Visual Studio çözü
   Düzenleyicinin bulduğu paket bu sıranın dışındaysa (ör. `x64/NebulaSDK`) yolu, proje oluşturulurken ve açılırken
   `Nebula.local.props`'a yazılır (`ProjectGenerator::EnsureSdkPath`); elle yazılmış dosyaya dokunulmaz.
   `NebulaUseSource=true` + `NebulaSourceDir` ile hazır `.lib` yerine motor projeleri derlenir.
+- **İçerik dosyadır:** sahne kodda üretilmez; `Scenes/**/*.nscene` düzenleyicide değiştirilir. `Game.vcxproj` içeriği listeler,
+  `NebulaContent.targets` her derlemede `<çıktı>/Game/` altına çıkarır (Assets aynı diskte sabit bağ), kaynaktan silineni
+  çıktıdan da siler. Düzenleyicinin çıktısında `Game/.nebula-kaynak` kaynak projenin yolunu taşır (`Paths::FindEditorProject`).
+- **Depodaki oyun** (`AyGörevi.sln`) paket yerine motor kaynağını derler (`Nebula.props`: `NebulaUseSource`). Motorun kendi
+  derleme ayarları `NebulaBuild.props` dosyasındadır.
+- **Derleme kökü:** `NebulaBuildRoot` ortam değişkeni verilirse motor projeleri, `run_tests.py` ve `build_sdk.py` `x64/` ve `obj/`
+  yerine oraya yazar ve oradan okur; deneme derlemeleri depodaki çıktıya karışmaz.
+- **Görev sahnesi üreticisi** `tools/SceneBuilder`: yalnız `NebulaTests mission --generate [--force]` ile çalışır.
 - **Sürüm uyumu:** 0.x'te ana ve alt sürüm aynı olmalı, 1.0'dan sonra SemVer. Uyumsuzlukta derleme (NEBULA003), oynatıcı
   ve düzenleyici açık hata verir (`GameProject::IsCompatible`).
 - **Kütüphaneler `/GL` olmadan derlenir:** `/GL` nesneleri derleyicinin tam sürümüne bağlıdır, başka makinede bağlanmayabilir.
@@ -774,7 +782,7 @@ Engine/Orbital
   zamanın kapalı fonksiyonu), `ExhaustEffects::Step` (fizik adımında: `ThrusterComponent::smoke` > 0 iticilerin izi ve jeti,
   rampa bulutu, serbest katların ayırma motorları). Çizim `Engine/Graphics/Pbr/ParticleRenderer` (duman: alfa, uzaktan
   yakına sıralı; parlama: toplamalı; her derinlik diliminde). Oynatıcıda F1 arayüzü gizler.
-- İçerik: `Editor/MissionPresets` (SLS Block 1, LC-39B, dönen Dünya çerçevesi), `Scripts/ArtemisII.cpp` (`ArtemisLaunch`:
+- İçerik: `tools/SceneBuilder/MissionScenes` (SLS Block 1, LC-39B, dönen Dünya çerçevesi), `Scripts/ArtemisII.cpp` (`ArtemisLaunch`:
   olay günlüğü, HUD, başarı). Test `artemis`: oyun fiziğiyle MECO'ya dek uçuş, NASA zaman çizelgesi ve ilk yörüngeyle.
 
 ## 24b) Savaş: silahlar, parçalanma, karşılaşma yöneticisi
@@ -799,7 +807,7 @@ Engine/Orbital
   araçları sahnedeki etkin olmayan şablonların kopyasıdır, korunan cismin LVLH çerçevesine yerleştirilir. Kazanma/kaybetme
   `GameplaySystem::FinishLevel` ile.
 - `Runtime/UI/CombatHud`: silah paneli, dayanım çubukları, dalga ve puan, hedef ayraçları, nişan halkası, lazer çizgisi (arayüz).
-- İçerik: `ScenePresets::IssDefense` → `Scenes/IssSavunma/IssSavunma.nscene`, `game.json` bölümü "ISS Muhafızı (kurgu)",
+- İçerik: `Scenes/IssSavunma/IssSavunma.nscene`, `game.json` bölümü "ISS Muhafızı (kurgu)",
   modeller `Assets/Models/Araclar/Savas/` (`tools/combat_vehicles.py`). Testler: `combat` (hızlı), `issdefense` (yavaş, tam oyun).
 
 ## 25) Gezegen çizimi
@@ -925,8 +933,6 @@ Engine/Orbital
 - Rota ve sapma çizgileri merkez cismin eylemsiz çerçevesindeki koniklerdir; bütün örnekler cismin ŞU ANKİ konumu ve
   yönelimiyle sahneye taşınır (yörünge çizgileri ve hedef yörünge tüneliyle üst üste oturur).
 - Dünya merkezli sahnelerde Dünya da Ay gibi `planet:` öbekli LOD ile çizilir (`Assets/Earth`, `tools/prepare_earth_maps.py`).
-- Görevler: `IssToMoon` / `MoonToIss` hazır sahneleri ve `Scripts/AyGorevi.cpp` `IssdenAya` / `AydanIss` (Orion + ayrılabilir
-  itki katı; `KatAyarlari`, G ile ayırma). Test: `NebulaTests iss` (plan + fizik uçuşu), `iss tara` (ISS RAAN taraması).
 
 ## 27) Testler
 
@@ -941,4 +947,4 @@ Engine/Orbital
 - Doğrulama ilkesi: her sayısal yöntem bağımsız bir çözümle ya da türetilmiş bir hata sınırıyla karşılaştırılır (ör. CW ↔ Kepler
   ikinci derece sınırı, CPU ↔ GPU bit eşitliği, iz sadeleştirme ↔ ε). Kaynaklar: `docs/MatematikselModeller.md`.
 - Sahne üretimi: `NebulaTests moon --generate` hazır sahnelerden `Scenes/*.nscene` dosyalarını yeniden yazar.
-- Derleme: kendi kodumuz `/W4` ve uyarı = hata (`Nebula.props`); dış kütüphaneler `/W3`.
+- Derleme: kendi kodumuz `/W4` ve uyarı = hata (`NebulaBuild.props`); dış kütüphaneler `/W3`.

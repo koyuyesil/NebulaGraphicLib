@@ -1,5 +1,6 @@
 #include "Paths.h"
 
+#include <fstream>
 #include <cstdlib>
 
 #if defined(_WIN32)
@@ -51,6 +52,22 @@ namespace NebulaApp::Paths
             dir = parent;
         }
         return packaged;
+    }
+
+    fs::path FindEditorProject(const fs::path& exeDirectory, const char* projectFile)
+    {
+        std::error_code ec;
+        const fs::path packaged = exeDirectory / "Game";
+        std::ifstream marker(packaged / ".nebula-kaynak", std::ios::binary);
+        std::string line;
+        if (marker && std::getline(marker, line))
+        {
+            if (line.rfind("\xEF\xBB\xBF", 0) == 0) line.erase(0, 3);   // MSBuild UTF-8 imi
+            while (!line.empty() && (line.back() == '\r' || line.back() == ' ')) line.pop_back();
+            const fs::path source = fs::u8path(line);
+            if (!line.empty() && fs::exists(source / projectFile, ec)) return source;
+        }
+        return fs::exists(packaged / projectFile, ec) ? packaged : fs::path{};
     }
 
     bool EnterContentRoot(const fs::path& root)

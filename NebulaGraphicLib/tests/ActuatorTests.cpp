@@ -22,7 +22,7 @@ namespace
 
     constexpr double Pi = 3.14159265358979323846;
 
-    // MissionPresets AddOrion ile aynı yerleşim (gövde, kütle merkezi y = −1,1 m): alt sıra 4 küme (0/90/180/270°),
+    // MissionScenes.cpp AddOrion ile aynı yerleşim (gövde, kütle merkezi y = −1,1 m): alt sıra 4 küme (0/90/180/270°),
     // egzoz ileri+dışa ve geri+dışa 45°, her yönde 2 nozul; üst sıra 2 yuvarlanma kümesi (0/180°), egzoz ±teğet.
     std::vector<Actuators::Actuator> OrionEsm()
     {

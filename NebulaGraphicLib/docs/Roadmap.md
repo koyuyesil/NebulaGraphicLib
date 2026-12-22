@@ -206,7 +206,7 @@ Aşama 6, 7 ve 9'un bir kısmı öne alındı. Eksikler Aşama 7'de yeniden düz
   - [x] Çekici listesi ve etki alanı (Laplace); ray kipinde yamalı konikler (yaklaşık yöntem, Curtis §8.5).
   - [x] Yörünge özeti baskın cisme göre (ad, eğim).
   - [x] Dünya merkezli aktarım sahnesi (hazır sahne).
-  - [x] İki görev betiği (kat ayırma), testler (`NebulaTests iss`, uçtan uca) ve bölümler (`IssdenAya`, `AydanIss`).
+  - [x] İki görev betiği (kat ayırma), testler (`NebulaTests iss`, uçtan uca) ve bölümler (`IssdenAya`, `AydanIss`). *(Bölümler ve testleri 2026-12-23'te kaldırıldı.)*
   - [x] Dünya yüzeyi Ay'la aynı altyapıda: `planet:` öbekli LOD, Blue Marble NG rengi, WGS 84 + GEBCO yüksekliği
     (`CelestialBodies`, `tools/prepare_earth_maps.py`); dönen cisim arazisi (`CraterTerrain::SetOrientation`).
 - [x] **Ay'ın yüksekten kaybolması düzeltildi:** Gezegen öbeklerinin ufuk ayıklaması yalnız köşe noktalarını sınıyordu. 100 km'de

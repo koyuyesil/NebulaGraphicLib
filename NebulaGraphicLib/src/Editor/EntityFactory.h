@@ -1,6 +1,7 @@
 #pragma once
 
-// Düzenleyici için hazır sahneler.
+// Düzenleyicinin "Oluştur" menüsü ve nesne kataloğu için hazır nesneler. Sahneler burada üretilmez: hepsi projedeki
+// Scenes/**/*.nscene dosyalarından açılır, düzenleyicide değiştirilip kaydedilir.
 
 #include "../Engine/Scene/Scene.h"
 
@@ -8,14 +9,6 @@
 
 namespace NebulaApp
 {
-    enum class ScenePreset { Empty, Default, TwoBodyOrbit, FigureEight, BouncingBalls, NewtonsCradle, GameBallRain, GameCollect, ScriptDemo, MoonLanding,
-        MoonAscentToOrion, OrionRendezvous, OrionToMoon, IssToMoon, MoonToIss, SolarSystem, ArtemisTli, ArtemisFlyby, ArtemisLaunch, ArtemisOrbit, ArtemisReturn, IssDefense, Count };
-
-    const char* ScenePresetName(ScenePreset preset);
-    // Hazır sahnede fizik başlangıçta çalışsın mı (yörünge sahneleri hareketi göstermek için çalışır).
-    bool ScenePresetAutoPlay(ScenePreset preset);
-    void BuildScenePreset(Nebula::Scene& scene, ScenePreset preset);
-
     // Bir mesh'li nesne oluşturur; withRigidBody ise rijit cisim ve iz bileşeni de eklenir.
     Nebula::EntityId CreateMeshEntity(Nebula::Scene& scene, const std::string& mesh, bool withRigidBody);
     // Zemin: görünür ızgara düzlemi + sonsuz düzlem çarpıştırıcısı.

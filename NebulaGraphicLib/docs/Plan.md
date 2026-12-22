@@ -23,7 +23,7 @@ Katmanlı motor, editör, oynatıcı ve test projesi hazır. Eksik olan, oyunun 
 | --- | --- | --- |
 | Katmanlar | NebulaEngine (statik lib), NebulaEditor, NebulaPlayer, NebulaTests | Sürümlü SDK paketi; oynatıcı lib değil, 1.357 satırlık tek `PlayerMain.cpp` |
 | Oyun projesi | `game.json`, bölümler, menü, tek tıkla exe | Oyunun kendi `.sln` dosyası; editör yalnız çalışma klasöründeki projeyi açıyor |
-| İçerik ayrımı | Sahne, betik ve görev dosyaları ayrı klasörlerde | Artemis sahnelerini kuran kod editörün içinde (`MissionPresets.cpp`, 89 KB) |
+| İçerik ayrımı | Sahne, betik ve görev dosyaları ayrı klasörlerde | Artemis sahnelerini kuran kod editörün içinde (`MissionPresets.cpp`, 89 KB; 23 Aralık 2026'da çıkarıldı) |
 | Fizik | N-cisim, çok katlı araç, kenetlenme, standart atmosfer, zaman hızlandırma | Yüksek duyarlıklı efemeris, J2, kapsül aerodinamiği, paraşüt |
 | Artemis II | 5 bölüm oynanabilir: kalkış, yörünge, TLI, Ay geçişi, dönüş | Bölüm 6: atmosfere giriş ve okyanusa iniş |
 | Crew-1, Apollo 17 | Olay çizelgeleri ve kaynakları | 12 bölümün sahneleri, araç modelleri, yörünge verisi |
@@ -183,12 +183,14 @@ P2 ile P3 aynı anda yürüyebilir. P1 bitmeden yeni görev sahnesi eklenmez.
 
 - **P0:** derleme ve testler tamam. Açık kalan: GTX 770 kare hızı ölçümü, `koyuyesil` altındaki kopyanın arşivlenmesi.
 - **P1:** kod ve otomatik testler tamam (`project`, `projectbuild`, `exportgame`; ayrıntı `Architecture.md` §21b). Açık kalan:
-  proje yöneticisinin görsel denetimi, Visual Studio'su olan başka bir makinede deneme, sahne kurucu aracı (SceneBuilder) şablonu.
+  Visual Studio'su olan başka bir makinede deneme, sahne kurucu aracı (SceneBuilder) şablonu.
 - **P3:** motor tarafı tamam. Ölçülen: Ay konumu Horizons'tan en çok 3,2 m (ölçüt 1 km); ISS düğüm kayması −4,95°/gün, analitikten
   %0,07 (ölçüt %1); hızlandırma 24 saatte 2,7 m (ölçüt 100 m); Artemis II'nin itkisiz yaylarında 24 saatte 4,5–14 km. DE440 ve J2
-  sahne ayarıdır. Artemis II'nin beş bölümü bu modele geçti; ISS savunması ve eski bölümler eski modelde kaldı.
-- **P2:** motor, çalışma zamanı, oynatıcı ve SDK kaynağında görev adı kalmadı (`layers` testi). Açık kalan: sahne üreticilerinin
-  (`MissionPresets`, `ScenePresets`) düzenleyiciden çıkması, `TarihiGorevler` ve ISS Muhafızı projeleri.
+  sahne ayarıdır. Artemis II'nin beş bölümü bu modele geçti; ISS savunması eski modelde kaldı.
+- **P2:** motor, çalışma zamanı, oynatıcı ve SDK kaynağında görev adı kalmadı (`layers` testi). Düzenleyicide
+  sahne üreten kod da kalmadı: sahneler proje dosyasıdır ve derlemede çıktı klasörüne verilir (CLAUDE.md, "İçerik"). Altı eski
+  bölüm (Ay'a iniş, Orion üçlüsü, ISS ↔ Ay) ile fizik, oyun ve betik örnek sahneleri kullanıcı kararıyla kaldırıldı. Açık kalan:
+  `TarihiGorevler` ve ISS Muhafızı'nın ayrı projelere bölünmesi.
 
 ### Her özellik için geçiş kapısı
 

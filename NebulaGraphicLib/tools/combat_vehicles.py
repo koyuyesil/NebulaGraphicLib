@@ -10,7 +10,7 @@ ekseni), +X sağ, +Z geri (alt yüz). Köken kütle merkezi. Birim metre.
                     paneli, algılayıcı çanağı, kırmızı tanıtım şeritleri.
   kamikaze_dron.glb Kamikaze dron: 0,7 m çaplı, 1,7 m boylu silindir, harp başlığı burun konisi, dört kanatçık (anten), motor.
 
-Silah ağızları (WeaponSpec::mount) ve isabet kutuları (HitBox) bu ölçülere göre Editor/MissionPresets.cpp'de (IssSavunma) verilir.
+Silah ağızları (WeaponSpec::mount) ve isabet kutuları (HitBox) bu ölçülere göre tools/SceneBuilder/MissionScenes.cpp'de (IssSavunma) verilir.
 Kullanım: python -I tools/combat_vehicles.py
 """
 import math

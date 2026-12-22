@@ -1,15 +1,15 @@
-#include "MissionPresets.h"
+#include "MissionScenes.h"
 
-#include "../Engine/Math/CelestialMath.h"
-#include "../Engine/Math/Geodesy.h"
-#include "../Engine/Physics/CelestialBodies.h"
-#include "../Engine/Physics/CelestialFrame.h"
-#include "../Engine/Orbital/Kepler.h"
-#include "../Engine/Physics/Ephemeris.h"
-#include "../Engine/Vehicle/Appendages.h"
-#include "../Engine/Vehicle/Thrusters.h"
-#include "../Runtime/Project/MissionPackage.h"
-#include "../Runtime/Scene/SceneRuntime.h"
+#include "../../src/Engine/Math/CelestialMath.h"
+#include "../../src/Engine/Math/Geodesy.h"
+#include "../../src/Engine/Physics/CelestialBodies.h"
+#include "../../src/Engine/Physics/CelestialFrame.h"
+#include "../../src/Engine/Orbital/Kepler.h"
+#include "../../src/Engine/Physics/Ephemeris.h"
+#include "../../src/Engine/Vehicle/Appendages.h"
+#include "../../src/Engine/Vehicle/Thrusters.h"
+#include "../../src/Runtime/Project/MissionPackage.h"
+#include "../../src/Runtime/Scene/SceneRuntime.h"
 
 #include <algorithm>
 #include <cmath>
@@ -40,7 +40,7 @@ namespace NebulaApp
             return e;
         }
 
-        // Dünya merkezli, dönmeyen gök çerçevesi (ScenePresets::BuildEarthMoonTransfer ile aynı ortam ve Dünya yüzeyi):
+        // Dünya merkezli, dönmeyen gök çerçevesi (ortam ve Dünya yüzeyi):
         // WGS 84 + kara yüksekliği, Blue Marble renk, gece ışıkları, bulut; Ay çarpıştırıcılı, Güneş ve gezegenler. Dönüş:
         // Dünya merkezinin sahnedeki konumu ve J2000 → sahne dönüşümü.
         struct EarthFrame { Nebula::Geometry::DVec3 center; CF::Site site; };
@@ -86,7 +86,7 @@ namespace NebulaApp
                 Nebula::CelestialBodies::ModelToBodyFrame(earthCollider.reliefFrame);
                 const size_t earthIndex = Nebula::CelestialBodies::AddCenterBody(scene, Body::Earth, earthCollider, f.center,
                     "Assets/Earth/dunya_renk_8k.jpg", 0.6f, true);
-                // Gece ışıkları ve bulutlar: ScenePresets.cpp (BuildEarthMoonTransfer) açıklamasıyla aynı.
+                // Gece ışıkları ve bulutlar: eski Dünya–Ay sahnesinin açıklamasıyla aynı.
                 Nebula::Entity& surface = scene.Entities()[earthIndex + 1];
                 Nebula::SurfaceMaterial& m = surface.meshRenderer->material;
                 m.emissiveMap = "Assets/Earth/dunya_gece_8k.jpg";
@@ -233,7 +233,7 @@ namespace NebulaApp
             }
         }
 
-        // Orion (NASA Orion Reference Guide; ScenePresets Orion'uyla aynı değerler): kuru 17,9 t, ESM yakıtı (TLI öncesi,
+        // Orion (NASA Orion Reference Guide; bütün Orion sahnelerinde aynı değerler): kuru 17,9 t, ESM yakıtı (TLI öncesi,
         // yerberi yükseltmeden sonra) 8,2 t, OMS-E 26,7 kN, Isp 316 s; öteleme 4 × 490 N; dönme eksen başına 4 kN·m,
         // en çok 0,05 rad/s; RCS 220 N, Isp 270 s (ESM tepki denetim iticileri). Motor aracı (VehicleController).
         void AddOrion(Nebula::Scene& scene, const EarthFrame& f, const double r[3], const double v[3], const char* script, double fuel)
@@ -1361,5 +1361,65 @@ namespace NebulaApp
             d.combat = c;
         }
         CF::Update(scene, Epoch);
+    }
+
+    void BuildSolarSystemScene(Nebula::Scene& scene)
+    {
+        // Ana menü arka planı: Güneş merkezli, dönmeyen gök çerçevesi. Konumlar JPL ortalama elemanlarından (gerçek uzaklık
+        // ve yön, Ephemeris.h); oynatıcı menüde tarihi bugüne alır. Yıldızlar BSC5 (özdevinimli, PSF), sönük yıldızlar ve
+        // Samanyolu NASA SVS Deep Star Maps 2020 dokusu (J2000, StarField.h).
+        // ŞEMATİK BOYUT (görselleştirme, fizik değil): gerçek boyutta gezegenler AU uzaklıktan piksel altında kalır;
+        // gezegen yarıçapları ×1500, Güneş ×5 büyütülür. Ay, büyütülmüş Dünya'nın içinde kalacağından gösterilmez;
+        // atmosfer (gerçek ölçekte, büyütülmüş gezegenin içinde kalır) kaldırılır.
+        using Body = Nebula::Ephemeris::Body;
+        constexpr double PlanetScale = 1500.0, SunScale = 5.0;
+        constexpr double AstronomicalUnit = 1.495978707e11;   // m (IAU 2012 B2)
+        Nebula::SceneEnvironment& env = scene.environment;
+        env.mode = Nebula::SimulationMode::Physics;
+        env.gravity[0] = env.gravity[1] = env.gravity[2] = 0.0;
+        env.showGrid = false;
+        const float black[3] = { 0.0f, 0.0f, 0.0f };
+        std::copy(black, black + 3, env.background);
+        std::copy(black, black + 3, env.skyColor);
+        std::copy(black, black + 3, env.groundColor);
+        env.ambientIntensity = 0.0f;
+        env.shadows = false;
+        env.sunIntensity = 4.0f;   // Güneş ışınımı 1 AU'da (sahne ışık birimi); yıldız kalibrasyonu da buna göre
+        env.stars = true;
+        // Yıldız pozlaması: gündüz (Güneş'e uyumlu) pozlamada yıldızlar ve Samanyolu fiziksel olarak görünmez; menüde
+        // uzun pozlamalı gök fotoğrafı gibi belirgin olsunlar diye yalnız yıldız katmanı +20 EV pozlanır
+        // (bkz. SceneEnvironment::starExposureEV).
+        env.starExposureEV = 20.0f;
+        env.starBackground = "Assets/Sky/milkyway_2020_4k.hdr";
+        env.gravityFrame = "Güneş";
+        env.celestialFrame = true;
+        env.frameBody = static_cast<int>(Body::Sun);
+        env.frameRotating = false;
+        env.epochJd = 2461391.5;   // 17 Aralık 2026 (oynatıcı menüde bugüne alır)
+        // Eksenler Güneş'in kuzey kutbunda (+Y = Güneş dönme ekseni, ekliptik normaline 7,25°).
+        env.siteLatitudeDeg = 89.9;
+        env.siteLongitudeDeg = 0.0;
+        Nebula::CelestialBodies::AddSkyBodies(scene, Body::Count);
+        for (Nebula::Entity& e : scene.Entities())
+        {
+            if (!e.celestial) continue;
+            const auto body = static_cast<Body>(e.celestial->body);
+            const double r = Nebula::Ephemeris::Info(body).radius * (body == Body::Sun ? SunScale : PlanetScale);
+            e.transform.scale = { float(r), float(r * Nebula::Ephemeris::Info(body).polarRatio), float(r) };
+            if (e.marker) e.marker->bodyRadius = r;
+            e.collider.reset();
+            e.atmosphere.reset();
+            if (body == Body::Moon) e.active = false;
+            if (body == Body::Sun)
+            {
+                // Güneş nokta ışıktır: ters kare yasası, 1 AU'da ışınım = sunIntensity (PbrShaders.h nokta ışık).
+                // Yönlü güneş ışığı Güneş merkezli çerçevede kapalıdır (PbrSceneRenderer::LightingFrom).
+                e.light = Nebula::LightComponent{};
+                std::copy(env.sunColor, env.sunColor + 3, e.light->color);
+                e.light->intensity = float(env.sunIntensity * AstronomicalUnit * AstronomicalUnit);
+                e.light->range = float(100.0 * AstronomicalUnit);
+            }
+        }
+        Nebula::CelestialFrame::Update(scene, env.epochJd);
     }
 }

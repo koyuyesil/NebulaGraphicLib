@@ -23,6 +23,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+BUILD = Path(os.environ.get("NebulaBuildRoot") or ROOT)   # derleme çıktısının kökü (NebulaBuild.props ile aynı değişken)
 MARKER = "sdk.json"   # yalnız bu dosyayı taşıyan klasörün üzerine yazılır
 
 
@@ -81,6 +82,8 @@ def pack(target, version):
         props = props.replace(empty, f"<{name}>{value}</{name}>")
     (target / "NebulaSDK.props").write_text(props, encoding="utf-8")
 
+    shutil.copy2(ROOT / "sdk/NebulaContent.targets", target / "NebulaContent.targets")
+
     inc = target / "include"
     inc.mkdir()
     for f in ("NebulaPlayer.h", "NebulaScript.h", "NebulaVersion.h", "NebulaScripts.props", "NebulaScriptModule.cpp"):
@@ -99,10 +102,10 @@ def pack(target, version):
         lib.mkdir(parents=True)
         for name in ("NebulaEngine", "NebulaPlayerLib"):
             for ext in (".lib", ".pdb"):
-                shutil.copy2(ROOT / "x64" / cfg / (name + ext), lib / (name + ext))
+                shutil.copy2(BUILD / "x64" / cfg / (name + ext), lib / (name + ext))
     (target / "bin").mkdir()
     for exe in ("NebulaEditor.exe", "NebulaPlayer.exe"):
-        shutil.copy2(ROOT / "x64/Release" / exe, target / "bin" / exe)
+        shutil.copy2(BUILD / "x64/Release" / exe, target / "bin" / exe)
     shutil.copytree(ROOT / "sdk/templates", target / "templates")
     size = sum(f.stat().st_size for f in target.rglob("*") if f.is_file()) / 2**20
     print(f"NebulaSDK {version}: {target} ({size:.0f} MB)")
@@ -121,7 +124,7 @@ def main():
         build(msbuild, "NebulaPlayerLib", "Debug")
         for project in ("NebulaPlayer", "NebulaEditor"):
             build(msbuild, project, "Release")
-    package = ROOT / "x64/NebulaSDK" / line
+    package = BUILD / "x64/NebulaSDK" / line
     pack(package, version)
     if a.install:
         target = Path(os.environ["LOCALAPPDATA"]) / "NebulaSDK" / line

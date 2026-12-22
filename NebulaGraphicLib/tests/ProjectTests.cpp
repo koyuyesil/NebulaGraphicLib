@@ -164,6 +164,8 @@ int Run(int, char** argv)
         CHECK(ProjectGenerator::EnsureSdkPath(p) && ReadText(p / "Nebula.local.props") == "<!-- elle -->");
         fs::create_directories(root / "motor");
         std::ofstream(root / "motor/Nebula.props", std::ios::binary) << "<Project />";
+        std::ofstream(root / "motor/game.json", std::ios::binary) << "{\"name\":\"Motor\"}";
+        CHECK(!ProjectGenerator::AddVisualStudioFiles(root / "motor").success && !fs::exists(root / "motor/Source"));
         CHECK(ProjectGenerator::EnsureSdkPath(root / "motor") && !fs::exists(root / "motor/Nebula.local.props"));
         std::ofstream(p / "Source/main.cpp", std::ios::binary) << "// elle";
         const std::string before = ReadText(p / "Source/Game.vcxproj");

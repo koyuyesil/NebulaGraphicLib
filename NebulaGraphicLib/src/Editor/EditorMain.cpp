@@ -10,6 +10,8 @@
 #include "../Engine/Graphics/Renderer/Renderer.h"
 #include "../Engine/Graphics/PostProcess/PostProcessChain.h"
 #include "../Engine/Assets/ModelImporter.h"
+#include "../Engine/Physics/Ephemeris.h"
+#include "../Engine/Vehicle/Appendages.h"
 #include "../Engine/Gameplay/GameplaySystem.h"
 #include "../Engine/Physics/PhysicsWorld.h"
 #include "../Engine/Orbital/OrbitSelection.h"
@@ -30,7 +32,8 @@
 #include "../Runtime/Assets/ModelLibrary.h"
 #include "../Runtime/Camera/OrbitCamera.h"
 #include "ScenePicking.h"
-#include "ScenePresets.h"
+#include "EntityFactory.h"
+#include "ProjectAssets.h"
 #include "ScriptEditorPanel.h"
 #include "ProjectSettingsPanel.h"
 #include "GameExporter.h"
@@ -274,6 +277,10 @@ int main(int argc, char** argv)
 		const std::string iniPath = (configDirectory / "editor_layout.ini").u8string();
 		if (!projectArgument.empty() && !Paths::EnterContentRoot(std::filesystem::u8path(projectArgument)))
 			throw std::runtime_error("Proje klasörü açılamadı: " + projectArgument);
+		// Doğrudan exe'den açılış: derlemenin çıkardığı içerik (kaynağı duruyorsa projenin aslı).
+		if (projectArgument.empty() && !std::filesystem::exists(GameProject::FileName, pathError))
+			if (const std::filesystem::path project = Paths::FindEditorProject(Paths::ExecutableDirectory(), GameProject::FileName); !project.empty())
+				Paths::EnterContentRoot(project);
 		const bool startedInProject = std::filesystem::exists(GameProject::FileName, pathError);
 		// Projesiz başlatma (ör. SDK/bin/NebulaEditor.exe çift tıklama): çalışma dosyaları kullanıcı klasöründe durur.
 		if (!startedInProject && !std::filesystem::exists("Scripts", pathError))
@@ -297,7 +304,6 @@ int main(int argc, char** argv)
 		bool uiVisible = true;
 		bool keyHelp = false;                         // F1: tuş düzeni paneli (her yerde; Runtime/UI/KeyHelp)
 		Nebula::Scene editorScene;                    // düzenleyici sahnesi (oyun nesneleri)
-		BuildScenePreset(editorScene, ScenePreset::Empty);   // açılışta boş sahne; örnekler "Örnekler" menüsünde
 		editorScene.name = "Yeni sahne";
 		EditorSelection selection;
 		SeparationCallouts separationCallouts;   // Oynat'ta ayrılma yazıları (Runtime/UI/SeparationCallouts)
@@ -331,6 +337,7 @@ int main(int argc, char** argv)
 		SkyMapState skyMap;                           // Oynat: gök haritası (M)
 		ModelLibrary models;                          // içe aktarılan 3B modeller (OBJ, glTF)
 		std::vector<std::string> recentScenes = LoadRecentScenes();
+		std::vector<std::string> projectScenes;       // Sahne menüsü: Scenes/**/*.nscene (menü açılınca yenilenir)
 		KeyboardPoller keyboard;                      // betik girdisi (sanal tuş kodları; basılma kenarı için önceki kare)
 		EditorViewportState viewportUi;
 		OrbitCamera camera;
@@ -514,6 +521,39 @@ int main(int argc, char** argv)
 					camera.orthographic = ortho;
 					camera.Frame(radius);
 				};
+				// Açılış görünümü. Araç taşıyan sahnede gezegenler de vardır; bütün sahneyi sığdırmak boş uzay gösterir. Araçtan
+				// başlanır, sınır küresi ona değen gövdeler (katlar, güçlendiriciler) eklenir, bu küme çerçevelenir.
+				auto frameOpenedScene = [&]() {
+					models.Resolve(editorScene, primitives);   // boyutlar modellerden gelir
+					frameEditorScene();
+					const auto& entities = editorScene.Entities();
+					const Nebula::Entity* vehicle = nullptr;
+					for (const Nebula::Entity& e : entities)
+						if (e.active && e.vehicle && !vehicle) vehicle = &e;
+					if (!vehicle) return;
+					auto center = vehicle->transform.position;
+					double radius = entityRadius(*vehicle);
+					std::vector<bool> used(entities.size(), false);
+					for (bool grown = true; grown;)
+					{
+						grown = false;
+						for (size_t i = 0; i < entities.size(); ++i)
+						{
+							const Nebula::Entity& e = entities[i];
+							if (used[i] || &e == vehicle || !e.active || !e.meshRenderer || e.celestial || e.meshRenderer->mesh.rfind("planet:", 0) == 0) continue;
+							const auto d = e.transform.position - center;
+							const double distance = Length(d), r = entityRadius(e);
+							if (distance > radius + r) continue;
+							used[i] = grown = true;
+							if (distance + r <= radius) continue;
+							const double merged = distance + radius <= r ? r : 0.5 * (distance + radius + r);   // iki küreyi saran en küçük küre
+							if (distance > 0.0) center = center + d * ((merged - radius) / distance);
+							radius = merged;
+						}
+					}
+					camera.target = center;
+					camera.Frame(static_cast<float>(radius));
+				};
 				auto setScene = [&](DemoScene next) {
 					if (IsGalaxyScene(next) && !computeAvailable) return;
 					demoScene = next;
@@ -550,7 +590,7 @@ int main(int argc, char** argv)
 					}
 					else
 					{
-						frameEditorScene();
+						frameOpenedScene();
 					}
 				};
 				// Tek tuşla (Backspace) tüm görsel efektler varsayılana döner; fizik parametrelerine dokunulmaz.
@@ -599,7 +639,9 @@ int main(int argc, char** argv)
 				// Sahne dosyası (.nscene): Yeni / Aç / Kaydet / Farklı kaydet. Oynatılırken kaydedilen, düzenleme halidir.
 				auto newScene = [&]() {
 					applyPlayAction(PlayAction::Stop);
-					BuildScenePreset(editorScene, ScenePreset::Empty);
+					editorScene.Clear();
+					editorScene.environment = Nebula::SceneEnvironment{};
+					Nebula::Ephemeris::Use("");
 					editorScene.name = "Yeni sahne";
 					selection.entity = Nebula::InvalidEntity;
 					scenePath.clear();
@@ -614,7 +656,12 @@ int main(int argc, char** argv)
 					if (Nebula::SceneSerializer::Save(toSave, path, &error))
 					{
 						scenePath = path;
-						sceneMessage = "Kaydedildi: " + path;
+						std::error_code ec;
+						const std::filesystem::path inside = std::filesystem::weakly_canonical(std::filesystem::u8path(path), ec).lexically_relative(
+							std::filesystem::weakly_canonical(Paths::ContentRoot(), ec));
+						const bool inProject = !inside.empty() && *inside.begin() != std::filesystem::path("..");
+						sceneMessage = inProject ? "Kaydedildi: " + inside.generic_u8string()
+							: "Kaydedildi ama proje dışında, oyuna girmez (Scenes klasörüne kaydedin): " + path;
 						PushRecentScene(recentScenes, path);
 						if (!playSnapshot) history.Capture(editorScene); // henüz kaydedilmemiş son düzenleme
 						history.MarkSaved();
@@ -637,44 +684,19 @@ int main(int argc, char** argv)
 					if (!Nebula::SceneSerializer::Load(loaded, path, &error)) { sceneMessage = "Açılamadı: " + error; return; }
 					applyPlayAction(PlayAction::Stop);
 					editorScene = std::move(loaded);
+					Nebula::Appendages::Update(editorScene, 0.0, 0.0);   // eklentiler ebeveynlerinin üzerine oturur
 					selection.entity = Nebula::InvalidEntity;
 					scenePath = path;
 					sceneMessage = "Açıldı: " + path;
 					PushRecentScene(recentScenes, path);
 					history.Reset(editorScene, true);
 					if (demoScene != DemoScene::Editor) setScene(DemoScene::Editor);
-					frameEditorScene();
+					frameOpenedScene();
 				};
 				auto openScene = [&]() {
 #if defined(_WIN32)
 					openSceneAt(OpenSceneFileDialog(window.GetHandle()));
 #endif
-				};
-				auto loadPreset = [&](ScenePreset preset) {
-					scripts.StopAll(&editorScene);
-					playSnapshot.reset();
-					physicsPlaying = false;
-					scenePath.clear();
-					physics.Reset();
-					BuildScenePreset(editorScene, preset);
-					gameplay.Reset();
-					history.Reset(editorScene, true);
-					selection.entity = editorScene.Entities().empty() ? Nebula::InvalidEntity : editorScene.Entities().front().id;
-					if (demoScene != DemoScene::Editor) setScene(DemoScene::Editor);
-					frameEditorScene();
-					if (preset == ScenePreset::IssToMoon || preset == ScenePreset::MoonToIss)
-					{
-						// Güneş ve gezegenler çok uzakta; görev görünümünü Dünya–Ay ölçeğine kur.
-						if (!editorScene.Entities().empty()) camera.target = editorScene.Entities().front().transform.position;
-						camera.Frame(410000000.0f);
-						camera.yawDeg = 35.0f;
-						camera.pitchDeg = 28.0f;
-					}
-					if (ScenePresetAutoPlay(preset))
-					{
-						camera.pitchDeg = 55.0f; // yörünge düzlemi (xz) yukarıdan görünsün
-						applyPlayAction(PlayAction::Play);
-					}
 				};
 				// 3B model içe aktarma (OBJ, glTF/GLB): mesh önbelleğe eklenir, yeni nesne kameranın baktığı noktaya konur.
 				// Sınır küresi 5 cm'den küçük veya 50 m'den büyük modeller 1 m yarıçapa ölçeklenir (yalnız Transform ölçeği;
@@ -682,7 +704,11 @@ int main(int argc, char** argv)
 				auto importModelFile = [&](const std::string& path) {
 					if (path.empty()) return;
 					std::string meshName, error;
-					if (!models.Load(path, primitives, &meshName, &error)) { sceneMessage = "Model açılamadı: " + error; return; }
+					// Sahnenin kullandığı her dosya projede durur: dışarıdaki model Assets/Models altına kopyalanır.
+					std::vector<std::string> missing;
+					const std::string inProject = ProjectAssets::AdoptModel(path, Paths::ContentRoot(), &missing, &error);
+					if (inProject.empty()) { sceneMessage = "Model projeye alınamadı: " + error; return; }
+					if (!models.Load(inProject, primitives, &meshName, &error)) { sceneMessage = "Model açılamadı: " + error; return; }
 					if (demoScene != DemoScene::Editor) setScene(DemoScene::Editor);
 					applyPlayAction(PlayAction::Stop);
 					const Nebula::EntityId id = CreateMeshEntity(editorScene, meshName, false);
@@ -701,6 +727,7 @@ int main(int argc, char** argv)
 					std::snprintf(text, sizeof(text), "Model içe aktarıldı: %s (%zu üçgen%s)", e->name.c_str(), record ? record->info.triangles : size_t(0),
 						scale != 1.0f ? ", görünür boyuta ölçeklendi" : "");
 					sceneMessage = text;
+					if (!missing.empty()) sceneMessage += " — eksik yan dosya: " + missing.front() + (missing.size() > 1 ? " (+" + std::to_string(missing.size() - 1) + ")" : "");
 				};
 				auto importModel = [&]() {
 #if defined(_WIN32)
@@ -800,7 +827,7 @@ int main(int argc, char** argv)
 				};
 				if (firstRun)
 				{
-					frameEditorScene();
+					frameOpenedScene();
 					// Betikler açılışta arka planda derlenir (Visual Studio yoksa Konsol'a açıklama yazılır).
 					scriptPanel.Refresh();
 					if (!Nebula::ScriptCompiler::ListSources(scriptPanel.ScriptsDir()).empty()) scriptPanel.Build();
@@ -876,21 +903,6 @@ int main(int argc, char** argv)
 						[&] { return computeAvailable; }, [&] { return demoScene == DemoScene::GravitationalWaves; });
 					add("scene.localgroup", "Örnekler", "Yerel Küme", Icon::World, "F7", [&] { setScene(DemoScene::LocalGroup); },
 						[&] { return computeAvailable; }, [&] { return demoScene == DemoScene::LocalGroup; });
-					for (int i = 0; i < static_cast<int>(ScenePreset::Count); ++i)
-					{
-						const ScenePreset preset = static_cast<ScenePreset>(i);
-						commands.Add({ "preset." + std::to_string(i), "Örnekler", ScenePresetName(preset), Icon::List, "", [&, preset] { loadPreset(preset); } });
-					}
-					add("example.moonProject", "Örnekler", "Ay Görevi (oyun projesi)", Icon::Game, "", [&] {
-						projectPanel.Open(GameProject::FileName);
-						windows.project = true;
-						if (!projectPanel.Project().levels.empty())
-						{
-							const std::filesystem::path first = Paths::ContentRoot() / std::filesystem::u8path(projectPanel.Project().levels.front().scene);
-							openSceneAt(first.u8string());
-						}
-					}, {}, {}, "Örnek oyun projesini (game.json: bölümler, başlangıç menüsü, dışa aktarma) ve ilk bölümünü açar.");
-
 					add("object.empty", "Nesne", "Boş nesne oluştur", Icon::Add, "", [&] { selection.entity = editorScene.CreateEntity("Boş nesne").id; }, editing);
 					add("object.ground", "Nesne", "Zemin oluştur", Icon::Add, "", [&] { selection.entity = CreateGroundEntity(editorScene, -1.0f); }, editing);
 					add("object.player", "Nesne", "Oyuncu topu oluştur", Icon::Game, "", [&] { selection.entity = CreatePlayerEntity(editorScene, { 0.0f, 0.5f, 0.0f }); }, editing);
@@ -1092,6 +1104,7 @@ int main(int argc, char** argv)
 						windows.console = true;
 					}
 					if (demoScene == DemoScene::Editor) models.Resolve(editorScene, primitives); // sahne dosyasındaki modeller
+					if (demoScene == DemoScene::Editor && !playSnapshot) Nebula::Appendages::Update(editorScene, 0.0, 0.0); // düzenlemede taşınan araca bağlı parçalar
 #if defined(_WIN32)
 					if (!g_windowEvents.droppedFiles.empty())
 					{
@@ -2078,17 +2091,23 @@ int main(int argc, char** argv)
 							if (ImGui::BeginMenu("Sahne"))
 							{
 								commands.MenuItem("scene.editor");
-								commands.MenuItem("preset.0");   // boş sahne
+								// Projedeki sahne dosyaları (Scenes/**/*.nscene): hiçbiri kodda üretilmez.
+								ImGui::SeparatorText("Projedeki sahneler");
+								std::string sceneToOpen;
+								if (ImGui::IsWindowAppearing()) projectScenes = ProjectAssets::SceneFiles(Paths::ContentRoot());
+								if (projectScenes.empty()) ImGui::TextDisabled("Scenes klasöründe sahne yok.");
+								for (const std::string& file : projectScenes)
+								{
+									std::error_code ec;
+									const bool isOpen = !scenePath.empty() && std::filesystem::equivalent(std::filesystem::u8path(file), std::filesystem::u8path(scenePath), ec) && !ec;
+									if (ImGui::MenuItem(file.substr(7).c_str(), nullptr, isOpen)) sceneToOpen = file;
+								}
 								ImGui::EndMenu();
+								if (!sceneToOpen.empty()) openSceneAt((Paths::ContentRoot() / std::filesystem::u8path(sceneToOpen)).u8string());
 							}
-							// Örnekler: oyun projesi, hazır sahneler ve GPU simülasyonları (açılışta hiçbiri yüklenmez)
+							// Örnekler: GPU simülasyonları (açılışta hiçbiri yüklenmez)
 							if (ImGui::BeginMenu("Örnekler"))
 							{
-								ImGui::SeparatorText("Oyun projesi");
-								commands.MenuItem("example.moonProject");
-								ImGui::SeparatorText("Hazır sahneler");
-								for (int i = 1; i < static_cast<int>(ScenePreset::Count); ++i) commands.MenuItem("preset." + std::to_string(i));
-								ImGui::SeparatorText("GPU simülasyonları");
 								commands.MenuItem("scene.galaxy");
 								commands.MenuItem("scene.blackhole");
 								commands.MenuItem("scene.physical");

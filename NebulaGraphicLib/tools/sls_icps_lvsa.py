@@ -8,7 +8,7 @@ katla birlikte atılır; ICPS'in alt kısmı ve RL10B-2 lülesi ayrılmadan sonr
   SLS_ICPS.glb  Orion kat bağdaştırıcısı (OSA), sıvı hidrojen tankı (5,1 m), arka kubbe, kafes, sıvı oksijen tankı,
                 RL10B-2 (güç başlığı, sabit lüle, uzatılmış karbon–karbon lüle uzantısı).
   SLS_LVSA.glb  LVSA: 8,4 m tabandan 5,2 m tepeye konik kabuk (iç ve dış yüzey). Sahnede çekirdek kata menteşeli eklenti
-                olarak bağlanır (Editor/MissionPresets.cpp), ayrılınca onunla gider.
+                olarak bağlanır (tools/SceneBuilder/MissionScenes.cpp), ayrılınca onunla gider.
 
 Ölçüler: NASA "Space Launch System Reference Guide" (2022): ICPS boyu 13,7 m, çap 5 m; LVSA taban 8,4 m, boy 8,9 m.
 ULA "Delta IV Payload Planners Guide" (DCSS 5 m): LH2 tankı 5,1 m çap, LOX tankı ~3,2 m çap, kafesle asılı.

@@ -11,7 +11,6 @@
 #include "Engine/Graphics/Pbr/StarField.h"
 #include "Engine/Physics/Ephemeris.h"
 #include "Engine/Scene/SceneSerializer.h"
-#include "Editor/ScenePresets.h"
 #include <string>
 #include <cmath>
 #include <cstdio>
@@ -46,22 +45,11 @@ namespace
         fails = 0;
         SetCurrentDirectoryA(argv[1]);
         using SF = Pbr::StarField;
-        if (argc >= 3 && std::string(argv[2]) == "--generate-menu")
-        {
-            // Menü arka planı: Scenes/GunesSistemi.nscene (bölüm sahnelerine dokunmaz)
-            Scene scene;
-            NebulaApp::BuildScenePreset(scene, NebulaApp::ScenePreset::SolarSystem);
-            scene.name = "Güneş sistemi";
-            std::string err;
-            if (!SceneSerializer::Save(scene, "Scenes/GunesSistemi.nscene", &err)) { std::printf("sahne: %s\n", err.c_str()); return 1; }
-            std::printf("Scenes/GunesSistemi.nscene yazıldı\n");
-            return 0;
-        }
-
         // Güneş merkezli menü sahnesi: gezegenler efemeris konumunda, Güneş nokta ışık, yönlü güneş yok
         {
             Scene scene;
-            NebulaApp::BuildScenePreset(scene, NebulaApp::ScenePreset::SolarSystem);
+            std::string err;
+            if (!SceneSerializer::Load(scene, "Scenes/GunesSistemi.nscene", &err)) { std::printf("sahne: %s\n", err.c_str()); return 1; }
             const double jd = scene.environment.epochJd;
             double worst = 0.0;
             int planets = 0;

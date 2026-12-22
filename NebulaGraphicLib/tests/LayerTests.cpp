@@ -1,5 +1,5 @@
 // Kaynak: NebulaTests (layers). Katman kuralı (docs/Plan.md P2): motor, çalışma zamanı, oynatıcı ve SDK kaynağında görev adı
-// geçmez; alt katman üsttekini içermez. Düzenleyicideki sahne üreticileri kendi projelerine taşınınca src/Editor de eklenir.
+// geçmez; alt katman üsttekini içermez. Düzenleyici sahne üretmez: sahneler Scenes/**/*.nscene dosyalarıdır.
 #include "TestRegistry.h"
 #define NOMINMAX
 #include <windows.h>
@@ -22,7 +22,8 @@ namespace
         // Üst katman klasörü yalnız #include satırında aranır.
         struct Rule { const char* folder; std::vector<std::string> includes; };
         const Rule rules[] = { { "src/Engine", { "/Runtime/", "/Player/", "/Editor/" } }, { "src/Runtime", { "/Player/", "/Editor/" } },
-            { "src/Player", { "/Editor/" } }, { "src/PlayerExe", { "/Editor/" } }, { "include", { "/Editor/" } }, { "sdk", { "/Editor/" } } };
+            { "src/Player", { "/Editor/" } }, { "src/PlayerExe", { "/Editor/" } }, { "include", { "/Editor/" } }, { "sdk", { "/Editor/" } },
+            { "src/Editor", { "SceneBuilder" } } };
         int files = 0, errors = 0;
         for (const Rule& rule : rules)
         {

@@ -8,7 +8,6 @@
 #include "../src/Engine/Control/KeyLayout.h"
 #define NOMINMAX
 #include <windows.h>
-#include "Editor/ScenePresets.h"
 #include "Engine/Scene/SceneSerializer.h"
 #include "Runtime/Scene/SceneRuntime.h"
 #include <cmath>
@@ -49,7 +48,7 @@ static Result Play(double seconds, bool verbose)
     Result r;
     Scene s;
     std::string err;
-    if (!SceneSerializer::Load(s, "Scenes/IssSavunma/IssSavunma.nscene", &err)) NebulaApp::BuildScenePreset(s, NebulaApp::ScenePreset::IssDefense);
+    if (!SceneSerializer::Load(s, "Scenes/IssSavunma/IssSavunma.nscene", &err)) { std::printf("yük: %s\n", err.c_str()); return {}; }
     const EntityId player = Named(s, "Muhafız"), iss = Named(s, "ISS");
     NebulaApp::SceneRuntime rt;
     rt.Reset();

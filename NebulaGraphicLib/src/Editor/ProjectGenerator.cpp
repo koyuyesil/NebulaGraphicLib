@@ -1,6 +1,5 @@
 #include "ProjectGenerator.h"
 
-#include "ScenePresets.h"
 #include "../Engine/Scene/SceneSerializer.h"
 #include "../Runtime/Core/Paths.h"
 #include "NebulaVersion.h"
@@ -95,6 +94,23 @@ namespace NebulaApp
         {
             std::error_code ec;
             return fs::exists(dir / "NebulaSDK.props", ec) && fs::exists(dir / "lib/x64/Release/NebulaPlayerLib.lib", ec);
+        }
+
+        // İlk şablonla üretilmiş Game.vcxproj yalnız game.json'u listeler: sahne, görev, nesne ve varlık dosyaları eklenir.
+        // Elle değiştirilmiş proje dosyasına (şablon satırı yoksa ya da içerik zaten listeliyse) dokunulmaz.
+        bool AddContentItems(const fs::path& project)
+        {
+            std::string text;
+            const std::string line = "    <None Include=\"..\\game.json\" />";
+            if (!ReadFile(project, text) || text.find("..\\Scenes\\") != std::string::npos) return true;
+            const size_t at = text.find(line);
+            if (at == std::string::npos) return true;
+            const std::string newline = text.find("\r\n") != std::string::npos ? "\r\n" : "\n";
+            std::string items;
+            for (const char* folder : { "Scenes", "Missions", "Objects", "Assets" })
+                items += newline + "    <None Include=\"..\\" + folder + "\\**\\*\" />";
+            text.insert(at + line.size(), items);
+            return WriteFile(project, text);
         }
 
         const char* ScriptSource = R"cpp(// Oyun kuralları burada yazılır. Başvuru: NebulaScript.h (düzenleyicide Kod > Betik API başvurusu).
@@ -192,6 +208,7 @@ NEBULA_SCRIPT(SureSayaci)
             { "Nebula.local.props.example", "Nebula.local.props.example" },
             { "gitignore", ".gitignore" },
             { "Source/Game.vcxproj", "Source/Game.vcxproj" },
+            { "Source/Game.vcxproj.filters", "Source/Game.vcxproj.filters" },
             { "Source/main.cpp", "Source/main.cpp" },
             { "Scripts/Scripts.vcxproj", "Scripts/Scripts.vcxproj" },
         };
@@ -205,6 +222,12 @@ NEBULA_SCRIPT(SureSayaci)
                       "Üçü birlikte olmalı; eksikleri geri getirin ya da kalanları silip yeniden deneyin.";
             return r;
         }
+        // Aynı adlı ama SDK'yı bulmayan bir Nebula.props varsa üretilen çözüm derlenemez: sessizce yarım bırakılmaz.
+        if (std::string props; ReadFile(root / "Nebula.props", props) && props.find("NebulaSdkDir") == std::string::npos)
+        {
+            r.error = "Klasörde oyun projesine ait olmayan bir Nebula.props var; Visual Studio dosyaları eklenmedi: " + (root / "Nebula.props").u8string();
+            return r;
+        }
         for (const File& f : list)
         {
             const fs::path target = root / f.target;
@@ -216,6 +239,7 @@ NEBULA_SCRIPT(SureSayaci)
             ReplaceAll(text, "{{EXE}}", XmlEscape(fileName));
             if (!WriteFile(target, text)) { r.error = "Yazılamadı: " + target.u8string(); return r; }
         }
+        if (!AddContentItems(root / "Source/Game.vcxproj")) { r.error = "Yazılamadı: " + (root / "Source/Game.vcxproj").u8string(); return r; }
         // Sürüm alanı olmayan eski proje: derleme SDK sürümünü game.json'dan okur.
         if (project.engineVersion.empty())
         {
@@ -232,7 +256,8 @@ NEBULA_SCRIPT(SureSayaci)
     {
         std::error_code ec;
         const auto hasProps = [&](const fs::path& dir) { return fs::exists(dir / "NebulaSDK.props", ec); };
-        // Yalnız şablondan üretilen projeler Nebula.local.props okur (motor deposunun Nebula.props'u başka bir dosyadır).
+        // Motor deposunun içindeki proje paketi değil motor kaynağını derler (Nebula.props: NebulaUseSource).
+        if (fs::exists(root / "sdk/NebulaSDK.props", ec)) return true;
         std::string props;
         if (!ReadFile(root / "Nebula.props", props) || props.find("Nebula.local.props") == std::string::npos || hasProps(root / "NebulaSDK")) return true;
         const fs::path package = FindSdkPackage();
@@ -281,18 +306,11 @@ NEBULA_SCRIPT(SureSayaci)
         }
         r.root = root;
 
-        const ScenePreset preset = templateId == "fizik" ? ScenePreset::GameCollect : templateId == "uzay" ? ScenePreset::TwoBodyOrbit : ScenePreset::Empty;
+        // Başlangıç sahnesi şablon dosyasıdır (sdk/templates/Scenes/<şablon>.nscene); kodda sahne üretilmez.
+        const fs::path sceneTemplate = FindSdkFiles() / "templates" / "Scenes" / (templateId + ".nscene");
         Nebula::Scene scene;
-        BuildScenePreset(scene, preset);
+        if (!Nebula::SceneSerializer::Load(scene, sceneTemplate.u8string(), &r.error)) return fail("Şablon sahnesi okunamadı: " + sceneTemplate.u8string() + " (" + r.error + ")");
         scene.name = name;
-        if (templateId == "bos") CreateGroundEntity(scene, -1.0f);
-        if (templateId == "fizik")
-        {
-            scene.environment.showGrid = true;       // düzenleme ızgarası; oyunda çizilmez
-            scene.environment.gridHeight = -0.01f;   // zemin çizgilerinin (y = 0) hemen altında
-            for (Nebula::Entity& e : scene.Entities())
-                if (e.playerController && !e.script) e.script = Nebula::ScriptComponent{ "SureSayaci", true };
-        }
         if (!Nebula::SceneSerializer::Save(scene, (root / "Scenes/Bolum1.nscene").u8string(), &r.error)) return fail("Sahne yazılamadı: " + r.error);
         if (!WriteFile(root / "Scripts/Oyun.cpp", ScriptSource)) return fail("Betik yazılamadı.");
 
@@ -354,7 +372,7 @@ NEBULA_SCRIPT(SureSayaci)
 
         // Gömülü SDK: düzenleyici ve şablonlar dışında her şey (oyunu derlemek için gerekenler).
         fs::create_directories(target / "NebulaSDK", ec);
-        for (const char* part : { "NebulaSDK.props", "sdk.json", "include", "lib" })
+        for (const char* part : { "NebulaSDK.props", "NebulaContent.targets", "sdk.json", "include", "lib" })
         {
             fs::copy(package / part, target / "NebulaSDK" / part, fs::copy_options::recursive | fs::copy_options::overwrite_existing, ec);
             if (ec) return fail(std::string("SDK kopyalanamadı: ") + part + " (" + ec.message() + ")");

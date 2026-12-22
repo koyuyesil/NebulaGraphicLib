@@ -16,7 +16,7 @@
 #include "Engine/Vehicle/VehicleDynamics.h"
 #include "Engine/Scene/SceneSerializer.h"
 #include "Engine/Vehicle/PilotAssist.h"
-#include "Editor/MissionPresets.h"
+#include "../tools/SceneBuilder/MissionScenes.h"
 #include "Engine/Vehicle/AscentGuidance.h"
 #include "Runtime/Scene/SceneRuntime.h"
 #include <cmath>
@@ -86,7 +86,7 @@ namespace
             // Sahne dosyasından (kaydetme/okuma da sınanır); yoksa hazır sahneden.
             Scene s;
             std::string loadError;
-            if (!SceneSerializer::Load(s, "Scenes/ArtemisII/Kalkis.nscene", &loadError)) NebulaApp::BuildArtemisScene(s, NebulaApp::ArtemisSection::Launch);
+            if (!SceneSerializer::Load(s, "Scenes/ArtemisII/Kalkis.nscene", &loadError)) { std::printf("yük: %s\n", loadError.c_str()); return 1; }
             const EntityId orion = FindNamed(s, "Orion");
             Check(orion && s.Find(orion)->vehicle && s.Find(orion)->vehicle->ascent, "kalkış sahnesi: araç ve tırmanma programı", orion ? 1 : 0, 1);
             if (!orion) return 1;
@@ -226,7 +226,7 @@ namespace
         {
             Scene s;
             std::string err;
-            if (!SceneSerializer::Load(s, "Scenes/ArtemisII/Yorunge.nscene", &err)) NebulaApp::BuildArtemisScene(s, NebulaApp::ArtemisSection::Orbit);
+            if (!SceneSerializer::Load(s, "Scenes/ArtemisII/Yorunge.nscene", &err)) { std::printf("yük: %s\n", err.c_str()); return 1; }
             const EntityId orion = FindNamed(s, "Orion");
             Check(orion && s.Find(orion)->vehicle && s.Find(orion)->vehicle->maneuvers, "yörünge sahnesi: araç ve manevra programı", orion ? 1 : 0, 1);
             if (!orion) return 1;
@@ -271,7 +271,7 @@ namespace
         {
             Scene s;
             std::string err;
-            if (!SceneSerializer::Load(s, "Scenes/ArtemisII/Donus.nscene", &err)) NebulaApp::BuildArtemisScene(s, NebulaApp::ArtemisSection::Return);
+            if (!SceneSerializer::Load(s, "Scenes/ArtemisII/Donus.nscene", &err)) { std::printf("yük: %s\n", err.c_str()); return 1; }
             const EntityId orion = FindNamed(s, "Orion");
             Check(orion && s.Find(orion)->vehicle && s.Find(orion)->vehicle->entry, "dönüş sahnesi: kapsül ve giriş programı", orion ? 1 : 0, 1);
             if (!orion) return 1;

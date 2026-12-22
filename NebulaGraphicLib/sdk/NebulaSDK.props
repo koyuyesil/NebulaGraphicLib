@@ -46,6 +46,9 @@
     <ProjectReference Include="$(NebulaSourceDir)NebulaEngine.vcxproj"><Project>{6b1e3a52-3c1d-4b8f-9e1a-2f4c7d8e9a01}</Project></ProjectReference>
   </ItemGroup>
 
+  <!-- Oyun içeriği derleme klasörüne çıkar (betik DLL'i projesi hariç). -->
+  <Import Project="$(MSBuildThisFileDirectory)NebulaContent.targets" Condition="'$(NebulaLink)'!='false'" />
+
   <!-- Sürüm uyumu: kural NebulaVersion.h içinde yazılı. -->
   <Target Name="NebulaCheckSdk" BeforeTargets="PrepareForBuild">
     <PropertyGroup Condition="'$(NebulaEngineVersion)'!=''">

@@ -35,7 +35,7 @@
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
   <ImportGroup Label="PropertySheets">
     <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
-    <Import Project="Nebula.props" />
+    <Import Project="NebulaBuild.props" />
   </ImportGroup>
   <PropertyGroup Label="UserMacros" />
   <PropertyGroup>
@@ -43,8 +43,8 @@
     <LocalDebuggerWorkingDirectory>$(ProjectDir)</LocalDebuggerWorkingDirectory>
     <LocalDebuggerCommandArguments>--root "$(ProjectDir)."</LocalDebuggerCommandArguments>
   </PropertyGroup>
-  <!-- Konsol programı: motor testleri (tests/TestRegistry.h). Bölüm sahneleri ve dışa aktarma için editörün
-       içerik dosyaları (ScenePresets, GameExporter) da derlenir. -->
+  <!-- Konsol programı: motor testleri (tests/TestRegistry.h). Görev sahnesi üreticisi (tools/SceneBuilder) ve editörün
+       arayüzsüz dosyaları (GameExporter, ProjectGenerator) da derlenir. -->
   <ItemDefinitionGroup>
     <ClCompile>
       <AdditionalIncludeDirectories>$(NebulaRoot)src;$(NebulaRoot)tests;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
@@ -55,8 +55,8 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="tests\*.cpp" />
-    <ClCompile Include="src\Editor\ScenePresets.cpp" />
-    <ClCompile Include="src\Editor\MissionPresets.cpp" />
+    <ClCompile Include="src\Editor\ProjectAssets.cpp" />
+    <ClCompile Include="tools\SceneBuilder\*.cpp" />
     <ClCompile Include="src\Editor\GameExporter.cpp" />
     <ClCompile Include="src\Editor\ProjectGenerator.cpp" />
     <ClCompile Include="src\Editor\EditorUserData.cpp" />

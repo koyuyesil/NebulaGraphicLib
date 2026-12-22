@@ -27,7 +27,7 @@ Gece ışıkları (--night): NASA Earth Observatory, Black Marble 2016 renkli ha
   YAKLAŞIK YÖNTEM: JPEG kalibre radyans değil, gerilmiş bir görselleştirmedir ve karaları gösteren soluk bir taban
   katmanı içerir. (1) Taban katmanı ayrılır: doğrusal ışıma e = c · max(0, R − R₀) / R (R kırmızı kanalın doğrusal
   değeri, R₀ = taban düzeyi, sRGB 48; Sahra/Avustralya çölünde taban R ≤ 40, ışık çekirdekleri > 200). (2) Kalan
-  doğrusal değer radyansla orantılı sayılır; 1,0 = GECE_TEPE radyansı (motor ScenePresets'te). Kalibre veri: VIIRS
+  doğrusal değer radyansla orantılı sayılır; 1,0 = GECE_TEPE radyansı (motor: tools/SceneBuilder/MissionScenes.cpp). Kalibre veri: VIIRS
   VNP46A4 yıllık radyans (LAADS DAAC, Earthdata hesabı gerekir).
 Bulutlar (--clouds): NASA Earth Observatory, The Blue Marble (2002; Reto Stöckli), cloud_combined_2048.jpg
   2048×1024 (MODIS görünür bant iki gün + kutuplarda termal kızılötesi): değer = bulut yansıtıcılığı ≈ örtücülük.

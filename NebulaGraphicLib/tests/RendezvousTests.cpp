@@ -24,7 +24,7 @@ int Run([[maybe_unused]] int argc, [[maybe_unused]] char** argv)
     setvbuf(stdout, nullptr, _IONBF, 0);
     SetCurrentDirectoryA(argv[1]);
     Scene s; std::string err;
-    if (!SceneSerializer::Load(s, "Scenes/OrionBulusma.nscene", &err)) { std::printf("yük: %s\n", err.c_str()); return 1; }
+    if (!SceneSerializer::Load(s, "Scenes/Test/OrionBulusma.nscene", &err)) { std::printf("yük: %s\n", err.c_str()); return 1; }
     EntityId craft = 0, orion = 0;
     for (const Entity& e : s.Entities()) { if (e.name == "Ay modülü") craft = e.id; if (e.name == "Orion") orion = e.id; }
     PhysicsWorld w;

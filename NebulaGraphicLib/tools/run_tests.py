@@ -20,6 +20,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+BUILD = Path(os.environ.get("NebulaBuildRoot") or ROOT)   # derleme çıktısının kökü (NebulaBuild.props ile aynı değişken)
 # En uzun sürenler önce başlar: toplam süreyi en uzun test belirler, sona kalırsa çekirdekler boş bekler.
 LONG_FIRST = ["dock", "rendezvous", "cw", "artemis", "handoff", "issdefense", "gravity", "coast", "projectbuild", "export", "exportgame"]
 
@@ -50,12 +51,12 @@ def main():
     p.add_argument("--logs", default=str(Path(tempfile.gettempdir()) / "NebulaTests_logs"))
     a = p.parse_args()
 
-    exe = ROOT / "x64" / a.config / "NebulaTests.exe"
+    exe = BUILD / "x64" / a.config / "NebulaTests.exe"
     if not exe.exists():
         sys.exit(f"Test programı yok: {exe} (önce derleyin)")
     # Kopyadan çalışır: uzun koşu sürerken NebulaTests yeniden derlenebilir (çalışan exe'nin üzerine yazılamaz).
     # Klasör x64 altında kalır; testler oynatıcıyı ve SDK paketini exe'nin yerine göre bulur.
-    copy = ROOT / "x64" / "TestRun" / f"NebulaTests_{os.getpid()}.exe"
+    copy = BUILD / "x64" / "TestRun" / f"NebulaTests_{os.getpid()}.exe"
     copy.parent.mkdir(exist_ok=True)
     for old in copy.parent.glob("NebulaTests_*.exe"):
         try:
@@ -88,6 +89,11 @@ def main():
                 for line in [l for l in lines if "BAŞARISIZ" in l or "HATA" in l][:12]:
                     print("    " + line.strip())
                 print(f"    günlük: {log}")
+    try:   # çıktı klasöründe test kopyası kalmaz
+        copy.unlink()
+        copy.parent.rmdir()
+    except OSError:
+        pass   # başka bir koşu sürüyor
     print(f"Sonuç: {len(failed)} / {len(names)} test başarısız, {time.monotonic() - start:.1f} s ({a.jobs} koşut)")
     return len(failed)
 

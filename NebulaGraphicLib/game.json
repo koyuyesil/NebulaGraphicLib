@@ -4,7 +4,7 @@
   "name": "Ay Görevi",
   "version": "1.0.0",
   "developer": "aerospace.tr | KoyuMavi team",
-  "about": "Ay modülünü yakıtı bitmeden pistin üzerine yumuşakça indir. Ay yüzeyinde g = 1,62 m/s²; atmosfer yok.",
+  "about": "Artemis II'nin bölümleri ve kurgu ISS savunması, gerçek yörünge fiziğiyle.",
   "scriptsDir": "Scripts",
   "levels": [
     {
@@ -194,59 +194,11 @@
       "scene": "Scenes/IssSavunma/IssSavunma.nscene",
       "lockedUntilPrevious": false,
       "chapter": "ISS Muhafızı (kurgu)"
-    },
-    {
-      "id": "",
-      "title": "Ay'a iniş",
-      "description": "150 m yükseklikten pistin üzerine 2 m/s'den yavaş in.",
-      "scene": "Scenes/AyGorevi.nscene",
-      "lockedUntilPrevious": false,
-      "chapter": "Eski bölümler (plansız, önemsiz)"
-    },
-    {
-      "id": "",
-      "title": "Ay'dan Orion'a",
-      "description": "Pistten kalk, yörüngeye çık ve 100 km'de dolanan Orion'la buluş (50 m, 0,5 m/s). Tab hedef, P plan, 0 manevra.",
-      "scene": "Scenes/AydanOrion.nscene",
-      "lockedUntilPrevious": false,
-      "chapter": "Eski bölümler (plansız, önemsiz)"
-    },
-    {
-      "id": "",
-      "title": "Orion'la buluşma",
-      "description": "100 km yörüngede Orion'un 5 km gerisindesin. Aktarım planı kur, yak ve yanaş.",
-      "scene": "Scenes/OrionBulusma.nscene",
-      "lockedUntilPrevious": false,
-      "chapter": "Eski bölümler (plansız, önemsiz)"
-    },
-    {
-      "id": "",
-      "title": "Orion'dan Ay'a",
-      "description": "Orion'un yanından yörüngeden çık, pistin üzerine 2 m/s'den yavaş in.",
-      "scene": "Scenes/OriondanAy.nscene",
-      "lockedUntilPrevious": false,
-      "chapter": "Eski bölümler (plansız, önemsiz)"
-    },
-    {
-      "id": "",
-      "title": "ISS'den Ay'a",
-      "description": "Orion ve itki katı ISS'nin yanında. Hedef Ay: P ile aktarım planı, 0 manevra yönü, Boşluk ile yak; kat boşalınca G ile ayır. Ay çevresinde 30–300 km yörüngeye gir.",
-      "scene": "Scenes/IssdenAya.nscene",
-      "lockedUntilPrevious": false,
-      "chapter": "ISS ↔ Ay"
-    },
-    {
-      "id": "",
-      "title": "Ay'dan ISS'ye",
-      "description": "Ay çevresinde 100 km yörüngedesin. Hedef ISS: P ile dönüş planı (kaçış itkisi), Dünya'ya dönüşte yakalan ve ISS'yle buluş (50 m, 0,5 m/s).",
-      "scene": "Scenes/AydanIss.nscene",
-      "lockedUntilPrevious": false,
-      "chapter": "ISS ↔ Ay"
     }
   ],
   "menu": {
     "title": "",
-    "subtitle": "Kontrollü iniş benzetimi",
+    "subtitle": "Uzay görevi benzetimi",
     "backgroundScene": "Scenes/GunesSistemi.nscene",
     "cameraDistance": 400000000000,
     "cameraPitchDeg": 25,

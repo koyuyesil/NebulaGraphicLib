@@ -1,4 +1,5 @@
 #include "ScriptCompiler.h"
+#include "NebulaVersion.h"
 
 #include <algorithm>
 #include <chrono>
@@ -222,6 +223,9 @@ namespace Nebula
             candidates.push_back(fs::u8path(exe) / "ScriptSDK");
             candidates.push_back(fs::u8path(exe) / ".." / ".." / "include"); // x64/Release -> proje klasörü
             candidates.push_back(fs::u8path(exe) / ".." / "include");         // NebulaSDK/bin -> NebulaSDK/include
+            candidates.push_back(fs::u8path(exe) / "Game" / "include");       // düzenleyicinin çıktısı (NebulaEditor.vcxproj)
+            const std::string version = NEBULA_ENGINE_VERSION;
+            candidates.push_back(fs::u8path(exe) / ".." / "NebulaSDK" / version.substr(0, version.rfind('.')) / "include"); // x64/Release -> x64/NebulaSDK/0.1
         }
 #endif
         for (const fs::path& c : candidates)
@@ -301,7 +305,7 @@ namespace Nebula
         const std::string msbuild = FindMSBuild(&error);
         if (msbuild.empty()) return finish(error);
         const std::string sdk = FindSdkInclude();
-        if (sdk.empty()) return finish("NebulaScript.h bulunamadı (çalışma klasöründe include/ veya exe yanında ScriptSDK/ olmalı).");
+        if (sdk.empty()) return finish("NebulaScript.h bulunamadı (proje klasöründe include/, exe yanında Game/include/ ya da NebulaSDK paketi olmalı).");
         std::error_code ec;
         // Derleme, çıktı klasörüne geçilerek yapılır: kaynak yolları mutlak olmalı.
         const fs::path dir = fs::absolute(fs::u8path(scriptsDir), ec).lexically_normal();

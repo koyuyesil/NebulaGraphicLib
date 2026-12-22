@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Bu dosyayı Nebula.local.props adıyla kopyalayıp yolları düzenleyin. Kopya makineye özeldir, git'e girmez. -->
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <PropertyGroup>
+    <!-- Kurulu SDK başka bir yerdeyse: -->
+    <!-- <NebulaSdkDir>D:\NebulaSDK\0.1\</NebulaSdkDir> -->
+
+    <!-- Motoru kaynaktan derlemek için: -->
+    <!-- <NebulaUseSource>true</NebulaUseSource> -->
+    <!-- <NebulaSourceDir>D:\repos\NebulaGraphicLib\NebulaGraphicLib\</NebulaSourceDir> -->
+  </PropertyGroup>
+</Project>

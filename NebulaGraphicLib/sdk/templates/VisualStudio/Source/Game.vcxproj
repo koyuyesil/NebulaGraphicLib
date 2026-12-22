@@ -45,6 +45,11 @@
   </ItemGroup>
   <ItemGroup>
     <None Include="..\game.json" />
+    <!-- İçerik: düzenleyicide kaydedilen dosyalar burada kendiliğinden görünür; derlemede <çıktı>\Game\ altına kopyalanır. -->
+    <None Include="..\Scenes\**\*" />
+    <None Include="..\Missions\**\*" />
+    <None Include="..\Objects\**\*" />
+    <None Include="..\Assets\**\*" />
   </ItemGroup>
   <ItemGroup>
     <!-- Betikler oyunla birlikte derlenir (bağlanmaz: scripts.dll çalışırken yüklenir). -->

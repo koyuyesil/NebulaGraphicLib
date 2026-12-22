@@ -1,4 +1,4 @@
-"""Artemis II kalkış yığınının Orion parçaları (SLS kalkış sahnesi, Editor/MissionPresets.cpp BuildArtemisLaunch).
+"""Artemis II kalkış yığınının Orion parçaları (SLS kalkış sahnesi, tools/SceneBuilder/MissionScenes.cpp BuildArtemisLaunch).
 
 Üretilenler (Assets/Models/Araclar/SLS/):
   SLS_Orion_ESM.glb  Kaplamaların altındaki Orion: mürettebat modülü (CM), modül adaptörü, Avrupa servis modülü (ESM) ve
@@ -97,7 +97,7 @@ def wing_panel():
 
 
 # ---------------------------------------------------------------------------------------------------------------------
-# ESM itici ayrıntıları. Yerler motordaki itici tanımıyla (Editor/MissionPresets.cpp AddOrionThrusters) birebir aynıdır:
+# ESM itici ayrıntıları. Yerler motordaki itici tanımıyla (tools/SceneBuilder/MissionScenes.cpp AddOrionThrusters) birebir aynıdır:
 # nozul ağzı tanımdaki "mount" noktasında, ekseni "direction" boyunca; böylece alev nozuldan çıkar.
 #  - 24 RCS (220 N) altı kümede (NTRS 20170009574, 20180004488 Şekil 6): alt sıra dört küme 0/90/180/270°, y −1,9 m,
 #    nozullar ±45° (ileri+dışa, geri+dışa), teğette ±0,12 m; üst sıra iki yuvarlanma kümesi 0/180°, y −1,15 m, egzoz ±teğet.

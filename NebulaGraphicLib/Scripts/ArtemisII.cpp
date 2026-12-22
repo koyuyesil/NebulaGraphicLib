@@ -1,5 +1,5 @@
 // Artemis II (1–11 Nisan 2026) bölüm kuralları. Yalnız içerik: araç dinamiği, kumanda, otomatik yönelim, plan ve HUD motordadır
-// (VehicleController, PilotAssist). Sahneler: Editor/MissionPresets.cpp; tarihler: Missions/ArtemisII/mission.json.
+// (VehicleController, PilotAssist). Sahneler: Scenes/ArtemisII/*.nscene; tarihler: Missions/ArtemisII/mission.json.
 //
 //   ArtemisLaunch LC-39B'den SLS kalkışı (1 Nisan 2026, 22:35 UTC). Tırmanma motorun otonom güdümüyle (AscentGuidance): SRB'ler,
 //                 kaçış kulesi ve çekirdek kat ayrılır. Çekirdek ayrıldığında yörünge NASA'nın ilk yörüngesine (27,9 × 2 220,9 km)

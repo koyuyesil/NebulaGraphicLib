@@ -1,5 +1,7 @@
 #include "FileDialogs.h"
 
+#include <filesystem>
+
 #if defined(_WIN32)
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
@@ -42,6 +44,15 @@ namespace NebulaApp
         }
     }
 
+    // Sahne iletişim kutuları projenin Scenes klasöründe açılır: kaydedilen sahne projenin parçası olur.
+    static std::wstring ScenesFolder()
+    {
+        std::error_code ec;
+        const std::filesystem::path scenes = std::filesystem::current_path(ec) / "Scenes";
+        std::filesystem::create_directories(scenes, ec);
+        return scenes.wstring();
+    }
+
     std::string OpenSceneFileDialog(void* ownerWindow)
     {
         wchar_t file[MAX_PATH] = L"";
@@ -51,6 +62,8 @@ namespace NebulaApp
         ofn.lpstrFilter = SceneFilter;
         ofn.lpstrFile = file;
         ofn.nMaxFile = MAX_PATH;
+        const std::wstring folder = ScenesFolder();
+        ofn.lpstrInitialDir = folder.c_str();
         ofn.Flags = OFN_PATHMUSTEXIST | OFN_FILEMUSTEXIST | OFN_NOCHANGEDIR;
         return GetOpenFileNameW(&ofn) ? Narrow(file) : std::string();
     }
@@ -67,6 +80,8 @@ namespace NebulaApp
         ofn.lpstrFile = file;
         ofn.nMaxFile = MAX_PATH;
         ofn.lpstrDefExt = L"nscene";
+        const std::wstring folder = ScenesFolder();
+        ofn.lpstrInitialDir = folder.c_str();
         ofn.Flags = OFN_OVERWRITEPROMPT | OFN_NOCHANGEDIR;
         return GetSaveFileNameW(&ofn) ? Narrow(file) : std::string();
     }
