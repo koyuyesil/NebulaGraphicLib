@@ -1,5 +1,6 @@
 #include "GameMenu.h"
 
+#include "../../Engine/Orbital/OrbitSelection.h"
 #include "imgui_internal.h" // FindRenderedTextEnd: "##" sonrası gizli kimlik
 
 #include <algorithm>
@@ -416,6 +417,19 @@ namespace NebulaApp
             if (ImGui::Combo("##orbits", &od, "Kapalı\0Yalnız seçili hedef (Tab)\0Tüm yörüngeler\0")) s.orbitDisplay = ids[od];
             if (ImGui::IsItemHovered())
                 ImGui::SetTooltip("Seçili hedef: Tab ile seçilen nesnenin yörüngesi. Tümü: gezegenler, Ay ve işaretli araçlar.\nKendi aracınızın yörüngesi harita görünümündedir.");
+        }
+        row("Gösterim uzaklığı");
+        {
+            namespace OSel = Nebula::OrbitSelection;
+            int cur = OSel::ParseRangeSetting(s.displayRange) + 1;   // 0 otomatik, 1.. basamaklar, son sınırsız
+            std::string items = "Otomatik (kamera uzaklığına göre)";
+            items.push_back('\0');
+            for (int i = 0; i < OSel::RangeStepCount; ++i) { items += OSel::RangeLabel(OSel::RangeSteps[i]); items.push_back('\0'); }
+            items += "Sınırsız";
+            items.push_back('\0');
+            if (ImGui::Combo("##range", &cur, items.c_str())) s.displayRange = OSel::RangeSettingName(cur - 1);
+            if (ImGui::IsItemHovered())
+                ImGui::SetTooltip("İşaretler, Tab ile seçilebilen hedefler ve \"tüm yörüngeler\" bu uzaklıktaki nesnelerle sınırlı.\nOyunda L / Shift+L ile değişir. Otomatik: haritada uzaklaştıkça genişler.");
         }
         row("Göz parlaması");
         ImGui::Checkbox("##glare", &s.glare);

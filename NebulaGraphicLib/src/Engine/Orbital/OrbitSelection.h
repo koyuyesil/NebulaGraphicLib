@@ -15,6 +15,9 @@
 #include "../Scene/Scene.h"
 #include "../Math/Vector.h"
 
+#include <string>
+#include <vector>
+
 namespace Nebula
 {
     namespace OrbitSelection
@@ -62,6 +65,41 @@ namespace Nebula
             if (k == TargetKind::Planet || k == TargetKind::NaturalSatellite) return true;
             return (k == TargetKind::Spacecraft || k == TargetKind::ArtificialSatellite) && e.marker.has_value();
         }
+
+        // ---- Gösterim uzaklığı (oyuncu ayarı, L tuşu) ----
+        // İşaretler (▼ etiketleri), Tab adayları ve "tümü" kipindeki yörüngeler yalnız bu uzaklıktaki nesnelerle sınırlıdır;
+        // böylece uydu sayısı artınca ekran dolmaz. Uzaklık nesnenin yüzeyine ölçülür (gök cisminde merkez − yarıçap).
+        // 0: sınırsız. "Otomatik": kameranın uzaklığına göre (harita görünümünde uzaklaştıkça genişler).
+        constexpr double AstronomicalUnit = 1.495978707e11;   // m (IAU 2012 B2)
+        constexpr double RangeSteps[] = { 1.0e5, 5.0e5, 1.0e6, 1.0e7, 1.0e8, 1.0e9, AstronomicalUnit, 10.0 * AstronomicalUnit };
+        constexpr int RangeStepCount = int(sizeof(RangeSteps) / sizeof(RangeSteps[0]));
+        // Ayar sırası: −1 otomatik, 0..RangeStepCount−1 basamak, RangeStepCount sınırsız.
+        double RangeOfSetting(int setting, double cameraDistance);
+        // Otomatik: max(1000 km, 20 × kamera uzaklığı) değerini aşan ilk basamak; en büyüğü de aşılırsa sınırsız (0).
+        double AutoRange(double cameraDistance);
+        std::string RangeLabel(double range);                       // "100 km", "1 AU", "sınırsız"
+        std::string RangeSettingName(int setting);                  // dosya: "auto", "100km" … "all"
+        int ParseRangeSetting(const std::string& s);
+        // Nesnenin yüzeyine uzaklık (m): gök cisminde (MarkerComponent.bodyRadius) merkez uzaklığı − yarıçap, en az 0.
+        double SurfaceDistance(const Entity& e, const Math::DVec3& from);
+        inline bool WithinRange(const Entity& e, const Math::DVec3& from, double range)
+        {
+            return range <= 0.0 || SurfaceDistance(e, from) <= range;
+        }
+
+        // Çizilecek yörüngeler (çizim ve HUD aynı listeyi kullanır): harita görünümünde oyuncunun aracı, kip kapalı değilse seçili
+        // hedef (oyuncunun aracı değilse), "tümü" kipinde gösterim uzaklığındaki gök cisimleri ve işaretli nesneler.
+        struct TargetQuery
+        {
+            EntityId selected = InvalidEntity, own = InvalidEntity;
+            bool mapView = false;
+            OrbitDisplay display = OrbitDisplay::Selected;
+            double range = 0.0;          // 0: sınırsız ("tümü" kipinde)
+            Math::DVec3 rangeFrom;       // uzaklığın ölçüldüğü nokta (oyuncunun aracı ya da kamera)
+        };
+        std::vector<const Entity*> Targets(const Scene& scene, const TargetQuery& q);
+        // Çizgi rengi: hedefin OrbitLineComponent'i; yoksa türe göre (gök cismi yeşil, yapay mavi, araç turuncu).
+        void LineColor(const Entity& target, TargetKind kind, float out[4]);
 
         // Seçili hedef: oyuncunun açıkça seçtiği hedef (pilot hedefi, Tab) varsa o; yoksa kameranın izlediği nesne.
         inline EntityId Selected(EntityId explicitTarget, EntityId cameraFollow)

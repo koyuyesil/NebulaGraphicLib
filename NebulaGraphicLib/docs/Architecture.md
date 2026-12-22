@@ -795,6 +795,12 @@ Engine/Orbital
 
 ## 26) Rota tüneli ve HUD
 
+- Yörünge göstergesi (`Runtime/UI/OrbitOverlay`): oyunda seçili hedefin (Tab), "tümü" kipinde gösterim uzaklığındaki nesnelerin
+  ve haritada oyuncunun aracının yörüngesi ekran göstergesi olarak çizilir (pencere değil). Hedef listesi tek yerde:
+  `OrbitSelection::Targets`; sahne çizimi (`SceneView`) de aynı listeyi kullanır, `orbitLinesOnHud` açıkken yalnız tünelleri çizer.
+- Gösterim uzaklığı (`OrbitSelection::RangeSteps`, oyuncu ayarı `displayRange`, L / Shift+L): 100 km … 10 AU, sınırsız ya da
+  otomatik (kamera uzaklığına göre; haritada uzaklaştıkça genişler). İşaretleri (`DrawSceneMarkers`), Tab adaylarını
+  (`PilotAssist::selectionRange`) ve "tümü" yörüngelerini sınırlar; uzaklık yüzeye ölçülür. Seçili hedef her zaman görünür.
 - `Engine/Orbital/RouteTube`: yol boyunca dönmesi en az çerçeveler (Bishop 1975; çift yansıma, Wang ve ark. 2008), sapma
   ölçümü (u radyal, v yanal) ve kare kesitli tünelin köşe L işaretleri. Motor modülüdür: HUD, sahne çizimi ve testler kullanır.
 - `PilotAssist` transfer planı (P): önerilen yol plan anında dondurulur (ilk itkiden sonraki eylemsiz durum); her kare

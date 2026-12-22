@@ -47,6 +47,7 @@ namespace NebulaApp
         if (j.Has("bloom")) bloom = j["bloom"].AsBool(true) ? 1 : 0;
         if (j.Has("glare")) glare = j["glare"].AsBool(true) ? 1 : 0;
         orbitDisplay = j["orbitDisplay"].AsString(orbitDisplay);
+        displayRange = j["displayRange"].AsString(displayRange);
         continueAt = j["continueAt"].AsNumber(continueAt);
         width = static_cast<uint32_t>(j["width"].AsNumber(width));
         height = static_cast<uint32_t>(j["height"].AsNumber(height));

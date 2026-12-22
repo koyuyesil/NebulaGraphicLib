@@ -45,6 +45,7 @@
 #include "../Runtime/Scene/SceneRuntime.h"
 #include "../Runtime/UI/PilotHud.h"
 #include "../Runtime/UI/CombatHud.h"
+#include "../Runtime/UI/OrbitOverlay.h"
 #include "../Runtime/UI/GameHud.h"
 #include "../Runtime/UI/CelestialHud.h"
 #include "../Runtime/Camera/MapView.h"
@@ -397,6 +398,19 @@ int main(int argc, char** argv)
         constexpr float AutoPauseSeconds = 180.0f;
         bool captureFinishLogged = false;
         auto saveSettings = [&]() { if (!cl.capture.empty()) return; std::string e; settings.ToJson().SaveFile(settingsPath, &e); };
+        // F1: arayüzü gizle (fotoğraf kipi; oyun ve kumanda sürer).
+        bool hideHud = false;
+        // Gösterim uzaklığı (L): ayar (yakalamada senaryonun değeri) ve kameranın uzaklığından metre; 0 sınırsız.
+        float rangeNoticeUntil = -1.0f;
+        auto displayRangeNow = [&]() {
+            const std::string& id = !cl.capture.empty() && !captureScenario.displayRange.empty() ? captureScenario.displayRange : settings.displayRange;
+            return Nebula::OrbitSelection::RangeOfSetting(Nebula::OrbitSelection::ParseRangeSetting(id), camera.distance);
+        };
+        // Uzaklığın ölçüldüğü nokta: oyuncunun aracı, yoksa kamera.
+        auto rangeOrigin = [&](const FrameContext& frame) {
+            if (const Nebula::Entity* own = scene.Find(runtime.pilot.vehicle)) return own->transform.position;
+            return frame.origin;
+        };
         if (!cl.capture.empty())
         {
             if (captureScenario.width > 0) settings.width = captureScenario.width;
@@ -790,10 +804,11 @@ int main(int argc, char** argv)
                     if (shot.cockpit >= 0) runtime.gameplay.SetCockpitView(shot.cockpit == 1);
                     if (shot.du2Page >= 0) cockpitDisplays.du2Page = shot.du2Page;
                     if (shot.du3Page >= 0) cockpitDisplays.du3Page = shot.du3Page;
+                    // Harita aç/kapat kameradan önce: kamera verilen çekimde de "mapView": false haritayı kapatır.
+                    if (shot.mapView >= 0 && (shot.mapView == 1) != mapView.open)
+                        ToggleMapView(mapView, scene, runtime.pilot, camera, runtime.gameplay.State().cockpitView);
                     if (!shot.camera.set)
                     {
-                        if (shot.mapView >= 0 && (shot.mapView == 1) != mapView.open)
-                            ToggleMapView(mapView, scene, runtime.pilot, camera, runtime.gameplay.State().cockpitView);
                         if (mapView.open) runtime.gameplay.SetCameraFree(true);
                         return;
                     }
@@ -995,6 +1010,17 @@ int main(int argc, char** argv)
                         // Duraklat / devam (K ya da Pause; üstteki düğme): benzetim zamanı durur, kamera serbest kalır.
                         if (!io.WantTextInput && (ImGui::IsKeyPressed(ImGuiKey_K, false) || ImGui::IsKeyPressed(ImGuiKey_Pause, false)))
                             simPaused = !simPaused;
+                        // Gösterim uzaklığı (L / Shift+L): işaretler, Tab adayları, "tümü" yörüngeleri (Orbital/OrbitSelection).
+                        if (!io.WantTextInput && ImGui::IsKeyPressed(ImGuiKey_L, false))
+                        {
+                            namespace OSel = Nebula::OrbitSelection;
+                            const int n = OSel::RangeStepCount + 2;   // otomatik + basamaklar + sınırsız
+                            const int cur = OSel::ParseRangeSetting(settings.displayRange) + 1;
+                            settings.displayRange = OSel::RangeSettingName(((cur + (io.KeyShift ? -1 : 1)) % n + n) % n - 1);
+                            rangeNoticeUntil = time + 2.5f;
+                            saveSettings();
+                        }
+                        runtime.pilot.selectionRange = displayRangeNow();
                         if (simPaused) audio.StopAllTones();
                         else runtime.Update(scene, input, dt, scripts.IsLoaded() ? &scripts : nullptr);
                         SceneRuntime::FollowCamera(scene, camera, simPaused ? 0.0f : dt, &runtime.gameplay);
@@ -1154,6 +1180,10 @@ int main(int argc, char** argv)
                         vp.orbitDisplay = Nebula::OrbitSelection::ParseOrbitDisplay(od);
                         vp.ownVehicle = mode == Mode::Playing ? runtime.pilot.vehicle : Nebula::InvalidEntity;
                         vp.mapView = mode == Mode::Playing && mapView.open;
+                        vp.displayRange = displayRangeNow();
+                        vp.rangeFrom = rangeOrigin(vp.frame);
+                        // Yörünge çizgileri ekran göstergesinde (UI/OrbitOverlay); göstergeler gizliyken (F1, HUD'suz yakalama) sahnede.
+                        vp.orbitLinesOnHud = mode == Mode::Playing && !(hideHud || (!cl.capture.empty() && !capture.Scenario().hud));
                     }
                     // Yüklemenin ilk adımlarında sahne çizilmez (yalnız yükleme ekranı); sonra arkada ısınır.
                     const bool sceneHidden = mode == Mode::Loading && loading.step < 5 && !loading.seamless;
@@ -1169,7 +1199,6 @@ int main(int argc, char** argv)
 
                     ImVec4 hudBounds(0.0f, 0.0f, -1.0f, 0.0f);
                     // F1: arayüzü gizle (fotoğraf kipi; oyun ve kumanda sürer).
-                    static bool hideHud = false;
                     if (ImGui::IsKeyPressed(ImGuiKey_F1, false)) hideHud = !hideHud;
                     const bool sceneOnly = (hideHud && mode == Mode::Playing) || (!cl.capture.empty() && !captureHud);
                     if (sceneOnly) { /* yalnız sahne (F1 ya da yakalama) */ }
@@ -1181,8 +1210,24 @@ int main(int argc, char** argv)
                         // Gök cisimleri ve işaretler (▼; HUD panelinden kaçınır), gök haritası (M) en üstte.
                         ImDrawList* fg = ImGui::GetForegroundDrawList();
                         const bool timelineShown = missionTimeline.Valid() && !skyMap.open;
+                        if (!skyMap.open)
+                        {
+                            Nebula::OrbitSelection::TargetQuery oq;
+                            oq.selected = vp.selectedTarget;
+                            oq.own = vp.ownVehicle;
+                            oq.mapView = vp.mapView;
+                            oq.display = vp.orbitDisplay;
+                            oq.range = vp.displayRange;
+                            oq.rangeFrom = vp.rangeFrom;
+                            DrawOrbitOverlay(fg, ImVec2(0.0f, 0.0f), io.DisplaySize, scene, vp.frame, oq, runtime.physics.GetDiagnostics().time, dpiScale);
+                        }
+                        MarkerRange markerRange;
+                        markerRange.range = vp.displayRange;
+                        markerRange.from = vp.rangeFrom;
+                        markerRange.keep[0] = runtime.pilot.target;
+                        markerRange.keep[1] = camera.followId;
                         DrawSceneMarkers(fg, ImVec2(0.0f, 0.0f), io.DisplaySize, scene, vp.frame, dpiScale, &hudBounds,
-                            timelineShown ? MissionTimelineTop(ImVec2(0.0f, 0.0f), io.DisplaySize, dpiScale) : -1.0f);
+                            timelineShown ? MissionTimelineTop(ImVec2(0.0f, 0.0f), io.DisplaySize, dpiScale) : -1.0f, &markerRange);
                         separationCallouts.Update(scene, dt, runtime.physics.GetDiagnostics().time);
                         if (!skyMap.open)
                             separationCallouts.Draw(fg, ImVec2(0.0f, 0.0f), io.DisplaySize, scene, vp.frame, dpiScale, fonts.light);
@@ -1231,9 +1276,16 @@ int main(int argc, char** argv)
                         }
                         if (HasCelestialMarkers(scene) && !skyMap.open)
                         {
-                            const char* hint = mapView.open ? "H: haritadan çık · M: gök haritası" : "H: harita · M: gök haritası";
-                            const ImVec2 ts = ImGui::CalcTextSize(hint);
-                            fg->AddText(ImVec2(io.DisplaySize.x - ts.x - 12.0f * dpiScale, io.DisplaySize.y - ts.y - 10.0f * dpiScale), IM_COL32(200, 210, 230, 170), hint);
+                            // Gösterim uzaklığı: L ile değişince bir süre belirgin.
+                            const bool autoRange = Nebula::OrbitSelection::ParseRangeSetting(settings.displayRange) < 0;
+                            std::string hint = "L: gösterim " + Nebula::OrbitSelection::RangeLabel(vp.displayRange) + (autoRange ? " (otomatik)" : "") +
+                                (mapView.open ? "  ·  H: haritadan çık · M: gök haritası" : "  ·  H: harita · M: gök haritası");
+                            const ImVec2 ts = ImGui::CalcTextSize(hint.c_str());
+                            const bool fresh = time < rangeNoticeUntil;
+                            const ImVec2 at(io.DisplaySize.x - ts.x - 12.0f * dpiScale, io.DisplaySize.y - ts.y - 10.0f * dpiScale);
+                            if (fresh) fg->AddRectFilled(ImVec2(at.x - 6.0f * dpiScale, at.y - 3.0f * dpiScale), ImVec2(at.x + ts.x + 6.0f * dpiScale, at.y + ts.y + 3.0f * dpiScale),
+                                IM_COL32(0, 0, 0, 170), 5.0f * dpiScale);
+                            fg->AddText(at, fresh ? IM_COL32(255, 220, 120, 255) : IM_COL32(200, 210, 230, 170), hint.c_str());
                         }
                     }
                     DrawLoadingScreen(ImGui::GetForegroundDrawList(), io.DisplaySize, loading, project.menu, project.DisplayTitle(), fonts, dpiScale, dt);

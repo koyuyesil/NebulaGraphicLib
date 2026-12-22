@@ -14,6 +14,7 @@
 // Boyutlar uzaklığa göre k_s / k_d kat büyütülmüş olur (ekranda yazılır). Güneş disk boyutu ölçeksizdir (iç gezegenleri
 // örtmemesi için) ve öyle etiketlenir. Aydınlık yarıküre Güneş'e bakar.
 
+#include "../../Engine/Orbital/OrbitSelection.h"
 #include "../../Engine/Scene/Scene.h"
 #include "../../Engine/Scripting/ScriptSystem.h"
 #include "../Rendering/ViewerRendering.h"
@@ -35,8 +36,16 @@ namespace NebulaApp
     // origin/size: sahne görüntüsünün ekrandaki dikdörtgeni. frame: o görüntünün kamera bilgisi (view, fovY, aspect, göz).
     // avoid: etiket ve kenar oklarının kaçınacağı alan (oyun HUD'u, DrawGameHud dönüşü); nullptr olabilir.
     // bottomLimit (> 0): ekranın bu y'den aşağısı başka göstergenin (görev yayı): etiketler ve kenar okları üstünde kalır.
+    // Gösterim uzaklığı (Orbital/OrbitSelection): range > 0 ise `from` noktasından yüzeyi bu uzaklıktan ötede olan nesnelerin
+    // işareti çizilmez (keep: seçili hedef, kameranın izlediği nesne her zaman görünür).
+    struct MarkerRange
+    {
+        double range = 0.0;
+        Nebula::Math::DVec3 from;
+        Nebula::EntityId keep[2] = { Nebula::InvalidEntity, Nebula::InvalidEntity };
+    };
     void DrawSceneMarkers(ImDrawList* list, ImVec2 origin, ImVec2 size, const Nebula::Scene& scene, const FrameContext& frame, float dpiScale,
-        const ImVec4* avoid = nullptr, float bottomLimit = -1.0f);
+        const ImVec4* avoid = nullptr, float bottomLimit = -1.0f, const MarkerRange* range = nullptr);
     void DrawSkyMap(ImDrawList* list, ImVec2 origin, ImVec2 size, const Nebula::Scene& scene, SkyMapState& state, float dpiScale);
     // Sahnede gök haritasına girecek cisim var mı (MarkerComponent.bodyRadius > 0)?
     bool HasCelestialMarkers(const Nebula::Scene& scene);

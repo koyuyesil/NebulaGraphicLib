@@ -181,6 +181,7 @@ Sık geçen kaynakların kısaltmaları:
 | Bulut katmanı: ince küresel kabuk, örtü haritası = donukluk α; görüş ışınının kabuğa giriş noktası, yerde kabuğun gölgesi (1 − α), Lambert bulut | `Engine/Graphics/Pbr/PbrShaders.h` (CloudCoverage), `PbrRenderer.cpp` (kare sabitleri 46..49) | NASA Blue Marble bulut örtüsü (Stöckli ve ark. 2005); ışın–küre: Haines ve ark. 2019 | yaklaşık: hacimsel bulut yerine sabit yükseklikte (5 km) ince katman |
 | Atmosfer tabanı = referans elipsoit (Dünya: WGS 84), çarpıştırıcının ortalama yarıçapı değil | `Engine/Physics/CelestialBodies.cpp` (AtmosphereOf) | NIMA TR8350.2 | |
 | Gizli çizgi gösterimi: yörünge/tünel çizgisinin cisim arkasındaki kısmı ters derinlik testiyle (GREATER) soluk | `Runtime/Rendering/SceneView.cpp`, `DrawCommand.h` (DepthMode::Occluded) | Real-Time Rendering 4. bs. §15.4 | |
+| Yörünge göstergesi: kameraya göreli çift duyarlıkla perspektif izdüşüm, yakın düzlem kırpması, ekran kırpması (Liang–Barsky); gizli çizgi gözden noktaya doğru parçası–küre kesişimiyle | `Runtime/UI/OrbitOverlay.cpp` | Foley ve ark., *Computer Graphics: Principles and Practice*, 2. bs., §3.12.4, §6.5.3; Ericson §5.3.2; Real-Time Rendering 4. bs. §15.4 | |
 | Kararlı ışın–küre kesişimi | `Engine/Graphics/Pbr/AtmosphereShaders.h` | Haines ve ark. 2019, *Ray Tracing Gems* böl. 7 | |
 | Tam ekran ışın yönü (ters görüş × izdüşüm) | `Engine/Graphics/Pbr/PbrRenderer.cpp` | RTR 4. bs. §4.7 | |
 | Yıldız kataloğu | `Engine/Graphics/Pbr/StarField.h` | Yale Bright Star Catalogue 5. bs. (Hoffleit & Warren 1991) | |

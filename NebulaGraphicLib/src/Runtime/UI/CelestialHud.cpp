@@ -116,7 +116,8 @@ namespace NebulaApp
         if (in.pressed[0x22] && state.sizeScale > 0.0) state.sizeScale /= 1.25;
     }
 
-    void DrawSceneMarkers(ImDrawList* list, ImVec2 origin, ImVec2 size, const Nebula::Scene& scene, const FrameContext& frame, float dpi, const ImVec4* avoid, float bottomLimit)
+    void DrawSceneMarkers(ImDrawList* list, ImVec2 origin, ImVec2 size, const Nebula::Scene& scene, const FrameContext& frame, float dpi, const ImVec4* avoid, float bottomLimit,
+        const MarkerRange* range)
     {
         if (frame.orthographic || size.x < 2.0f || size.y < 2.0f) return;
         const double tanY = std::tan(0.5 * frame.fovYRadians), tanX = tanY * frame.aspect;
@@ -131,6 +132,8 @@ namespace NebulaApp
         for (const Nebula::Entity& e : scene.Entities())
         {
             if (!e.active || !e.marker) continue;
+            if (range && e.id != range->keep[0] && e.id != range->keep[1] && !Nebula::OrbitSelection::WithinRange(e, range->from, range->range))
+                continue;
             double p[3];
             Position(e, p);
             const double d[3] = { p[0] - eye[0], p[1] - eye[1], p[2] - eye[2] };

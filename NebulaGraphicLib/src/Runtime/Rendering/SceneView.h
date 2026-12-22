@@ -37,6 +37,12 @@ namespace NebulaApp
         // Yörünge tüneli, rota tüneli ve sapma yolu (Orbital/OrbitTunnel, RouteTube): kütüphanede durur, varsayılan kapalı.
         bool drawTunnels = false;
         bool mapView = false;   // harita görünümü (Camera/MapView): oyuncunun aracının yörüngesi de çizilir (kip kapalıysa yalnız o)
+        // Gösterim uzaklığı (OrbitSelection::RangeSteps; 0 sınırsız) ve ölçüldüğü nokta: "tümü" kipindeki yörüngeler bununla sınırlı.
+        double displayRange = 0.0;
+        Nebula::Math::DVec3 rangeFrom;
+        // true: yörünge çizgileri sahnede değil ekran göstergesinde (UI/OrbitOverlay) çizilir; tüneller sahnede kalır.
+        // Göstergede yakın izdüşümün uzak düzlemi çizgiyi kesmez (Ay, gezegen yörüngeleri araç yakınındayken de tam görünür).
+        bool orbitLinesOnHud = false;
     };
 
     class SceneView

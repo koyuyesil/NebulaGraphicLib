@@ -50,6 +50,7 @@
 #include "../Runtime/Scene/SceneRuntime.h"
 #include "../Runtime/UI/PilotHud.h"
 #include "../Runtime/UI/CombatHud.h"
+#include "../Runtime/UI/OrbitOverlay.h"
 #include "../Runtime/UI/GameHud.h"
 #include "../Runtime/UI/CelestialHud.h"
 #include "../Runtime/UI/SeparationCallouts.h"
@@ -733,6 +734,14 @@ int main(int argc, char** argv)
 					const FrameContext hudFrame = SceneView::MakeFrame(camera, size.x / std::max(size.y, 1.0f), 1.0f, 0.0f, nullptr, size.y);
 					const ImVec4 hudBounds = DrawGameHud(list, origin, gameplay.State(), dpiScale,
 						HasCelestialMarkers(editorScene) && !skyMap.open ? "Esc: düzenlemeye dön   M: gök haritası" : "Esc: düzenlemeye dön", &scripts.Hud());
+					{
+						// Yörünge çizgileri ekran göstergesinde (UI/OrbitOverlay): uzak düzlem kesmez.
+						Nebula::OrbitSelection::TargetQuery oq;
+						oq.selected = Nebula::OrbitSelection::Selected(sceneRuntime.pilot.target, camera.followId);
+						oq.own = sceneRuntime.pilot.vehicle;
+						if (!skyMap.open)
+							DrawOrbitOverlay(list, origin, size, editorScene, hudFrame, oq, sceneRuntime.physics.GetDiagnostics().time, dpiScale);
+					}
 					DrawSceneMarkers(list, origin, size, editorScene, hudFrame, dpiScale, &hudBounds);
 					separationCallouts.Update(editorScene, ImGui::GetIO().DeltaTime, sceneRuntime.physics.GetDiagnostics().time);
 					if (!skyMap.open) separationCallouts.Draw(list, origin, size, editorScene, hudFrame, dpiScale, fonts.light);
@@ -2465,6 +2474,7 @@ int main(int argc, char** argv)
 					// seçili nesne.
 					viewParams.selectedTarget = playSnapshot ? Nebula::OrbitSelection::Selected(sceneRuntime.pilot.target, camera.followId)
 						: selection.entity;
+					viewParams.orbitLinesOnHud = playSnapshot.has_value() && Nebula::GameplaySystem::HasGameplay(editorScene);   // Oynat'ta göstergede (drawGameHud), düzenlemede sahnede
 					postSettings.autoExposure = meshScene && editorScene.environment.autoExposure;
 					postSettings.exposureKey = editorScene.environment.exposureKey; postSettings.exposureCenterWeighted = editorScene.environment.exposureCenterWeighted; postSettings.exposureCenterSigma = editorScene.environment.exposureCenterSigma; postSettings.exposureLowPercent = editorScene.environment.exposureLowPercent; postSettings.exposureHighPercent = editorScene.environment.exposureHighPercent;
 					postSettings.deltaTime = dt;

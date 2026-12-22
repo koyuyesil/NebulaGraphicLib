@@ -201,6 +201,8 @@ namespace Nebula
 
         EntityId vehicle = InvalidEntity;
         EntityId target = InvalidEntity;
+        // Tab adaylarının gösterim uzaklığı (m; Orbital/OrbitSelection RangeSteps, yüzeye ölçülür). 0: sınırsız.
+        double selectionRange = 0.0;
         AttitudeMode mode = AttitudeMode::Hold;
         double commandDirection[3] = { 0, 1, 0 };   // Direction kipinin yönü (sahne ekseni; VehicleController yazar)
 

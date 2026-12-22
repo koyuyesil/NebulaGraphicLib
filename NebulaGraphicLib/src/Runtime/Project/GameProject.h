@@ -82,6 +82,9 @@ namespace NebulaApp
         // Yörünge gösterimi (Orbital/OrbitSelection.h OrbitDisplay): off | selected (yalnız seçili hedef, Tab) | all (tüm
         // gök cisimleri ve işaretli nesneler). Oyuncunun kendi aracının yörüngesi ve tüneller normal görünümde çizilmez.
         std::string orbitDisplay = "selected";
+        // Gösterim uzaklığı (Orbital/OrbitSelection RangeSteps; L / Shift+L): işaretler, Tab adayları, "tümü" yörüngeleri.
+        // "auto" (kamera uzaklığına göre; haritada uzaklaştıkça genişler), metre cinsinden bir basamak ya da "all" (sınırsız).
+        std::string displayRange = "auto";
         bool realScaleFov = true;       // görüş açısı ekranın gözde kapladığı açıya eşit (Camera/RealScale)
         float eyeDistanceCm = 60.0f;    // gözün ekrana uzaklığı
         float screenHeightCm = 0.0f;    // ekranın görüntü yüksekliği; 0: ekrandan oku

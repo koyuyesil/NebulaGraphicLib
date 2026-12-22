@@ -3,7 +3,10 @@
 #include "../Physics/CelestialFrame.h"
 #include "../Physics/Ephemeris.h"
 
+#include <algorithm>
 #include <cmath>
+#include <cstdio>
+#include <cstdlib>
 
 namespace Nebula
 {
@@ -131,6 +134,85 @@ namespace Nebula
             out.tunnel = rn > 0.0 && periapsis > s.radius;
             out.valid = true;
             return true;
+        }
+            double AutoRange(double cameraDistance)
+        {
+            const double want = std::max(1.0e6, 20.0 * cameraDistance);
+            for (double step : RangeSteps) if (step >= want) return step;
+            return 0.0;
+        }
+
+        double RangeOfSetting(int setting, double cameraDistance)
+        {
+            if (setting < 0) return AutoRange(cameraDistance);
+            if (setting >= RangeStepCount) return 0.0;
+            return RangeSteps[setting];
+        }
+
+        std::string RangeLabel(double range)
+        {
+            char b[32];
+            if (range <= 0.0) return "sınırsız";
+            if (range >= 0.5 * AstronomicalUnit) std::snprintf(b, sizeof b, "%g AU", range / AstronomicalUnit);
+            else if (range >= 1.0e6)
+            {
+                // binlik ayırıcı: 10 000 km
+                const long long km = static_cast<long long>(range / 1000.0 + 0.5);
+                std::string t = std::to_string(km);
+                for (int i = int(t.size()) - 3; i > 0; i -= 3) t.insert(size_t(i), " ");
+                return t + " km";
+            }
+            else std::snprintf(b, sizeof b, "%g km", range / 1000.0);
+            return b;
+        }
+
+        std::string RangeSettingName(int setting)
+        {
+            if (setting < 0) return "auto";
+            if (setting >= RangeStepCount) return "all";
+            char b[32];
+            std::snprintf(b, sizeof b, "%.0f", RangeSteps[setting]);
+            return b;
+        }
+
+        int ParseRangeSetting(const std::string& s)
+        {
+            if (s.empty() || s == "auto") return -1;
+            if (s == "all") return RangeStepCount;
+            const double v = std::atof(s.c_str());
+            for (int i = 0; i < RangeStepCount; ++i) if (std::fabs(v - RangeSteps[i]) <= 1e-6 * RangeSteps[i]) return i;
+            return -1;
+        }
+
+        double SurfaceDistance(const Entity& e, const Math::DVec3& from)
+        {
+            const double dx = e.transform.position.x - from.x, dy = e.transform.position.y - from.y, dz = e.transform.position.z - from.z;
+            const double r = std::sqrt(dx * dx + dy * dy + dz * dz);
+            const double body = e.marker ? e.marker->bodyRadius : 0.0;
+            return std::max(0.0, r - std::max(0.0, body));
+        }
+
+        std::vector<const Entity*> Targets(const Scene& scene, const TargetQuery& q)
+        {
+            std::vector<const Entity*> out;
+            if (!scene.environment.celestialFrame) return out;
+            if (q.mapView)
+                if (const Entity* own = scene.Find(q.own)) out.push_back(own);
+            if (q.display == OrbitDisplay::Off) return out;
+            const Entity* sel = q.selected != InvalidEntity ? scene.Find(q.selected) : nullptr;
+            if (sel && sel->id != q.own) out.push_back(sel);
+            if (q.display == OrbitDisplay::All)
+                for (const Entity& e : scene.Entities())
+                    if (ShownInAll(scene, e, q.own) && (!sel || e.id != sel->id) && WithinRange(e, q.rangeFrom, q.range)) out.push_back(&e);
+            return out;
+        }
+
+        void LineColor(const Entity& target, TargetKind kind, float out[4])
+        {
+            out[0] = 1.0f; out[1] = 0.8f; out[2] = 0.4f; out[3] = 0.55f;
+            if (target.orbitLine) { for (int i = 0; i < 4; ++i) out[i] = target.orbitLine->color[i]; }
+            else if (kind == TargetKind::Planet || kind == TargetKind::NaturalSatellite) { out[0] = 0.4f; out[1] = 1.0f; out[2] = 0.6f; }
+            else if (kind == TargetKind::ArtificialSatellite) { out[0] = 0.45f; out[1] = 0.75f; out[2] = 1.0f; }
         }
     }
 }

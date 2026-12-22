@@ -171,17 +171,14 @@ namespace NebulaApp
         // Çizilecek yörüngeler: ayara göre yalnız seçili hedef (oyuncunun aracı değilse) ya da tümü (gök cisimleri ve işaretli
         // nesneler). Seçili hedef "tümü" kipinde de çizilir.
         namespace OSel = Nebula::OrbitSelection;
-        std::vector<const Nebula::Entity*> orbitTargets;
-        if (p.mapView && scene.environment.celestialFrame)
-            if (const Nebula::Entity* own = scene.Find(p.ownVehicle)) orbitTargets.push_back(own);
-        if (p.orbitDisplay != OSel::OrbitDisplay::Off && scene.environment.celestialFrame)
-        {
-            const Nebula::Entity* sel = p.selectedTarget != Nebula::InvalidEntity ? scene.Find(p.selectedTarget) : nullptr;
-            if (sel && sel->id != p.ownVehicle) orbitTargets.push_back(sel);
-            if (p.orbitDisplay == OSel::OrbitDisplay::All)
-                for (const Nebula::Entity& e : scene.Entities())
-                    if (OSel::ShownInAll(scene, e, p.ownVehicle) && (!sel || e.id != sel->id)) orbitTargets.push_back(&e);
-        }
+        Nebula::OrbitSelection::TargetQuery orbitQuery;
+        orbitQuery.selected = p.selectedTarget;
+        orbitQuery.own = p.ownVehicle;
+        orbitQuery.mapView = p.mapView;
+        orbitQuery.display = p.orbitDisplay;
+        orbitQuery.range = p.displayRange;
+        orbitQuery.rangeFrom = p.rangeFrom;
+        const std::vector<const Nebula::Entity*> orbitTargets = OSel::Targets(scene, orbitQuery);
         bool drawPilotTunnel = false;
         for (const Nebula::Entity* selected : orbitTargets)
         {
@@ -211,20 +208,19 @@ namespace NebulaApp
                     }
                     if (!segmentsList.empty())
                     {
-                        // Renk: hedefin OrbitLineComponent'i; yoksa türe göre (gök cismi yeşil, yapay mavi, araç turuncu).
-                        float color[4] = { 1.0f, 0.8f, 0.4f, 0.55f };
-                        if (selected->orbitLine) std::copy(selected->orbitLine->color, selected->orbitLine->color + 4, color);
-                        else if (orbit.kind == OS::TargetKind::Planet || orbit.kind == OS::TargetKind::NaturalSatellite)
-                        { color[0] = 0.4f; color[1] = 1.0f; color[2] = 0.6f; }
-                        else if (orbit.kind == OS::TargetKind::ArtificialSatellite) { color[0] = 0.45f; color[1] = 0.75f; color[2] = 1.0f; }
-                        auto mesh = renderer.CreateMesh(BuildLineMesh(segmentsList));
-                        DrawParams d;
-                        d.colorA = color;
-                        d.alpha = color[3];
-                        renderer.Submit(mesh, m_material, BuildConstants(p.frame, d), { Nebula::DepthMode::TestOnly, Nebula::BlendMode::Alpha, false });
-                        // Cismin arkasında kalan kısım soluk (gizli çizgi gösterimi; DepthMode::Occluded): çizgi kesilmez.
-                        d.alpha *= HiddenLineAlpha;
-                        renderer.Submit(mesh, m_material, BuildConstants(p.frame, d), { Nebula::DepthMode::Occluded, Nebula::BlendMode::Alpha, false });
+                        float color[4];
+                        OS::LineColor(*selected, orbit.kind, color);
+                        if (!p.orbitLinesOnHud)
+                        {
+                            auto mesh = renderer.CreateMesh(BuildLineMesh(segmentsList));
+                            DrawParams d;
+                            d.colorA = color;
+                            d.alpha = color[3];
+                            renderer.Submit(mesh, m_material, BuildConstants(p.frame, d), { Nebula::DepthMode::TestOnly, Nebula::BlendMode::Alpha, false });
+                            // Cismin arkasında kalan kısım soluk (gizli çizgi gösterimi; DepthMode::Occluded): çizgi kesilmez.
+                            d.alpha *= HiddenLineAlpha;
+                            renderer.Submit(mesh, m_material, BuildConstants(p.frame, d), { Nebula::DepthMode::Occluded, Nebula::BlendMode::Alpha, false });
+                        }
 
                         const DVec3 toTarget = selected->transform.position - eye;
                         const double cameraDistance = std::sqrt(toTarget.x * toTarget.x + toTarget.y * toTarget.y + toTarget.z * toTarget.z);

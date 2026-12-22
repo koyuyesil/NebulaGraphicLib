@@ -4,6 +4,7 @@
 #include "../Math/Geodesy.h"
 #include "../Orbital/Kepler.h"
 #include "../Orbital/Lambert.h"
+#include "../Orbital/OrbitSelection.h"
 #include "../Orbital/PatchedConic.h"
 #include "../Physics/CelestialFrame.h"
 #include "../Physics/Ephemeris.h"
@@ -347,13 +348,15 @@ namespace Nebula
 
     void PilotAssist::CycleTarget(const Scene& scene, int direction)
     {
-        // Adaylar: işaretli etkin nesneler (araç hariç), araca uzaklığa göre sıralı; sonda "hedef yok".
+        // Adaylar: işaretli etkin nesneler (araç hariç), araca uzaklığa göre sıralı; sonda "hedef yok". Gösterim uzaklığı
+        // (selectionRange) dışındakiler atlanır: uydu sayısı artınca Tab yalnız yakındakiler arasında döner.
         const Entity* self = scene.Find(vehicle);
         struct Candidate { EntityId id; double distance; };
         std::vector<Candidate> list;
         for (const Entity& e : scene.Entities())
         {
             if (!e.active || !e.marker || e.id == vehicle) continue;
+            if (self && e.id != target && !OrbitSelection::WithinRange(e, self->transform.position, selectionRange)) continue;
             double d = 0.0;
             if (self)
             {

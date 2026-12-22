@@ -1,0 +1,34 @@
+{
+ "name": "iss_yorunge_hud",
+ "scene": "Scenes/IssSavunma/IssSavunma.nscene",
+ "output": "captures/iss_yorunge_hud",
+ "width": 1600,
+ "height": 900,
+ "toneMapper": "pbrneutral",
+ "sensor": "camera",
+ "hud": true,
+ "orbitDisplay": "all",
+ "displayRange": "auto",
+ "shots": [
+  {
+   "name": "a_tumu_yakin",
+   "time": 5,
+   "settleFrames": 5,
+   "pilotTarget": "ISS",
+   "camera": {
+    "target": "Muhafız",
+    "yaw": 200,
+    "pitch": 10,
+    "distance": 60,
+    "fov": 60
+   }
+  },
+  {
+   "name": "b_tumu_harita",
+   "time": 5.02,
+   "settleFrames": 5,
+   "pilotTarget": "ISS",
+   "mapView": true
+  }
+ ]
+}
