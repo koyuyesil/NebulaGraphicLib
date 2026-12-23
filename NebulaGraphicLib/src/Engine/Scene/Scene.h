@@ -14,6 +14,7 @@
 #include "../Vehicle/EntryTargeting.h"
 #include "../Vehicle/AscentGuidance.h"
 #include "../Vehicle/VehicleDynamics.h"
+#include "../Effects/EnergyEffects.h"
 #include "../Effects/ParticleSystem.h"
 
 #include <cstdint>
@@ -502,6 +503,9 @@ namespace Nebula
         float skyColor[3] = { 0.55f, 0.65f, 0.85f };       // sRGB
         float groundColor[3] = { 0.30f, 0.26f, 0.22f };
         float ambientIntensity = 0.5f;
+        // Gezegenden yansıyan ışık ("planetshine" satırı): çerçeve cisminin ortalama yansıtabilirliği (Dünya Bond ~0,3); 0: kapalı.
+        // YAKLAŞIK YÖNTEM: gezegen diski tek yönden gelen ışık sayılır (Rendering/PbrSceneRenderer).
+        float planetshine = 0.0f;
         float fogDensity = 0.0f;                           // 1/m; 0: kapalı
         float fogColor[3] = { 0.6f, 0.68f, 0.8f };
         // Yıldızlı gök (gerçek katalog; StarField.h). Atmosfersiz gökler için.
@@ -590,6 +594,7 @@ namespace Nebula
 
         std::string name = "Sahne";
         SceneEnvironment environment;
+        EnergyEffects energyEffects;   // çalışma durumu: kurgu silah, kalkan ve patlama görselleri (dosyaya yazılmaz)
         ParticleSystem particles;      // çalışma durumu: duman ve parlama (dosyaya yazılmaz)
 
         // Döndürülen referans bir sonraki CreateEntity/Destroy çağrısına kadar geçerlidir.

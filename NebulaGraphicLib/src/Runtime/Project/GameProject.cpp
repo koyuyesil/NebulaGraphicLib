@@ -44,6 +44,11 @@ namespace NebulaApp
         j.Set("screenHeightCm", screenHeightCm);
         j.Set("masterVolume", masterVolume);
         j.Set("musicVolume", musicVolume);
+        j.Set("effectsVolume", effectsVolume);
+        j.Set("cameraShake", cameraShake);
+        j.Set("screenFlash", screenFlash);
+        j.Set("vibration", vibration);
+        j.Set("cameraEffects", cameraEffects);
         j.Set("mouseSensitivity", mouseSensitivity);
         j.Set("showFps", showFps);
         j.Set("developerMode", developerMode);
@@ -74,6 +79,11 @@ namespace NebulaApp
         screenHeightCm = std::clamp(Num(j, "screenHeightCm", screenHeightCm), 0.0f, 1000.0f);
         masterVolume = std::clamp(Num(j, "masterVolume", masterVolume), 0.0f, 1.0f);
         musicVolume = std::clamp(Num(j, "musicVolume", musicVolume), 0.0f, 1.0f);
+        effectsVolume = std::clamp(Num(j, "effectsVolume", effectsVolume), 0.0f, 1.0f);
+        cameraShake = std::clamp(Num(j, "cameraShake", cameraShake), 0.0f, 1.0f);
+        screenFlash = std::clamp(Num(j, "screenFlash", screenFlash), 0.0f, 1.0f);
+        vibration = std::clamp(Num(j, "vibration", vibration), 0.0f, 1.0f);
+        cameraEffects = Bool(j, "cameraEffects", cameraEffects);
         mouseSensitivity = std::clamp(Num(j, "mouseSensitivity", mouseSensitivity), 0.1f, 5.0f);
         showFps = Bool(j, "showFps", showFps);
         developerMode = Bool(j, "developerMode", developerMode);

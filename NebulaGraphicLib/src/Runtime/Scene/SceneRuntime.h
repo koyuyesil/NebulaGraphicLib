@@ -9,6 +9,7 @@
 #include "../../Engine/Audio/GameAudio.h"
 #include "../../Engine/Combat/CombatAutonomy.h"
 #include "../../Engine/Combat/CombatSystem.h"
+#include "../Combat/CombatFeedback.h"
 #include "../Combat/EncounterDirector.h"
 #include "../../Engine/Gameplay/GameplaySystem.h"
 #include "../../Engine/Physics/PhysicsWorld.h"
@@ -44,7 +45,8 @@ namespace NebulaApp
         static void UpdateDerivedProperties(Nebula::Scene& scene, const Nebula::MeshVolumeQuery& meshVolume);
 
         // Kamera takibi: betiğin seçtiği hedef, yoksa oyuncu; hedefe üstel yaklaşma (zaman sabiti 1/8 s, kare hızından bağımsız).
-        static void FollowCamera(const Nebula::Scene& scene, OrbitCamera& camera, float dt, Nebula::GameplaySystem* gameplay = nullptr);
+        static void FollowCamera(const Nebula::Scene& scene, OrbitCamera& camera, float dt, Nebula::GameplaySystem* gameplay = nullptr,
+            bool allowChase = true);   // allowChase: gövdeye bağlı takip (harita ve sabit çekim kamerasında kapalı)
 
         // Oyun olaylarının sesleri (toplama, görev sonu). nullptr: sessiz.
         Nebula::IGameAudio* audio = nullptr;
@@ -68,6 +70,10 @@ namespace NebulaApp
         // VehicleCommand), dalgalar SceneEnvironment::encounter dosyasından (EncounterDirector).
         Nebula::CombatSystem combat;
         EncounterDirector encounter;
+        CombatFeedback feedback;             // ses, sarsıntı, parlama (Runtime/Combat/CombatFeedback)
+        bool flightAssist = true;            // uçuş yardımı (enerji sistemi olan savaş aracında; H)
+        // Arayüzden (tıklanabilir yuvalar) gelen ayrık istekler: bir sonraki karede insan komutuna katılır.
+        Nebula::VehicleCommand uiCommand;
         std::unordered_map<Nebula::EntityId, Nebula::CombatAiState> combatAi;
         double clock = 0.0;                  // betiklerin gördüğü oyun süresi
 
@@ -79,6 +85,7 @@ namespace NebulaApp
         bool m_lastEnded = false;
         bool m_encounterTried = false;
         bool m_aimAssistWasOn = false;
+        void ApplyFlightAssist(const Nebula::Scene& scene, const Nebula::Entity& vehicle, Nebula::VehicleCommand& command) const;
         void UpdateCombatVehicles(Nebula::Scene& scene, double t);
     };
 }

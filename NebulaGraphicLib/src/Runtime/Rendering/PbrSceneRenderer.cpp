@@ -186,6 +186,8 @@ namespace NebulaApp
         input.lighting = LightingFrom(scene.environment);
         input.exposure = m_exposure;
         input.particles = &scene.particles;
+        input.energyEffects = &scene.energyEffects;
+        input.luminanceScale = scene.environment.LuminanceScale();
         // Egzoz jetleri: itici varlığının koni dönüşümünden (Thrusters::Update) çıkış ve eksen; gaz dinamiği dış basınçtan.
         for (const Nebula::Entity& e : scene.Entities())
         {
@@ -281,6 +283,43 @@ namespace NebulaApp
             l.intensity = e.light->intensity;
             l.range = e.light->range;
             lights.push_back({ rel.x * rel.x + rel.y * rel.y + rel.z * rel.z, l });
+        }
+        // Gezegenden yansıyan ışık: Lambert diski, alttaki noktanın Güneş yüksekliğiyle E = A E_güneş (R / r)² cos β. YAKLAŞIK: disk
+        // yerine cisim merkezi yönünde tek uzak nokta ışık (I = E d², d = 2000 km).
+        if (scene.environment.planetshine > 0.0f && scene.environment.celestialFrame)
+            for (const Nebula::Entity& e : scene.Entities())
+            {
+                if (!e.active || !e.marker || !e.celestial || e.celestial->body != scene.environment.frameBody || e.marker->bodyRadius <= 0.0) continue;
+                const double d[3] = { e.transform.position.x - frame.origin.x, e.transform.position.y - frame.origin.y, e.transform.position.z - frame.origin.z };
+                const double r = std::sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
+                if (r < 1.0) break;
+                const double az = scene.environment.sunAzimuthDeg * 0.017453292519943295, el = scene.environment.sunElevationDeg * 0.017453292519943295;
+                const double cosBeta = -(d[0] * std::cos(el) * std::sin(az) + d[1] * std::sin(el) + d[2] * std::cos(el) * std::cos(az)) / r;
+                if (cosBeta <= 0.0) break;
+                const double ratio = std::min(1.0, e.marker->bodyRadius / r), far2 = 2.0e6;
+                Nebula::Pbr::PointLight l;
+                for (int k = 0; k < 3; ++k) l.position[k] = float(d[k] / r * far2);
+                l.color[0] = 0.80f; l.color[1] = 0.92f; l.color[2] = 1.0f;
+                l.intensity = float(scene.environment.planetshine * scene.environment.sunIntensity * cosBeta * ratio * ratio * far2 * far2);
+                l.range = 1.0e9f;
+                lights.push_back({ 0.0f, l });
+                break;
+            }
+        // Patlama toplarının ışığı: ışıklılığı L olan kürenin ışık şiddeti I = L π r² (Lambert küre), yaşla söner.
+        {
+            const double now = scene.energyEffects.Now();
+            for (const Nebula::EnergyEffect& fx : scene.energyEffects.Items())
+            {
+                if (fx.kind != Nebula::EnergyEffectKind::Fireball || now < fx.birth || now - fx.birth > fx.life) continue;
+                const float age = float((now - fx.birth) / std::max(fx.life, 1e-3f)), r = fx.radius0 + (fx.radius1 - fx.radius0) * age;
+                Nebula::Pbr::PointLight l;
+                const double p[3] = { fx.position[0] + fx.velocity[0] * (now - fx.birth) - frame.origin.x,
+                    fx.position[1] + fx.velocity[1] * (now - fx.birth) - frame.origin.y, fx.position[2] + fx.velocity[2] * (now - fx.birth) - frame.origin.z };
+                for (int k = 0; k < 3; ++k) { l.position[k] = float(p[k]); l.color[k] = fx.color[k]; }
+                l.intensity = fx.luminance / scene.environment.LuminanceScale() * 3.14159265f * r * r * (1.0f - age) * (1.0f - age);
+                l.range = 40.0f * std::max(fx.radius1, 1.0f);
+                lights.push_back({ float(p[0] * p[0] + p[1] * p[1] + p[2] * p[2]), l });
+            }
         }
         std::sort(lights.begin(), lights.end(), [](const Candidate& a, const Candidate& b) { return a.distance2 < b.distance2; });
         for (size_t i = 0; i < lights.size() && i < 8; ++i) input.pointLights.push_back(lights[i].light);

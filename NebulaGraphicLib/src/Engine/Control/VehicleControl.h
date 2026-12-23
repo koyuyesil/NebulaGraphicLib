@@ -40,6 +40,9 @@ namespace Nebula
         int selectWeapon = -1;                 // silah yuvası 0…; −1: değiştirme
         int cycleWeapon = 0;                   // +1 sonraki, −1 önceki silah
         int aimAssist = -1;                    // nişan yardımı (yönelimi silahın vuruş noktasına çevir): 1 aç, 0 kapat, 2 değiştir, −1 dokunma
+        // Savunma yetenekleri (CombatTypes.h AbilityKind): bit i = AbilityKind(i) istendi (ayrık).
+        uint32_t abilities = 0;
+        int flightAssist = -1;                 // uçuş yardımı (hedefe / istasyona göre hızı sönümler): 1 aç, 0 kapat, 2 değiştir, −1 dokunma
 
         // Bu komut sürekli eksenlerde bir şey istiyor mu (eşik: ölü bölge)?
         bool HasTranslate(float deadzone = 0.05f) const;
@@ -111,5 +114,12 @@ namespace Nebula
         bool hasLead = false;
         double leadDirection[3] = { 0, 1, 0 }; // sahne ekseni: seçili silahın hedefi vuracağı nişan yönü (birim)
         double leadTime = 0.0;                 // s: merminin hedefe uçuş süresi
+        double shield = 0.0, shieldMax = 0.0;  // J
+        double energy = 0.0, energyMax = 0.0;  // EN
+        double weaponEnergy = 0.0;             // EN: seçili silahın atış başına enerjisi
+        double stunned = 0.0, jammed = 0.0;    // s: etkisi kalan
+        double abilityReady[4] = { -1, -1, -1, -1 };   // s: yeteneğin yeniden kullanımına kalan (−1: araçta yok)
+        double abilityActive[4] = { 0, 0, 0, 0 };      // s: etkin kalan
+        int incomingGuided = 0;                // araca güdümlü gelen düşman mermisi
     };
 }

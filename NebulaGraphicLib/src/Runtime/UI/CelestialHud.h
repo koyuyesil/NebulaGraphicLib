@@ -43,6 +43,9 @@ namespace NebulaApp
         double range = 0.0;
         Nebula::Math::DVec3 from;
         Nebula::EntityId keep[2] = { Nebula::InvalidEntity, Nebula::InvalidEntity };
+        bool combat = false;                        // savaş ekranı: ekran dışındaki dost dronlara ve gök cismine kenar oku yok
+        float insetTop = 0.0f, insetBottom = 0.0f;  // px, işaretlere kapalı üst ve alt bant (savaş panelleri)
+        Nebula::EntityId hide = Nebula::InvalidEntity;   // işareti çizilmeyen nesne (savaşta oyuncunun aracı)
     };
     void DrawSceneMarkers(ImDrawList* list, ImVec2 origin, ImVec2 size, const Nebula::Scene& scene, const FrameContext& frame, float dpiScale,
         const ImVec4* avoid = nullptr, float bottomLimit = -1.0f, const MarkerRange* range = nullptr);

@@ -10,6 +10,13 @@ ekseni), +X sağ, +Z geri (alt yüz). Köken kütle merkezi. Birim metre.
                     paneli, algılayıcı çanağı, kırmızı tanıtım şeritleri.
   kamikaze_dron.glb Kamikaze dron: 0,7 m çaplı, 1,7 m boylu silindir, harp başlığı burun konisi, dört kanatçık (anten), motor.
 
+  refakatci.glb     Dost refakatçi dron: yassı gövde, iki kısa kanat, burunda top, mavi ışıklar.
+  akinci.glb        "Akıncı": oyuncuya saldıran hızlı araç, ince gövde, öne eğik dört kanat.
+  bombardiman.glb   "Bombardıman": geniş gövde, iki plazma kovanı, zırh plakaları.
+  karistirici.glb   "Karıştırıcı": çevresinde anten halkası ve çanaklar.
+  kruvazor.glb      "Kruvazör": komuta gemisi, ~26 m boy, köprü, iki yan gövde, dört motor.
+  tiangong.glb, rus_istasyonu.glb, uydu_*.glb: istasyon ve uydu modelleri (space_stations.py).
+
 Silah ağızları (WeaponSpec::mount) ve isabet kutuları (HitBox) bu ölçülere göre Tools/SceneBuilder/MissionScenes.cpp'de (IssSavunma) verilir.
 Kullanım: python -I Tools/combat_vehicles.py
 """
@@ -29,6 +36,14 @@ RADIATOR = g.Material("radyator", (0.93, 0.94, 0.95), 0.0, 0.35)
 MIRROR = g.Material("lazer_aynasi", (0.95, 0.85, 0.55), 1.0, 0.05)
 ENEMY_RED = g.Material("dusman_kirmizi", (0.62, 0.06, 0.05), 0.1, 0.5)
 WARHEAD = g.Material("harp_basligi", (0.55, 0.52, 0.45), 0.6, 0.4)
+
+
+FRIEND_BLUE = g.Material("dost_mavi", (0.10, 0.35, 0.80), 0.1, 0.45)
+BLUE_LAMP = g.Material("isik_mavi", (0.2, 0.6, 1.0), 0.0, 0.4, emissive=(0.2, 0.6, 1.0), emissive_strength=4.0)
+CYAN_STRIP = g.Material("kokpit_serit", (0.15, 0.7, 0.9), 0.0, 0.4, emissive=(0.15, 0.7, 0.9), emissive_strength=1.2)
+SCREEN = g.Material("kokpit_ekran", (0.02, 0.05, 0.07), 0.0, 0.2, emissive=(0.05, 0.22, 0.30), emissive_strength=0.5)
+PLASMA = g.Material("plazma_agiz", (0.9, 0.2, 0.7), 0.0, 0.4, emissive=(1.0, 0.25, 0.8), emissive_strength=4.0)
+VIOLET = g.Material("isik_mor", (0.5, 0.2, 1.0), 0.0, 0.4, emissive=(0.5, 0.2, 1.0), emissive_strength=3.5)
 
 
 def octagon_body(m, r, y0, y1, mat):
@@ -92,11 +107,140 @@ def muhafiz():
             a = math.radians(ang)
             out = (math.cos(a), 0.0, math.sin(a))
             rcs_quad(m, (out[0] * (r + 0.05), y, out[2] * (r + 0.05)), out)
-    # Kokpit penceresi (sensör/kamera camı, burnun altında)
-    m.merge(g.box(g.WINDOW, (0.5, 0.35, 0.02), (0, 2.65, 0.88), g.rot_x(-25)))
+    kokpit(m)
+    # Gövde ışık şeritleri
+    for a in (45, 135, 225, 315):
+        t = math.radians(a)
+        m.merge(g.box(BLUE_LAMP, (0.05, 2.6, 0.05), (1.0 * math.cos(t), -0.2, 1.0 * math.sin(t))))
+    # Yan motor yuvaları (kurgu sürücü): gövdenin iki yanında, ana motorla birlikte yanar
+    for sx in (1, -1):
+        m.merge(g.prism(HULL, 12, 0.26, 0.30, -3.0, -1.2), g.IDENTITY, (sx * 1.32, 0, 0))
+        m.merge(g.prism(STRIPE, 12, 0.31, 0.31, -1.5, -1.38), g.IDENTITY, (sx * 1.32, 0, 0))
+        m.merge(g.lathe(g.DARK, [(0.14, -3.0), (0.16, -3.03), (0.28, -3.5), (0.25, -3.5)], 24, closed=True, crease_deg=20), g.IDENTITY, (sx * 1.32, 0, 0))
+        m.merge(g.box(g.DARK, (0.4, 0.8, 0.12), (sx * 1.1, -2.0, 0)))
     # Seyir lambaları
     m.merge(g.box(g.LAMP_RED, (0.06, 0.06, 0.06), (-4.17, -0.6, 0)))
     m.merge(g.box(g.LAMP_GREEN, (0.06, 0.06, 0.06), (4.17, -0.6, 0)))
+    return m
+
+
+def kokpit(m):
+    """Kokpit: burnun altında (+Z), göz (0; 2,7; 0,95), bakış +Y, üst −Z. Gösterge paneli gözün altında (+Z), 0,75-1,0 m
+    önde; tavan çubukları ve yan konsollar görüş alanının kenarında (60° düşey görüş açısına göre)."""
+    ey, ez = 2.7, 0.95
+    # Gösterge paneli: göze eğik levha, üstünde kapak ve dört ekran çerçevesi
+    m.merge(g.box(g.DARK, (1.9, 0.05, 0.36), (0, ey + 0.86, ez + 0.46), g.rot_x(-32)))
+    m.merge(g.box(g.BLACK, (1.96, 0.30, 0.03), (0, ey + 0.88, ez + 0.285), g.rot_x(6)))
+    m.merge(g.box(CYAN_STRIP, (1.7, 0.012, 0.010), (0, ey + 0.735, ez + 0.300)))
+    for i, x in enumerate((-0.66, -0.22, 0.22, 0.66)):
+        m.merge(g.box(SCREEN, (0.36, 0.012, 0.18), (x, ey + 0.825, ez + 0.43), g.rot_x(-32)))
+        for k in range(4):
+            m.merge(g.box((g.LAMP_GREEN, g.LAMP_AMBER, g.LAMP_GREEN, g.LAMP_RED)[(i + k) % 4], (0.022, 0.012, 0.012), (x - 0.12 + 0.08 * k, ey + 0.90, ez + 0.555)))
+    # Yan konsollar
+    for sx in (1, -1):
+        m.merge(g.box(g.DARK, (0.16, 0.9, 0.30), (sx * 0.86, ey + 0.35, ez + 0.44)))
+        m.merge(g.box(CYAN_STRIP, (0.012, 0.8, 0.012), (sx * 0.775, ey + 0.35, ez + 0.30)))
+        for k in range(6):
+            m.merge(g.box((g.LAMP_AMBER, g.LAMP_GREEN)[k % 2], (0.03, 0.03, 0.012), (sx * 0.86, ey + 0.05 + 0.11 * k, ez + 0.285)))
+        # Tavan çubukları: panel köşesinden yukarı ve geriye
+        m.merge(g.tube(HULL, (sx * 0.95, ey + 0.95, ez + 0.32), (sx * 0.62, ey + 0.80, ez - 0.52), 0.032, 10))
+        m.merge(g.tube(HULL, (sx * 0.62, ey + 0.80, ez - 0.52), (sx * 0.50, ey - 0.45, ez - 0.55), 0.032, 10))
+        m.merge(g.tube(HULL, (sx * 0.95, ey + 0.95, ez + 0.32), (sx * 0.95, ey - 0.45, ez + 0.32), 0.032, 10))
+    m.merge(g.tube(HULL, (-0.62, ey + 0.80, ez - 0.52), (0.62, ey + 0.80, ez - 0.52), 0.032, 10))
+    m.merge(g.box(CYAN_STRIP, (0.9, 0.012, 0.010), (0, ey + 0.76, ez - 0.50)))
+    # Alt tekne ve arka perde (dış görünüş)
+    m.merge(g.box(HULL, (1.9, 1.45, 0.06), (0, ey + 0.23, ez + 0.66)))
+    m.merge(g.box(HULL, (1.9, 0.06, 1.1), (0, ey - 0.50, ez + 0.12)))
+
+
+def motor(m, x, z, y, r):
+    m.merge(g.lathe(g.DARK, [(0.45 * r, y), (0.5 * r, y - 0.1 * r), (r, y - 1.5 * r), (0.9 * r, y - 1.5 * r)], 24, closed=True, crease_deg=20), g.IDENTITY, (x, 0, z))
+
+
+def refakatci():
+    m = g.Model()
+    m.merge(g.prism(g.WHITE, 8, 0.36, 0.24, -0.6, 0.7, phase_deg=22.5))
+    m.merge(g.prism(FRIEND_BLUE, 8, 0.375, 0.365, -0.2, -0.05, phase_deg=22.5))
+    m.merge(g.prism(g.DARK, 8, 0.24, 0.08, 0.7, 0.95, phase_deg=22.5))
+    m.merge(g.tube(g.DARK, (0, 0.7, -0.26), (0, 1.15, -0.26), 0.035, 10))
+    for sx in (1, -1):
+        m.merge(g.box(g.PANEL, (0.8, 0.5, 0.04), (sx * 0.7, -0.15, 0), g.rot_z(sx * -18)))
+        m.merge(g.box(BLUE_LAMP, (0.05, 0.4, 0.05), (sx * 1.09, -0.28, 0)))
+    m.merge(g.box(BLUE_LAMP, (0.16, 0.05, 0.03), (0, 0.72, 0.21)))
+    motor(m, 0, 0, -0.6, 0.22)
+    return m
+
+
+def akinci():
+    m = g.Model()
+    m.merge(g.prism(g.DARK, 6, 0.55, 0.42, -1.6, 0.8))
+    m.merge(g.prism(ENEMY_RED, 6, 0.42, 0.10, 0.8, 2.4))
+    for sx in (1, -1):
+        for sz in (1, -1):
+            m.merge(g.box(ENEMY_RED, (1.5, 0.55, 0.06), (sx * 1.0, -0.2, sz * 0.35), g.mat_mul(g.rot_z(sx * 25), g.rot_y(sx * sz * -20))))
+            m.merge(g.tube(g.DARK, (sx * 1.6, 0.0, sz * 0.58), (sx * 1.6, 1.1, sz * 0.58), 0.05, 8))
+        motor(m, sx * 0.3, 0, -1.6, 0.26)
+    m.merge(g.box(g.LAMP_RED, (0.5, 0.06, 0.06), (0, 1.3, -0.32)))
+    return m
+
+
+def bombardiman():
+    m = g.Model()
+    m.merge(g.box(g.DARK, (2.6, 4.2, 1.5), (0, -0.2, 0)))
+    m.merge(g.prism(ENEMY_RED, 4, 1.05, 0.5, 1.9, 2.9, phase_deg=45))
+    for sx in (1, -1):
+        m.merge(g.box(ENEMY_RED, (0.12, 3.2, 1.8), (sx * 1.4, -0.3, 0)))
+        m.merge(g.tube(g.PANEL, (sx * 1.9, -1.6, 0), (sx * 1.9, 2.2, 0), 0.38, 20))
+        m.merge(g.tube(PLASMA, (sx * 1.9, 2.18, 0), (sx * 1.9, 2.28, 0), 0.27, 20))
+        motor(m, sx * 0.7, 0, -2.3, 0.45)
+        m.merge(g.box(g.LAMP_RED, (0.08, 2.6, 0.08), (sx * 1.0, -0.2, -0.78)))
+    for y in (-1.4, -0.4, 0.6):
+        m.merge(g.box(g.PANEL, (1.7, 0.7, 0.10), (0, y, -0.80)))
+        m.merge(g.box(g.PANEL, (1.7, 0.7, 0.10), (0, y, 0.80)))
+    return m
+
+
+def karistirici():
+    m = g.Model()
+    m.merge(g.prism(g.DARK, 8, 0.8, 0.8, -1.4, 1.0, phase_deg=22.5))
+    m.merge(g.prism(VIOLET, 8, 0.82, 0.82, -0.1, 0.05, phase_deg=22.5))
+    n = 16
+    ring = [(2.2 * math.cos(2 * math.pi * k / n), 0.0, 2.2 * math.sin(2 * math.pi * k / n)) for k in range(n)]
+    for k in range(n):
+        m.merge(g.tube(g.SILVER, ring[k], ring[(k + 1) % n], 0.05, 8))
+        if k % 4 == 0:
+            m.merge(g.tube(g.SILVER, (0, 0, 0), ring[k], 0.05, 8))
+        if k % 2 == 0:
+            m.merge(g.box(VIOLET, (0.12, 0.5, 0.12), ring[k]))
+    m.merge(g.dish(g.WHITE, 0.85, 0.28, 0.02, 28, 6), g.IDENTITY, (0, 1.05, 0))
+    m.merge(g.tube(g.DARK, (0, 1.0, 0), (0, 1.9, 0), 0.04, 8))
+    motor(m, 0, 0, -1.4, 0.4)
+    return m
+
+
+def kruvazor():
+    m = g.Model()
+    m.merge(g.prism(g.DARK, 6, 2.6, 2.2, -11.0, 6.0))
+    m.merge(g.prism(ENEMY_RED, 6, 2.2, 0.5, 6.0, 13.0))
+    for y in (-8.0, -3.0, 2.0):
+        m.merge(g.prism(g.PANEL, 6, 2.72, 2.68, y, y + 1.6))
+        m.merge(g.prism(g.LAMP_RED, 6, 2.70, 2.70, y + 1.75, y + 1.85))
+    # Köprü
+    m.merge(g.box(g.PANEL, (1.8, 3.2, 1.4), (0, -4.5, -2.9)))
+    m.merge(g.box(g.WARM_WINDOW, (1.5, 0.05, 0.35), (0, -2.88, -3.15)))
+    m.merge(g.tube(g.SILVER, (0, -5.4, -3.5), (0, -5.4, -5.4), 0.06, 8))
+    for sx in (1, -1):
+        m.merge(g.box(g.DARK, (3.2, 3.4, 0.6), (sx * 3.4, -4.0, 0)))
+        m.merge(g.prism(ENEMY_RED, 8, 1.1, 0.95, -10.0, 1.0, phase_deg=22.5), g.IDENTITY, (sx * 5.2, 0, 0))
+        m.merge(g.prism(g.DARK, 8, 0.95, 0.3, 1.0, 3.4, phase_deg=22.5), g.IDENTITY, (sx * 5.2, 0, 0))
+        m.merge(g.tube(PLASMA, (sx * 5.2, 3.35, 0), (sx * 5.2, 3.5, 0), 0.24, 16))
+        motor(m, sx * 5.2, 0, -10.0, 0.95)
+        motor(m, sx * 1.1, 0, -11.0, 1.05)
+        for y in (-6.0, 0.0, 4.0):   # taretler
+            m.merge(g.prism(g.PANEL, 10, 0.55, 0.45, 0, 0.5), g.rot_x(-90), (sx * 1.1, y, -2.1))
+            m.merge(g.tube(g.DARK, (sx * 1.1, y, -2.45), (sx * 1.1, y + 1.9, -2.6), 0.09, 8))
+        for y in range(-9, 6, 2):
+            m.merge(g.box(g.WARM_WINDOW, (0.03, 0.5, 0.12), (sx * 2.32, y, 0.35)))
     return m
 
 
@@ -153,7 +297,8 @@ def kamikaze_dron():
 
 def main():
     os.makedirs(OUT, exist_ok=True)
-    for name, fn in (("muhafiz", muhafiz), ("avci_uydu", avci_uydu), ("kamikaze_dron", kamikaze_dron)):
+    for name, fn in (("muhafiz", muhafiz), ("avci_uydu", avci_uydu), ("kamikaze_dron", kamikaze_dron),
+                     ("refakatci", refakatci), ("akinci", akinci), ("bombardiman", bombardiman), ("karistirici", karistirici), ("kruvazor", kruvazor)):
         path = os.path.join(OUT, name + ".glb")
         g.write_glb(fn(), path, name)
         print("yazıldı:", os.path.relpath(path, ROOT))

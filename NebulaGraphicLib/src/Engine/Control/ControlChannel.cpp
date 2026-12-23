@@ -29,7 +29,8 @@ namespace Nebula
     bool VehicleCommand::HasDiscrete() const
     {
         return attitudeMode >= 0 || cycleTarget != 0 || separateStage || makePlan || clearPlan || startRendezvous
-            || stopRendezvous || timeWarpStep != 0 || fineControl >= 0 || selectWeapon >= 0 || cycleWeapon != 0 || aimAssist >= 0;
+            || stopRendezvous || timeWarpStep != 0 || fineControl >= 0 || selectWeapon >= 0 || cycleWeapon != 0 || aimAssist >= 0
+            || abilities != 0 || flightAssist >= 0;
     }
 
     void ControlChannel::Reset()
@@ -56,7 +57,7 @@ namespace Nebula
         // Ayrık istekleri sıfırla, sonra bütün kaynaklardan (insan en son: çakışmada geçerli) birleştir.
         out.attitudeMode = -1; out.cycleTarget = 0; out.separateStage = false; out.makePlan = out.clearPlan = false;
         out.startRendezvous = out.stopRendezvous = false; out.timeWarpStep = 0; out.fineControl = -1;
-        out.selectWeapon = -1; out.cycleWeapon = 0; out.aimAssist = -1;
+        out.selectWeapon = -1; out.cycleWeapon = 0; out.aimAssist = -1; out.abilities = 0; out.flightAssist = -1;
         // Yön komutu yalnız etkin denetleyiciden (sürekli girdi gibi); insan elle dönme verirse geçersiz.
         bool overridden[7] = {};
         if (ctrl != human && m_has[human])
@@ -77,6 +78,8 @@ namespace Nebula
             if (c.selectWeapon >= 0) out.selectWeapon = c.selectWeapon;
             if (c.cycleWeapon != 0) out.cycleWeapon = c.cycleWeapon;
             if (c.aimAssist >= 0) out.aimAssist = c.aimAssist;
+            out.abilities |= c.abilities;
+            if (c.flightAssist >= 0) out.flightAssist = c.flightAssist;
             out.fire = out.fire || c.fire;   // ateş: herhangi bir kaynak isterse
             out.separateStage = out.separateStage || c.separateStage;
             out.makePlan = out.makePlan || c.makePlan;

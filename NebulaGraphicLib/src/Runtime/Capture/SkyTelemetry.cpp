@@ -35,7 +35,7 @@ namespace NebulaApp
             explicit Projector(const OrbitCamera& c, uint32_t width, uint32_t height)
             {
                 const Vec3 fw = c.Forward();
-                const Vec3 up = c.firstPerson ? c.firstUp : Vec3{ 0, 1, 0 };
+                const Vec3 up = c.Up();
                 f[0] = fw.x; f[1] = fw.y; f[2] = fw.z;
                 // Sağ = f × yukarı; gerçek yukarı = sağ × f (sağ elli LookAt).
                 r[0] = f[1] * up.z - f[2] * up.y; r[1] = f[2] * up.x - f[0] * up.z; r[2] = f[0] * up.y - f[1] * up.x;
@@ -138,6 +138,7 @@ namespace NebulaApp
     {
         // Forward = −(cos p sin y, sin p, cos p cos y): yükseklik = −p, azimut = −y.
         camera.firstPerson = false;
+        camera.chase = false;
         camera.yawDeg = static_cast<float>(-azimuthDeg);
         camera.pitchDeg = static_cast<float>(std::clamp(-altitudeDeg, -89.0, 89.0));
     }

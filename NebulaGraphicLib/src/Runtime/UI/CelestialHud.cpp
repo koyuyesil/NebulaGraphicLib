@@ -124,6 +124,21 @@ namespace NebulaApp
         const double eye[3] = { frame.origin.x, frame.origin.y, frame.origin.z };   // dünya konumu (double)
         const float lineHeight = ImGui::GetTextLineHeight();
         LabelPlacer labels{ origin, ImVec2(origin.x + size.x, origin.y + size.y), {} };
+        const float insetTop = range ? range->insetTop : 0.0f, insetBottom = range ? range->insetBottom : 0.0f;
+        labels.lo.y += insetTop; labels.hi.y -= insetBottom;
+        // Görüşte mi: panellerin kapattığı bantlar görüş dışı sayılır.
+        auto visible = [&](double sx, double sy) {
+            const double py = (0.5 - 0.5 * sy) * size.y;
+            return std::fabs(sx) <= 1.0 && std::fabs(sy) <= 1.0 && py >= insetTop && py <= size.y - insetBottom;
+        };
+        // Ekran merkezinden (ex, ey) yönündeki ışının işaret bandının kenarını kestiği uzaklık (px).
+        auto edgeDistance = [&](double ex, double ey, float margin) {
+            const double hx = 0.5 * size.x - margin, hy = 0.5 * size.y - margin - (ey > 0.0 ? insetTop : insetBottom);
+            return std::min(hx / std::max(std::fabs(ex), 1e-9), std::max(hy, 1.0) / std::max(std::fabs(ey), 1e-9));
+        };
+        auto radarOnly = [&](const Nebula::Entity& e) {
+            return range && range->combat && e.id != range->keep[0] && (e.marker->bodyRadius > 0.0 || (e.combat && e.combat->team == 1 && e.combat->autonomy == Nebula::CombatAutonomy::Escort));
+        };
         const bool hasAvoid = avoid && avoid->z > avoid->x;
         if (hasAvoid) labels.taken.push_back(*avoid);   // oyun HUD'u: etiketler üstüne yazılmaz
         const bool hasBottom = bottomLimit > origin.y && bottomLimit < origin.y + size.y;
@@ -141,7 +156,7 @@ namespace NebulaApp
         };
         for (const Nebula::Entity& e : scene.Entities())
         {
-            if (!e.active || !e.marker || !inRange(e)) continue;
+            if (!e.active || !e.marker || !inRange(e) || (range && e.id == range->hide)) continue;
             double p[3];
             Position(e, p);
             const double d[3] = { p[0] - eye[0], p[1] - eye[1], p[2] - eye[2] };
@@ -152,7 +167,7 @@ namespace NebulaApp
             Anchor a{ e.id, 0.0f, 0.0f, std::max(e.marker->bodyRadius, 1.0) / distance, false };
             if (range && (e.id == range->keep[0] || e.id == range->keep[1])) a.priority = 1e30;
             const double sx = c[2] < 0.0 ? c[0] / (-c[2]) / tanX : 0.0, sy = c[2] < 0.0 ? c[1] / (-c[2]) / tanY : 0.0;
-            if (c[2] < 0.0 && std::fabs(sx) <= 1.0 && std::fabs(sy) <= 1.0)
+            if (c[2] < 0.0 && visible(sx, sy))
             {
                 a.onScreen = true;
                 a.x = origin.x + float(0.5 + 0.5 * sx) * size.x;
@@ -160,13 +175,13 @@ namespace NebulaApp
             }
             else
             {
+                if (radarOnly(e)) continue;
                 double ex = c[0], ey = c[1];
                 const double l = std::sqrt(ex * ex + ey * ey);
                 if (l < 1e-12) { ex = 0.0; ey = -1.0; } else { ex /= l; ey /= l; }
-                const double hx = 0.5 * size.x, hy = 0.5 * size.y;
-                const double k = std::min(hx / std::max(std::fabs(ex), 1e-9), hy / std::max(std::fabs(ey), 1e-9));
-                a.x = origin.x + float(hx + ex * k);
-                a.y = origin.y + float(hy - ey * k);
+                const double k = edgeDistance(ex, ey, 0.0f);
+                a.x = origin.x + float(0.5 * size.x + ex * k);
+                a.y = origin.y + float(0.5 * size.y - ey * k);
             }
             anchors.push_back(a);
         }
@@ -194,7 +209,7 @@ namespace NebulaApp
         for (const Nebula::Entity& e : scene.Entities())
         {
             if (!e.active || !e.marker) continue;
-            if (!inRange(e)) continue;
+            if (!inRange(e) || (range && e.id == range->hide)) continue;
             const bool labelHidden = hiddenLabel.count(e.id) > 0;
             const int clusterMore = extra.count(e.id) ? extra[e.id] : 0;
             double p[3];
@@ -281,7 +296,7 @@ namespace NebulaApp
             const ImVec2 textSize = ImGui::CalcTextSize(text.c_str());
             const bool front = c[2] < 0.0;
             const double sx = front ? c[0] / (-c[2]) / tanX : 0.0, sy = front ? c[1] / (-c[2]) / tanY : 0.0;
-            if (front && std::fabs(sx) <= 1.0 && std::fabs(sy) <= 1.0)
+            if (front && visible(sx, sy))
             {
                 const float px = origin.x + float(0.5 + 0.5 * sx) * size.x, py = origin.y + float(0.5 - 0.5 * sy) * size.y;
                 // ▼: tepe noktası cismin 5 px üstünde
@@ -296,6 +311,7 @@ namespace NebulaApp
             }
             else
             {
+                if (radarOnly(e)) continue;
                 if (labelHidden) continue;   // kenarda aynı yöndeki işaretler tek okta toplanır ("+N")
                 // Görüş dışı: ekran kenarında yönü gösteren ok (arkadaysa ekran düzlemindeki yönü).
                 double ex = c[0], ey = c[1];
@@ -303,7 +319,7 @@ namespace NebulaApp
                 if (l < 1e-12) { ex = 0.0; ey = -1.0; } else { ex /= l; ey /= l; }
                 const float margin = 22.0f * dpi;
                 const float hx = 0.5f * size.x - margin, hy = 0.5f * size.y - margin;
-                const double k = std::min(hx / std::max(std::fabs(ex), 1e-9), hy / std::max(std::fabs(ey), 1e-9));
+                const double k = edgeDistance(ex, ey, margin);
                 const ImVec2 center(origin.x + 0.5f * size.x, origin.y + 0.5f * size.y);
                 ImVec2 at(center.x + float(ex * k), center.y - float(ey * k));
                 // HUD paneline düşen ok kenar boyunca panelin dışına kayar (yan kenarda alta, üst kenarda sağa).

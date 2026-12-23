@@ -103,6 +103,10 @@ namespace NebulaApp
         std::string orbitDisplay;   // "orbitDisplay": off | selected | all (boş: oyuncu ayarı)
         std::string displayRange;   // "displayRange": auto | metre basamağı | all (boş: oyuncu ayarı; PlayerSettings::displayRange)
         double continueAt = -1.0;   // s (≥ 0): bu benzetim anında sonraki bölüme kesintisiz geçilir (SceneHandoff)
+        // "input": [ { "vk": 32, "from": 4.0, "to": 8.0 } ]: benzetim saatine göre basılı tutulan tuşlar (sanal tuş kodu); oyuncunun
+        // girdi yolundan geçer. İlk adımda "basıldı" da bildirilir.
+        struct KeyHold { int vk = 0; double from = 0.0, to = 0.0; };
+        std::vector<KeyHold> input;
         std::vector<CaptureShot> shots;
 
         bool Load(const std::string& utf8Path, std::string* error);

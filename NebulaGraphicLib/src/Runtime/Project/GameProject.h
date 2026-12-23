@@ -90,6 +90,11 @@ namespace NebulaApp
         float screenHeightCm = 0.0f;    // ekranın görüntü yüksekliği; 0: ekrandan oku
         float masterVolume = 1.0f;
         float musicVolume = 0.7f;
+        float effectsVolume = 0.85f;    // motor, silah, patlama, uyarı ve istasyon sesleri (Audio/SynthAudio)
+        float cameraShake = 1.0f;       // kamera sarsıntısı [0, 1] (Combat/CombatFeedback)
+        float screenFlash = 0.7f;       // patlama ve hasar parlaması [0, 1]
+        float vibration = 1.0f;         // denetleyici titreşimi [0, 1]
+        bool cameraEffects = true;      // hızlanmada görüş açısının genişlemesi
         float mouseSensitivity = 1.0f;
         bool showFps = false;
         bool developerMode = false;     // betiklere bildirilir: sonsuz yakıt, sınırsız oyun alanı vb.

@@ -40,7 +40,7 @@
 #include "ProjectGenerator.h"
 #include "ProjectManagerPanel.h"
 #include "../Runtime/Core/Paths.h"
-#include "../Runtime/Audio/MidiAudio.h"
+#include "../Runtime/Audio/SynthAudio.h"
 #include "../Runtime/UI/ImGuiLayer.h"
 #include "../Engine/Graphics/Mesh/PrimitiveMesh.h"
 #include "../Runtime/Rendering/PbrSceneRenderer.h"
@@ -313,7 +313,8 @@ int main(int argc, char** argv)
 		history.Reset(editorScene, true);
 		std::string scenePath;                        // açık sahne dosyası (boş: kaydedilmemiş)
 		std::string sceneMessage;                     // son kaydet/aç sonucu (durum satırı)
-		MidiAudio audio;                              // oyun sesleri (General MIDI; gerçek ses arka ucu sonra)
+		SynthAudio audio;                             // oyun sesleri: MIDI müzik ve notalar + sentezlenmiş efektler
+		CombatHudState combatHud;
 		Nebula::ScriptSystem scripts;                 // C++ betikleri (MSVC ile derlenen DLL); yalnız Oynat'ta çalışır
 		scripts.SetAudio(&audio);
 		sceneRuntime.audio = &audio;
@@ -818,8 +819,16 @@ int main(int argc, char** argv)
 						DrawPilotHud(list, origin, size, editorScene, hudFrame, sceneRuntime.pilot, sceneRuntime.physics.GetDiagnostics().time, dpiScale,
 							hudBounds.z >= hudBounds.x ? hudBounds.w + 8.0f * dpiScale : 0.0f);
 					if (!skyMap.open && Nebula::CombatSystem::HasCombat(editorScene))
-						DrawCombatHud(list, origin, size, editorScene, hudFrame, sceneRuntime.combat, sceneRuntime.encounter, sceneRuntime.pilot.vehicle,
-							sceneRuntime.pilot.target, sceneRuntime.physics.GetDiagnostics().time, dpiScale);
+					{
+						CombatHudInput ch;
+						ch.scene = &editorScene; ch.frame = &hudFrame; ch.combat = &sceneRuntime.combat; ch.encounter = &sceneRuntime.encounter; ch.feedback = &sceneRuntime.feedback;
+						ch.player = sceneRuntime.pilot.vehicle; ch.target = sceneRuntime.pilot.target;
+						ch.time = sceneRuntime.physics.GetDiagnostics().time; ch.dt = ImGui::GetIO().DeltaTime; ch.dpi = dpiScale;
+						ch.flightAssist = sceneRuntime.flightAssist;
+						DrawCombatHud(list, origin, size, ch, combatHud);
+						sceneRuntime.uiCommand = combatHud.ui;
+						combatHud.ui = Nebula::VehicleCommand{};
+					}
 				};
 				if (firstRun)
 				{

@@ -51,6 +51,20 @@ namespace NebulaApp
         }
     }
 
+    void KeyboardPoller::Vibrate(float low, float high)
+    {
+        const int l = int(std::clamp(low, 0.0f, 1.0f) * 32.0f), h = int(std::clamp(high, 0.0f, 1.0f) * 32.0f);
+        if (l == m_vibration[0] && h == m_vibration[1]) return;
+        m_vibration[0] = l; m_vibration[1] = h;
+#if defined(_WIN32)
+        if (m_padRetry > 0) return;   // denetleyici bağlı değil
+        XINPUT_VIBRATION v{};
+        v.wLeftMotorSpeed = WORD(std::min(65535, l * 2048));
+        v.wRightMotorSpeed = WORD(std::min(65535, h * 2048));
+        XInputSetState(0, &v);
+#endif
+    }
+
     void KeyboardPoller::PollGamepad(Nebula::ScriptInputState& out, bool enabled)
     {
         out.padConnected = false;

@@ -37,8 +37,11 @@ namespace
         if (argc >= 3 && std::string(argv[2]) == "--generate")
         {
             // Geliştirici aracı. Sahnenin aslı dosyadır (düzenleyicide değiştirilir): var olanın üzerine yalnız --force ile yazılır.
+            // "--generate --force <dosya>": yalnız o sahne yeniden yazılır.
             const bool force = argc >= 4 && std::string(argv[3]) == "--force";
+            const std::string only = argc >= 5 ? argv[4] : "";
             const auto wanted = [&](const char* file) {
+                if (!only.empty() && only != file) return false;
                 if (force || !std::filesystem::exists(file)) return true;
                 std::printf("%s var, atlandı (üzerine yazmak için: --generate --force)\n", file);
                 return false;
@@ -83,6 +86,7 @@ namespace
                 std::string e;
                 if (!SceneSerializer::Save(scene, "Scenes/IssSavunma/IssSavunma.nscene", &e)) { std::printf("sahne: %s\n", e.c_str()); return 1; }
                 std::printf("Scenes/IssSavunma/IssSavunma.nscene yazıldı\n");
+                if (!wanted("Scenes/Test/SavasModelleri.nscene")) return 0;
                 // Görsel test (Tests/scenarios/savas_modelleri.json): şablonlar etkin, oyuncunun önünde dizili.
                 std::filesystem::create_directories("Scenes/Test");
                 const Entity* player = nullptr;
@@ -93,7 +97,7 @@ namespace
                 if (player) RotationMatrix(player->transform, R);
                 int k = 0;
                 for (Entity& x : scene.Entities())
-                    if (x.combat && x.combat->autonomy != CombatAutonomy::None)
+                    if (x.combat && (x.name == "Şablon Avcı" || x.name == "Şablon Dron"))
                     {
                         x.active = true;
                         // Avcı oyuncuya ateş eder (izli mermi ve çarpma parlaması görsel denetimi); dron otonomisiz durur.
@@ -109,6 +113,15 @@ namespace
                 scene.environment.encounter.clear();
                 if (!SceneSerializer::Save(scene, "Scenes/Test/SavasModelleri.nscene", &e)) { std::printf("sahne: %s\n", e.c_str()); return 1; }
                 std::printf("Scenes/Test/SavasModelleri.nscene yazıldı\n");
+            }
+            for (const auto& [section, file] : { std::pair{ NebulaApp::DefenseSection::Patrol, "Scenes/IssSavunma/Devriye.nscene" },
+                     std::pair{ NebulaApp::DefenseSection::Endless, "Scenes/IssSavunma/SonsuzNobet.nscene" } })
+            {
+                if (!wanted(file)) continue;
+                Scene scene;
+                Ephemeris::Use("");
+                NebulaApp::BuildIssDefenseScene(scene, section);
+                if (!put(scene, file)) return 1;
             }
             // Görsel test sahnesi: gökyüzü doğrulama (Tests/scenarios/gokyuzu_dogrulama.json).
             if (wanted("Scenes/Test/GokyuzuDogrulama.nscene"))

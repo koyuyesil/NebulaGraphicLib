@@ -369,6 +369,14 @@ sonra menü o chapter'ın sahnesini (yer ve tarih) gösterir.
 
 ---
 
+## ISS savunması: arcade geliştirmesi — bitti (2026-12-24)
+- Üç bölüm: ISS Savunması (6 dalga), Devriye (yaklaşma, tarama, ikmal), Sonsuz Nöbet. Dokuz silah, dört savunma yeteneği, beş yeni düşman/dost
+  aracı, Tiangong, Rus istasyonu konsepti ve üç uydu (yerleşimleri oyun gereği ISS'ye yakındır, gerçek yörüngeleri değildir).
+- Hangar, pilot profili, savaş göstergesi, takip kamerası, sentezlenmiş sesler, ekran etkisi ayarları.
+- Düzeltilen eski hata: güdümlü mermi hedefi bir adım ileride görüyordu (~128 m), yaklaşma yönüne göre ıskalıyordu.
+- Testler: `arcadeweapons`, `arcadeflight`, `arcademissions`; görüntü: `Tests/scenarios/iss_arcade.json`.
+- Açık: savaşa özel müzik parçası; OpenGL kapanışında kaynak silme uyarıları (1282, savaş dışı sahnede de var).
+
 ## Bekleyen / sonraki işler
 - **Bekleyen karar: simülasyon modunda gerçek astronomik birimler (2026-12-13).** AU, gün, Güneş kütlesi gibi birimler
   kullanıcıyla birlikte plan modunda tasarlanacak; kullanıcı istemeden başlanmaz.

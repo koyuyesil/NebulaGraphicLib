@@ -1,0 +1,230 @@
+{
+  "format": "NebulaEncounter 1",
+  "about": "Yörünge devriyesi (kurgu): yaklaşma, keşif ve ikmal hedefleri, aralarda saldırılar. Alanlar: Runtime/Combat/EncounterDirector.h.",
+  "protect": "ISS",
+  "player": "Muhafız",
+  "seed": 20271222,
+  "score": {
+    "hunter": 150,
+    "drone": 60,
+    "disable": 0.6,
+    "capture": 1.5,
+    "protectPerMJ": -150,
+    "waveBonus": 200
+  },
+  "stations": [
+    {
+      "entity": "ISS",
+      "radius": 220,
+      "repair": 60000,
+      "energy": 14,
+      "shield": 70000,
+      "rearm": 0.08,
+      "hail": "Muhafız, burası İstasyon. İkmal hattı açık, yanımızda kal."
+    },
+    {
+      "entity": "Tiangong",
+      "radius": 160,
+      "repair": 90000,
+      "energy": 6,
+      "shield": 40000,
+      "rearm": 0,
+      "hail": "Tiangong bakım ekibi hazır. Gövde onarımı başlıyor."
+    },
+    {
+      "entity": "Rus İstasyonu (konsept)",
+      "radius": 160,
+      "repair": 20000,
+      "energy": 6,
+      "shield": 0,
+      "rearm": 0.2,
+      "hail": "Cephanelik kapağı açık. Hoş geldin pilot."
+    },
+    {
+      "entity": "İletişim uydusu",
+      "radius": 120,
+      "repair": 0,
+      "energy": 4,
+      "shield": 60000,
+      "rearm": 0,
+      "hail": "Otomatik ileti: bağlantı doğrulandı, veri aktarımı sürüyor."
+    },
+    {
+      "entity": "Gözlem uydusu",
+      "radius": 120,
+      "repair": 0,
+      "energy": 4,
+      "shield": 0,
+      "rearm": 0,
+      "hail": "Otomatik ileti: gözlem verileri aktarılıyor."
+    },
+    {
+      "entity": "Enerji uydusu",
+      "radius": 120,
+      "repair": 0,
+      "energy": 35,
+      "shield": 90000,
+      "rearm": 0,
+      "hail": "Otomatik ileti: enerji hattı kilitlendi."
+    }
+  ],
+  "drones": {
+    "template": "Şablon Refakatçi",
+    "station": "ISS",
+    "interval": 20,
+    "max": 1
+  },
+  "objectives": [
+    {
+      "type": "reach",
+      "target": "Enerji uydusu",
+      "radius": 120,
+      "hold": 3,
+      "label": "Enerji uydusuna yanaş ve depoları doldur",
+      "score": 150,
+      "radio": "Enerji hattı tam. İletişim uydusu yanıt vermiyor, bakabilir misin?"
+    },
+    {
+      "type": "scan",
+      "target": "İletişim uydusu",
+      "radius": 180,
+      "hold": 8,
+      "label": "İletişim uydusunu tara",
+      "score": 200,
+      "radio": "Tarama bitti: sinyal dışarıdan bozulmuş. Yalnız değiliz."
+    },
+    {
+      "type": "kills",
+      "target": "",
+      "count": 3,
+      "label": "Saldırganları durdur",
+      "score": 250,
+      "radio": "Alan temiz. Tiangong yedek parça istiyor."
+    },
+    {
+      "type": "supply",
+      "from": "ISS",
+      "target": "Tiangong",
+      "radius": 160,
+      "hold": 4,
+      "label": "İkmal taşı",
+      "score": 300,
+      "radio": "Parçalar ulaştı, teşekkürler Muhafız."
+    },
+    {
+      "type": "scan",
+      "target": "Gözlem uydusu",
+      "radius": 180,
+      "hold": 8,
+      "label": "Gözlem uydusunun kayıtlarını al",
+      "score": 200,
+      "radio": "Kayıtlarda bir komuta gemisi var. Bize doğru geliyor."
+    },
+    {
+      "type": "reach",
+      "target": "Rus İstasyonu (konsept)",
+      "radius": 160,
+      "hold": 3,
+      "label": "Cephane için Rus istasyonuna uğra",
+      "score": 200,
+      "radio": "Cephane yüklendi. İyi avlar."
+    }
+  ],
+  "waves": [
+    {
+      "label": "Öncü akıncılar",
+      "delay": 75,
+      "spawns": [
+        {
+          "template": "Şablon Akıncı",
+          "count": 3,
+          "lvlh": [
+            0,
+            -3000,
+            600
+          ],
+          "jitter": 400,
+          "closing": 6
+        }
+      ]
+    },
+    {
+      "label": "Karartma",
+      "delay": 90,
+      "spawns": [
+        {
+          "template": "Şablon Karıştırıcı",
+          "count": 1,
+          "lvlh": [
+            400,
+            3200,
+            0
+          ],
+          "jitter": 300,
+          "closing": 3
+        },
+        {
+          "template": "Şablon Akıncı",
+          "count": 2,
+          "lvlh": [
+            0,
+            3000,
+            900
+          ],
+          "jitter": 400,
+          "closing": 6
+        },
+        {
+          "template": "Şablon Avcı",
+          "count": 1,
+          "lvlh": [
+            0,
+            -3500,
+            0
+          ],
+          "jitter": 400,
+          "closing": 3
+        }
+      ]
+    },
+    {
+      "label": "Komuta gemisi yaklaşıyor",
+      "delay": 120,
+      "spawns": [
+        {
+          "template": "Şablon Kruvazör",
+          "count": 1,
+          "lvlh": [
+            300,
+            -4000,
+            0
+          ],
+          "jitter": 200,
+          "closing": 4
+        },
+        {
+          "template": "Şablon Bombardıman",
+          "count": 1,
+          "lvlh": [
+            0,
+            -3500,
+            900
+          ],
+          "jitter": 300,
+          "closing": 4
+        },
+        {
+          "template": "Şablon Akıncı",
+          "count": 2,
+          "lvlh": [
+            0,
+            3000,
+            0
+          ],
+          "jitter": 500,
+          "closing": 6
+        }
+      ]
+    }
+  ]
+}

@@ -14,10 +14,14 @@ namespace NebulaApp
         // Klavye ve ilk XInput denetleyicisi. enabled = false: hiçbir girdi yok (pencere arkada veya metin kutusu odakta).
         void Poll(Nebula::ScriptInputState& out, bool enabled);
 
+        // İlk denetleyicinin titreşim motorları [0, 1] (XInputSetState); değer değişmedikçe çağrı yapılmaz.
+        void Vibrate(float low, float high);
+
     private:
         void PollGamepad(Nebula::ScriptInputState& out, bool enabled);
         bool m_previous[256] = {};
         bool m_padPrevious[16] = {};
+        int m_vibration[2] = { 0, 0 };
         int m_padRetry = 0;          // bağlı değilken her karede sorgulamamak için (XInputGetState bağlı olmayan yuvada yavaştır)
     };
 

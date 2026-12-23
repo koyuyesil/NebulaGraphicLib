@@ -25,7 +25,9 @@ namespace Nebula
         ThrottleUp, ThrottleDown, ThrottleFull, ThrottleCut,
         // Eylem
         Fire,                                   // silahlı araçta ateş, silahsız araçta kademe ayır
-        CycleWeapon, AimAssist,
+        CycleWeapon, PreviousWeapon, AimAssist, FlightAssist,
+        Absorber, Flare, Smoke, Jammer,          // savunma yetenekleri (AbilityKind sırası)
+        Hangar,                                  // yükseltme ekranı
         // Hedef ve pilot yardımcısı
         NextTarget, PreviousTarget, ClearTarget,
         Sas, AttitudeModes,                     // AttitudeModes: 1–0 rakam sırası (DigitKey)

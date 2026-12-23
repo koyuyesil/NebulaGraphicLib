@@ -62,6 +62,17 @@ namespace NebulaApp
         if (armed) c.fire = KL::Down(k, GameAction::Fire) || (pad && k.padDown[PadX]);
         else if (KL::Pressed(k, GameAction::Fire) || (pad && k.padPressed[PadX])) c.separateStage = true;
         if (KL::Pressed(k, GameAction::CycleWeapon) || (pad && k.padPressed[PadB])) c.cycleWeapon = 1;
+        // Farenin ileri / geri yan düğmeleri (XBUTTON2 / XBUTTON1) de silah değiştirir.
+        if (armed && k.pressed[0x06]) c.cycleWeapon = 1;
+        if (KL::Pressed(k, GameAction::PreviousWeapon) || (armed && k.pressed[0x05])) c.cycleWeapon = -1;
+        if (armed)
+        {
+            static const GameAction defense[4] = { GameAction::Absorber, GameAction::Flare, GameAction::Smoke, GameAction::Jammer };
+            static const int padButton[4] = { 10, 11, 12, 13 };   // D-pad ↑ ↓ ← →
+            for (int i = 0; i < 4; ++i)
+                if (KL::Pressed(k, defense[i]) || (pad && k.padPressed[padButton[i]])) c.abilities |= 1u << i;
+            if (KL::Pressed(k, GameAction::FlightAssist)) c.flightAssist = 2;
+        }
         if (KL::Pressed(k, GameAction::AimAssist)) c.aimAssist = 2;
         return c;
     }

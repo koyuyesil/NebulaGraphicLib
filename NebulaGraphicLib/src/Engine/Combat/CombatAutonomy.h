@@ -10,6 +10,8 @@
 //   Control", 1975, §7.2; k < 1 pay bırakır), ivme komutu (v_d − v) / τ. Yörünge göreli hareketinin (Clohessy–Wiltshire)
 //   etkisi geri beslemeyle karşılanır: duruşta yük RCS ile ~n² r (LEO, r = 600 m: ~7·10⁻⁴ m/s²).
 //   Kaçınma (oyun kuralı): tohumlu aralıklarla görüş hattına dik kısa öteleme darbeleri.
+//  Refakatçi (Escort): dost dron. Düzen noktasını avcıyla aynı kayan kip yasasıyla izler (ana motor da yardım eder), menzildeki
+//   düşmana nişan alıp seri ateş eder. Hedef yoksa yalnız izler.
 //  Dron (Drone): kamikaze; hedefe orantılı seyirle (Ballistics::ProportionalNavigation) ve istenen yaklaşma hızına çeken
 //   eksenel terimle ivme ister; ana motoru o yöne çevirip yakar, küçük artığı RCS ile verir.
 
@@ -41,6 +43,9 @@ namespace Nebula
         double closingSpeed = 70.0;   // m/s: dronun istenen yaklaşma hızı
         double navigationGain = 4.0;
         bool jink = true;
+        // Refakatçi (Escort): düzen noktası (izlenen araca göre) ve düzen noktasının hızı, gözleyen araca göre (sahne ekseni).
+        bool hasAnchor = false;
+        double anchorRelative[3] = { 0, 0, 0 }, anchorVelocity[3] = { 0, 0, 0 };
     };
 
     namespace CombatAI

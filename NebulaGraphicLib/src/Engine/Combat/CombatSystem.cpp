@@ -73,7 +73,7 @@ namespace Nebula
 
     void CombatSystem::Reset()
     {
-        m_projectiles.clear(); m_spawned.clear(); m_events.clear(); m_beams.clear();
+        m_projectiles.clear(); m_spawned.clear(); m_events.clear(); m_beams.clear(); m_waves.clear(); m_abilities.clear();
         m_fire.clear(); m_targets.clear(); m_prev.clear(); m_lead.clear();
         m_rng.state = seed ? seed : 0x5EED5EED12345ull;
         m_visualCounter = 0;
@@ -100,6 +100,11 @@ namespace Nebula
         c.selected = c.weapons.empty() ? 0 : std::clamp(c.selected, 0, int(c.weapons.size()) - 1);
         c.destroyed = c.disabled = c.captured = false;
         c.deorbitLeft = 0.0;
+        c.shield = c.shieldMax;
+        c.energy = c.energyMax;
+        c.lastHitTime = -1e9;
+        c.stunnedFor = c.jammedFor = c.jamError = c.shieldFlash = 0.0;
+        for (AbilityState& a : c.abilityStates) a = AbilityState{};
     }
 
     EntityId CombatSystem::TargetOf(EntityId shooter) const
@@ -134,7 +139,8 @@ namespace Nebula
         if (cmd.aimAssist == 0) c.aimAssist = false;
         else if (cmd.aimAssist == 1) c.aimAssist = true;
         else if (cmd.aimAssist == 2) c.aimAssist = !c.aimAssist;
-        m_fire[e.id] = cmd.fire && !c.destroyed && !c.disabled;
+        m_fire[e.id] = cmd.fire && !c.destroyed && !c.disabled && c.stunnedFor <= 0.0;
+        if (cmd.abilities != 0 && !c.destroyed && !c.disabled && c.stunnedFor <= 0.0) m_abilities[e.id] |= cmd.abilities;
     }
 
     bool CombatSystem::Muzzle(const Entity& e, const WeaponSpec& w, double pos[3], double axis[3])
@@ -158,9 +164,9 @@ namespace Nebula
     bool CombatSystem::Turret(const Scene& scene, const PhysicsWorld& physics, const Entity& e, const WeaponSpec& w, double axis[3]) const
     {
         // Taret: nişan yönü gövde ekseninin yalpa konisi içindeyse namlu o yöne döner (atış denetimi, hedef: TargetOf).
-        if (w.gimbalDeg <= 0.0) return false;
+        if (w.gimbalDeg <= 0.0 || (e.combat && e.combat->jammedFor > 0.0)) return false;   // karıştırma taret çözümünü bozar
         const Entity* t = scene.Find(TargetOf(e.id));
-        if (!t || !t->active) return false;
+        if (!t || !t->active || (e.combat && t->combat && t->combat->team != e.combat->team && Hidden(scene, *t))) return false;
         double d[3], tof = 0.0;
         if (!Lead(scene, physics, e, *t, d, tof)) return false;
         const double c = Dot(d, axis);
@@ -266,9 +272,14 @@ namespace Nebula
             Pose& p = m_prev[e.id];
             if (!p.valid) { Pos(e, p.x); RotationMatrix(e.transform, p.R); p.valid = true; }
         }
+        for (Entity& e : scene.Entities())
+            if (e.combat && e.active && !e.combat->destroyed) UpdateDefense(scene, e, t, h);
+        m_abilities.clear();
         Propagate(scene, physics, t, h);
         Collide(scene, t);
         RamCheck(scene, t);
+        HullContacts(scene, t);
+        UpdateWaves(scene, t, h);
         for (Entity& e : scene.Entities())
             if (e.combat && e.active && !e.combat->destroyed) Fire(scene, physics, e, t, h);
         // Yeni atılanlar bir sonraki adımdan itibaren yayılır.
@@ -298,7 +309,9 @@ namespace Nebula
             if (w.kind == WeaponKind::Laser)
             {
                 // Isıl model: C dT/dt = P_atık − ε σ A (T⁴ − T_yutak⁴), P_atık = P (1/η − 1) (toplu kapasite; Gilmore böl. 2).
-                const bool on = selected && trigger && !s.overheated;
+                const double need = c.energyMax > 0.0 ? w.energyCost * h : 0.0;
+                const bool on = selected && trigger && !s.overheated && c.energy >= need;
+                if (on) c.energy -= need;
                 s.firing = on;
                 const double waste = on ? w.laserPower * (1.0 / std::max(w.efficiency, 1e-3) - 1.0) : 0.0;
                 const double T = s.temperature;
@@ -309,20 +322,94 @@ namespace Nebula
                 if (on) FireLaser(scene, physics, e, w, t, h);
                 continue;
             }
+            // Salvonun kalan mermileri tetik bırakılsa da çıkar; her mermi menzildeki düşmanlara sırayla paylaştırılır.
+            if (s.salvoLeft > 0 && !c.disabled)
+            {
+                s.salvoTimer -= h;
+                if (s.salvoTimer <= 0.0)
+                {
+                    std::vector<std::pair<double, EntityId>> near;
+                    double x0[3];
+                    Pos(e, x0);
+                    for (const Entity& q : scene.Entities())
+                    {
+                        if (!q.active || !q.combat || q.combat->destroyed || q.combat->disabled || q.combat->team == c.team || q.combat->team == 0) continue;
+                        double xq[3];
+                        Pos(q, xq);
+                        const double d[3] = { xq[0] - x0[0], xq[1] - x0[1], xq[2] - x0[2] };
+                        if (Length(d) < w.range) near.emplace_back(Length(d), q.id);
+                    }
+                    std::sort(near.begin(), near.end());
+                    EntityId to = TargetOf(e.id);
+                    if (!near.empty() && s.salvoIndex % 2 == 1) to = near[size_t(s.salvoIndex / 2) % near.size()].second;
+                    ++s.salvoIndex;
+                    --s.salvoLeft;
+                    s.salvoTimer = w.salvoDelay;
+                    Launch(scene, physics, e, i, to, t);
+                }
+            }
             if (!selected || !trigger) { s.latch = false; continue; }
             if (s.ready > 0.0 || s.ammo == 0) continue;
-            const bool single = w.kind == WeaponKind::Interceptor || w.kind == WeaponKind::Net;
+            const bool single = w.kind != WeaponKind::Kinetic && w.kind != WeaponKind::Plasma;
+            if (c.energyMax > 0.0 && c.energy < w.energyCost) continue;
             if (single && s.latch) continue;
             EntityId target = TargetOf(e.id);
-            if (w.kind == WeaponKind::Interceptor && (target == InvalidEntity || !scene.Find(target) || !scene.Find(target)->active)) continue;
+            const bool guided = w.kind == WeaponKind::Interceptor || w.kind == WeaponKind::Swarm;
+            if (guided && (target == InvalidEntity || !scene.Find(target) || !scene.Find(target)->active)) continue;
             s.latch = true;
             s.ready = w.interval;
             if (s.ammo > 0) --s.ammo;
+            if (c.energyMax > 0.0) c.energy -= w.energyCost;
+            if (w.kind == WeaponKind::Swarm) { s.salvoLeft = std::max(0, w.salvo - 1); s.salvoTimer = w.salvoDelay; s.salvoIndex = 1; }
+            Launch(scene, physics, e, i, target, t);
+        }
+    }
 
+    void CombatSystem::Launch(Scene& scene, const PhysicsWorld& physics, Entity& e, size_t slot, EntityId target, double t)
+    {
+        CombatComponent& c = *e.combat;
+        const WeaponSpec& w = c.weapons[slot];
+        const bool guided = w.kind == WeaponKind::Interceptor || w.kind == WeaponKind::Swarm;
+        {
             double pos[3], axis[3], vs[3];
             Muzzle(e, w, pos, axis);
-            if (w.kind != WeaponKind::Interceptor) Turret(scene, physics, e, w, axis);
             Vel(e, vs);
+            if (w.kind == WeaponKind::Emp)
+            {
+                double x[3];
+                Pos(e, x);
+                Wave wave;
+                wave.kind = w.kind; wave.owner = e.id; wave.team = c.team; wave.born = t;
+                wave.maxRadius = w.blastRadius; wave.speed = std::max(w.muzzleSpeed, 1.0); wave.stun = w.stunTime; wave.energy = w.blastEnergy * c.damageScale;
+                for (int k = 0; k < 3; ++k) { wave.x[k] = x[k]; wave.v[k] = vs[k]; }
+                m_waves.push_back(wave);
+                EnergyEffect fx;
+                fx.kind = EnergyEffectKind::Shockwave;
+                for (int k = 0; k < 3; ++k) { fx.position[k] = x[k]; fx.velocity[k] = vs[k]; }
+                fx.birth = t; fx.life = float(w.blastRadius / wave.speed); fx.radius0 = 2.0f; fx.radius1 = float(w.blastRadius);
+                WeaponColor(w.kind, fx.color); fx.luminance = 2.5e4f; fx.seed = float(m_rng.Uniform());
+                scene.energyEffects.Emit(fx);
+                Event ev; ev.type = EventType::Fired; ev.source = e.id; ev.kind = w.kind; ev.time = t;
+                for (int k = 0; k < 3; ++k) ev.position[k] = x[k];
+                m_events.push_back(ev);
+                return;
+            }
+            if (!guided) Turret(scene, physics, e, w, axis);
+            if (c.jammedFor > 0.0 && c.jamError > 0.0)
+            {
+                // Karıştırma: atış yönüne tohumlu rastgele sapma (oyun kuralı).
+                const double s = c.jamError * Pi / 180.0;
+                for (double& a : axis) a += (m_rng.Uniform() - 0.5) * 2.0 * s;
+                const double al = Length(axis);
+                if (al > 0.0) for (double& a : axis) a /= al;
+            }
+            if (w.kind == WeaponKind::Swarm)
+            {
+                // Kovandan yelpaze çıkış: her roket biraz farklı yönde.
+                for (double& a : axis) a += (m_rng.Uniform() - 0.5) * 0.7;
+                const double al = Length(axis);
+                if (al > 0.0) for (double& a : axis) a /= al;
+            }
             Projectile p;
             p.kind = w.kind;
             p.owner = e.id;
@@ -332,7 +419,11 @@ namespace Nebula
             p.life = w.projectileLife;
             for (int k = 0; k < 3; ++k) { p.x[k] = pos[k]; p.v[k] = vs[k] + axis[k] * w.muzzleSpeed; }
             physics.TestParticleAcceleration(scene.environment, p.x, p.v, p.a);
-            if (w.kind == WeaponKind::Interceptor)
+            p.blastRadius = w.blastRadius;
+            p.blastEnergy = w.blastEnergy;
+            p.stunTime = w.stunTime;
+            p.damageScale = c.damageScale;
+            if (guided)
             {
                 p.target = target;
                 p.deltaV = w.deltaV;
@@ -361,6 +452,21 @@ namespace Nebula
                 const float col[3] = { 1.0f, 0.75f, 0.45f };
                 Emit(scene, pos, vs, 0.25, 2.0e5, col, 0.06, t, 1, 0.0);
             }
+            else if (w.kind != WeaponKind::Interceptor && w.kind != WeaponKind::Net)
+            {
+                float col[3];
+                WeaponColor(w.kind, col);
+                Emit(scene, pos, vs, w.kind == WeaponKind::Railgun ? 1.2 : 0.6, 1.2e5, col, 0.14, t, 1, 0.0);
+                if (w.kind == WeaponKind::Railgun)
+                {
+                    // Namlu ekseninde sönen iyonlaşma izi (kurgu; arayüz değil sahne efekti).
+                    EnergyEffect fx;
+                    fx.kind = EnergyEffectKind::Beam;
+                    for (int k = 0; k < 3; ++k) { fx.position[k] = pos[k]; fx.end[k] = pos[k] + axis[k] * std::min(w.range, 6000.0); fx.velocity[k] = vs[k]; fx.color[k] = col[k]; }
+                    fx.birth = t; fx.life = 0.55f; fx.radius0 = 0.35f; fx.radius1 = 0.9f; fx.luminance = 1.2e5f;
+                    scene.energyEffects.Emit(fx);
+                }
+            }
         }
     }
 
@@ -376,6 +482,7 @@ namespace Nebula
         for (Entity& e : scene.Entities())
         {
             if (!e.combat || !e.active || e.id == shooter.id || e.combat->destroyed) continue;
+            if (shooter.combat->energyMax > 0.0 && e.combat->team == shooter.combat->team) continue;   // dost gemi ışını engellemez (oyun kuralı)
             double x[3];
             Pos(e, x);
             const double rel[3] = { x[0] - o[0], x[1] - o[1], x[2] - o[2] };
@@ -412,7 +519,7 @@ namespace Nebula
             if (axis < 0) area = 4.0 * hitBox->half[0] * sc[0] * hitBox->half[1] * sc[1];
             const double a = std::sqrt(area / Pi);
             const double wz = Ballistics::BeamRadius(w.beamWaist, w.wavelength, w.beamQuality, best);
-            const double absorbed = hit->combat->absorptivity * w.laserPower * Ballistics::ApertureFraction(a, wz);
+            const double absorbed = hit->combat->absorptivity * w.laserPower * shooter.combat->damageScale * Ballistics::ApertureFraction(a, wz);
             beam.hit = hit->id;
             beam.power = absorbed;
             CombatComponent& hc = *hit->combat;
@@ -444,14 +551,34 @@ namespace Nebula
             }
             // Güdüm ivmesi (önleyici): adım içinde sabit.
             double ac[3] = { 0, 0, 0 };
-            if (p.kind == WeaponKind::Interceptor && p.deltaV > 0.0)
+            if ((p.kind == WeaponKind::Interceptor || p.kind == WeaponKind::Swarm) && !p.debris && p.deltaV > 0.0)
             {
                 const Entity* tg = scene.Find(p.target);
-                if (tg && tg->active && !(tg->combat && tg->combat->destroyed))
+                const bool lost = !tg || !tg->active || (tg->combat && (tg->combat->destroyed || (tg->combat->disabled && p.kind == WeaponKind::Swarm)));
+                if (lost && p.kind == WeaponKind::Swarm)
+                {
+                    // Hedefi yok olan roket en yakın düşmana yönelir.
+                    double best = 3000.0;
+                    p.target = InvalidEntity;
+                    for (const Entity& q : scene.Entities())
+                    {
+                        if (!q.active || !q.combat || q.combat->destroyed || q.combat->disabled || q.combat->team == p.team || q.combat->team == 0) continue;
+                        double xq[3];
+                        Pos(q, xq);
+                        const double d[3] = { xq[0] - p.x[0], xq[1] - p.x[1], xq[2] - p.x[2] };
+                        if (Length(d) < best) { best = Length(d); p.target = q.id; }
+                    }
+                    tg = scene.Find(p.target);
+                }
+                if (p.enemyDecoyed || (tg && tg->active && !(tg->combat && tg->combat->destroyed)))
                 {
                     double tx[3], tv[3];
-                    Pos(*tg, tx);
-                    Vel(*tg, tv);
+                    if (p.enemyDecoyed)
+                        for (int k = 0; k < 3; ++k) { tx[k] = p.decoy[k]; tv[k] = p.decoyV[k]; p.decoy[k] += p.decoyV[k] * h; }
+                    else { Pos(*tg, tx); Vel(*tg, tv); }
+                    // Bu kod fizik adımından sonra çalışır: hedef t+h anındadır, mermi t anında. Aynı ana getirilir; yoksa yörünge
+                    // hızında (7,7 km/s) hedef bir adımlık yol (~128 m) kadar ileride görünür ve güdüm ıskalar.
+                    for (int k = 0; k < 3; ++k) tx[k] -= tv[k] * h;
                     const double r[3] = { tx[0] - p.x[0], tx[1] - p.x[1], tx[2] - p.x[2] };
                     const double v[3] = { tv[0] - p.v[0], tv[1] - p.v[1], tv[2] - p.v[2] };
                     double closing = 0.0;
@@ -500,6 +627,7 @@ namespace Nebula
                 if (!e.combat || !e.active || e.combat->destroyed || e.combat->hitboxes.empty()) continue;
                 // Atan araç kendi mermisinden korunur (namludan çıkış); enkaz ise herkese çarpar (kopan aracın kendisi hariç).
                 if (e.id == p.owner) continue;
+                if (!p.debris && p.blastEnergy > 0.0 && (e.combat->team == p.team || (p.team == 1 && e.combat->team == 0))) continue;   // kurgu mermi dosta çarpmaz (oyun kuralı)
                 const Pose& pp = m_prev[e.id];
                 double x1[3];
                 Pos(e, x1);
@@ -508,7 +636,8 @@ namespace Nebula
                 const double move = std::sqrt((x1[0] - pp.x[0]) * (x1[0] - pp.x[0]) + (x1[1] - pp.x[1]) * (x1[1] - pp.x[1]) + (x1[2] - pp.x[2]) * (x1[2] - pp.x[2]));
                 double tt = 0.0;
                 const double dist = Ballistics::ClosestOnSegment(p.px, p.x, x1, tt);
-                const double fuze = p.kind == WeaponKind::Interceptor && !p.debris ? ProximityFuze : 0.0;
+                const double fuze = p.debris ? 0.0 : p.kind == WeaponKind::Interceptor || p.kind == WeaponKind::Swarm || p.kind == WeaponKind::Plasma ? ProximityFuze
+                    : p.kind == WeaponKind::Nova ? 0.4 * p.blastRadius : 0.0;
                 const double reach = p.kind == WeaponKind::Net && !p.debris ? p.netRadius : 0.0;
                 if (dist > br + move + seg * 0.0 + fuze + reach + 1.0) continue;
 
@@ -582,10 +711,15 @@ namespace Nebula
                 // varsayılır ve ejektanın momentumu ihmal edilir: aktarılan momentum m v_göreli).
                 if (Movable(e))
                     for (int k = 0; k < 3; ++k) e.rigidBody->velocity[k] += p.mass * vrel[k] / Mass(e);
+                if (!p.debris && p.blastEnergy > 0.0)
+                {
+                    Detonate(scene, p, at, tv, e.id, t);
+                    break;
+                }
                 const float col[3] = { 1.0f, 0.85f, 0.6f };
                 // Çarpma parlaması (hiper hızlı çarpmanın ışık darbesi): ışıklılık enerjiyle ölçeklenir.
                 Emit(scene, at, tv, 0.3 + 0.002 * std::sqrt(energy), 3.0e5, col, 0.12, t, 1, 0.0);
-                Damage(scene, e, energy, p.owner, p.kind, p.debris, at, t);
+                Damage(scene, e, energy * (p.debris ? 1.0 : p.damageScale), p.owner, p.kind, p.debris, at, t);
                 break;
             }
         }
@@ -670,8 +804,47 @@ namespace Nebula
     {
         if (!target.combat || target.combat->destroyed) return;
         CombatComponent& c = *target.combat;
-        c.hull -= energy;
+        // Emici alan (kurgu): kendi ya da yakındaki dostun etkin alanı zararın bir bölümünü alır.
+        if (c.team == 1 || c.team == 0)
+            for (const Entity& f : scene.Entities())
+            {
+                if (!f.active || !f.combat || f.combat->team != 1) continue;
+                const AbilitySpec& a = f.combat->abilities[int(AbilityKind::Absorber)];
+                if (!a.available || f.combat->abilityStates[int(AbilityKind::Absorber)].left <= 0.0) continue;
+                double xf[3], xt[3];
+                Pos(f, xf); Pos(target, xt);
+                const double d[3] = { xf[0] - xt[0], xf[1] - xt[1], xf[2] - xt[2] };
+                if (f.id != target.id && Length(d) > a.radius) continue;
+                energy *= 1.0 - std::clamp(a.strength, 0.0, 1.0);
+                break;
+            }
         c.lastHitBy = source;
+        c.lastHitTime = time;
+        // Kalkan (kurgu): önce kalkan azalır; silaha göre çarpan ve delme oranı (CombatTypes: ShieldMultiplier, ShieldPierce).
+        if (c.shield > 0.0 && energy > 0.0)
+        {
+            double xt[3];
+            Pos(target, xt);
+            double dir[3] = { at[0] - xt[0], at[1] - xt[1], at[2] - xt[2] };
+            const double dl = Length(dir);
+            if (dl > 1e-6) for (int k = 0; k < 3; ++k) c.shieldHit[k] = float(dir[k] / dl);
+            const bool wasQuiet = c.shieldFlash < 0.6;
+            c.shieldFlash = 1.0;
+            const double through = energy * (debris ? 0.0 : ShieldPierce(kind)), load = (energy - through) * (debris ? 1.0 : ShieldMultiplier(kind));
+            const double taken = std::min(c.shield, load);
+            c.shield -= taken;
+            const double rest = load > 0.0 ? (load - taken) / load * (energy - through) : 0.0;
+            if (kind != WeaponKind::Laser || wasQuiet || c.shield <= 0.0)
+            {
+                Event sh; sh.type = c.shield <= 0.0 ? EventType::ShieldDown : EventType::ShieldHit; sh.target = target.id; sh.source = source;
+                sh.kind = kind; sh.debris = debris; sh.energy = taken; sh.time = time;
+                for (int k = 0; k < 3; ++k) sh.position[k] = at[k];
+                m_events.push_back(sh);
+            }
+            energy = through + rest;
+            if (energy <= 0.0) return;
+        }
+        c.hull -= energy;
         Event ev; ev.type = EventType::Hit; ev.target = target.id; ev.source = source; ev.kind = kind; ev.debris = debris;
         ev.energy = energy; ev.time = time;
         for (int k = 0; k < 3; ++k) ev.position[k] = at[k];
@@ -700,17 +873,17 @@ namespace Nebula
             }
             return;
         }
-        Destroy(scene, target, source, time);
+        Destroy(scene, target, source, time, 0.0, kind);
     }
 
-    void CombatSystem::Destroy(Scene& scene, Entity& target, EntityId source, double time, double extraMass)
+    void CombatSystem::Destroy(Scene& scene, Entity& target, EntityId source, double time, double extraMass, WeaponKind kind)
     {
         if (!target.combat || target.combat->destroyed) return;
         CombatComponent& c = *target.combat;
         c.destroyed = true;
         c.disabled = true;
         c.hull = 0.0;
-        Event ev; ev.type = EventType::Destroyed; ev.target = target.id; ev.source = source; ev.time = time;
+        Event ev; ev.type = EventType::Destroyed; ev.target = target.id; ev.source = source; ev.time = time; ev.kind = kind;
         Pos(target, ev.position);
         m_events.push_back(ev);
         double x[3], v[3];
@@ -759,6 +932,24 @@ namespace Nebula
         const double L = BlackbodyLuminance(2000.0);
         BlackbodyColor(2000.0, 1.0, spark);
         Emit(scene, x, v, 0.08, L, spark, 1.6, time, 60, 60.0);
+        // Aşamalı patlama (görsel): çekirdek topu, gecikmeli ikincil patlamalar, genişleyen dalga ve uzun ömürlü korlar.
+        const double big = c.rank >= 2 ? 3.0 : c.rank == 1 ? 1.5 : 1.0, R = big * std::max(6.0, 4.0 * r);
+        const float fire[3] = { 1.0f, 0.42f, 0.12f }, hot[3] = { 1.0f, 0.8f, 0.55f };
+        Fireball(scene, x, v, R, 1.5 + 0.7 * big, fire, 6.0e4, time);
+        for (int i = 0, n = int(3 * big); i < n; ++i)
+        {
+            double at[3];
+            for (int k = 0; k < 3; ++k) at[k] = x[k] + (m_rng.Uniform() - 0.5) * 1.6 * R;
+            const double delay = 0.12 + 0.55 * big * m_rng.Uniform();
+            for (int k = 0; k < 3; ++k) at[k] += v[k] * delay;   // doğduğu anda aracın kütle merkezinin yanında
+            Fireball(scene, at, v, R * (0.3 + 0.3 * m_rng.Uniform()), 0.9, hot, 7.0e4, time + delay);
+        }
+        EnergyEffect ring;
+        ring.kind = EnergyEffectKind::Shockwave;
+        for (int k = 0; k < 3; ++k) { ring.position[k] = x[k]; ring.velocity[k] = v[k]; ring.color[k] = hot[k]; }
+        ring.birth = time; ring.life = float(0.7 * big); ring.radius0 = float(0.3 * R); ring.radius1 = float(4.0 * R); ring.luminance = 6.0e3f;
+        scene.energyEffects.Emit(ring);
+        Emit(scene, x, v, 0.12, 0.6 * L, spark, 3.5, time, int(50 * big), 25.0 * big);
         // Varlık devre dışı: fizik, araç denetimi ve çizim onu atlar.
         target.active = false;
     }
@@ -802,7 +993,28 @@ namespace Nebula
         for (const Projectile& p : m_projectiles)
         {
             if (!p.alive || p.debris) continue;
-            if (p.kind == WeaponKind::Kinetic) Emit(scene, p.x, p.v, 0.06, 2.0e4 / (Pi * 0.06 * 0.06), tracer, 0.05, time, 1, 0.0);
+            if (p.kind == WeaponKind::Plasma || p.kind == WeaponKind::Nova)
+            {
+                float col[3];
+                WeaponColor(p.kind, col);
+                Emit(scene, p.x, p.v, p.kind == WeaponKind::Nova ? 1.4 : 0.26, 3.0e5, col, 0.05, time, 1, 0.0);
+                // Geride kalan ince iz: parıltı mermiden %3 yavaştır.
+                double tv[3];
+                for (int k = 0; k < 3; ++k) tv[k] = 0.97 * p.v[k];
+                Emit(scene, p.x, tv, p.kind == WeaponKind::Nova ? 0.5 : 0.10, 1.2e5, col, 0.35, time, 1, 1.0);
+            }
+            else if (p.kind == WeaponKind::Railgun) Emit(scene, p.x, p.v, 0.3, 3.0e5, tracer, 0.05, time, 1, 0.0);
+            else if (p.kind == WeaponKind::Swarm)
+            {
+                float col[3];
+                WeaponColor(p.kind, col);
+                Emit(scene, p.x, p.v, 0.4, 1.2e5, col, 0.06, time, 1, 0.0);
+                // Enerji izi: arkada bırakılan, yavaşça sönen korlar.
+                double tv[3];
+                for (int k = 0; k < 3; ++k) tv[k] = p.v[k] - 0.25 * p.guidance[k];
+                Emit(scene, p.x, tv, 0.16, 5.0e4, col, 0.7, time, 1, 0.0);
+            }
+            else if (p.kind == WeaponKind::Kinetic) Emit(scene, p.x, p.v, 0.06, 2.0e4 / (Pi * 0.06 * 0.06), tracer, 0.05, time, 1, 0.0);
             else if (p.kind == WeaponKind::Interceptor && Length(p.guidance) > 0.0)
             {
                 // Önleyicinin motor alevi (katı yakıtlı küçük motor): güdüm ivmesi varken.
@@ -829,6 +1041,380 @@ namespace Nebula
             Vel(*e, v);
             Emit(scene, b.to, v, spot, BlackbodyLuminance(T), col, 0.05, time, 1, 0.0);
         }
+        // Otonom araçların sürücü izi (KURGU görünüm): gazla orantılı kısa ışın, gövdenin arkasında. Oyuncunun motoru gerçek egzoz
+        // jetiyle çizilir (ThrusterComponent, Effects/RocketPlume).
+        for (const Entity& e : scene.Entities())
+        {
+            if (!e.active || !e.combat || !e.vehicle || e.combat->autonomy == CombatAutonomy::None || e.combat->destroyed) continue;
+            const double throttle = e.vehicle->state.throttle;
+            if (throttle < 0.03) continue;
+            double R[9], x[3], v[3];
+            RotationMatrix(e.transform, R);
+            Pos(e, x);
+            Vel(e, v);
+            const double half = 0.5 * e.vehicle->spec.height, length = (1.0 + 3.0 * throttle) * e.vehicle->spec.radius * 2.0;
+            EnergyEffect fx;
+            fx.kind = EnergyEffectKind::Beam;
+            for (int k = 0; k < 3; ++k)
+            {
+                fx.position[k] = x[k] - R[k * 3 + 1] * half;
+                fx.end[k] = x[k] - R[k * 3 + 1] * (half + length);
+                fx.velocity[k] = v[k];
+            }
+            fx.birth = time; fx.life = 0.08f;
+            fx.radius0 = fx.radius1 = float(0.3 * e.vehicle->spec.radius);
+            const float friendly[3] = { 0.35f, 0.7f, 1.0f }, enemy[3] = { 1.0f, 0.4f, 0.15f };
+            for (int k = 0; k < 3; ++k) fx.color[k] = e.combat->team == 2 ? enemy[k] : friendly[k];
+            fx.luminance = float(5.0e4 * throttle);
+            fx.follow = e.id;
+            scene.energyEffects.Emit(fx);
+        }
+        // Işın görseli (KURGU: boşlukta gerçek ışın görünmez): enerji sistemi olan araçların lazeri sahnede çizilir.
+        for (const Beam& b : m_beams)
+        {
+            const Entity* o = scene.Find(b.owner);
+            if (!o || !o->combat || o->combat->energyMax <= 0.0) continue;
+            EnergyEffect fx;
+            fx.kind = EnergyEffectKind::Beam;
+            for (int k = 0; k < 3; ++k) { fx.position[k] = b.from[k]; fx.end[k] = b.to[k]; }
+            Vel(*o, fx.velocity);
+            fx.birth = time; fx.life = 0.05f; fx.radius0 = 0.14f; fx.radius1 = 0.14f; fx.luminance = 7.0e4f;
+            WeaponColor(WeaponKind::Laser, fx.color);
+            fx.follow = b.owner;
+            scene.energyEffects.Emit(fx);
+        }
+        // Kalkan küresi: yalnız vurulunca (ve emici alan etkinken) görünür, sonra söner; efekt aracı izler.
+        for (Entity& e : scene.Entities())
+        {
+            if (!e.active || !e.combat) continue;
+            const CombatComponent& c = *e.combat;
+            const bool absorb = c.abilities[0].available && c.abilityStates[0].left > 0.0;
+            if (c.shieldFlash <= 0.02 && !absorb) continue;
+            EnergyEffect fx;
+            fx.kind = EnergyEffectKind::Shield;
+            Pos(e, fx.position); Vel(e, fx.velocity);
+            fx.birth = time; fx.life = 0.06f;
+            fx.radius0 = fx.radius1 = float(absorb ? std::min(c.abilities[0].radius, 2.2 * BoundingRadius(e)) : 1.25 * BoundingRadius(e));
+            const double strength = std::max(c.shieldFlash, absorb ? 0.55 : 0.0);
+            const float friendly[3] = { 0.25f, 0.65f, 1.0f }, hostile[3] = { 1.0f, 0.35f, 0.2f }, gold[3] = { 1.0f, 0.75f, 0.25f };
+            const float* col = absorb ? gold : c.team == 2 ? hostile : friendly;
+            for (int k = 0; k < 3; ++k) { fx.color[k] = col[k]; fx.direction[k] = c.shieldHit[k]; }
+            fx.luminance = float(1.6e4 * strength);
+            fx.seed = float(std::clamp(1.0 - c.shieldFlash, 0.0, 1.0));   // vuruş halkasının ilerlemesi
+            fx.follow = e.id;
+            scene.energyEffects.Emit(fx);
+        }
+        scene.energyEffects.Update(time);
+    }
+
+    // --- Kurgu savunma ve alan etkileri (oyun kuralları) --------------------------------------------------------------
+
+    void CombatSystem::Fireball(Scene& scene, const double at[3], const double v[3], double radius, double life, const float color[3], double luminance, double t)
+    {
+        EnergyEffect fx;
+        fx.kind = EnergyEffectKind::Fireball;
+        for (int k = 0; k < 3; ++k) { fx.position[k] = at[k]; fx.velocity[k] = v[k]; fx.color[k] = color[k]; }
+        fx.birth = t; fx.life = float(life); fx.radius0 = float(0.25 * radius); fx.radius1 = float(radius);
+        fx.luminance = float(luminance);
+        fx.seed = float(m_rng.Uniform() * 100.0);
+        scene.energyEffects.Emit(fx);
+    }
+
+    bool CombatSystem::Hidden(const Scene& scene, const Entity& e)
+    {
+        if (!e.combat) return false;
+        double x[3];
+        Pos(e, x);
+        constexpr int S = int(AbilityKind::Smoke);
+        for (const Entity& f : scene.Entities())
+        {
+            if (!f.active || !f.combat || f.combat->team != e.combat->team) continue;
+            const AbilityState& s = f.combat->abilityStates[S];
+            if (!f.combat->abilities[S].available || s.left <= 0.0) continue;
+            const double d[3] = { x[0] - s.position[0], x[1] - s.position[1], x[2] - s.position[2] };
+            if (Length(d) < f.combat->abilities[S].radius) return true;
+        }
+        return false;
+    }
+
+    bool CombatSystem::Repair(Entity& e, double joules)
+    {
+        if (!e.combat || e.combat->destroyed || e.combat->hull >= e.combat->hullMax) return false;
+        e.combat->hull = std::min(e.combat->hullMax, e.combat->hull + joules);
+        return true;
+    }
+
+    bool CombatSystem::Rearm(Entity& e, double fraction)
+    {
+        if (!e.combat || e.combat->destroyed) return false;
+        bool any = false;
+        CombatComponent& c = *e.combat;
+        for (size_t i = 0; i < c.weapons.size() && i < c.states.size(); ++i)
+        {
+            const int full = c.weapons[i].ammo;
+            if (full <= 0 || c.states[i].ammo >= full) continue;
+            c.states[i].ammo = std::min(full, c.states[i].ammo + std::max(1, int(std::lround(full * fraction))));
+            any = true;
+        }
+        return any;
+    }
+
+    void CombatSystem::Stun(Entity& e, double seconds, EntityId source, double t)
+    {
+        if (!e.combat || seconds <= 0.0) return;
+        CombatComponent& c = *e.combat;
+        c.stunnedFor = std::max(c.stunnedFor, seconds * (c.rank >= 2 ? 0.4 : 1.0));   // komuta gemisi daha dirençli
+        Event ev; ev.type = EventType::Stunned; ev.target = e.id; ev.source = source; ev.kind = WeaponKind::Emp; ev.time = t;
+        Pos(e, ev.position);
+        m_events.push_back(ev);
+    }
+
+    void CombatSystem::UpdateDefense(Scene& scene, Entity& e, double t, double h)
+    {
+        CombatComponent& c = *e.combat;
+        c.stunnedFor = std::max(0.0, c.stunnedFor - h);
+        c.jammedFor = std::max(0.0, c.jammedFor - h);
+        c.shieldFlash = std::max(0.0, c.shieldFlash - h / 0.7);
+        if (c.stunnedFor > 0.0) m_fire[e.id] = false;
+        if (c.energyMax > 0.0) c.energy = std::min(c.energyMax, c.energy + c.energyRegen * h);
+        if (c.shieldMax > 0.0 && !c.disabled && c.stunnedFor <= 0.0 && t - c.lastHitTime > c.shieldDelay)
+            c.shield = std::min(c.shieldMax, c.shield + c.shieldRegen * h);
+        if (auto it = m_abilities.find(e.id); it != m_abilities.end())
+            for (int i = 0; i < AbilityCount; ++i)
+                if (it->second & (1u << i)) UseAbility(scene, e, static_cast<AbilityKind>(i), t);
+        double x[3], v[3];
+        Pos(e, x); Vel(e, v);
+        for (int i = 0; i < AbilityCount; ++i)
+        {
+            if (!c.abilities[i].available) continue;
+            AbilityState& s = c.abilityStates[i];
+            s.ready = std::max(0.0, s.ready - h);
+            s.left = std::max(0.0, s.left - h);
+            for (int k = 0; k < 3; ++k) s.position[k] += s.velocity[k] * h;
+        }
+        // Karıştırma: etkin yetenek ya da sürekli yayan araç; yarıçaptaki düşman takımın nişanı bozulur.
+        const AbilitySpec& js = c.abilities[int(AbilityKind::Jammer)];
+        const bool active = js.available && c.abilityStates[int(AbilityKind::Jammer)].left > 0.0;
+        const double radius = active ? js.radius : c.jamRadius > 0.0 && !c.disabled && c.stunnedFor <= 0.0 ? c.jamRadius : 0.0;
+        if (radius > 0.0)
+            for (Entity& q : scene.Entities())
+            {
+                if (!q.active || !q.combat || q.combat->team == c.team || q.combat->team == 0 || q.combat->destroyed) continue;
+                double xq[3];
+                Pos(q, xq);
+                const double d[3] = { xq[0] - x[0], xq[1] - x[1], xq[2] - x[2] };
+                if (Length(d) > radius) continue;
+                q.combat->jammedFor = std::max(q.combat->jammedFor, 0.4);
+                q.combat->jamError = active ? js.strength : 2.0;
+            }
+    }
+
+    void CombatSystem::UseAbility(Scene& scene, Entity& e, AbilityKind kind, double t)
+    {
+        CombatComponent& c = *e.combat;
+        const int i = int(kind);
+        const AbilitySpec& a = c.abilities[i];
+        AbilityState& s = c.abilityStates[i];
+        if (!a.available || s.ready > 0.0 || (c.energyMax > 0.0 && c.energy < a.energyCost)) return;
+        if (c.energyMax > 0.0) c.energy -= a.energyCost;
+        s.ready = a.cooldown;
+        s.left = a.duration;
+        Pos(e, s.position); Vel(e, s.velocity);
+        Event ev; ev.type = EventType::Ability; ev.source = e.id; ev.ability = i; ev.time = t;
+        Pos(e, ev.position);
+        m_events.push_back(ev);
+        if (kind == AbilityKind::Flare)
+        {
+            double R[9];
+            RotationMatrix(e.transform, R);
+            const float hot[3] = { 1.0f, 0.62f, 0.25f };
+            for (int n = 0; n < 10; ++n)
+            {
+                double fv[3];
+                for (int k = 0; k < 3; ++k) fv[k] = s.velocity[k] - R[k * 3 + 1] * 25.0 + (m_rng.Uniform() - 0.5) * 60.0;
+                Emit(scene, s.position, fv, 0.16, 1.6e6, hot, float(a.duration), t, 1, 0.0);
+                Emit(scene, s.position, fv, 0.05, 6.0e5, hot, float(0.5 * a.duration), t, 6, 5.0);   // çevresine saçılan kıvılcımlar
+            }
+            for (Projectile& p : m_projectiles)
+            {
+                if (!p.alive || p.debris || p.team == c.team || (p.kind != WeaponKind::Interceptor && p.kind != WeaponKind::Swarm)) continue;
+                const double d[3] = { p.x[0] - s.position[0], p.x[1] - s.position[1], p.x[2] - s.position[2] };
+                if (Length(d) > a.radius) continue;
+                p.enemyDecoyed = true;
+                for (int k = 0; k < 3; ++k) { p.decoy[k] = s.position[k]; p.decoyV[k] = s.velocity[k] - R[k * 3 + 1] * 25.0; }
+                p.life = std::min(p.life, t - p.born + a.duration);
+            }
+        }
+        else if (kind == AbilityKind::Smoke)
+        {
+            // Yanıltma bulutu: soğuran duman parçacıkları (ParticleKind::Smoke) bırakıldığı yerde araçla aynı yörüngede kalır.
+            for (int n = 0; n < 90; ++n)
+            {
+                Particle p;
+                const double u = 2.0 * m_rng.Uniform() - 1.0, th = 2.0 * Pi * m_rng.Uniform(), q = std::sqrt(std::max(0.0, 1.0 - u * u));
+                const double dir[3] = { q * std::cos(th), q * std::sin(th), u }, reach = 0.55 * a.radius * std::cbrt(m_rng.Uniform());
+                for (int k = 0; k < 3; ++k)
+                {
+                    p.position[k] = s.position[k];
+                    p.velocity[k] = float(dir[k] * reach / 0.8);   // τ ile durur: yer değiştirme = v τ
+                    p.air[k] = float(s.velocity[k]);
+                    p.color[k] = 0.55f + 0.08f * k;
+                }
+                p.birth = t; p.life = float(a.duration + 1.5); p.tau = 0.8f; p.decay = p.life;
+                p.radius = float(0.05 * a.radius); p.diffusion = float(0.0009 * a.radius * a.radius); p.opticalDepth = 1.6f;
+                p.kind = ParticleKind::Smoke;
+                scene.particles.Emit(p);
+            }
+        }
+        else if (kind == AbilityKind::Jammer)
+        {
+            EnergyEffect fx;
+            fx.kind = EnergyEffectKind::Shockwave;
+            for (int k = 0; k < 3; ++k) { fx.position[k] = s.position[k]; fx.velocity[k] = s.velocity[k]; }
+            fx.birth = t; fx.life = 1.2f; fx.radius0 = 3.0f; fx.radius1 = float(a.radius);
+            fx.color[0] = 0.7f; fx.color[1] = 0.4f; fx.color[2] = 1.0f; fx.luminance = 7.0e3f;
+            scene.energyEffects.Emit(fx);
+        }
+    }
+
+    void CombatSystem::Detonate(Scene& scene, const Projectile& p, const double at[3], const double v[3], EntityId direct, double t)
+    {
+        float col[3];
+        WeaponColor(p.kind, col);
+        Event ev; ev.type = EventType::Blast; ev.source = p.owner; ev.target = direct; ev.kind = p.kind; ev.time = t; ev.energy = p.blastEnergy;
+        for (int k = 0; k < 3; ++k) ev.position[k] = at[k];
+        m_events.push_back(ev);
+        if (p.kind == WeaponKind::Nova)
+        {
+            Wave w;
+            w.kind = p.kind; w.owner = p.owner; w.team = p.team; w.born = t; w.maxRadius = p.blastRadius; w.speed = 260.0;
+            w.energy = p.blastEnergy * p.damageScale; w.stun = p.stunTime;
+            for (int k = 0; k < 3; ++k) { w.x[k] = at[k]; w.v[k] = v[k]; }
+            m_waves.push_back(w);
+            Fireball(scene, at, v, 0.35 * p.blastRadius, 1.6, col, 1.2e5, t);
+            EnergyEffect fx;
+            fx.kind = EnergyEffectKind::Shockwave;
+            for (int k = 0; k < 3; ++k) { fx.position[k] = at[k]; fx.velocity[k] = v[k]; fx.color[k] = col[k]; }
+            fx.birth = t; fx.life = float(p.blastRadius / w.speed); fx.radius0 = 2.0f; fx.radius1 = float(p.blastRadius); fx.luminance = 3.0e4f;
+            scene.energyEffects.Emit(fx);
+            return;
+        }
+        Fireball(scene, at, v, std::max(3.0, 0.6 * p.blastRadius), 0.55, col, 9.0e4, t);
+        Emit(scene, at, v, 0.12, 9.0e4, col, 0.8, t, 14, 40.0);
+        if (Entity* e = scene.Find(direct)) Damage(scene, *e, p.blastEnergy * p.damageScale, p.owner, p.kind, false, at, t);
+        if (p.blastRadius <= 0.0) return;
+        for (Entity& e : scene.Entities())
+        {
+            if (!e.active || !e.combat || e.id == direct || e.combat->destroyed || e.combat->team == p.team || e.combat->team == 0) continue;
+            double x[3];
+            Pos(e, x);
+            const double d[3] = { x[0] - at[0], x[1] - at[1], x[2] - at[2] };
+            const double gap = std::max(0.0, Length(d) - BoundingRadius(e));
+            if (gap >= p.blastRadius) continue;
+            const double f = 1.0 - gap / p.blastRadius;
+            Damage(scene, e, 0.6 * p.blastEnergy * p.damageScale * f * f, p.owner, p.kind, false, at, t);
+        }
+    }
+
+    void CombatSystem::HullContacts(Scene& scene, double t)
+    {
+        // Enerji sistemi olan araçların (oyuncu) gövde teması: küre – yönlü kutu, darbe j = −(1 + e) v_n μ (Ericson, "Real-Time
+        // Collision Detection" §5.1.4 en yakın nokta; e = 0,35). Zarar: normal çarpışma enerjisinin %15'i (oyun kuralı).
+        for (Entity& a : scene.Entities())
+        {
+            if (!a.active || !a.combat || a.combat->destroyed || a.combat->energyMax <= 0.0 || a.combat->autonomy != CombatAutonomy::None || !Movable(a)) continue;
+            const double ra = 0.45 * BoundingRadius(a);
+            double xa[3];
+            Pos(a, xa);
+            for (Entity& b : scene.Entities())
+            {
+                if (b.id == a.id || !b.active || !b.combat || b.combat->destroyed || !b.rigidBody || b.combat->autonomy == CombatAutonomy::Escort) continue;
+                double xb[3];
+                Pos(b, xb);
+                const double w[3] = { xa[0] - xb[0], xa[1] - xb[1], xa[2] - xb[2] };
+                const double reach = ra + BoundingRadius(b);
+                if (Dot(w, w) > reach * reach) continue;
+                double R[9], q[3];
+                RotationMatrix(b.transform, R);
+                ToBody(R, w, q);
+                double best = ra, n[3] = { 0, 0, 0 };
+                const double sc[3] = { std::fabs(b.transform.scale.x), std::fabs(b.transform.scale.y), std::fabs(b.transform.scale.z) };
+                for (const HitBox& h : b.combat->hitboxes)
+                {
+                    double d[3], inside = 1e30;
+                    int axis = 0;
+                    for (int k = 0; k < 3; ++k)
+                    {
+                        const double c = h.center[k] * sc[k], e = h.half[k] * sc[k], rel = q[k] - c;
+                        d[k] = rel - std::clamp(rel, -e, e);
+                        if (e - std::fabs(rel) < inside) { inside = e - std::fabs(rel); axis = k; }
+                    }
+                    const double l = Length(d);
+                    if (l >= best) continue;
+                    if (l > 1e-9) { best = l; for (int k = 0; k < 3; ++k) n[k] = d[k] / l; }
+                    else { best = 0.0; for (int k = 0; k < 3; ++k) n[k] = k == axis ? (q[k] >= h.center[k] * sc[k] ? 1.0 : -1.0) : 0.0; }
+                }
+                if (best >= ra) continue;
+                double nw[3], va[3], vb[3];
+                ToWorld(R, n, nw);
+                Vel(a, va); Vel(b, vb);
+                const double vr[3] = { va[0] - vb[0], va[1] - vb[1], va[2] - vb[2] }, vn = Dot(vr, nw);
+                if (vn >= 0.0) continue;   // uzaklaşıyor
+                const double ma = Mass(a), mb = Mass(b), mu = Movable(b) ? ma * mb / (ma + mb) : ma, j = -(1.0 + 0.35) * vn * mu;
+                for (int k = 0; k < 3; ++k)
+                {
+                    a.rigidBody->velocity[k] += j / ma * nw[k];
+                    if (Movable(b)) b.rigidBody->velocity[k] -= j / mb * nw[k];
+                }
+                if (vn > -3.0) continue;   // yumuşak temas zarar vermez
+                double at[3];
+                for (int k = 0; k < 3; ++k) at[k] = xa[k] - nw[k] * best;
+                const double energy = 0.15 * 0.5 * mu * vn * vn;
+                const float spark[3] = { 1.0f, 0.7f, 0.35f };
+                Emit(scene, at, vb, 0.1, 1.5e5, spark, 0.7, t, 20, 18.0);
+                Damage(scene, b, energy, a.id, WeaponKind::Kinetic, false, at, t);
+                Damage(scene, a, energy, b.id, WeaponKind::Kinetic, false, at, t);
+            }
+        }
+    }
+
+    void CombatSystem::UpdateWaves(Scene& scene, double t, double h)
+    {
+        for (Wave& w : m_waves)
+        {
+            w.radius = std::min(w.maxRadius, (t - w.born + h) * w.speed);
+            for (int k = 0; k < 3; ++k) w.x[k] += w.v[k] * h;
+            for (Entity& e : scene.Entities())
+            {
+                if (!e.active || !e.combat || e.combat->destroyed || e.combat->team == w.team || e.combat->team == 0) continue;
+                if (std::find(w.hit.begin(), w.hit.end(), e.id) != w.hit.end()) continue;
+                double x[3];
+                Pos(e, x);
+                const double d[3] = { x[0] - w.x[0], x[1] - w.x[1], x[2] - w.x[2] };
+                const double gap = std::max(0.0, Length(d) - BoundingRadius(e));
+                if (gap > w.radius) continue;
+                w.hit.push_back(e.id);
+                if (w.kind == WeaponKind::Emp)
+                {
+                    if (e.combat->shield > 0.0)
+                    {
+                        e.combat->shield = e.combat->rank >= 2 ? 0.5 * e.combat->shield : 0.0;
+                        e.combat->shieldFlash = 1.0;
+                        e.combat->lastHitTime = t;
+                        Event ev; ev.type = e.combat->shield > 0.0 ? EventType::ShieldHit : EventType::ShieldDown; ev.target = e.id; ev.source = w.owner; ev.kind = w.kind; ev.time = t;
+                        for (int k = 0; k < 3; ++k) ev.position[k] = x[k];
+                        m_events.push_back(ev);
+                    }
+                    Stun(e, w.stun, w.owner, t);
+                }
+                if (w.energy > 0.0)
+                {
+                    const double f = 1.0 - 0.6 * gap / std::max(w.maxRadius, 1.0);
+                    Damage(scene, e, w.energy * f, w.owner, w.kind, false, x, t);
+                }
+            }
+        }
+        m_waves.erase(std::remove_if(m_waves.begin(), m_waves.end(), [](const Wave& w) { return w.radius >= w.maxRadius; }), m_waves.end());
     }
 
     // --- Nişan çözümü ----------------------------------------------------------------------------------------------
@@ -845,7 +1431,7 @@ namespace Nebula
         const double rel[3] = { xt[0] - m[0], xt[1] - m[1], xt[2] - m[2] };
         const double dist = Length(rel);
         if (dist <= 0.0) return false;
-        if (w.kind == WeaponKind::Laser || w.kind == WeaponKind::Interceptor || w.muzzleSpeed <= 0.0)
+        if (w.kind == WeaponKind::Laser || w.kind == WeaponKind::Interceptor || w.kind == WeaponKind::Swarm || w.kind == WeaponKind::Emp || w.muzzleSpeed <= 0.0)
         {
             for (int k = 0; k < 3; ++k) dir[k] = rel[k] / dist;
             tof = w.kind == WeaponKind::Laser ? dist / SpeedOfLight : 0.0;
@@ -905,6 +1491,17 @@ namespace Nebula
         out.hullMax = c.hullMax;
         out.weaponCount = int(c.weapons.size());
         out.aimAssist = c.aimAssist;
+        out.shield = c.shield; out.shieldMax = c.shieldMax;
+        out.energy = c.energy; out.energyMax = c.energyMax;
+        out.stunned = c.stunnedFor; out.jammed = c.jammedFor;
+        for (int i = 0; i < AbilityCount; ++i)
+        {
+            out.abilityReady[i] = c.abilities[i].available ? c.abilityStates[i].ready : -1.0;
+            out.abilityActive[i] = c.abilityStates[i].left;
+        }
+        out.incomingGuided = 0;
+        for (const Projectile& p : m_projectiles)
+            if (p.alive && !p.debris && p.team != c.team && p.target == e.id && !p.enemyDecoyed) ++out.incomingGuided;
         if (c.weapons.empty()) { out.weapon = -1; return; }
         const int i = std::clamp(c.selected, 0, int(c.weapons.size()) - 1);
         out.weapon = i;
@@ -912,6 +1509,7 @@ namespace Nebula
         const WeaponState* s = i < int(c.states.size()) ? &c.states[i] : nullptr;
         out.ammo = s ? s->ammo : c.weapons[i].ammo;
         out.weaponReady = s ? s->ready : 0.0;
+        out.weaponEnergy = c.weapons[i].energyCost;
         if (c.weapons[i].kind == WeaponKind::Laser && s)
         {
             out.laserTemperature = s->temperature;
@@ -919,7 +1517,8 @@ namespace Nebula
         }
         out.hasLead = false;
         const Entity* t = scene.Find(TargetOf(e.id));
-        if (t && t->active && m_physics)
+        const bool hidden = t && t->combat && t->combat->team != c.team && (Hidden(scene, *t) || c.jammedFor > 0.0);
+        if (t && t->active && m_physics && !hidden)
         {
             double d[3], tof = 0.0;
             if (Lead(scene, *m_physics, e, *t, d, tof))

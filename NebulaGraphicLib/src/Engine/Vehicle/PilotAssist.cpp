@@ -351,9 +351,13 @@ namespace Nebula
         const Entity* self = scene.Find(vehicle);
         struct Candidate { EntityId id; double distance; };
         std::vector<Candidate> list;
+        // Silahlı araçta önce düşmanlar: canlı düşman varken yalnız onlar arasında dönülür.
+        const auto hostile = [&](const Entity& e) { return self && self->combat && e.combat && e.combat->team == 2 && self->combat->team != 2 && !e.combat->destroyed && !e.combat->disabled; };
+        bool anyHostile = false;
+        for (const Entity& e : scene.Entities()) anyHostile = anyHostile || (e.active && e.marker && hostile(e));
         for (const Entity& e : scene.Entities())
         {
-            if (!e.active || !e.marker || e.id == vehicle) continue;
+            if (!e.active || !e.marker || e.id == vehicle || (anyHostile && !hostile(e))) continue;
             if (self && e.id != target && !OrbitSelection::WithinRange(e, self->transform.position, selectionRange)) continue;
             double d = 0.0;
             if (self)

@@ -1,0 +1,164 @@
+{
+  "format": "NebulaEncounter 1",
+  "about": "Sonsuz nöbet (kurgu): dalgalar büyüyerek sürer; puan ve ulaşılan dalga profilde saklanır. Alanlar: Runtime/Combat/EncounterDirector.h.",
+  "protect": "ISS",
+  "player": "Muhafız",
+  "seed": 20271223,
+  "score": {
+    "hunter": 150,
+    "drone": 60,
+    "disable": 0.6,
+    "capture": 1.5,
+    "protectPerMJ": -150,
+    "waveBonus": 200
+  },
+  "stations": [
+    {
+      "entity": "ISS",
+      "radius": 220,
+      "repair": 60000,
+      "energy": 14,
+      "shield": 70000,
+      "rearm": 0.08,
+      "hail": "Muhafız, burası İstasyon. İkmal hattı açık, yanımızda kal."
+    },
+    {
+      "entity": "Tiangong",
+      "radius": 160,
+      "repair": 90000,
+      "energy": 6,
+      "shield": 40000,
+      "rearm": 0,
+      "hail": "Tiangong bakım ekibi hazır. Gövde onarımı başlıyor."
+    },
+    {
+      "entity": "Rus İstasyonu (konsept)",
+      "radius": 160,
+      "repair": 20000,
+      "energy": 6,
+      "shield": 0,
+      "rearm": 0.2,
+      "hail": "Cephanelik kapağı açık. Hoş geldin pilot."
+    },
+    {
+      "entity": "İletişim uydusu",
+      "radius": 120,
+      "repair": 0,
+      "energy": 4,
+      "shield": 60000,
+      "rearm": 0,
+      "hail": "Otomatik ileti: bağlantı doğrulandı, veri aktarımı sürüyor."
+    },
+    {
+      "entity": "Gözlem uydusu",
+      "radius": 120,
+      "repair": 0,
+      "energy": 4,
+      "shield": 0,
+      "rearm": 0,
+      "hail": "Otomatik ileti: gözlem verileri aktarılıyor."
+    },
+    {
+      "entity": "Enerji uydusu",
+      "radius": 120,
+      "repair": 0,
+      "energy": 35,
+      "shield": 90000,
+      "rearm": 0,
+      "hail": "Otomatik ileti: enerji hattı kilitlendi."
+    }
+  ],
+  "drones": {
+    "template": "Şablon Refakatçi",
+    "station": "ISS",
+    "interval": 20,
+    "max": 2
+  },
+  "waves": [],
+  "endless": [
+    {
+      "template": "Şablon Avcı",
+      "lvlh": [
+        0,
+        -3500,
+        0
+      ],
+      "jitter": 900,
+      "closing": 3,
+      "from": 1,
+      "every": 1,
+      "base": 1,
+      "growth": 0.4
+    },
+    {
+      "template": "Şablon Dron",
+      "lvlh": [
+        600,
+        4500,
+        0
+      ],
+      "jitter": 800,
+      "closing": 6,
+      "from": 2,
+      "every": 2,
+      "base": 3,
+      "growth": 0.6
+    },
+    {
+      "template": "Şablon Akıncı",
+      "lvlh": [
+        0,
+        -2500,
+        1800
+      ],
+      "jitter": 600,
+      "closing": 6,
+      "from": 3,
+      "every": 1,
+      "base": 1,
+      "growth": 0.35
+    },
+    {
+      "template": "Şablon Bombardıman",
+      "lvlh": [
+        500,
+        3800,
+        0
+      ],
+      "jitter": 500,
+      "closing": 4,
+      "from": 4,
+      "every": 2,
+      "base": 1,
+      "growth": 0.3
+    },
+    {
+      "template": "Şablon Karıştırıcı",
+      "lvlh": [
+        600,
+        -2800,
+        0
+      ],
+      "jitter": 300,
+      "closing": 3,
+      "from": 5,
+      "every": 3,
+      "base": 1,
+      "growth": 0.15
+    },
+    {
+      "template": "Şablon Kruvazör",
+      "lvlh": [
+        300,
+        -4000,
+        0
+      ],
+      "jitter": 300,
+      "closing": 4,
+      "from": 7,
+      "every": 5,
+      "base": 1,
+      "growth": 0.12
+    }
+  ]
+}

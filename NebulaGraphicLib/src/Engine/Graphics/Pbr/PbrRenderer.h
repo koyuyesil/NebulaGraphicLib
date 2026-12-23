@@ -27,6 +27,7 @@
 #include "StarField.h"
 #include "ParticleRenderer.h"
 #include "PlumeRenderer.h"
+#include "EnergyEffectRenderer.h"
 #include "EnvironmentProbe.h"
 
 #include <array>
@@ -157,6 +158,8 @@ namespace Nebula::Pbr
         AtmosphereSettings atmosphere;               // yıldızlardan sonra gökyüzü geçişi + yüzeylerde havadan perspektif
         std::shared_ptr<RenderTarget> exposure;      // ön pozlama (PostProcessChain::Exposure); boşsa E = 1
         const ParticleSystem* particles = nullptr;
+        const EnergyEffects* energyEffects = nullptr;   // kurgu kalkan, ışın ve patlamalar (EnergyEffectRenderer)
+        float luminanceScale = 1.0f;                    // cd/m² → sahne birimi (SceneEnvironment::LuminanceScale)
         std::vector<PlumeInstance> plumes;           // roket egzoz jetleri (PlumeRenderer; dumandan önce çizilir)
         float viewportHeight = 1080.0f;   // piksel (piksel altı parçacıklar, kare sabiti 45.z)   // duman ve parlama (opak yüzeylerden sonra, ParticleRenderer.h)
         bool orthographic = false;                   // dik izdüşüm: kırpma w'si derinlik değildir
@@ -212,6 +215,8 @@ namespace Nebula::Pbr
 
         ParticleRenderer m_particles;
         PlumeRenderer m_plumes;
+        EnergyEffectRenderer m_energy;
+        void SubmitEnergy(Renderer& renderer, const float viewProjection[16]);
         EnvironmentProbe m_probe;
         bool m_probeValid = false;
         std::shared_ptr<Material> m_surfaceMaterial;

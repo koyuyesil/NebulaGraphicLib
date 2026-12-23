@@ -171,7 +171,22 @@ namespace Nebula
                   << Number(w.emissivity) << " " << Number(w.temperatureLimit) << " " << Number(w.thrust) << " " << Number(w.deltaV) << " "
                   << Number(w.navigationGain) << " " << Number(w.closingSpeed) << " " << Number(w.netRadius) << " " << Number(w.netDeployTime) << " "
                   << Number(w.netMaxSpeed) << " " << Number(w.deorbitThrust) << " " << Number(w.deorbitDeltaV) << " " << Number(w.gimbalDeg) << "\n";
+                // weaponfx enerji alan_yarıçapı alan_enerjisi sersemletme salvo salvo_aralığı (bir üstteki silah; kurgu silahlar)
+                if (w.energyCost > 0.0 || w.blastRadius > 0.0 || w.blastEnergy > 0.0 || w.stunTime > 0.0 || w.salvo > 1)
+                    o << "  weaponfx " << Number(w.energyCost) << " " << Number(w.blastRadius) << " " << Number(w.blastEnergy) << " "
+                      << Number(w.stunTime) << " " << w.salvo << " " << Number(w.salvoDelay) << "\n";
             }
+            // defense kalkan(J) yenilenme(J/s) gecikme(s) enerji(EN) yenilenme(EN/s)
+            if (c.shieldMax > 0.0 || c.energyMax > 0.0)
+                o << "  defense " << Number(c.shieldMax) << " " << Number(c.shieldRegen) << " " << Number(c.shieldDelay) << " "
+                  << Number(c.energyMax) << " " << Number(c.energyRegen) << "\n";
+            for (int i = 0; i < AbilityCount; ++i)
+                if (c.abilities[i].available)
+                    o << "  ability " << AbilityKindName(static_cast<AbilityKind>(i)) << " " << Number(c.abilities[i].energyCost) << " "
+                      << Number(c.abilities[i].cooldown) << " " << Number(c.abilities[i].duration) << " " << Number(c.abilities[i].radius) << " "
+                      << Number(c.abilities[i].strength) << "\n";
+            if (c.aiSpeed != 25.0 || c.rank != 0 || c.jamRadius > 0.0)
+                o << "  combatrank " << c.rank << " " << Number(c.aiSpeed) << " " << Number(c.jamRadius) << "\n";
             if (c.autonomy != CombatAutonomy::None)
                 o << "  autonomy " << CombatAutonomyName(c.autonomy) << " " << QuoteText(c.autonomyTarget) << " " << Number(c.standoff) << "\n";
         }
@@ -377,6 +392,7 @@ namespace Nebula
         o << "  ambient " << Number(env.skyColor[0]) << " " << Number(env.skyColor[1]) << " " << Number(env.skyColor[2]) << " "
           << Number(env.groundColor[0]) << " " << Number(env.groundColor[1]) << " " << Number(env.groundColor[2]) << " "
           << Number(env.ambientIntensity) << "\n";
+        if (env.planetshine > 0.0f) o << "  planetshine " << Number(env.planetshine) << "\n";
         o << "  fog " << Number(env.fogDensity) << " " << Number(env.fogColor[0]) << " " << Number(env.fogColor[1]) << " " << Number(env.fogColor[2]) << "\n";
         o << "  stars " << env.stars << " " << Number(env.starExposureEV) << " " << Number(env.starPoleRaDeg) << " " << Number(env.starPoleDecDeg) << " "
           << Number(env.starLatitudeDeg) << " " << Number(env.starLocalAngleDeg) << " " << QuoteText(env.starCatalog) << "\n";
@@ -589,6 +605,28 @@ namespace Nebula
             if (ok && !(in >> w.gimbalDeg)) w.gimbalDeg = 0.0;   // isteğe bağlı (eski dosyalarda yok)
             if (ok) e.combat->weapons.push_back(std::move(w));
         }
+        else if (key == "weaponfx" && e.combat && !e.combat->weapons.empty())
+        {
+            WeaponSpec& w = e.combat->weapons.back();
+            ok = static_cast<bool>(in >> w.energyCost >> w.blastRadius >> w.blastEnergy >> w.stunTime >> w.salvo >> w.salvoDelay);
+        }
+        else if (key == "defense" && e.combat)
+        {
+            CombatComponent& c = *e.combat;
+            ok = static_cast<bool>(in >> c.shieldMax >> c.shieldRegen >> c.shieldDelay >> c.energyMax >> c.energyRegen);
+        }
+        else if (key == "ability" && e.combat)
+        {
+            std::string name;
+            AbilityKind kind = AbilityKind::Absorber;
+            AbilitySpec a;
+            ok = static_cast<bool>(in >> name) && ParseAbilityKind(name, kind)
+                && static_cast<bool>(in >> a.energyCost >> a.cooldown >> a.duration >> a.radius >> a.strength);
+            a.available = true;
+            if (ok) e.combat->abilities[static_cast<int>(kind)] = a;
+        }
+        else if (key == "combatrank" && e.combat)
+            ok = static_cast<bool>(in >> e.combat->rank >> e.combat->aiSpeed >> e.combat->jamRadius);
         else if (key == "autonomy" && e.combat)
         {
             std::string mode;
@@ -911,6 +949,7 @@ namespace Nebula
                 else if (key == "shadows") ok = static_cast<bool>(in >> env.shadows >> env.shadowMapSize >> env.shadowDistance);
                 else if (key == "ambient") ok = static_cast<bool>(in >> env.skyColor[0] >> env.skyColor[1] >> env.skyColor[2] >> env.groundColor[0] >> env.groundColor[1]
                     >> env.groundColor[2] >> env.ambientIntensity);
+                else if (key == "planetshine") ok = static_cast<bool>(in >> env.planetshine);
                 else if (key == "fog") ok = static_cast<bool>(in >> env.fogDensity >> env.fogColor[0] >> env.fogColor[1] >> env.fogColor[2]);
                 else if (key == "stars")
                 {

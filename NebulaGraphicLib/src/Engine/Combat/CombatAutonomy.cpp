@@ -44,7 +44,29 @@ namespace Nebula::CombatAI
     VehicleCommand Decide(const VehicleObservation& o, const CombatAiSettings& s, CombatAiState& st)
     {
         VehicleCommand c;
-        if (!o.hasTarget || s.mode == CombatAutonomy::None) return c;
+        if (s.mode == CombatAutonomy::None) return c;
+        if (s.mode == CombatAutonomy::Escort)
+        {
+            if (s.hasAnchor)
+            {
+                const double el = Len(s.anchorRelative), amax = std::max(o.rcsAccel, 1e-3);
+                const double vdes = std::min(s.maxSpeed, std::sqrt(2.0 * 0.4 * amax * el));
+                double a[3];
+                for (int k = 0; k < 3; ++k)   // istenen: düzen noktasının hızı + noktaya doğru v_d
+                    a[k] = (s.anchorVelocity[k] + (el > 1e-6 ? s.anchorRelative[k] / el * vdes : 0.0)) / 0.8;
+                Translate(o, a, c);
+            }
+            if (!o.hasTarget) { if (s.hasAnchor && Len(s.anchorRelative) > 1.0) Point(s.anchorRelative, c); return c; }
+            const double* aim = o.hasLead ? o.leadDirection : o.targetRelative;
+            Point(aim, c);
+            if (o.hasCombat && Len(o.targetRelative) < s.fireRange && NoseAngle(o, aim) < s.aimTolerance)
+            {
+                if (o.time >= st.pauseUntil) { st.burstUntil = o.time + s.burst; st.pauseUntil = st.burstUntil + s.pause; }
+                c.fire = o.time < st.burstUntil;
+            }
+            return c;
+        }
+        if (!o.hasTarget) return c;
         const double* r = o.targetRelative;                  // hedef − araç
         const double* vr = o.targetRelativeVelocity;         // hedefin hızı − aracın hızı
         const double dist = Len(r);

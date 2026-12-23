@@ -190,8 +190,24 @@
     {
       "id": "iss-savunmasi",
       "title": "ISS savunması",
-      "description": "Kurgu: avcı uydular ve kamikaze dronlar ISS'ye saldırıyor. Muhafız devriye aracıyla dört silahı kullan (Enter ateş, B silah değiştir, U nişan yardımı, Tab hedef). Mermiler ve enkaz yörüngede kalır: ISS'ye enkaz yağdırma.",
+      "description": "Kurgu: altı dalgada avcılar, dronlar, akıncılar, bombardımanlar ve bir komuta gemisi ISS'ye saldırıyor. ISS'nin yanında gövde, kalkan, enerji ve cephane yenilenir; refakatçi dronlar oradan kalkar. Tuş düzeni için oyunda F1.",
       "scene": "Scenes/IssSavunma/IssSavunma.nscene",
+      "lockedUntilPrevious": false,
+      "chapter": "ISS Muhafızı (kurgu)"
+    },
+    {
+      "id": "yorunge-devriyesi",
+      "title": "Yörünge devriyesi",
+      "description": "Kurgu: istasyonlar ve uydular arasında yaklaşma, keşif ve ikmal görevleri; yolda saldırılar. Tiangong gövdeyi onarır, Rus istasyonu cephane, enerji uydusu enerji verir.",
+      "scene": "Scenes/IssSavunma/Devriye.nscene",
+      "lockedUntilPrevious": false,
+      "chapter": "ISS Muhafızı (kurgu)"
+    },
+    {
+      "id": "sonsuz-nobet",
+      "title": "Sonsuz nöbet",
+      "description": "Kurgu: dalgalar büyüyerek sürer. Kazandığın kredilerle hangarda silah aç, dronlarını ve kalkanını güçlendir.",
+      "scene": "Scenes/IssSavunma/SonsuzNobet.nscene",
       "lockedUntilPrevious": false,
       "chapter": "ISS Muhafızı (kurgu)"
     }

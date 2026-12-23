@@ -75,7 +75,9 @@ namespace NebulaApp
     // ISS savunması (kurgu oyun bölümü, Engine/Combat): 420 km dairesel yörüngede ISS (kinematik, Kepler), 400 m gerisinde oyuncunun
     // "Muhafız" devriye aracı (dört silah) ve etkin olmayan düşman şablonları (avcı uydu, kamikaze dron). Dalgalar
     // Missions/IssSavunma/dalgalar.json'dan (Runtime/Combat/EncounterDirector).
-    void BuildIssDefenseScene(Nebula::Scene& scene);
+    // Bölümler aynı kadroyu kullanır (istasyonlar, uydular, düşman ve refakatçi şablonları); görev kuralları ve başlangıç değişir.
+    enum class DefenseSection { Defense, Patrol, Endless };
+    void BuildIssDefenseScene(Nebula::Scene& scene, DefenseSection section = DefenseSection::Defense);
 
     // Ana menü arka planı: Güneş merkezli gök çerçevesi, gezegenler şematik boyutta (Scenes/GunesSistemi.nscene).
     void BuildSolarSystemScene(Nebula::Scene& scene);

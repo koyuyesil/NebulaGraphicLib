@@ -452,6 +452,19 @@ namespace NebulaApp
         { int v = static_cast<int>(std::lround(s.masterVolume * 100.0f)); if (ImGui::SliderInt("##master", &v, 0, 100, "%d%%")) s.masterVolume = v / 100.0f; }
         row("Müzik");
         { int v = static_cast<int>(std::lround(s.musicVolume * 100.0f)); if (ImGui::SliderInt("##music", &v, 0, 100, "%d%%")) s.musicVolume = v / 100.0f; }
+        const auto percent = [&](const char* label, const char* id, float& value, const char* tip) {
+            row(label);
+            int v = static_cast<int>(std::lround(value * 100.0f));
+            if (ImGui::SliderInt(id, &v, 0, 100, "%d%%")) value = v / 100.0f;
+            if (tip && ImGui::IsItemHovered()) ImGui::SetTooltip("%s", tip);
+        };
+        percent("Efektler", "##effects", s.effectsVolume, "Motor, silah, patlama, uyarı ve istasyon sesleri");
+        section("Kamera efektleri");
+        percent("Ekran sarsıntısı", "##shake", s.cameraShake, "Patlama, isabet ve motor sarsıntısı (%0: kapalı)");
+        percent("Ekran parlaması", "##flash", s.screenFlash, "Patlama ve hasar parlaması. Işığa duyarlıysanız kapatın.");
+        percent("Denetleyici titreşimi", "##rumble", s.vibration, nullptr);
+        row("Hızlanma görüş açısı");
+        ImGui::Checkbox("##camfx", &s.cameraEffects);
         section("Kontroller");
         row("Fare hassasiyeti");
         ImGui::SliderFloat("##mouse", &s.mouseSensitivity, 0.2f, 3.0f, "%.2f");

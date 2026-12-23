@@ -1,3 +1,4 @@
-Savaş araçları (kurgu): muhafiz.glb (oyuncunun devriye aracı), avci_uydu.glb (avcı uydu), kamikaze_dron.glb (çarpma dronu).
+Savaş araçları (kurgu): muhafiz.glb (oyuncunun devriye aracı), avci_uydu.glb (avcı uydu), kamikaze_dron.glb (çarpma dronu),
+refakatci.glb (dost dron), akinci.glb, bombardiman.glb, karistirici.glb, kruvazor.glb (düşman araçları).
 Üretici: Tools/combat_vehicles.py (python Tools/combat_vehicles.py). Elle çizilmiş, dış kaynak kullanılmadı; proje lisansıyla.
 Eksenler: burun +Y, arka +Z (çizim kuralı); ölçü metre.

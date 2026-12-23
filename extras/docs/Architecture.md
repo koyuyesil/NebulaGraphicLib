@@ -810,6 +810,16 @@ Engine/Orbital
 - `Runtime/Combat/EncounterDirector`: içerik `Missions/<ad>/dalgalar.json` (korunan cisim, oyuncu, tohum, puan, dalgalar). Dalga
   araçları sahnedeki etkin olmayan şablonların kopyasıdır, korunan cismin LVLH çerçevesine yerleştirilir. Kazanma/kaybetme
   `GameplaySystem::FinishLevel` ile.
+- **Kurgu bölüm sistemleri** (hepsi oyun kuralıdır, gerçek sistem modeli değildir): enerji havuzu, yenilenen kalkan, plazma, railgun,
+  enerji roketleri, EMP ve Nova; hasar emici alan, flare, sis, karıştırma (`CombatTypes`, `CombatSystem`). Enerjisi (`energyMax`) olmayan
+  sahneler eski davranışı korur.
+- `Engine/Effects/EnergyEffects.h` + `Engine/Graphics/Pbr/EnergyEffectRenderer`: ışın, kalkan, şok dalgası, patlama topu (HLSL ve GLSL).
+- `Runtime/Combat/EncounterDirector` ek alanları: `stations` (onarım/ikmal), `drones` (refakatçi doğuşu), `objectives` (reach, scan, supply,
+  kills), `endless`; seri, madalya, telsiz. `Runtime/Combat/PilotProfile`: deneyim, kredi, yükseltme, silah kilidi, başarım (pilot.json).
+- `Runtime/Combat/CombatFeedback`: sarsıntı, parlama, titreşim, ses olayları. `Runtime/Audio/SynthAudio`: `IGameAudio`'nun sentezli efekt yolu.
+- Takip kamerası: `energyMax > 0` ve `chase` eksenleri olan araçta gövdeye bağlıdır (`OrbitCamera::chase`); harita ve sabit çekimde kapanır.
+- Güdüm hedefi ve mermi aynı ana getirilir (fizik adımından sonra hedef t+h, mermi t anındadır).
+- Oynatıcı seçenekleri: `--hidden` (pencere gösterilmez, ses kapalı), `--backend d3d11|opengl` (yalnız yakalamada).
 - `Runtime/UI/CombatHud`: silah paneli, dayanım çubukları, dalga ve puan, hedef ayraçları, nişan halkası, lazer çizgisi (arayüz).
 - İçerik: `Scenes/IssSavunma/IssSavunma.nscene`, `game.json` bölümü "ISS Muhafızı (kurgu)",
   modeller `Assets/Models/Araclar/Savas/` (`example/AyGorevi/Tools/combat_vehicles.py`). Testler: `combat` (hızlı), `issdefense` (yavaş, tam oyun).

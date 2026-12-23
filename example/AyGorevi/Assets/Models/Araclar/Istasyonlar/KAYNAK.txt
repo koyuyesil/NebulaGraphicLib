@@ -1,0 +1,3 @@
+Bu klasördeki modeller Tools/space_stations.py ile üretilir; dış model ya da doku içermez.
+tiangong.glb gerçek istasyonun modül düzenini yaklaşık ölçülerle temsil eder. rus_istasyonu.glb kurgu konsepttir.
+Uydular kurgudur.

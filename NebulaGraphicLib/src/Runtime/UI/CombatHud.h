@@ -1,19 +1,47 @@
 #pragma once
 
-// Savaş göstergeleri (Engine/Combat): oyuncu aracının silah paneli (seçili silah, atım, hazır olma, lazer ısısı, nişan yardımı),
-// dayanım çubukları (araç ve korunan cisim), dalga ve puan (Runtime/Combat/EncounterDirector), sahnede hedef ayraçları, nişan
-// halkası (seçili silahın vuruş yönü; taret konisi içindeyse kilitli), lazer ışınının arayüz çizgisi ve izlenen enkaz noktaları.
-// Hepsi ARAYÜZDÜR: boşlukta lazer ışını görünmez, enkaz parçaları piksel altında kalır; göstergeler oyuncuya yardım içindir.
+// Savaş göstergeleri (Engine/Combat): kalkan, dayanım, enerji ve hız çubukları; tıklanabilir silah ve yetenek yuvaları; radar;
+// tehdit uyarıları; hedef paneli; komuta gemisi çubuğu; imha bildirimi, seri, puan sayacı; görev hedefi, istasyon hizmeti ve telsiz
+// (Runtime/Combat/EncounterDirector); ekran parlaması ve hasar kızarması (Runtime/Combat/CombatFeedback).
+// Karıştırma etkisinde göstergeler bozulur, EMP etkisinde kararır (kurgu oyun kuralı).
+// Hepsi ARAYÜZDÜR: enkaz parçaları piksel altında kalır; göstergeler oyuncuya yardım içindir.
+// Yuvalar fareyle de seçilir: istek CombatHudState::ui komutuna yazılır (SceneRuntime::uiCommand üzerinden ControlChannel'a).
 
 #include "imgui.h"
 
 #include "../../Engine/Combat/CombatSystem.h"
+#include "../../Engine/Control/VehicleControl.h"
+#include "../Combat/CombatFeedback.h"
 #include "../Combat/EncounterDirector.h"
 #include "../Rendering/ViewerRendering.h"
 
 namespace NebulaApp
 {
-    void DrawCombatHud(ImDrawList* list, ImVec2 origin, ImVec2 size, const Nebula::Scene& scene, const FrameContext& frame,
-        const Nebula::CombatSystem& combat, const EncounterDirector& encounter, Nebula::EntityId player, Nebula::EntityId target,
-        double time, float dpiScale);
+    struct CombatHudState
+    {
+        float shownScore = 0.0f, scorePulse = 0.0f;
+        int lastScore = 0;
+        bool hovering = false;            // fare bir yuvanın üstünde: kamera sürüklemesi başlamasın
+        bool hangarRequested = false;     // hangar düğmesine basıldı
+        Nebula::VehicleCommand ui;        // tıklama istekleri (okuyan sıfırlar)
+        void Reset() { *this = CombatHudState{}; }
+    };
+
+    struct CombatHudInput
+    {
+        const Nebula::Scene* scene = nullptr;
+        const FrameContext* frame = nullptr;
+        const Nebula::CombatSystem* combat = nullptr;
+        const EncounterDirector* encounter = nullptr;
+        const CombatFeedback* feedback = nullptr;
+        Nebula::EntityId player = Nebula::InvalidEntity, target = Nebula::InvalidEntity;
+        double time = 0.0;
+        float dt = 0.0f, dpi = 1.0f;
+        bool flightAssist = false, interactive = true;
+    };
+
+    void DrawCombatHud(ImDrawList* list, ImVec2 origin, ImVec2 size, const CombatHudInput& input, CombatHudState& state);
+
+    // Hangar: silah kilitleri, yükseltmeler, başarımlar (PilotProfile). Bir şey satın alındıysa true; open kapatılabilir.
+    bool DrawHangar(PilotProfile& profile, bool& open, ImVec2 display, float dpi, Nebula::IGameAudio* audio);
 }

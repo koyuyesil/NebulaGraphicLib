@@ -56,6 +56,15 @@ namespace NebulaApp
         settleFrames = std::max(1, static_cast<int>(j["settleFrames"].AsNumber(settleFrames)));
         exposureStep = static_cast<float>(j["exposureStep"].AsNumber(exposureStep));
         hdr = j["hdr"].AsBool(hdr);
+        input.clear();
+        for (const Json& k : j["input"].Items())
+        {
+            KeyHold h;
+            h.vk = std::clamp(static_cast<int>(k["vk"].AsNumber(0.0)), 0, 255);
+            h.from = k["from"].AsNumber(0.0);
+            h.to = k["to"].AsNumber(h.from);
+            input.push_back(h);
+        }
         shots.clear();
         if (j.Has("shots") && j["shots"].IsArray())
         {

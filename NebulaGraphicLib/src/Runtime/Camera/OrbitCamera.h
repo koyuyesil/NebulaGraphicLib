@@ -37,6 +37,12 @@ namespace NebulaApp
         bool firstPerson = false;
         Vec3 firstForward{ 0, 0, -1 };
         Vec3 firstUp{ 0, 1, 0 };
+        // Gövdeye bağlı takip (savaş aracı, SceneRuntime::FollowCamera): yawDeg/pitchDeg dünya yerine aracın yumuşatılmış
+        // eksenlerine göredir; yaw 0 = tam arkada. Ufuk yuvarlanmayı da izler.
+        static constexpr float ChaseFovDeg = 62.0f;   // geniş açı: hız hissi ve çevre görüşü (gerçek ölçek ayarı uygulanmaz)
+        bool chase = false;
+        float chaseSavedFovDeg = 50.0f;               // kipten çıkınca geri verilir
+        Vec3 chaseBack{ 0, 0, 1 }, chaseUp{ 0, 1, 0 };
         float savedYawDeg = 0.0f, savedPitchDeg = 0.0f, savedFovDeg = 50.0f, savedDistance = 4.5f;   // kokpitten dönüş için
 
         // Gözün hedefe göre konumu (göz − hedef).
@@ -46,8 +52,10 @@ namespace NebulaApp
             const float yaw = yawDeg * DegToRad;
             const float pitch = pitchDeg * DegToRad;
             const Vec3 offset{ std::cos(pitch) * std::sin(yaw), std::sin(pitch), std::cos(pitch) * std::cos(yaw) };
+            if (chase) return (Cross(chaseUp, chaseBack) * offset.x + chaseUp * offset.y + chaseBack * offset.z) * distance;
             return offset * distance;
         }
+        Vec3 Up() const { return firstPerson ? firstUp : chase ? chaseUp : Vec3{ 0, 1, 0 }; }
         // Bakış yönü (birim).
         Vec3 Forward() const { return Normalize(Offset() * -1.0f); }
         DVec3 EyeWorld() const { return target + DVec3(Offset()); }
@@ -55,9 +63,9 @@ namespace NebulaApp
         Vec3 Eye() const { return ToFloat(EyeWorld()); }
 
         // Dünya uzayı görüşü (float; büyük koordinatlarda duyarlık kaybeder).
-        Mat4 View() const { return Mat4::LookAt(Eye(), ToFloat(target), { 0, 1, 0 }); }
+        Mat4 View() const { return Mat4::LookAt(Eye(), ToFloat(target), Up()); }
         // Kameraya göreli görüş: göz orijinde, yalnız dönme. Model matrisleri (konum − EyeWorld()) ile kurulur.
-        Mat4 RelativeView() const { return Mat4::LookAt(Vec3{ 0, 0, 0 }, Offset() * -1.0f, firstPerson ? firstUp : Vec3{ 0, 1, 0 }); }
+        Mat4 RelativeView() const { return Mat4::LookAt(Vec3{ 0, 0, 0 }, Offset() * -1.0f, Up()); }
 
         float NearPlane() const { return firstPerson ? 0.05f : std::max(0.01f, distance * 0.01f); }
         float FarPlane(float sceneRadius) const { return distance * 2.0f + sceneRadius * 4.0f + 50.0f; }

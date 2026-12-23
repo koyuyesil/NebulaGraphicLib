@@ -183,6 +183,7 @@ namespace Nebula::Pbr
         m_stars.Initialize(renderer);
         m_particles.Initialize(renderer);
         m_plumes.Initialize(renderer);
+        m_energy.Initialize(renderer);
         m_probe.Initialize(renderer);
         m_probeValid = false;
     }
@@ -192,6 +193,7 @@ namespace Nebula::Pbr
         m_stars.Shutdown();
         m_particles.Shutdown();
         m_plumes.Shutdown();
+        m_energy.Shutdown();
         m_probe.Shutdown();
         m_probeValid = false;
         m_items.clear();
@@ -203,6 +205,12 @@ namespace Nebula::Pbr
         m_skyShader.reset();
         m_atmosphereTable.reset();
         m_shadowMapSize = 0;
+    }
+
+    void PbrRenderer::SubmitEnergy(Renderer& renderer, const float viewProjection[16])
+    {
+        if (m_frame.orthographic) return;
+        m_energy.Submit(renderer, m_frame.energyEffects, m_frame.origin, m_frame.cameraPosition, viewProjection, m_frame.viewportHeight, m_frame.luminanceScale);
     }
 
     void PbrRenderer::Begin(const FrameInput& frame)
@@ -552,6 +560,7 @@ namespace Nebula::Pbr
             }
             m_plumes.Submit(renderer, m_frame.plumes);
             m_particles.Submit(renderer);
+            SubmitEnergy(renderer, slice.viewProjection);
             if (any) renderer.ClearDepth();
         }
 
@@ -564,6 +573,7 @@ namespace Nebula::Pbr
         }
         m_plumes.Submit(renderer, m_frame.plumes);   // saydam: opak yüzeylerden sonra, dumandan önce
         m_particles.Submit(renderer);
+        SubmitEnergy(renderer, m_frame.viewProjection);
         renderer.Flush();
         // Sonraki çizimler (ızgara, izler, arayüz) gölge haritasını bağlamasın.
         renderer.SetFrameConstants(FrameConstants{});

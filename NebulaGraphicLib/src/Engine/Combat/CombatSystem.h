@@ -49,6 +49,11 @@ namespace Nebula
             EntityId target = InvalidEntity;
             double deltaV = 0.0, accelMax = 0.0, gain = 4.0, closingSpeed = 300.0;
             double guidance[3] = { 0, 0, 0 };   // son adımın güdüm ivmesi (görsel: alev)
+            // Kurgu silahlar: isabet / alan zararı (0: kinetik enerji), sersemletme
+            double blastRadius = 0.0, blastEnergy = 0.0, stunTime = 0.0;
+            bool enemyDecoyed = false;          // flare'e yöneldi
+            double decoy[3] = { 0, 0, 0 }, decoyV[3] = { 0, 0, 0 };
+            double damageScale = 1.0;
             // Ağ
             double netRadius = 0.0, deployTime = 1.0, netMaxSpeed = 50.0, kitThrust = 0.0, kitDeltaV = 0.0;
             // Enkaz
@@ -59,13 +64,14 @@ namespace Nebula
             bool alive = true;
         };
 
-        enum class EventType { Fired, Hit, Destroyed, Disabled, Captured, NetTorn, Deorbited, Expired };
+        enum class EventType { Fired, Hit, Destroyed, Disabled, Captured, NetTorn, Deorbited, Expired, ShieldHit, ShieldDown, Stunned, Ability, Blast };
         struct Event
         {
             EventType type = EventType::Hit;
             EntityId target = InvalidEntity, source = InvalidEntity;
             WeaponKind kind = WeaponKind::Kinetic;
             bool debris = false;
+            int ability = -1;                   // Ability: AbilityKind
             double energy = 0.0;                // J
             double position[3] = { 0, 0, 0 };
             double time = 0.0;
@@ -77,6 +83,18 @@ namespace Nebula
             EntityId owner = InvalidEntity, hit = InvalidEntity;
             double from[3] = { 0, 0, 0 }, to[3] = { 0, 0, 0 };
             double power = 0.0;                 // W: hedefte soğurulan
+        };
+
+        // Genişleyen enerji dalgası (EMP, Nova; kurgu): cephe düşman takımın aracına bir kez değer.
+        struct Wave
+        {
+            WeaponKind kind = WeaponKind::Emp;
+            EntityId owner = InvalidEntity;
+            int team = 0;
+            double x[3] = { 0, 0, 0 }, v[3] = { 0, 0, 0 };
+            double born = 0.0, radius = 0.0, speed = 400.0, maxRadius = 100.0;
+            double energy = 0.0, stun = 0.0;
+            std::vector<EntityId> hit;
         };
 
         // Benzetim alanı: korunan cismin (ya da oyuncunun) bu uzaklığından öteye giden mermi ve enkaz izlenmez (m).
@@ -113,11 +131,17 @@ namespace Nebula
         const std::vector<Event>& Events() const { return m_events; }
         const std::vector<Projectile>& Projectiles() const { return m_projectiles; }
         const std::vector<Beam>& Beams() const { return m_beams; }
+        const std::vector<Wave>& Waves() const { return m_waves; }
+        // Araç bir dost sis perdesinin içinde mi (düşman nişan çözümü bulamaz).
+        static bool Hidden(const Scene& scene, const Entity& e);
+        // İkmal (istasyon hizmetleri): kalan oranları artırır; bir şey verildiyse true.
+        static bool Repair(Entity& e, double joules);
+        static bool Rearm(Entity& e, double fraction);
         // Varlığın isabet kutularını kapsayan kürenin yarıçapı (ölçekli, m).
         static double BoundingRadius(const Entity& e);
         // Dayanımı azaltır; sıfıra inerse yok eder ya da işlevsiz bırakır.
         void Damage(Scene& scene, Entity& target, double energy, EntityId source, WeaponKind kind, bool debris, const double at[3], double time);
-        void Destroy(Scene& scene, Entity& target, EntityId source, double time, double extraMass = 0.0);
+        void Destroy(Scene& scene, Entity& target, EntityId source, double time, double extraMass = 0.0, WeaponKind kind = WeaponKind::Kinetic);
         uint64_t seed = 0x5EED5EED12345ull;
 
     private:
@@ -128,12 +152,22 @@ namespace Nebula
         void Propagate(Scene& scene, const PhysicsWorld& physics, double t, double h);
         void Collide(Scene& scene, double t);
         void RamCheck(Scene& scene, double t);
+        void UpdateDefense(Scene& scene, Entity& e, double t, double h);
+        void UseAbility(Scene& scene, Entity& e, AbilityKind kind, double t);
+        void HullContacts(Scene& scene, double t);
+        void UpdateWaves(Scene& scene, double t, double h);
+        void Detonate(Scene& scene, const Projectile& p, const double at[3], const double v[3], EntityId direct, double t);
+        void Stun(Entity& e, double seconds, EntityId source, double t);
+        void Fireball(Scene& scene, const double at[3], const double v[3], double radius, double life, const float color[3], double luminance, double t);
+        void Launch(Scene& scene, const PhysicsWorld& physics, Entity& e, size_t slot, EntityId target, double t);
         void Emit(Scene& scene, const double at[3], const double v[3], double radius, double luminance, const float color[3], double life, double t, int count, double spread);
         void Spawn(const Projectile& p);
 
         std::vector<Projectile> m_projectiles, m_spawned;
         std::vector<Event> m_events;
         std::vector<Beam> m_beams;
+        std::vector<Wave> m_waves;
+        std::unordered_map<EntityId, uint32_t> m_abilities;
         std::unordered_map<EntityId, bool> m_fire;
         std::unordered_map<EntityId, EntityId> m_targets;
         std::unordered_map<EntityId, Pose> m_prev;
