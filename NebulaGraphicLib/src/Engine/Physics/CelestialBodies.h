@@ -2,7 +2,7 @@
 
 // Gök cisimleri kurulumu: Ay merkezli ve Dünya merkezli sahneler (ve ileride başka merkezler) aynı işlevleri kullanır.
 //  - AddSkyBodies: merkez dışındaki bütün efemeris cisimleri (Güneş, Ay, gezegenler) gerçek boyut, uzaklık ve yönde.
-//    Model: Assets/Models/GokCisimleri (tools/generate_moon_assets.py; model +Y kutup, +X asal meridyen). Konum ve
+//    Model: Assets/Models/GokCisimleri (oyunun Tools/generate_moon_assets.py; model +Y kutup, +X asal meridyen). Konum ve
 //    yönelimi CelestialFrame::Update her karede tarihten koyar (JPL konumu, IAU WGCCRE dönme modeli). Kinematik ve
 //    kütleli (GM/G): merkezli serbest düşen çerçevede gelgit ivmesi verir. HUD işareti ve gök haritası: MarkerComponent.
 //  - AddCenterBody: merkez cisim. Topoğrafyalı küre çarpıştırıcısı (yükseklik haritası) + kütle; yüzeyi "planet:<ad>"

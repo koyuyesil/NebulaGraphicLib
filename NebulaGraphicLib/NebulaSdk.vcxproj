@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
   "SDK Yayınla": sağ tık > Derle. Motoru (Debug ve Release) derler ve paketi %LOCALAPPDATA%\NebulaSDK\<ana.alt sürüm> klasörüne kurar.
-  Oyun projeleri (ör. Oyunlar\AyGorevi) motoru oradan kullanır. "Çözümü Derle" bu projeyi derlemez: SDK yalnız istenince değişir.
-  İşi tools/build_sdk.py yapar (Python 3).
+  Oyun projeleri (ör. example\AyGorevi) motoru oradan kullanır. "Çözümü Derle" bu projeyi derlemez: SDK yalnız istenince değişir.
+  İşi extras/tools/build_sdk.py yapar (Python 3).
 -->
 <Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <ItemGroup Label="ProjectConfigurations">
@@ -26,7 +26,7 @@
     <DisableFastUpToDateCheck>true</DisableFastUpToDateCheck>
   </PropertyGroup>
   <ItemGroup>
-    <None Include="tools\build_sdk.py" />
+    <None Include="..\extras\tools\build_sdk.py" />
     <None Include="sdk\**\*" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
@@ -35,6 +35,6 @@
       <Output TaskParameter="ExitCode" PropertyName="_NebulaPython" />
     </Exec>
     <Error Condition="'$(_NebulaPython)'!='0'" Code="NEBULA008" Text="SDK'yı yayınlamak için Python 3 gerekli ve PATH'te olmalı." />
-    <Exec Command="python -u &quot;$(MSBuildProjectDirectory)\tools\build_sdk.py&quot; --install" StdOutEncoding="utf-8" StdErrEncoding="utf-8" />
+    <Exec Command="python -u &quot;$(MSBuildProjectDirectory)\..\extras\tools\build_sdk.py&quot; --install" StdOutEncoding="utf-8" StdErrEncoding="utf-8" />
   </Target>
 </Project>

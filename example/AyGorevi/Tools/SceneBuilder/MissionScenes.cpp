@@ -353,7 +353,7 @@ namespace NebulaApp
         //    bloğu/yatağını aynen kullanır (NASA SLS raporu NTRS 20230001017, Artemis I); bu yüzden Orbiter sınırları
         //    (NASA TM, NTRS 19810002597; NAS-04-015): RS-25 ±10,5° yunuslama (SRB'lerden geçen X ekseni çevresinde),
         //    ±8,5° sapma; SRB lülesi ±5° her eksende, 5°/s. RS-25 yalpa hızı kaynakta okunamadı: sınırsız. Kaynaklar:
-        //    docs/Kaynaklar/Kaynaklar.md.
+        //    extras/docs/Kaynaklar/Kaynaklar.md.
         void BuildArtemisLaunch(Nebula::Scene& scene, double epoch)
         {
             ApplyArtemisModel(scene);

@@ -1,4 +1,4 @@
-// Kaynak: NebulaTests (layers). Katman kuralı (docs/Plan.md P2): motor, çalışma zamanı, oynatıcı ve SDK kaynağında görev adı
+// Kaynak: NebulaTests (layers). Katman kuralı (extras/docs/Plan.md P2): motor, çalışma zamanı, oynatıcı ve SDK kaynağında görev adı
 // geçmez; alt katman üsttekini içermez. Düzenleyici sahne üretmez: sahneler Scenes/**/*.nscene dosyalarıdır.
 #include "TestRegistry.h"
 #define NOMINMAX
@@ -48,7 +48,7 @@ namespace
                 }
             }
         }
-        // Motor klasöründe oyun içeriği durmaz: Assets altında yalnız temel şekiller (shape_*), gerisi Oyunlar/ altında.
+        // Motor klasöründe oyun içeriği durmaz: Assets altında yalnız temel şekiller (shape_*), gerisi example/ altında.
         for (const char* name : { "game.json", "Scenes", "Missions", "Scripts", "Source" })
             if (fs::exists(root / name)) { std::printf("  HATA: motor klasöründe oyun içeriği: %s\n", name); ++errors; }
         int shapes = 0;

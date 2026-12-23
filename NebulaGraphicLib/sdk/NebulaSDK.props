@@ -3,7 +3,7 @@
   NebulaSDK bağlantı ayarları. Oyunun Game.vcxproj ve araç projeleri bunu Nebula.props üzerinden içe aktarır.
     NebulaUseSource=true ve NebulaSourceDir: hazır .lib yerine motor projeleri derlenir (Nebula.local.props içinde ayarlanır).
     NebulaLink=false: motora bağlanmayan proje (betik DLL'i).
-  NebulaSdkVersion ve NebulaSdkToolset değerlerini tools/build_sdk.py yazar (kaynak ağacında NebulaVersion.h okunur).
+  NebulaSdkVersion ve NebulaSdkToolset değerlerini extras/tools/build_sdk.py yazar (kaynak ağacında NebulaVersion.h okunur).
 -->
 <Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <PropertyGroup>

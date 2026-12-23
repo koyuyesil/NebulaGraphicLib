@@ -43,7 +43,7 @@
     <LocalDebuggerWorkingDirectory>$(ProjectDir)</LocalDebuggerWorkingDirectory>
     <LocalDebuggerCommandArguments>--engine "$(ProjectDir)."</LocalDebuggerCommandArguments>
   </PropertyGroup>
-  <!-- Konsol programı: motor testleri (tests/TestRegistry.h). Ay Görevi'nin sahne üreticisi (Oyunlar/AyGorevi/Tools/SceneBuilder) ve editörün
+  <!-- Konsol programı: motor testleri (tests/TestRegistry.h). Ay Görevi'nin sahne üreticisi (example/AyGorevi/Tools/SceneBuilder) ve editörün
        arayüzsüz dosyaları (GameExporter, ProjectGenerator) da derlenir. -->
   <ItemDefinitionGroup>
     <ClCompile>
@@ -56,7 +56,7 @@
   <ItemGroup>
     <ClCompile Include="tests\*.cpp" />
     <ClCompile Include="src\Editor\ProjectAssets.cpp" />
-    <ClCompile Include="..\Oyunlar\AyGorevi\Tools\SceneBuilder\*.cpp" />
+    <ClCompile Include="..\example\AyGorevi\Tools\SceneBuilder\*.cpp" />
     <ClCompile Include="src\Editor\GameExporter.cpp" />
     <ClCompile Include="src\Editor\ProjectGenerator.cpp" />
     <ClCompile Include="src\Editor\EditorUserData.cpp" />

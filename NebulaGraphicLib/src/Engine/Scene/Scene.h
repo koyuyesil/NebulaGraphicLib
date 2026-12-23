@@ -181,7 +181,7 @@ namespace Nebula
     // Görselleştirme: cismin geçtiği yolu çizgi olarak saklar.
     // İz (gidilen rota). Noktalar referans cismin konumuna göre saklanır (boşsa dünya orijinine göre); böylece iz cisimle
     // birlikte taşınır. Gök çerçevesi cisme bağlı dönüyorsa (CelestialFrame) iz o cismin yüzeyine göre yoldur: dönen
-    // cisimde kapalı bir yörüngenin izi her turda cismin dönmesi kadar kayarak uzar (docs/Roadmap.md, "İz ve dönen çerçeve").
+    // cisimde kapalı bir yörüngenin izi her turda cismin dönmesi kadar kayarak uzar (extras/docs/Roadmap.md, "İz ve dönen çerçeve").
     // Örnekleme: curveTolerance > 0 ise eğrilik uyarlamalı akışlı sadeleştirme (Opheim 1982; Reumann–Witkam 1974): atlanan
     // her ara noktanın son tutulan noktadan yeni noktaya uzanan doğru parçasına uzaklığı ε = curveTolerance·|p| sınırını
     // aşınca bir önceki nokta tutulur (|p| referansa uzaklık). Böylece düz kesimler az, kıvrımlar sık noktayla saklanır.

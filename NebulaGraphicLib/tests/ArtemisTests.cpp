@@ -16,7 +16,7 @@
 #include "Engine/Vehicle/VehicleDynamics.h"
 #include "Engine/Scene/SceneSerializer.h"
 #include "Engine/Vehicle/PilotAssist.h"
-#include "../../Oyunlar/AyGorevi/Tools/SceneBuilder/MissionScenes.h"
+#include "../../example/AyGorevi/Tools/SceneBuilder/MissionScenes.h"
 #include "Engine/Vehicle/AscentGuidance.h"
 #include "Runtime/Scene/SceneRuntime.h"
 #include <cmath>

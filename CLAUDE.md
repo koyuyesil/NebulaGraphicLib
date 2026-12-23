@@ -12,27 +12,35 @@ hile/kestirme kullanılmaz.
   CPU yalnızca veri hazırlar (geometri üretimi, sabitler, komut listesi).
 - Kestirme/yaklaşık bir yöntem gerçekten gerekiyorsa (donanım kısıtı vb.) önce kullanıcıya sorulur, onay alınırsa
   kodda yorumla "yaklaşık yöntem" olarak işaretlenir ve panelde de öyle adlandırılır.
-- Yeni bir teknik eklenirken hangi kaynağa/yönteme dayandığı kısa bir yorumla belirtilir ve `NebulaGraphicLib/docs/MatematikselModeller.md` tablosuna (hesaplama, dosya, kaynak) bir satır eklenir.
+- Yeni bir teknik eklenirken hangi kaynağa/yönteme dayandığı kısa bir yorumla belirtilir ve `extras/docs/MatematikselModeller.md` tablosuna (hesaplama, dosya, kaynak) bir satır eklenir.
 
 ## Yeniden kullanılabilirlik: içerik dışındaki her şey motora
 
 - Oyuna/göreve özgü **içerik**: harita, sahne yerleşimi, görev kuralları, metinler. Yalnız bunlar oyunun klasöründe
-  (`Oyunlar/<Oyun>/`) durur: betik (`Scripts/`), sahne (`Scenes/**/*.nscene`), görev paketi (`Missions/`), varlık (`Assets/`).
+  (`example/<Oyun>/`) durur: betik (`Scripts/`), sahne (`Scenes/**/*.nscene`), görev paketi (`Missions/`), varlık (`Assets/`).
 - Bunun dışındaki her şey motor kütüphanesine (`src/Engine`, `src/Runtime`) eklenir ve başka oyunlarda kullanılabilir olur:
   kontroller ve girdi eşlemesi, araç dinamiği, otomatik pilot, HUD öğeleri, efektler, LOD geçişleri, rota/yörünge hesapları,
   zaman hızlandırma, otonomi arayüzü. Betik bunlara yalnız betik API'si üzerinden erişir.
-- Mimari ve yol haritası: `NebulaGraphicLib/docs/Architecture.md`, `NebulaGraphicLib/docs/Roadmap.md`. Yeni bir modül
+- Mimari ve yol haritası: `extras/docs/Architecture.md`, `extras/docs/Roadmap.md`. Yeni bir modül
   eklenince Architecture.md güncellenir.
 
 ## Motor ve oyun ayrı klasörlerdedir
 
 - `NebulaGraphicLib/` motordur (`NebulaGraphicLib.sln`): motor, editör, oynatıcı, testler, SDK. Oyun dosyası konmaz; `Assets` altında
   yalnız editörün temel şekilleri (`Assets/Objects/shape_*.nobject`) bulunur. `layers` testi denetler.
-- `Oyunlar/<Oyun>/` oyundur, kendi çözümü vardır (`Oyunlar/AyGorevi/AyGörevi.sln`): kod, betik, sahne, görev, model, doku ve bunları
+- `example/<Oyun>/` oyundur, kendi çözümü vardır (`example/AyGorevi/AyGörevi.sln`): kod, betik, sahne, görev, model, doku ve bunları
   üreten araçlar (`Tools/`). Motor kaynağını değil kurulu SDK'yı kullanır.
 - **Sıra:** motoru derle → "SDK Yayınla" projesini derle (`%LOCALAPPDATA%/NebulaSDK`) → oyunun çözümünü derle. Motor değişince SDK
   yeniden yayınlanır; yalnız sahne ya da betik değiştiyse oyunu derlemek yeter.
 - Editör projesiz açılınca proje yöneticisi gelir; oyun, klasörü seçilerek açılır ve sahneler doğrudan o klasöre kaydedilir.
+
+## Yardımcı dosyalar `extras/` altındadır
+
+- Çözüme ait olmayan her şey kökteki `extras/` klasöründedir: `docs/` (belgeler, kaynaklar, makaleler), `tools/` (test koşusu,
+  SDK paketi, makale gönderme), `analiz/` (raporlar), `captures/` (ekran yakalamaları, git dışında).
+- Yapay zekânın ürettiği belge, rapor, araç ve yakalama buraya yazılır; `NebulaGraphicLib/` ve `example/` içine konmaz.
+  Oyunun varlıklarını üreten araçlar oyunun `Tools/` klasöründe kalır.
+- `Dependencies/` ve kökteki `x64/` OpenGX'e aittir, yerinde kalır.
 
 ## İçerik: sahneler ve varlıklar projede dosyadır
 
@@ -63,4 +71,4 @@ hile/kestirme kullanılmaz.
 
 ## Kapsam
 
-- Çalışma alanı `NebulaGraphicLib/` (motor) ve `Oyunlar/` (oyunlar) klasörleridir. `OpenGX/` projesine dokunulmaz.
+- Çalışma alanı `NebulaGraphicLib/` (motor), `example/` (oyunlar) ve `extras/` (belge ve araçlar) klasörleridir. `OpenGX/` projesine dokunulmaz.

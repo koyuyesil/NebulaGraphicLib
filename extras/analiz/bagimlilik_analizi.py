@@ -2,7 +2,7 @@
 # Kullanım: python bagimlilik_analizi.py <proje/src klasörü> <çıktı klasörü>
 import os, re, sys, json, collections
 
-src = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else '../NebulaGraphicLib/src')
+src = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else '../../NebulaGraphicLib/src')
 out = os.path.abspath(sys.argv[2] if len(sys.argv) > 2 else '.')
 INC = re.compile(r'^\s*#\s*include\s*([<"])([^>"]+)[>"]', re.M)
 

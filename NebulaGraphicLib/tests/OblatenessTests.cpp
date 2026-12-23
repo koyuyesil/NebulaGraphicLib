@@ -1,6 +1,6 @@
 // Kaynak: NebulaTests (j2). J2 çekimi, düğüm kayması, çizelgeli uydu ve N-cisim hızlandırma kademesi.
 //   - İvme: potansiyelin merkezi farkla alınan gradyanı.
-//   - Düğüm kayması: sayısal yayılım ↔ birinci derece analitik formül (ölçüt %1, docs/Plan.md).
+//   - Düğüm kayması: sayısal yayılım ↔ birinci derece analitik formül (ölçüt %1, extras/docs/Plan.md).
 //   - PhysicsWorld ↔ NBodyPropagator (bağımsız iki tümlev, aynı kuvvet).
 //   - Hızlandırma: 1× fizik ↔ 1000× ve 100 000× kademe, 24 saat, Dünya + J2 + Ay + Güneş (ölçüt 100 m).
 #include "TestRegistry.h"

@@ -1,7 +1,7 @@
 """Convert NASA/NAIF Artemis II as-flown SPK kernels to a renderer-ready path CSV.
 
 Requires spiceypy (pip install spiceypy). The game itself does not depend on SPICE.
-Run from the game folder (Oyunlar/AyGorevi).
+Run from the game folder (example/AyGorevi).
 """
 
 import argparse

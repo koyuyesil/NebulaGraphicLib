@@ -1,8 +1,8 @@
 """NebulaSDK paketini üretir: başlıklar, x64 Debug/Release kütüphaneleri, MSBuild ayarları, şablonlar, düzenleyici.
 
-  python tools/build_sdk.py               derle, x64/NebulaSDK/<ana.alt> altına topla
-  python tools/build_sdk.py --install     derle, %LOCALAPPDATA%/NebulaSDK/<ana.alt> altına kur (çözümdeki "SDK Yayınla" projesi)
-  python tools/build_sdk.py --no-build    derlemeden, var olan çıktılardan topla
+  python extras/tools/build_sdk.py               derle, x64/NebulaSDK/<ana.alt> altına topla
+  python extras/tools/build_sdk.py --install     derle, %LOCALAPPDATA%/NebulaSDK/<ana.alt> altına kur (çözümdeki "SDK Yayınla" projesi)
+  python extras/tools/build_sdk.py --no-build    derlemeden, var olan çıktılardan topla
 
 Paket:
   NebulaSDK.props, sdk.json      bağlantı ayarları, sürüm ve derleyici bilgisi
@@ -23,7 +23,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parents[2] / "NebulaGraphicLib"   # motor klasörü
 BUILD = Path(os.environ.get("NebulaBuildRoot") or ROOT)   # derleme çıktısının kökü (NebulaBuild.props ile aynı değişken)
 MARKER = "sdk.json"   # yalnız bu dosyayı taşıyan klasörün üzerine yazılır
 

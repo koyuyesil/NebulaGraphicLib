@@ -4,7 +4,7 @@
 //   NebulaTests list             testlerin listesi
 //   NebulaTests <ad> [ek…]       tek test (ek bağımsız değişkenler teste geçer)
 //   --engine <klasör>            motor kaynağı (varsayılan: exe'nin iki üstü, NebulaGraphicLib)
-//   --root <klasör>              içerik kökü (varsayılan: <motor>/../Oyunlar/AyGorevi)
+//   --root <klasör>              içerik kökü (varsayılan: <motor>/../example/AyGorevi)
 // Çıkış kodu: başarısız test sayısı.
 
 #include "TestRegistry.h"
@@ -49,7 +49,7 @@ int main(int argc, char** argv)
     std::error_code ec;
     engine = fs::absolute(engine, ec).lexically_normal();
     if (!engine.has_filename()) engine = engine.parent_path();
-    if (root.empty()) root = engine.parent_path() / "Oyunlar" / "AyGorevi";
+    if (root.empty()) root = engine.parent_path() / "example" / "AyGorevi";
     NebulaTests::EngineRoot() = engine;
 
     std::vector<NebulaTests::TestInfo> tests = NebulaTests::Registry();

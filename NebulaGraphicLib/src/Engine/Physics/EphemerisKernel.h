@@ -1,6 +1,6 @@
 #pragma once
 
-// Yüksek duyarlıklı efemeris: JPL DE440'tan kesilmiş Chebyshev katsayıları (tools/build_ephemeris.py).
+// Yüksek duyarlıklı efemeris: JPL DE440'tan kesilmiş Chebyshev katsayıları (oyunun Tools/build_ephemeris.py).
 //
 //  - Kaynak: Park ve ark. 2021, AJ 161, 105 (DE440); kayıt biçimi NAIF "SPK Required Reading", tip 2.
 //  - Konum: x(t) = Σ c_k T_k(τ), τ = (t − orta) / yarı aralık; toplam Clenshaw yinelemesiyle (Clenshaw 1955; Press ve ark.,

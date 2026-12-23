@@ -178,7 +178,7 @@ DocProject/Help/html
 
 # Click-Once directory
 publish/
-!/NebulaGraphicLib/docs/publish/
+!/extras/docs/publish/
 
 # Publish Web Output
 *.[Pp]ublish.xml
@@ -373,7 +373,7 @@ imgui_viewer.ini
 editor_layout.ini
 
 # Nebula düzenleyici: betik derleme çıktıları ve kullanıcıya özel dosyalar
-NebulaGraphicLib/Scripts/.build/
+.build/
 recent_scenes.txt
 
 # Yerel çalışma dosyaları (test sahneleri, analiz çıktıları, Python önbelleği)
@@ -386,4 +386,4 @@ __pycache__/
 *_dokular/
 
 # Yakalama çıktıları (NebulaPlayer --capture)
-NebulaGraphicLib/captures/
+captures/

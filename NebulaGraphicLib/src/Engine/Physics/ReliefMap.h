@@ -1,7 +1,7 @@
 #pragma once
 
 // Küresel yükseklik haritası (gök cismi topoğrafyası): eşdikdörtgen (enlem/boylam) ızgara, 16 bit işaretsiz değer.
-// Yarıçap r = taban + ölçek × değer (m). Ay için NASA CGI Moon Kit / LRO LOLA (Assets/Moon, tools/prepare_moon_maps.py):
+// Yarıçap r = taban + ölçek × değer (m). Ay için NASA CGI Moon Kit / LRO LOLA (Assets/Moon, oyunun Tools/prepare_moon_maps.py):
 // taban 1 727 400 m, ölçek 0,5 m.
 //
 // Örnekleme: Catmull-Rom bikübik ara değerleme (Catmull & Rom 1974; Keys 1981, "Cubic convolution interpolation for

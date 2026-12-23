@@ -10,7 +10,7 @@
 //    açısal çap, uzaklık ve kamerada piksel konumu. Cisimler sahnedeki konumlarından (efemeris), yıldızlar kataloğun
 //    J2000 yönünden (özdevinimli; StarField::ApparentDirection) çerçeve dönüşümüyle (CelestialFrame::FrameAt) —
 //    yıldız çiziminden ayrı bir yol: görüntüdeki yıldızla bu konum uyuşmalıdır. Kırılma (refraksiyon) yoktur.
-// Elle doğrulama: aynı yer/an için Stellarium vb. ile azimut/yükseklik karşılaştırılır; tools/sky_overlay.py beklenen
+// Elle doğrulama: aynı yer/an için Stellarium vb. ile azimut/yükseklik karşılaştırılır; oyunun Tools/sky_overlay.py beklenen
 // konumları görüntünün üstüne çizer.
 
 #include "../Camera/OrbitCamera.h"

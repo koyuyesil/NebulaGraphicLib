@@ -35,7 +35,7 @@ namespace Nebula
             double w0, wRate;          // derece, derece/gün: asal meridyen W = w0 + wRate·d
             // İkinci bölgesel harmonik ve tanımlandığı ekvator yarıçapı (Physics/Oblateness.h). 0: nokta kütle sayılır.
             // Dünya: IERS Conventions (2010), Tablo 1.1 (J2 = 1,0826359·10⁻³, a_E = 6378136,6 m). Ay'da J2 tek başına
-            // yetmez (C22 aynı mertebededir); Ay kütleçekimi ayrı bir modelle eklenecek (docs/Plan.md P6).
+            // yetmez (C22 aynı mertebededir); Ay kütleçekimi ayrı bir modelle eklenecek (extras/docs/Plan.md P6).
             double j2 = 0.0, j2Radius = 0.0;
         };
         const BodyInfo& Info(Body body);

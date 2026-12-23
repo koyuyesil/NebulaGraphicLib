@@ -53,9 +53,9 @@
     <ClInclude Include="vendor\imguizmo\ImGuizmo.h" />
   </ItemGroup>
   <ItemGroup>
-    <None Include="docs\**\*.md" />
+    <None Include="..\extras\docs\**\*.md" />
     <None Include="settings.json" />
-    <!-- Editörün kendi dosyaları: temel şekiller ve yeni proje şablonları. Oyun içeriği Oyunlar\ altındadır. -->
+    <!-- Editörün kendi dosyaları: temel şekiller ve yeni proje şablonları. Oyun içeriği example\ altındadır. -->
     <None Include="Assets\**\*" />
     <None Include="sdk\**\*" />
   </ItemGroup>

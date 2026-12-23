@@ -1,6 +1,6 @@
 #pragma once
 // Motor testleri: her dosya kendi testini NEBULA_TEST ile kaydeder, NebulaTests.exe hepsini ya da adıyla birini çalıştırır.
-// Test işlevi bir program girişi gibi davranır: argv[0] test adı, argv[1] içerik kökü (Oyunlar/AyGorevi klasörü),
+// Test işlevi bir program girişi gibi davranır: argv[0] test adı, argv[1] içerik kökü (example/AyGorevi klasörü),
 // sonrası komut satırından gelen ek bağımsız değişkenler. Dönüş 0: başarılı. Çalışma klasörü içerik köküdür.
 
 #include <filesystem>

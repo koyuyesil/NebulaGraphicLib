@@ -208,7 +208,7 @@ Aşama 6, 7 ve 9'un bir kısmı öne alındı. Eksikler Aşama 7'de yeniden düz
   - [x] Dünya merkezli aktarım sahnesi (hazır sahne).
   - [x] İki görev betiği (kat ayırma), testler (`NebulaTests iss`, uçtan uca) ve bölümler (`IssdenAya`, `AydanIss`). *(Bölümler ve testleri 2026-12-23'te kaldırıldı.)*
   - [x] Dünya yüzeyi Ay'la aynı altyapıda: `planet:` öbekli LOD, Blue Marble NG rengi, WGS 84 + GEBCO yüksekliği
-    (`CelestialBodies`, `Oyunlar/AyGorevi/Tools/prepare_earth_maps.py`); dönen cisim arazisi (`CraterTerrain::SetOrientation`).
+    (`CelestialBodies`, `example/AyGorevi/Tools/prepare_earth_maps.py`); dönen cisim arazisi (`CraterTerrain::SetOrientation`).
 - [x] **Ay'ın yüksekten kaybolması düzeltildi:** Gezegen öbeklerinin ufuk ayıklaması yalnız köşe noktalarını sınıyordu. 100 km'de
   kök öbeklerin köşeleri ufkun arkasında kalırken aracın altındaki iç bölge görünürdü; öbek atılıyor, Ay çizilmiyordu.
   Artık önce sınır küresinin tamamı ufuk düzleminin arkasında mı diye bakılıyor (Cozzi & Ring §12.4.3).
@@ -259,7 +259,7 @@ Aşama 6, 7 ve 9'un bir kısmı öne alındı. Eksikler Aşama 7'de yeniden düz
   bütçesini aşıyordu (`iss` testi). Mevcut bölümlere dokunulmaz; tarihî görevler ayrı bölümlerdir (Aşama 10).
 - Uçuş verisinden (Artemis II SPK → CSV) hazır çizgi çizen `EphemerisPathComponent` kaldırıldı. Kural: oyundaki rota fizikle
   yürütülür; gerçek uçuş verisi yalnız başlangıç durumu ve testte karşılaştırma referansıdır. SPK çekirdekleri ve
-  `Oyunlar/AyGorevi/Tools/convert_artemis2_spk.py` kaynak olarak kalır.
+  `example/AyGorevi/Tools/convert_artemis2_spk.py` kaynak olarak kalır.
 - Editör varsayılan görünümü dokulu (PBR, "Gerçekçi"); derinlik sisi ve bloom kapalı. V ile tel kafes/katı kiplerine geçilir.
 
 ## Aşama 5: Kontrol ve otonomi arayüzü, yapay zekâ köprüsü
@@ -273,7 +273,7 @@ Aşama 6, 7 ve 9'un bir kısmı öne alındı. Eksikler Aşama 7'de yeniden düz
   - `NebulaPlayer --headless --ai-port 5555`.
   - Mesajlar: `spaces`, `reset(seed, senaryo)`, `step(eylem)` → (gözlem, ödül, terminated, truncated, info).
   - Eğitim için kilitli adım (lockstep), izleme için gerçek zamanlı kip.
-- **Python tarafı:** `tools/nebula_gym/`, Gymnasium uyumlu `NebulaEnv`. Ödül görev tanımından gelir (`Mission::Reward`).
+- **Python tarafı:** `extras/tools/nebula_gym/`, Gymnasium uyumlu `NebulaEnv`. Ödül görev tanımından gelir (`Mission::Reward`).
 
 - **Beceri katmanı ("ROS gibi, basit"; kullanıcı onayı 2026-12-17):** Her manuel manevra otonom da yapılabilir.
   - Düğümler (`AutonomyNode`): gözlemi okuyup `VehicleCommand` üretir. Sabit adımda, belirlenimci sırayla çalışır.
@@ -385,7 +385,7 @@ sonra menü o chapter'ın sahnesini (yer ve tarih) gösterir.
 - Dünya yüzeyi: atmosfer saçılması (Rayleigh/Mie), bulut katmanı, gece ışıkları.
 - **Jeoit (EGM96 / EGM2008):** Dünya yüksekliği şimdilik elipsoide göre; GEBCO deniz seviyesine (jeoide) göredir, aradaki
   ±~100 m fark eklenmiyor (yaklaşık yöntem, kullanıcı kararı 2026-12-14: şimdilik eklenmeyecek). Dünya'ya iniş görevi
-  eklenince NGA jeoit ızgarası `Oyunlar/AyGorevi/Tools/prepare_earth_maps.py`'de yüksekliğe eklenir.
+  eklenince NGA jeoit ızgarası `example/AyGorevi/Tools/prepare_earth_maps.py`'de yüksekliğe eklenir.
 
 ## İyileştirme görevi (plan notları, 2026-12-20; henüz yapılmadı)
 Görüntü kalitesi bir standarda bağlanacak (kabul ölçütleri + yakalama senaryolarıyla karşılaştırma). Notlar:

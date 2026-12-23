@@ -1,11 +1,11 @@
-"""docs/publish/article altındaki Markdown makaleyi siteye gönderir.
+"""extras/docs/publish/article altındaki Markdown makaleyi siteye gönderir.
 
-  python tools/article_yayinla.py docs/publish/article/yazi.md              taslak olarak kaydeder
-  python tools/article_yayinla.py docs/publish/article/yazi.md --yayinla    yayımlar
-  python tools/article_yayinla.py --yayinla                                 sonekli olmayanların hepsini yayımlar
+  python extras/tools/article_yayinla.py extras/docs/publish/article/yazi.md              taslak olarak kaydeder
+  python extras/tools/article_yayinla.py extras/docs/publish/article/yazi.md --yayinla    yayımlar
+  python extras/tools/article_yayinla.py --yayinla                                               sonekli olmayanların hepsini yayımlar
 
 Yayımlanan dosyanın adına .published soneki eklenir (yazi.md -> yazi.published.md).
-Dosya verilmezse docs/publish/article altındaki soneksiz .md dosyalarının hepsi gönderilir.
+Dosya verilmezse extras/docs/publish/article altındaki soneksiz .md dosyalarının hepsi gönderilir.
 Sonekli bir dosya adıyla verilirse sitede güncellenir, adı değişmez.
 
 Herd sitesi (aerospace.test) HTTPS ile sunulmuyor: SITE http:// olmalı. https:// verilirse bağlantı kurulamaz.

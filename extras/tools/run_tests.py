@@ -1,8 +1,8 @@
 """NebulaTests'i koşut çalıştırır: her test ayrı süreçtir, sonuçlar tek özet hâlinde yazılır.
 
-  python tools/run_tests.py                 hızlı testler
-  python tools/run_tests.py all             yavaşlar dahil hepsi
-  python tools/run_tests.py artemis export  adıyla seçilen testler
+  python extras/tools/run_tests.py                 hızlı testler
+  python extras/tools/run_tests.py all             yavaşlar dahil hepsi
+  python extras/tools/run_tests.py artemis export  adıyla seçilen testler
   --jobs N      aynı anda çalışan süreç (varsayılan: mantıksal çekirdek - 2)
   --config C    Release (varsayılan) ya da Debug
   --logs K      günlük klasörü (varsayılan: <geçici>/NebulaTests_logs)
@@ -19,7 +19,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parents[2] / "NebulaGraphicLib"   # motor klasörü
 BUILD = Path(os.environ.get("NebulaBuildRoot") or ROOT)   # derleme çıktısının kökü (NebulaBuild.props ile aynı değişken)
 # En uzun sürenler önce başlar: toplam süreyi en uzun test belirler, sona kalırsa çekirdekler boş bekler.
 LONG_FIRST = ["dock", "rendezvous", "cw", "artemis", "handoff", "issdefense", "gravity", "coast", "projectbuild", "export", "exportgame"]

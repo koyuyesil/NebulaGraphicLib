@@ -188,7 +188,7 @@ int RunBuild(int, char** argv)
     const fs::path package = ProjectGenerator::FindSdkPackage();
     if (msbuild.empty() || package.empty())
     {
-        std::printf("  BAŞARISIZ: %s\n", msbuild.empty() ? error.c_str() : "NebulaSDK paketi yok (SDK Yayınla projesi ya da python tools/build_sdk.py)");
+        std::printf("  BAŞARISIZ: %s\n", msbuild.empty() ? error.c_str() : "NebulaSDK paketi yok (SDK Yayınla projesi ya da python extras/tools/build_sdk.py)");
         return 1;
     }
     std::printf("  SDK: %s\n", package.u8string().c_str());
@@ -260,7 +260,7 @@ int RunBuild(int, char** argv)
     }
 
     // Depodaki oyun: SDK ile verilen kopyası derlenir, çıktısı kendi içeriğiyle açılır.
-    std::printf("  Oyunlar/AyGorevi, SDK ile\n");
+    std::printf("  example/AyGorevi, SDK ile\n");
     {
         const ProjectResult game = ProjectGenerator::ExportVisualStudio(fs::u8path(argv[1]), root / "oyun");
         if (!game.success) std::printf("  hata: %s\n", game.error.c_str());

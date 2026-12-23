@@ -189,7 +189,7 @@ P2 ile P3 aynı anda yürüyebilir. P1 bitmeden yeni görev sahnesi eklenmez.
   sahne ayarıdır. Artemis II'nin beş bölümü bu modele geçti; ISS savunması eski modelde kaldı.
 - **P2:** motor, çalışma zamanı, oynatıcı ve SDK kaynağında görev adı kalmadı (`layers` testi). Düzenleyicide
   sahne üreten kod da kalmadı: sahneler proje dosyasıdır ve derlemede çıktı klasörüne verilir (CLAUDE.md, "İçerik"). Altı eski
-  bölüm (Ay'a iniş, Orion üçlüsü, ISS ↔ Ay) ile fizik, oyun ve betik örnek sahneleri kullanıcı kararıyla kaldırıldı. Oyun motordan ayrıldı: `Oyunlar/AyGorevi`, kurulu SDK ile
+  bölüm (Ay'a iniş, Orion üçlüsü, ISS ↔ Ay) ile fizik, oyun ve betik örnek sahneleri kullanıcı kararıyla kaldırıldı. Oyun motordan ayrıldı: `example/AyGorevi`, kurulu SDK ile
   derlenir ("SDK Yayınla"). Açık kalan:
   `TarihiGorevler` ve ISS Muhafızı'nın ayrı projelere bölünmesi.
 
@@ -202,7 +202,7 @@ P2 ile P3 aynı anda yürüyebilir. P1 bitmeden yeni görev sahnesi eklenmez.
 
 ### Her aşamanın sonunda blog yazısı
 
-Aşama raporu ve kaynak listesi `docs/publish/article/` altında `.md` makale olarak yazılır, `tools/article_yayinla.py` ile siteye taslak gönderilir ve onaydan sonra yayımlanır. Her kaynağın yanında ne için kullanıldığı yazar; varsayımlar ayrı listelenir.
+Aşama raporu ve kaynak listesi `extras/docs/publish/article/` altında `.md` makale olarak yazılır, `extras/tools/article_yayinla.py` ile siteye taslak gönderilir ve onaydan sonra yayımlanır. Her kaynağın yanında ne için kullanıldığı yazar; varsayımlar ayrı listelenir.
 
 ## Riskler ve kararlar
 
@@ -224,7 +224,7 @@ Verilen kararlar (22 Aralık 2026):
 
 ## Kaynaklar
 
-- Depo: `CLAUDE.md`, `docs/Architecture.md`, `docs/Roadmap.md`, `docs/MatematikselModeller.md`, `game.json`, `Missions/`, `GameExporter.cpp`, `ScriptCompiler.cpp`, proje dosyaları
+- Depo: `CLAUDE.md`, `extras/docs/Architecture.md`, `extras/docs/Roadmap.md`, `extras/docs/MatematikselModeller.md`, `game.json`, `Missions/`, `GameExporter.cpp`, `ScriptCompiler.cpp`, proje dosyaları
 - [NAIF, Artemis II yörünge dosyaları](https://naif.jpl.nasa.gov/pub/naif/ARTEMIS/kernels/spk/aareadme.txt)
 - [NASA IAC-26-111000, Artemis II'den dersler](https://ntrs.nasa.gov/api/citations/20260008921/downloads/IAC-26-111000.pdf)
 - [NASA, Artemis II takip sayfası ve yörünge verisi](https://www.nasa.gov/missions/artemis/artemis-2/track-nasas-artemis-ii-mission-in-real-time)

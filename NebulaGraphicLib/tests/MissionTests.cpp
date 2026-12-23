@@ -9,7 +9,7 @@
 #include "Engine/Orbital/FlybyTargeter.h"
 #include "Engine/Orbital/Kepler.h"
 #include "Runtime/Project/MissionPackage.h"
-#include "../../Oyunlar/AyGorevi/Tools/SceneBuilder/MissionScenes.h"
+#include "../../example/AyGorevi/Tools/SceneBuilder/MissionScenes.h"
 #include "Engine/Scene/SceneSerializer.h"
 #include <filesystem>
 #include <cmath>
