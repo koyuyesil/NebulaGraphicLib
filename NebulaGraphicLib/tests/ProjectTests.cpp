@@ -188,7 +188,7 @@ int RunBuild(int, char** argv)
     const fs::path package = ProjectGenerator::FindSdkPackage();
     if (msbuild.empty() || package.empty())
     {
-        std::printf("  BAŞARISIZ: %s\n", msbuild.empty() ? error.c_str() : "NebulaSDK paketi yok (SDK Yayınla projesi ya da python extras/tools/build_sdk.py)");
+        std::printf("  BAŞARISIZ: %s\n", msbuild.empty() ? error.c_str() : "NebulaSDK paketi yok (motoru Release derleyin ya da python extras/tools/build_sdk.py)");
         return 1;
     }
     std::printf("  SDK: %s\n", package.u8string().c_str());

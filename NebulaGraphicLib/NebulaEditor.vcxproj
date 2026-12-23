@@ -42,6 +42,20 @@
     <TargetName>NebulaEditor</TargetName>
     <LocalDebuggerWorkingDirectory>$(ProjectDir)</LocalDebuggerWorkingDirectory>
   </PropertyGroup>
+  <!-- Her Release derlemesi SDK'yı %LOCALAPPDATA%\NebulaSDK altına kurar (Özellikler > Derleme Olayları > Derleme Sonrası Olayı).
+       Depo dışına çıkan deneme derlemeleri (NebulaBuildRoot) ve build_sdk.py'nin kendi derlemeleri kurulu SDK'ya dokunmaz. -->
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
+    <DisableFastUpToDateCheck>true</DisableFastUpToDateCheck>
+    <PostBuildEventUseInBuild Condition="'$(NebulaBuildRoot)'!='$(NebulaRoot)' Or '$(NebulaInstallSdk)'=='false'">false</PostBuildEventUseInBuild>
+  </PropertyGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
+    <PostBuildEvent>
+      <Command>python -u "$(ProjectDir)..\extras\tools\build_sdk.py" --install --after-release</Command>
+      <Message>SDK kuruluyor (Python 3 gerekir)</Message>
+      <StdOutEncoding>utf-8</StdOutEncoding>
+      <StdErrEncoding>utf-8</StdErrEncoding>
+    </PostBuildEvent>
+  </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="src\Editor\**\*.cpp" />
     <ClCompile Include="vendor\imguizmo\ImGuizmo.cpp">
@@ -62,6 +76,12 @@
   <ItemGroup>
     <ProjectReference Include="NebulaEngine.vcxproj">
       <Project>{6b1e3a52-3c1d-4b8f-9e1a-2f4c7d8e9a01}</Project>
+    </ProjectReference>
+    <!-- Yalnız sıra için: SDK paketi NebulaPlayer.exe ve NebulaPlayerLib.lib dosyalarını da içerir. -->
+    <ProjectReference Include="NebulaPlayer.vcxproj">
+      <Project>{9c2d4e61-7a3b-4c5d-8e6f-1a2b3c4d5e02}</Project>
+      <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
+      <LinkLibraryDependencies>false</LinkLibraryDependencies>
     </ProjectReference>
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />

@@ -523,8 +523,8 @@ ve `Assets/` yolları oyunun klasörüne göredir. Motorun kendi `Assets` klasö
   Scenes/ Missions/ Objects/ …    templates/, Assets/Objects/    yeni proje şablonu, temel şekiller
 ```
 
-- **Üretim:** motor çözümündeki "SDK Yayınla" projesi (`NebulaSdk.vcxproj`) → `extras/tools/build_sdk.py --install`: `%LOCALAPPDATA%`'ya kurar.
-  Çözüm derlemesine dahil değildir. `--install` olmadan paket `x64/NebulaSDK` altına çıkar (testler için). Sürümün tek kaynağı `include/NebulaVersion.h`.
+- **Üretim:** motorun her Release derlemesi SDK'yı `%LOCALAPPDATA%`'ya kurar (`NebulaEditor` derleme sonrası olayı →
+  `extras/tools/build_sdk.py --install --after-release`; Debug kütüphaneleri de derlenir). `NebulaBuildRoot` ile yapılan derlemeler kurmaz. `--install` olmadan paket `x64/NebulaSDK` altına çıkar (testler için). Sürümün tek kaynağı `include/NebulaVersion.h`.
 - **SDK'nın bulunması** (`Nebula.props`): `Nebula.local.props` → proje içindeki `NebulaSDK/` → `NEBULA_SDK` → kurulu SDK.
   Düzenleyicinin bulduğu paket bu sıranın dışındaysa (ör. `x64/NebulaSDK`) yolu, proje oluşturulurken ve açılırken
   `Nebula.local.props`'a yazılır (`ProjectGenerator::EnsureSdkPath`); elle yazılmış dosyaya dokunulmaz.

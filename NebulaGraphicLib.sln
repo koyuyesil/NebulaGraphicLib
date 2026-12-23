@@ -15,8 +15,6 @@ Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "NebulaTests", "NebulaGraphi
 EndProject
 Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "OpenGX", "OpenGX\OpenGX.vcxproj", "{2AC8F1CB-9530-4D0F-ADE6-54D0416CDF35}"
 EndProject
-Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "SDK Yayınla", "NebulaGraphicLib\NebulaSdk.vcxproj", "{7E3B5A18-94C2-4D6F-8B1A-5C0D9E2F6B77}"
-EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|x64 = Debug|x64
@@ -25,10 +23,6 @@ Global
 		Release|x86 = Release|x86
 	EndGlobalSection
 	GlobalSection(ProjectConfigurationPlatforms) = postSolution
-		{7E3B5A18-94C2-4D6F-8B1A-5C0D9E2F6B77}.Debug|x64.ActiveCfg = Debug|x64
-		{7E3B5A18-94C2-4D6F-8B1A-5C0D9E2F6B77}.Debug|x86.ActiveCfg = Debug|x64
-		{7E3B5A18-94C2-4D6F-8B1A-5C0D9E2F6B77}.Release|x64.ActiveCfg = Release|x64
-		{7E3B5A18-94C2-4D6F-8B1A-5C0D9E2F6B77}.Release|x86.ActiveCfg = Release|x64
 		{422E6B99-ED4F-43E1-B3F0-4B91A4730DE8}.Debug|x64.ActiveCfg = Debug|x64
 		{422E6B99-ED4F-43E1-B3F0-4B91A4730DE8}.Debug|x64.Build.0 = Debug|x64
 		{422E6B99-ED4F-43E1-B3F0-4B91A4730DE8}.Debug|x86.ActiveCfg = Debug|x64

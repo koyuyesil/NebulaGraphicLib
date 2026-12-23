@@ -190,7 +190,7 @@ P2 ile P3 aynı anda yürüyebilir. P1 bitmeden yeni görev sahnesi eklenmez.
 - **P2:** motor, çalışma zamanı, oynatıcı ve SDK kaynağında görev adı kalmadı (`layers` testi). Düzenleyicide
   sahne üreten kod da kalmadı: sahneler proje dosyasıdır ve derlemede çıktı klasörüne verilir (CLAUDE.md, "İçerik"). Altı eski
   bölüm (Ay'a iniş, Orion üçlüsü, ISS ↔ Ay) ile fizik, oyun ve betik örnek sahneleri kullanıcı kararıyla kaldırıldı. Oyun motordan ayrıldı: `example/AyGorevi`, kurulu SDK ile
-  derlenir ("SDK Yayınla"). Açık kalan:
+  derlenir (motorun Release derlemesi kurar). Açık kalan:
   `TarihiGorevler` ve ISS Muhafızı'nın ayrı projelere bölünmesi.
 
 ### Her özellik için geçiş kapısı

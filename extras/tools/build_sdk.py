@@ -1,7 +1,10 @@
 """NebulaSDK paketini üretir: başlıklar, x64 Debug/Release kütüphaneleri, MSBuild ayarları, şablonlar, düzenleyici.
 
   python extras/tools/build_sdk.py               derle, x64/NebulaSDK/<ana.alt> altına topla
-  python extras/tools/build_sdk.py --install     derle, %LOCALAPPDATA%/NebulaSDK/<ana.alt> altına kur (çözümdeki "SDK Yayınla" projesi)
+  python extras/tools/build_sdk.py --install     derle, %LOCALAPPDATA%/NebulaSDK/<ana.alt> altına kur 
+  python extras/tools/build_sdk.py --install --after-release
+                                                 Release hazır, yalnız Debug kütüphanelerini derle ve kur
+                                                 (NebulaEditor projesinin Release derleme sonrası olayı)
   python extras/tools/build_sdk.py --no-build    derlemeden, var olan çıktılardan topla
 
 Paket:
@@ -50,7 +53,8 @@ def find_msbuild():
 
 def build(msbuild, project, configuration):
     print(f"derleniyor: {project} ({configuration})", flush=True)
-    r = subprocess.run([msbuild, ROOT / f"{project}.vcxproj", "-nologo", "-v:q", "-nr:false", f"-p:Configuration={configuration}", "-p:Platform=x64"])
+    r = subprocess.run([msbuild, ROOT / f"{project}.vcxproj", "-nologo", "-v:q", "-nr:false", f"-p:Configuration={configuration}", "-p:Platform=x64",
+                        "-p:NebulaInstallSdk=false"])   # NebulaEditor'ün derleme sonrası olayı bu aracı yeniden çağırmasın
     if r.returncode:
         sys.exit(f"derleme başarısız: {project} ({configuration})")
 
@@ -63,11 +67,19 @@ def copy_headers(source, target, patterns=("*.h",)):
             shutil.copy2(f, to)
 
 
-def reset(target):
+def check_owned(target):
+    if any(target.iterdir()) and not (target / MARKER).exists():
+        sys.exit(f"{target} bu aracın ürettiği bir klasör değil, dokunulmadı.")
+
+
+def remove(target):
     if target.exists():
-        if any(target.iterdir()) and not (target / MARKER).exists():
-            sys.exit(f"{target} bu aracın ürettiği bir klasör değil, dokunulmadı.")
+        check_owned(target)
         shutil.rmtree(target)
+
+
+def reset(target):
+    remove(target)
     target.mkdir(parents=True)
 
 
@@ -118,21 +130,31 @@ def main():
     p = argparse.ArgumentParser(description="NebulaSDK paketleyici")
     p.add_argument("--no-build", action="store_true")
     p.add_argument("--install", action="store_true")
+    p.add_argument("--after-release", action="store_true")
     a = p.parse_args()
     version = engine_version()
     line = version.rsplit(".", 1)[0]
     if not a.no_build:
         msbuild = find_msbuild()
         build(msbuild, "NebulaPlayerLib", "Debug")
-        for project in ("NebulaPlayer", "NebulaEditor"):
+        for project in () if a.after_release else ("NebulaPlayer", "NebulaEditor"):
             build(msbuild, project, "Release")
     target = Path(os.environ["LOCALAPPDATA"]) / "NebulaSDK" / line if a.install else BUILD / "x64/NebulaSDK" / line
     # Önce yanına toplanır, tamamlanınca yerine konur: yarıda kalırsa kurulu SDK bozulmaz.
-    fresh = target.with_name(line + ".yeni")
+    fresh, old = target.with_name(line + ".yeni"), target.with_name(line + ".eski")
     pack(fresh, version)
-    reset(target)
-    target.rmdir()
+    if target.exists():
+        check_owned(target)
+        remove(old)
+        try:
+            target.rename(old)
+        except OSError:
+            remove(fresh)
+            # MSBuild uyarı biçimi: Hata Listesi'nde görünür, Release derlemesi başarısız sayılmaz.
+            print(f"build_sdk.py : warning NEBULA009: SDK yenilenmedi, {target} kullanımda. SDK içindeki editörü ya da klasörü kullanan programı kapatıp yeniden derleyin.")
+            return
     fresh.rename(target)
+    remove(old)
     print(f"{'kuruldu' if a.install else 'paket'}: {target}")
 
 

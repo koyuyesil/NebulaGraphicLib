@@ -331,7 +331,7 @@ NEBULA_SCRIPT(SureSayaci)
         ProjectResult r;
         const auto fail = [&](const std::string& message) { r.success = false; r.error = message; return r; };
         const fs::path package = FindSdkPackage();
-        if (package.empty()) return fail("Derlenmiş NebulaSDK bulunamadı. Motor çözümünde \"SDK Yayınla\" projesini derleyin (extras/tools/build_sdk.py --install).");
+        if (package.empty()) return fail("Derlenmiş NebulaSDK bulunamadı. Motor çözümünü (NebulaGraphicLib.sln) Release olarak derleyin.");
         if (FindSolution(root).empty()) return fail("Projede .sln yok. Önce \"Visual Studio'da aç\" ile Visual Studio dosyalarını ekleyin.");
         std::error_code ec;
         const fs::path source = fs::weakly_canonical(root, ec);

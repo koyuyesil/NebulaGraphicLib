@@ -30,8 +30,8 @@ hile/kestirme kullanılmaz.
   yalnız editörün temel şekilleri (`Assets/Objects/shape_*.nobject`) bulunur. `layers` testi denetler.
 - `example/<Oyun>/` oyundur, kendi çözümü vardır (`example/AyGorevi/AyGörevi.sln`): kod, betik, sahne, görev, model, doku ve bunları
   üreten araçlar (`Tools/`). Motor kaynağını değil kurulu SDK'yı kullanır.
-- **Sıra:** motoru derle → "SDK Yayınla" projesini derle (`%LOCALAPPDATA%/NebulaSDK`) → oyunun çözümünü derle. Motor değişince SDK
-  yeniden yayınlanır; yalnız sahne ya da betik değiştiyse oyunu derlemek yeter.
+- **Sıra:** motoru Release derle (SDK `%LOCALAPPDATA%/NebulaSDK` altına kendiliğinden kurulur) → oyunun çözümünü derle. Motorun Debug
+  derlemesi SDK'yı değiştirmez. SDK için ayrı proje açılmaz. Yalnız sahne ya da betik değiştiyse oyunu derlemek yeter.
 - Editör projesiz açılınca proje yöneticisi gelir; oyun, klasörü seçilerek açılır ve sahneler doğrudan o klasöre kaydedilir.
 
 ## Yardımcı dosyalar `extras/` altındadır
