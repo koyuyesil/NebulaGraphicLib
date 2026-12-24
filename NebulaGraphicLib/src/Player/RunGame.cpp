@@ -485,6 +485,7 @@ int Nebula::RunGame(int argc, char** argv, const GameLaunch& launch)
         {
             if (captureScenario.width > 0) settings.width = captureScenario.width;
             if (captureScenario.height > 0) settings.height = captureScenario.height;
+            if (captureScenario.antialiasing >= 0) settings.antialiasing = captureScenario.antialiasing != 0;
             settings.vsync = false;
             if (!cl.backend.empty()) settings.backend = cl.backend;
         }
@@ -1241,6 +1242,7 @@ int Nebula::RunGame(int argc, char** argv, const GameLaunch& launch)
                     if (postSettings.glare) postSettings.bloomEnabled = false;
                     postSettings.exposure = captureScenario.hasExposureEv && !cl.capture.empty() ? float(std::exp2(captureScenario.exposureEv))
                                                                                                 : settings.exposure;
+                    postSettings.exposure *= std::exp2(scene.environment.exposureCompensationEV);
                     postSettings.autoExposure = scene.environment.autoExposure;
                     // Uzayda kamera pozlaması gelen ışıkla (Rendering/IncidentMeter): kadrajın siyah uzayı ölçümü bozmasın.
                     postSettings.incidentIlluminance = float(IncidentIlluminance(scene, camera.EyeWorld()));

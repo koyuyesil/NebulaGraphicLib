@@ -399,6 +399,7 @@ namespace Nebula
         if (!env.starBackground.empty())
             o << "  skybackground " << QuoteText(env.starBackground) << " " << Number(env.starBackgroundNcpMag) << "\n";
         if (env.autoExposure) o << "  autoExposure " << Number(env.exposureKey) << "\n";
+        if (env.exposureCompensationEV != 0.0f) o << "  exposureCompensation " << Number(env.exposureCompensationEV) << "\n";
         if (env.sunIlluminanceLux > 0.0f) o << "  sunIlluminance " << Number(env.sunIlluminanceLux) << "\n";
         if (env.exposureCenterWeighted || env.exposureLowPercent != 0.0f || env.exposureHighPercent != 1.0f)
             o << "  exposureMetering " << (env.exposureCenterWeighted ? 1 : 0) << " " << Number(env.exposureCenterSigma) << " "
@@ -961,6 +962,7 @@ namespace Nebula
                     ok = ReadQuotedText(in, env.starBackground) && static_cast<bool>(in >> env.starBackgroundNcpMag);
                 }
                 else if (key == "autoExposure") { env.autoExposure = true; ok = static_cast<bool>(in >> env.exposureKey); }
+                else if (key == "exposureCompensation") ok = static_cast<bool>(in >> env.exposureCompensationEV);
                 else if (key == "sunIlluminance") ok = static_cast<bool>(in >> env.sunIlluminanceLux);
                 else if (key == "exposureMetering")
                 {

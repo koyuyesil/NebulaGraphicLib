@@ -4,7 +4,7 @@
 // küresel harmonik (SH, l ≤ 2, 9 katsayı) olarak. Yüzey shader'ı bundan yayınık ışınımı ve kaba aynasal ortam ışığını
 // hesaplar; gökyüzü/zemin yarıküre yaklaşımının (sabit iki renk) yerini alır.
 //
-// 1) Işınım haritası (64×32 eşdikdörtgen, dünya eksenleri, kutup +Y): her yön için atmosferin içe saçtığı ışık
+// 1) Işınım haritası (128×64 eşdikdörtgen, dünya eksenleri, kutup +Y): her yön için atmosferin içe saçtığı ışık
 //    (AtmosphereShaders.h AtmoScatter, Nishita 1993 tek saçılma) ve ışın gezegene çarpıyorsa yerin yansıttığı güneş:
 //      L_yer = (ρ/π) · E_güneş · max(n·s, 0) · T_güneş(yer),  kameraya T(ışın) ile süzülüp eklenir.
 //    Doğrudan güneş diski haritaya girmez (yüzey shader'ı güneşi ayrıca, gölgesiyle hesaplar).
@@ -14,8 +14,13 @@
 // 2) İzdüşüm (9×1): L_lm = Σ L(ω) Y_lm(ω) ΔΩ, ΔΩ = (2π/W)(π/H) sin θ (Ramamoorthi & Hanrahan 2001, "An Efficient
 //    Representation for Irradiance Environment Maps", denk. 3 ve 10; gerçek SH sabitleri aynı makaleden).
 // 3) Yüzeyde ışınım E(n) = Σ Â_l L_lm Y_lm(n), Â0 = π, Â1 = 2π/3, Â2 = π/4 (aynı makale denk. 8, 12). Yayınık
-//    ışık = (taban/π) E(n). Aynasal ortam: E(R)/π · ön integralli BRDF (Karis 2014) — pürüzlü yüzey yaklaşımı.
-// Çıktı: 9×1 RGBA32F (texel k = L_k, rgb). PBR kare sabiti f[45].y = 1 ve doku t12 / u_EnvSH.
+//    ışık = (taban/π) E(n).
+// 4) Aynasal ortam: GGX ile önceden süzülmüş ortam haritası ("split sum", Karis 2013, "Real Shading in Unreal Engine 4"):
+//      L̄(R, r) = Σ L(l_i)(n·l_i) / Σ (n·l_i),  h_i ~ GGX(α = r²), n = v = R;  yüzeyde L̄ · (F0 A + B).
+//    n = v = R yöntemin kendi varsayımıdır: sıyırma açılarındaki uzamış yansıma yoktur. Örnekler Fibonacci dizisindendir.
+//    Atlas: SpecularLayers katman alt alta (pürüzlülük 0 … 1), her satırın iki ucunda birer sarma tekseli (φ dikişi).
+// Çıktı: 9×1 RGBA32F (texel k = L_k, rgb), t12 / u_EnvSH; süzülmüş atlas RGBA16F × SpecularScale, t13 / u_EnvSpecular.
+// PBR kare sabiti f[45].y = 1.
 
 #include "../Renderer/Renderer.h"
 
@@ -26,7 +31,9 @@ namespace Nebula
     class EnvironmentProbe
     {
     public:
-        static constexpr uint32_t Width = 64, Height = 32;
+        static constexpr uint32_t Width = 128, Height = 64;
+        static constexpr uint32_t SpecularLayers = 6;
+        static constexpr uint32_t SpecularWidth = Width + 2, SpecularHeight = Height * SpecularLayers;
 
         void Initialize(Renderer& renderer);
         void Shutdown();
@@ -38,10 +45,11 @@ namespace Nebula
 
         const std::shared_ptr<RenderTarget>& Coefficients() const { return m_coefficients; }
         const std::shared_ptr<RenderTarget>& Radiance() const { return m_radiance; }
+        const std::shared_ptr<RenderTarget>& Specular() const { return m_specular; }
 
     private:
-        std::shared_ptr<Shader> m_radianceShader, m_projectShader;
-        std::shared_ptr<RenderTarget> m_radiance, m_coefficients;
+        std::shared_ptr<Shader> m_radianceShader, m_projectShader, m_prefilterShader;
+        std::shared_ptr<RenderTarget> m_radiance, m_coefficients, m_specular;
     };
 
     // CPU başvurusu (testler): eşdikdörtgen ışınım haritasından 9 katsayı ve ışınım E(n).

@@ -476,6 +476,7 @@ namespace Nebula::Pbr
         }
         // Ortam ışığı yoklaması (EnvironmentProbe): SH9 ışınım, t12; 45.y bayrağı.
         frame.environment = m_probeValid ? m_probe.Coefficients() : nullptr;
+        frame.environmentSpecular = m_probeValid ? m_probe.Specular() : nullptr;
 
         // Bulut katmanı (46..49, t11): atmosferli cismin örtü haritası.
         const bool clouds = atmo.enabled && atmo.clouds != nullptr;

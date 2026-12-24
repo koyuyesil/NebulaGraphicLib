@@ -46,6 +46,7 @@ namespace NebulaApp
         if (j.Has("exposureEv")) { hasExposureEv = true; exposureEv = j["exposureEv"].AsNumber(0.0); }
         if (j.Has("bloom")) bloom = j["bloom"].AsBool(true) ? 1 : 0;
         if (j.Has("glare")) glare = j["glare"].AsBool(true) ? 1 : 0;
+        if (j.Has("antialiasing")) antialiasing = j["antialiasing"].AsBool(true) ? 1 : 0;
         orbitDisplay = j["orbitDisplay"].AsString(orbitDisplay);
         displayRange = j["displayRange"].AsString(displayRange);
         continueAt = j["continueAt"].AsNumber(continueAt);

@@ -26,7 +26,8 @@
 // YAKLAŞIK YÖNTEM (kullanıcı onaylı): dolaylı (ortam) ışık, gökyüzü ve zemin renkleri arasında yarıküre ortam ışığıyla
 // verilir (Real-Time Rendering 4. bs. §10.3 "Hemisphere lighting"); ortam aynasal terimi için önceden integrali
 // alınmış BRDF'nin analitik yaklaşımı (Karis 2014, "Physically Based Shading on Mobile") kullanılır.
-// Gerçek çevre haritası (IBL) ve küresel aydınlatma yoktur.
+// Atmosferli sahnede bunun yerini ortam yoklaması alır (EnvironmentProbe.h): yayınık SH9 ışınım, aynasal GGX süzülmüş harita.
+// Nesneler arası yansıma ve küresel aydınlatma yoktur.
 //
 // Çizim sabitleri (b0, d[16]):
 //   0..3  model matrisi (sütun ana)        4..7  normal matrisi (modelin ters devriği)
@@ -133,6 +134,17 @@ Texture2D TexClouds : register(t11);
 SamplerState MaterialSampler : register(s1);
 SamplerComparisonState ShadowSampler : register(s2);
 SamplerState MaterialClampSampler : register(s3);
+Texture2D EnvSpecularTex : register(t13);
+// Önceden süzülmüş aynasal ortam (EnvironmentProbe.h, Karis 2013): 128×64 eşdikdörtgen, 6 pürüzlülük katmanı, 1024 ölçekli.
+float3 EnvSpecular(float3 r, float rough)
+{
+    float phi = atan2(r.z, r.x);
+    if (phi < 0.0) phi += 6.2831853;
+    float x = (phi / 6.2831853 * 128.0 + 1.0) / 130.0;
+    float y = clamp(acos(clamp(r.y, -1.0, 1.0)) / 3.1415927 * 64.0, 0.5, 63.5);
+    float l = clamp(rough, 0.0, 1.0) * 5.0, l0 = min(floor(l), 4.0);
+    return lerp(EnvSpecularTex.SampleLevel(MaterialClampSampler, float2(x, (y + l0 * 64.0) / 384.0), 0).rgb, EnvSpecularTex.SampleLevel(MaterialClampSampler, float2(x, (y + (l0 + 1.0) * 64.0) / 384.0), 0).rgb, l - l0) / 1024.0;
+}
 Texture2D TexParentNormal : register(t5);
 Texture2D TexChunkColor : register(t6);
 Texture2D TexParentColor : register(t7);
@@ -392,9 +404,9 @@ float4 PSMain(VSOutput input) : SV_TARGET
     float3 hemiR = lerp(f[12].rgb, f[11].rgb, R.y * 0.5f + 0.5f);
     if (f[45].y > 0.5f)
     {
-        // Ortam yoklaması: yayınık ışıklılık = (taban/π)·E(n); aynasal ≈ E(R)/π (pürüzlü yaklaşım).
+        // Ortam yoklaması: yayınık ışıklılık = (taban/π)·E(n); aynasal = GGX ile süzülmüş ortam (split sum, Karis 2013).
         hemiN = ShIrradiance(N) * (1.0f / 3.1415927f);
-        hemiR = ShIrradiance(R) * (1.0f / 3.1415927f);
+        hemiR = EnvSpecular(R, roughness);
     }
     float3 ambient = hemiN * base.rgb * (1.0f - metallic) + hemiR * EnvBrdfApprox(F0, roughness, NoV);
     color += ambient * occlusion + emissive;
@@ -487,6 +499,17 @@ uniform sampler2DShadow u_ShadowMap;
 uniform sampler2D u_Exposure;
 uniform sampler2D u_Clouds;
 uniform sampler2D u_EnvSH;
+uniform sampler2D u_EnvSpecular;
+// Önceden süzülmüş aynasal ortam (EnvironmentProbe.h, Karis 2013): 128×64 eşdikdörtgen, 6 pürüzlülük katmanı, 1024 ölçekli.
+vec3 EnvSpecular(vec3 r, float rough)
+{
+    float phi = atan(r.z, r.x);
+    if (phi < 0.0) phi += 6.2831853;
+    float x = (phi / 6.2831853 * 128.0 + 1.0) / 130.0;
+    float y = clamp(acos(clamp(r.y, -1.0, 1.0)) / 3.1415927 * 64.0, 0.5, 63.5);
+    float l = clamp(rough, 0.0, 1.0) * 5.0, l0 = min(floor(l), 4.0);
+    return mix(textureLod(u_EnvSpecular, vec2(x, (y + l0 * 64.0) / 384.0), 0.0).rgb, textureLod(u_EnvSpecular, vec2(x, (y + (l0 + 1.0) * 64.0) / 384.0), 0.0).rgb, l - l0) / 1024.0;
+}
 vec3 ShIrradiance(vec3 n)
 {
     float b[9] = float[9](0.282095, 0.488603 * n.y, 0.488603 * n.z, 0.488603 * n.x, 1.092548 * n.x * n.y, 1.092548 * n.y * n.z,
@@ -741,7 +764,7 @@ void main()
     if (u_Frame[45].y > 0.5)
     {
         hemiN = ShIrradiance(N) * (1.0 / 3.1415927);
-        hemiR = ShIrradiance(R) * (1.0 / 3.1415927);
+        hemiR = EnvSpecular(R, roughness);
     }
     vec3 ambient = hemiN * base.rgb * (1.0 - metallic) + hemiR * EnvBrdfApprox(F0, roughness, NoV);
     color += ambient * occlusion + emissive;

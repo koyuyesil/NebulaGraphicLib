@@ -88,12 +88,15 @@ namespace Nebula
         std::shared_ptr<Texture> clouds;
         // Ortam ışığı SH9 katsayıları (EnvironmentProbe, 9×1 RGBA32F): HLSL Texture2D t12, GLSL u_EnvSH (birim 12).
         std::shared_ptr<RenderTarget> environment;
+        // Önceden süzülmüş aynasal ortam atlası (EnvironmentProbe): HLSL Texture2D t13, GLSL u_EnvSpecular (birim 13).
+        std::shared_ptr<RenderTarget> environmentSpecular;
     };
     constexpr uint32_t ShadowMapSlot = 8;
     constexpr uint32_t AtmosphereSlot = 9;
     constexpr uint32_t ExposureSlot = 10;
     constexpr uint32_t CloudSlot = 11;
     constexpr uint32_t EnvironmentSlot = 12;
+    constexpr uint32_t EnvironmentSpecularSlot = 13;
 
     // Buffer bağlama düzeni (her iki API'de aynı):
     //   HLSL: okunan buffer'lar StructuredBuffer t0..t3, yazılanlar RWStructuredBuffer u0..u3, sabitler cbuffer b0.

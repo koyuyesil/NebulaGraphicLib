@@ -12,8 +12,8 @@ namespace Nebula
         // İki dilde ortak (GLSL'de AtmosphereGlslPrelude ile): gerçek SH tabanı l ≤ 2 (Ramamoorthi & Hanrahan 2001, denk. 3)
         // ve piksel → yön eşlemesi (eşdikdörtgen, kutup +Y; θ satır, φ sütun).
         const char* ProbeCommon = R"probe(
-#define PROBE_W 64.0
-#define PROBE_H 32.0
+#define PROBE_W 128.0
+#define PROBE_H 64.0
 float3 ProbeDirection(float x, float y)
 {
     float phi = 6.2831853 * (x + 0.5) / PROBE_W;
@@ -75,6 +75,51 @@ float3 ProbeProject(float2 pixel)
         }
     }
     return sum;
+}
+)probe";
+
+        // Aynasal süzme geçişi (atlas): Karis 2013 "PrefilterEnvMap". Katman 0 (ayna) ışınımın kendisidir.
+        // Çıktı 1024 ile ölçeklenir: gece ışınımı RGBA16F'in en küçük normal sayısının altında kalmasın.
+        const char* PrefilterBody = R"probe(
+#define PROBE_LAYERS 6.0
+#define PROBE_SAMPLES 32
+float3 ProbeLoadWrapped(float x, float y)
+{
+    float wx = x < 0.0 ? x + PROBE_W : (x >= PROBE_W ? x - PROBE_W : x);
+    return PROBE_LOAD(int(wx), int(clamp(y, 0.0, PROBE_H - 1.0)));
+}
+float3 ProbeSampleDirection(float3 l)
+{
+    float phi = atan2(l.z, l.x);
+    if (phi < 0.0) phi += 6.2831853;
+    float x = phi / 6.2831853 * PROBE_W - 0.5, y = acos(clamp(l.y, -1.0, 1.0)) / 3.1415927 * PROBE_H - 0.5;
+    float x0 = floor(x), y0 = floor(y), fx = x - x0, fy = y - y0;
+    return lerp(lerp(ProbeLoadWrapped(x0, y0), ProbeLoadWrapped(x0 + 1.0, y0), fx),
+                lerp(ProbeLoadWrapped(x0, y0 + 1.0), ProbeLoadWrapped(x0 + 1.0, y0 + 1.0), fx), fy);
+}
+float3 ProbePrefilter(float2 pixel)
+{
+    float layer = floor(pixel.y / PROBE_H);
+    float tx = floor(pixel.x) - 1.0, ty = floor(pixel.y) - layer * PROBE_H;
+    if (layer < 0.5) return ProbeLoadWrapped(tx, ty) * 1024.0;
+    float3 n = ProbeDirection(tx, ty);
+    float rough = layer / (PROBE_LAYERS - 1.0), a = rough * rough;
+    float3 up = abs(n.y) < 0.99 ? float3(0.0, 1.0, 0.0) : float3(1.0, 0.0, 0.0);
+    float3 t = normalize(cross(up, n)), b = cross(n, t);
+    float3 sum = float3(0.0, 0.0, 0.0);
+    float weight = 0.0;
+    for (int i = 0; i < PROBE_SAMPLES; ++i)
+    {
+        float u = (float(i) + 0.5) / float(PROBE_SAMPLES);
+        float phi = 6.2831853 * frac(float(i) * 0.61803399);
+        float c2 = (1.0 - u) / (1.0 + (a * a - 1.0) * u);
+        float c = sqrt(c2), s = sqrt(max(1.0 - c2, 0.0));
+        float3 h = (t * cos(phi) + b * sin(phi)) * s + n * c;
+        float3 l = h * (2.0 * c) - n;
+        float nl = dot(n, l);
+        if (nl > 0.0) { sum += ProbeSampleDirection(l) * nl; weight += nl; }
+    }
+    return sum / max(weight, 1e-4) * 1024.0;
 }
 )probe";
 
@@ -160,6 +205,19 @@ uniform sampler2D u_Tex3;
             return d;
         }
 
+        ShaderDescription MakePrefilterShader(bool hlsl)
+        {
+            ShaderDescription d;
+            d.usesVertexInput = false;
+            d.debugName = "Environment Probe Specular Prefilter";
+            d.language = hlsl ? ShaderLanguage::HLSL : ShaderLanguage::GLSL;
+            d.vertexSource = hlsl ? HlslVertex : GlslVertex;
+            d.fragmentOrPixelSource = (hlsl ? std::string(HlslVertex) : GlslFragmentHeader() + "#define atan2 atan\n#define lerp mix\n#define frac fract\n") + ProbeCommon + PrefilterBody +
+                (hlsl ? "float4 PSMain(VSOutput i) : SV_TARGET { return float4(ProbePrefilter(i.Position.xy), 1.0f); }\n"
+                      : "void main() { FragColor = vec4(ProbePrefilter(gl_FragCoord.xy), 1.0); }\n");
+            return d;
+        }
+
         void Set(DrawConstants& c, int slot, float x, float y, float z, float w)
         {
             float* p = c.data.data() + slot * 4;
@@ -188,6 +246,7 @@ uniform sampler2D u_Tex3;
         const bool hlsl = renderer.GetBackendType() == BackendType::DirectX11;
         m_radianceShader = renderer.CreateShader(MakeRadianceShader(hlsl));
         m_projectShader = renderer.CreateShader(MakeProjectShader(hlsl));
+        m_prefilterShader = renderer.CreateShader(MakePrefilterShader(hlsl));
         RenderTargetDescription r{};
         r.width = Width;
         r.height = Height;
@@ -200,12 +259,20 @@ uniform sampler2D u_Tex3;
         c.format = TextureFormat::RGBA32F;
         c.debugName = "Environment Probe SH9";
         m_coefficients = renderer.CreateRenderTarget(c);
+        RenderTargetDescription s{};
+        s.width = SpecularWidth;
+        s.height = SpecularHeight;
+        s.format = TextureFormat::RGBA16F;   // doğrusal süzme her donanımda var (RGBA32F'te isteğe bağlı)
+        s.debugName = "Environment Probe Specular";
+        m_specular = renderer.CreateRenderTarget(s);
     }
 
     void EnvironmentProbe::Shutdown()
     {
         m_radianceShader.reset();
         m_projectShader.reset();
+        m_prefilterShader.reset();
+        m_specular.reset();
         m_radiance.reset();
         m_coefficients.reset();
     }
@@ -213,7 +280,7 @@ uniform sampler2D u_Tex3;
     void EnvironmentProbe::Render(Renderer& renderer, const float atmoVec[5][4], const float sunDir[3], const float sun[3], const float origin[3],
         float groundAlbedo, const std::shared_ptr<Texture>& lut)
     {
-        if (!m_radianceShader || !m_projectShader) return;
+        if (!m_radianceShader || !m_projectShader || !m_prefilterShader) return;
         FullscreenPass radiance;
         radiance.shader = m_radianceShader;
         radiance.texture = lut;
@@ -229,6 +296,12 @@ uniform sampler2D u_Tex3;
         project.inputs[0] = m_radiance;
         renderer.BeginRenderPass(m_coefficients, nullptr, false);
         renderer.DrawFullscreen(project);
+
+        FullscreenPass prefilter;
+        prefilter.shader = m_prefilterShader;
+        prefilter.inputs[0] = m_radiance;
+        renderer.BeginRenderPass(m_specular, nullptr, false);
+        renderer.DrawFullscreen(prefilter);
     }
 
     void ProjectSh9(const float* radianceRgba, uint32_t width, uint32_t height, float coefficients[9][3])

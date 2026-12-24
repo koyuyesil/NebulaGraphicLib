@@ -86,6 +86,8 @@ class Material:
         self.emissive = [srgb_to_linear(c) for c in emissive] if emissive else None
         self.emissive_strength = emissive_strength
         self.double_sided = double_sided
+        self.maps = None         # {'base','orm','normal'}: GLB'ye göreli doku yolları (vehicle_textures.attach)
+        self.uv_metres = 1.0     # dokunun bir tekrarının yüzeydeki boyu
 
 
 class Model:
@@ -134,6 +136,42 @@ class Model:
 # ---------------------------------------------------------------------------------------------------------------------
 # Biçim üreticileri (hepsi yeni bir Model döndürür; yerleştirme merge ile)
 # ---------------------------------------------------------------------------------------------------------------------
+
+def chamfer_box(mat, size, center=(0, 0, 0), m=IDENTITY, bevel=0.03):
+    """Kenarları 45° pahlı kutu: 6 yüz, 12 kenar şeridi, 8 köşe üçgeni. Pah, kenarda ışığı yakalayan ince yüzey verir."""
+    h = [s / 2 for s in size]
+    b = min(bevel, 0.2 * min(size))
+    out = Model()
+
+    def corner(s, k):   # s köşesinin k eksenli yüzdeki noktası
+        return tuple(s[i] * (h[i] if i == k else h[i] - b) for i in range(3))
+    for k in range(3):
+        i, j = (k + 1) % 3, (k + 2) % 3
+        for sk in (1, -1):
+            pts = []
+            for si, sj in ((1, 1), (-1, 1), (-1, -1), (1, -1)):
+                s = [0, 0, 0]
+                s[k], s[i], s[j] = sk, si, sj
+                pts.append(corner(s, k))
+            out.poly(mat, pts, tuple(sk if q == k else 0 for q in range(3)))
+        for si in (1, -1):       # k eksenine koşut kenarlar
+            for sj in (1, -1):
+                lo, hi = [0, 0, 0], [0, 0, 0]
+                lo[i] = hi[i] = si
+                lo[j] = hi[j] = sj
+                lo[k], hi[k] = -1, 1
+                n = [0, 0, 0]
+                n[i], n[j] = si, sj
+                out.poly(mat, [corner(lo, i), corner(hi, i), corner(hi, j), corner(lo, j)], tuple(n))
+    for sx in (1, -1):
+        for sy in (1, -1):
+            for sz in (1, -1):
+                s = (sx, sy, sz)
+                out.poly(mat, [corner(s, 0), corner(s, 1), corner(s, 2)], s)
+    res = Model()
+    res.merge(out, m, center)
+    return res
+
 
 def box(mat, size, center=(0, 0, 0), m=IDENTITY):
     hx, hy, hz = size[0] / 2, size[1] / 2, size[2] / 2
@@ -836,7 +874,27 @@ def neptune():
     return banded(4, [(-50, b), (-20, a), (20, a), (50, b), (90, a)], extra)
 
 
+def surface_uv(P, N, I, metres):
+    """Üçgen başına düzlemsel UV (metre / tekrar). Düz yüzde yüzün kendi teğetleri (v, yüzdeki +Y); eğri yüzeyde baskın eksen
+    izdüşümü (komşu üçgenlerde sürekli). Üçgenler köşe paylaşmaz (Model.tri), dizinleme değişmez."""
+    uv = [(0.0, 0.0)] * len(P)
+    for t in range(0, len(I), 3):
+        a, b, c = I[t], I[t + 1], I[t + 2]
+        n = norm(cross(sub(P[b], P[a]), sub(P[c], P[a])))
+        flat = min(dot(n, N[a]), dot(n, N[b]), dot(n, N[c])) > 0.9999
+        if not flat:
+            k = max(range(3), key=lambda q: abs(n[q]))
+            n = tuple((1.0 if n[q] > 0 else -1.0) if q == k else 0.0 for q in range(3))
+        ref = (0.0, 0.0, 1.0) if abs(n[1]) > 0.9 else (0.0, 1.0, 0.0)
+        tangent = norm(cross(ref, n))
+        up = cross(n, tangent)
+        for i in (a, b, c):
+            uv[i] = (dot(P[i], tangent) / metres, -dot(P[i], up) / metres)
+    return uv
+
+
 def write_glb(model, path, name):
+    images = []   # doku yolları; images / textures dizinleri aynı
     bin_data = bytearray()
     buffer_views, accessors, primitives, materials = [], [], [], []
 
@@ -871,8 +929,23 @@ def write_glb(model, path, name):
                 m["extensions"] = {"KHR_materials_emissive_strength": {"emissiveStrength": mat.emissive_strength}}
         if mat.double_sided:
             m["doubleSided"] = True
+        attributes = {"POSITION": a_pos, "NORMAL": a_nrm}
+        if mat.maps:
+            def texture(uri):
+                if uri not in images:
+                    images.append(uri)
+                return {"index": images.index(uri)}
+            m["pbrMetallicRoughness"]["baseColorTexture"] = texture(mat.maps["base"])
+            m["pbrMetallicRoughness"]["metallicRoughnessTexture"] = texture(mat.maps["orm"])
+            m["occlusionTexture"] = texture(mat.maps["orm"])
+            m["normalTexture"] = texture(mat.maps["normal"])
+        if any(p[0].maps for p in model.parts.values()):   # içe aktarıcı UV'yi mesh bütününde bekler
+            uv = surface_uv(P, N, I, mat.uv_metres)
+            accessors.append({"bufferView": push(struct.pack("<%df" % (len(uv) * 2), *[c for t in uv for c in t]), 34962),
+                              "componentType": 5126, "count": len(uv), "type": "VEC2"})
+            attributes["TEXCOORD_0"] = len(accessors) - 1
         materials.append(m)
-        primitives.append({"attributes": {"POSITION": a_pos, "NORMAL": a_nrm}, "indices": a_idx, "material": len(materials) - 1})
+        primitives.append({"attributes": attributes, "indices": a_idx, "material": len(materials) - 1})
 
     gltf = {
         "asset": {"version": "2.0", "generator": "NebulaGraphicLib tools/generate_moon_assets.py"},
@@ -881,6 +954,10 @@ def write_glb(model, path, name):
         "materials": materials, "accessors": accessors, "bufferViews": buffer_views,
         "buffers": [{"byteLength": len(bin_data)}],
     }
+    if images:
+        gltf["images"] = [{"uri": u} for u in images]
+        gltf["samplers"] = [{"wrapS": 10497, "wrapT": 10497}]
+        gltf["textures"] = [{"source": i, "sampler": 0} for i in range(len(images))]
     if any("extensions" in m for m in materials):
         gltf["extensionsUsed"] = ["KHR_materials_emissive_strength"]
     js = json.dumps(gltf, separators=(",", ":")).encode("utf-8")
@@ -888,12 +965,15 @@ def write_glb(model, path, name):
     while len(bin_data) % 4:
         bin_data.append(0)
     total = 12 + 8 + len(js) + 8 + len(bin_data)
-    with open(path, "wb") as f:
+    # Derleme, varlıkları çıktı klasörüne sabit bağla (hard link) koyar: yerinde yazmak oradaki kopyayı da değiştirir.
+    # Geçici dosyaya yazılıp yerine konur.
+    with open(path + ".yeni", "wb") as f:
         f.write(struct.pack("<III", 0x46546C67, 2, total))
         f.write(struct.pack("<II", len(js), 0x4E4F534A))
         f.write(js)
         f.write(struct.pack("<II", len(bin_data), 0x004E4942))
         f.write(bin_data)
+    os.replace(path + ".yeni", path)
     tris = sum(len(model.parts[n][3]) for n in model.order) // 3
     print("  %-28s %7d üçgen, %d malzeme" % (os.path.basename(path), tris, len(materials)))
 

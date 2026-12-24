@@ -15,6 +15,7 @@ environment
   stars 1 0 0 90 28.5 197.79368591308594 "Assets/Sky/bsc5_stars.csv"
   skybackground "Assets/Sky/milkyway_2020_4k.hdr" 23.280000686645508
   autoExposure 0.18000000715255737
+  exposureCompensation 1
   sunIlluminance 133800
   exposureMetering 1 0.20000000298023224 0.60000002384185791 0.98000001907348633
   gravityFrame "Dünya"

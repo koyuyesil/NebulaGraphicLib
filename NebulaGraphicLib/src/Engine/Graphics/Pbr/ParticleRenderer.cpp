@@ -135,8 +135,10 @@ float4 PSMain(VSOutput input) : SV_TARGET
 {
     float d2 = dot(input.Corner, input.Corner);
     if (d2 >= 1.0f) discard;
-    // Işıyan küre: ışıklılık kiriş boyuyla orantılı (optik olarak ince sıcak gaz).
-    float3 color = input.Color * sqrt(1.0f - d2) * input.Data.y;
+    // Işıyan gaz, optik olarak ince: ışıklılık kiriş boyunca yoğunluk integraliyle orantılı. Yoğunluk dumandaki gibi Gauss
+    // (σ = r/√12): kiriş integrali e^{−6d²}. Düzgün dolu küre (√(1−d²)) ekran beyazını aşınca keskin kenarlı daire görünür.
+    // (1 − d²) dörtgen kenarında sıfıra iner.
+    float3 color = input.Color * exp(-6.0f * d2) * (1.0f - d2) * input.Data.y;
     if (f[15].z > 0.5f)
     {
         if (input.Position.w < f[15].x || input.Position.w >= f[15].y) discard;
@@ -248,7 +250,7 @@ void main()
 {
     float d2 = dot(v_Corner, v_Corner);
     if (d2 >= 1.0) discard;
-    vec3 color = v_Color * sqrt(1.0 - d2) * v_Data.y;
+    vec3 color = v_Color * exp(-6.0 * d2) * (1.0 - d2) * v_Data.y;
     if (u_Frame[15].z > 0.5)
     {
         float vw = 1.0 / gl_FragCoord.w;

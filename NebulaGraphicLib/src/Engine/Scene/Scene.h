@@ -524,6 +524,9 @@ namespace Nebula
         // Gece şehir ışıkları gibi gündüzden 10⁵ kat sönük kaynaklar ancak böyle görünür. exposureKey: orta gri.
         bool autoExposure = false;
         float exposureKey = 0.18f;
+        // Pozlama dengelemesi (EV; fotoğraf makinesindeki ±EV): ölçülen pozlama 2^EV ile çarpılır, oyuncu ayarının üstüne biner.
+        // Gelen ışık ölçümü (ISO 2720) beyaz yüzeyi orta griye göre yerleştirir; siyah uzay önünde koyu kalan sahne burada açılır.
+        float exposureCompensationEV = 0.0f;
         // Ölçüm: merkez ağırlıklı (σ, kısa kenara göre) ve yüzdelik penceresi [düşük, yüksek] (UE4 histogram pozlaması:
         // en karanlık ve en parlak uçlar ölçüme girmez). Varsayılan: ortalama ölçüm, bütün pikseller.
         bool exposureCenterWeighted = false;

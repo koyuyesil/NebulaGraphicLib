@@ -295,6 +295,10 @@ Kaynak ayrıntıları: `Kaynaklar/Kaynaklar.md` "ISS savunması" bölümü.
 | Ton eşleme: AgX, Khronos PBR Neutral | `Engine/Graphics/PostProcess/PostProcessChain.cpp` | T. Sobotka, AgX (2023); Khronos PBR Neutral Tone Mapper, 2024 |
 | Enerji korunumlu bloom (eşiksiz) | `Engine/Graphics/PostProcess/PostProcessChain.cpp` | Jimenez, *Next Generation Post Processing in Call of Duty: AW*, SIGGRAPH 2014 |
 | Çevre ışığı: SH9 ışınım sondası (gök + yer yansıması; YAKLAŞIK: sabit Bond albedosu 0,30) | `Engine/Graphics/Pbr/EnvironmentProbe.cpp` | Ramamoorthi & Hanrahan, SIGGRAPH 2001 |
+| Aynasal ortam: GGX önem örneklemesiyle önceden süzülmüş harita (split sum; 6 pürüzlülük katmanı) | `Engine/Graphics/Pbr/EnvironmentProbe.cpp` | Karis, *Real Shading in Unreal Engine 4*, SIGGRAPH 2013 |
+| Işıyan parçacık: Gauss yoğunluklu ince gazın kiriş integrali e^{−6d²} | `Engine/Graphics/Pbr/ParticleRenderer.cpp` | Optik olarak ince ortamda ışınım aktarımı (Chandrasekhar, *Radiative Transfer*, 1960) |
+| Pozlama dengelemesi (sahne, ±EV) | `Engine/Scene/Scene.h`, `Player/RunGame.cpp` | Lagarde & de Rousiers, 2014 |
+| Buruşuk folyo (MLI) dokusu: Voronoi hücrelerinde eğimli düzlemler | `example/AyGorevi/Tools/vehicle_textures.py` | Worley, *A Cellular Texture Basis Function*, SIGGRAPH 1996 |
 | PNG yazıcı (deflate, sabit Huffman, LZ77) | `Engine/Assets/ImageWriter.cpp` | RFC 1950, RFC 1951; PNG Spec. (W3C, 2003) |
 | Gök doğrulama: UTC → JD, jeodezik → jeosentrik enlem, ufuk az/yük, piksel izdüşümü | `Runtime/Capture/SkyTelemetry.cpp` | Meeus, *Astronomical Algorithms* 2. bs., böl. 7, 13; WGS 84 |
 | Bağımsız Güneş konumu (doğrulama aracı) | `example/AyGorevi/Tools/sky_overlay.py` | NOAA Solar Calculator (Meeus böl. 25 kısaltılmış) |

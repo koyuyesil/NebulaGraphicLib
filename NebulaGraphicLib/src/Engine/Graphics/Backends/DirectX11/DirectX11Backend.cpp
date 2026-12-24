@@ -136,6 +136,7 @@ namespace Nebula
         std::shared_ptr<RenderTarget> g_frameExposure;                    // t10
         std::shared_ptr<Texture> g_frameClouds;                           // t11
         std::shared_ptr<RenderTarget> g_frameEnvironment;                 // t12
+        std::shared_ptr<RenderTarget> g_frameEnvironmentSpecular;         // t13
 
         // [aa][depthBias][cull]
         Microsoft::WRL::ComPtr<ID3D11RasterizerState> g_rasterizerStates[2][2][3];
@@ -1014,6 +1015,13 @@ namespace Nebula
             if (rt->rtv.Get() != g_currentRtv) environmentView = rt->srv.Get();
         }
         g_context->PSSetShaderResources(EnvironmentSlot, 1, &environmentView);
+        ID3D11ShaderResourceView* specularView = nullptr;
+        if (g_frameEnvironmentSpecular)
+        {
+            const auto rt = std::static_pointer_cast<DirectX11RenderTargetResource>(g_frameEnvironmentSpecular->GetNativeResource());
+            if (rt->rtv.Get() != g_currentRtv) specularView = rt->srv.Get();
+        }
+        g_context->PSSetShaderResources(EnvironmentSpecularSlot, 1, &specularView);
 #endif
         for (const DrawCommand& command : commandBuffer.GetCommands())
         {
@@ -1079,6 +1087,7 @@ namespace Nebula
         g_frameExposure = frame.exposure;
         g_frameClouds = frame.clouds;
         g_frameEnvironment = frame.environment;
+        g_frameEnvironmentSpecular = frame.environmentSpecular;
 #else
         (void)frame;
 #endif
@@ -1151,6 +1160,7 @@ namespace Nebula
         g_frameExposure.reset();
         g_frameClouds.reset();
         g_frameEnvironment.reset();
+        g_frameEnvironmentSpecular.reset();
         g_frameConstantBuffer.Reset();
         g_materialSampler.Reset();
         g_shadowSampler.Reset();

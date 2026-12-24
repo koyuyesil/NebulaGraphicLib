@@ -1004,6 +1004,8 @@ namespace NebulaApp
             if (env.autoExposure)
             {
                 ImGui::SliderFloat("Anahtar (orta gri)", &env.exposureKey, 0.02f, 1.0f, "%.3f", ImGuiSliderFlags_Logarithmic);
+                ImGui::SliderFloat("Pozlama dengelemesi", &env.exposureCompensationEV, -3.0f, 3.0f, "%+.1f EV");
+                HelpMarker("Ölçülen pozlamaya eklenen EV (fotoğraf makinesindeki ±EV düğmesi). Oyuncunun pozlama ayarıyla çarpılır.");
                 ImGui::Checkbox("Merkez ağırlıklı ölçüm", &env.exposureCenterWeighted);
                 HelpMarker("Histogramda her pikselin ağırlığı exp(−r²/2σ²), r ekran merkezine uzaklık (Unity HDRP 'Center\n"
                     "Weighted'). Uzayda sönük gök arka planı ölçümü ele geçirmez; merkezdeki araç doğru pozlanır.");

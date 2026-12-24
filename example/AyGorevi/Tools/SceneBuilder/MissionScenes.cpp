@@ -1175,6 +1175,7 @@ namespace NebulaApp
         const EarthFrame f = BuildEarthFrame(scene, Epoch);
         scene.environment.encounter = section == DefenseSection::Defense ? "Missions/IssSavunma/dalgalar.json"
             : section == DefenseSection::Patrol ? "Missions/IssSavunma/devriye.json" : "Missions/IssSavunma/sonsuz.json";
+        scene.environment.exposureCompensationEV = 1.0f;   // güneşli beyaz gövde ekran beyazına yaklaşsın (Scene.h)
         scene.environment.planetshine = 0.30f;   // Dünya Bond yansıtabilirliği ~0,3 (NASA Earth Fact Sheet)
 
         // ISS yörüngesi: 420 km dairesel, 51,6° (NASA ISS Facts). Faz: Güneş altı noktasına 60° kala (önünde ~2/3 tur gündüz;

@@ -1,6 +1,6 @@
 """ISS Muhafızı bölümlerinin istasyonları ve uyduları (Assets/Models/Araclar/Istasyonlar/).
 
-Basitleştirilmiş, elle kurulmuş görünümlerdir; doku ya da dış model kullanılmaz. Eksenler: +Y yörünge boyunca, X yanal, Z düşey.
+Basitleştirilmiş, elle kurulmuş görünümlerdir; dış model kullanılmaz, dokular yordamsaldır (vehicle_textures.py). Eksenler: +Y yörünge boyunca, X yanal, Z düşey.
 Birim metre, köken merkezde.
 
   tiangong.glb       Tiangong'un T düzeni: Tianhe çekirdek modülü (16,6 m, en geniş 4,2 m), düğümden iki yana Wentian ve Mengtian
@@ -16,6 +16,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import generate_moon_assets as g  # noqa: E402
+import vehicle_textures as tex  # noqa: E402
 
 ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 OUT = os.path.join(ROOT, "Assets", "Models", "Araclar", "Istasyonlar")
@@ -24,9 +25,13 @@ I = g.IDENTITY
 GREEN_BLANKET = g.Material("yesil_ortu", (0.32, 0.40, 0.30), 0.0, 0.8)
 RED = g.Material("kirmizi_serit", (0.70, 0.05, 0.04), 0.0, 0.5)
 BLUE = g.Material("mavi_serit", (0.05, 0.16, 0.55), 0.0, 0.5)
-GOLD_CELL = g.Material("esnek_panel", (0.30, 0.16, 0.05), 0.35, 0.35)
+GOLD_CELL = g.Material("esnek_panel", (0.62, 0.42, 0.20), 0.0, 0.45)
 CYAN = g.Material("isik_turkuaz", (0.2, 0.9, 1.0), 0.0, 0.4, emissive=(0.2, 0.9, 1.0), emissive_strength=4.0)
 BEAM = g.Material("enerji_cekirdek", (1.0, 0.8, 0.3), 0.0, 0.4, emissive=(1.0, 0.75, 0.25), emissive_strength=6.0)
+
+tex.apply_common(g)
+tex.attach(GREEN_BLANKET, "folyo", 1.6)
+tex.attach(GOLD_CELL, "panel", 1.0)
 
 
 def orient(axis):
@@ -196,7 +201,7 @@ def main():
         g.write_glb(fn(), path, fn.__name__)
         print("yazıldı:", os.path.relpath(path, ROOT), os.path.getsize(path) // 1024, "KB")
     with open(os.path.join(OUT, "KAYNAK.txt"), "w", encoding="utf-8") as f:
-        f.write("Bu klasördeki modeller Tools/space_stations.py ile üretilir; dış model ya da doku içermez.\n"
+        f.write("Bu klasördeki modeller Tools/space_stations.py ile üretilir; dış model içermez, dokular yordamsaldır (../Dokular).\n"
                 "tiangong.glb gerçek istasyonun modül düzenini yaklaşık ölçülerle temsil eder. rus_istasyonu.glb kurgu konsepttir.\n"
                 "Uydular kurgudur.\n")
 

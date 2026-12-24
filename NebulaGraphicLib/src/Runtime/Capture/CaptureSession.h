@@ -99,7 +99,7 @@ namespace NebulaApp
         // "glare" göz parlaması. Verilmezse oyuncu ayarı.
         bool hasExposureEv = false;
         double exposureEv = 0.0;
-        int bloom = -1, glare = -1;
+        int bloom = -1, glare = -1, antialiasing = -1;
         std::string orbitDisplay;   // "orbitDisplay": off | selected | all (boş: oyuncu ayarı)
         std::string displayRange;   // "displayRange": auto | metre basamağı | all (boş: oyuncu ayarı; PlayerSettings::displayRange)
         double continueAt = -1.0;   // s (≥ 0): bu benzetim anında sonraki bölüme kesintisiz geçilir (SceneHandoff)

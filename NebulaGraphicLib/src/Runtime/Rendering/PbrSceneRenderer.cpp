@@ -285,8 +285,9 @@ namespace NebulaApp
             lights.push_back({ rel.x * rel.x + rel.y * rel.y + rel.z * rel.z, l });
         }
         // Gezegenden yansıyan ışık: Lambert diski, alttaki noktanın Güneş yüksekliğiyle E = A E_güneş (R / r)² cos β. YAKLAŞIK: disk
-        // yerine cisim merkezi yönünde tek uzak nokta ışık (I = E d², d = 2000 km).
-        if (scene.environment.planetshine > 0.0f && scene.environment.celestialFrame)
+        // yerine cisim merkezi yönünde tek uzak nokta ışık (I = E d², d = 2000 km). Atmosferli cisimde ortam yoklaması
+        // (EnvironmentProbe) aynı ışığı zaten taşır; iki kez sayılmasın.
+        if (!input.atmosphere.enabled && scene.environment.planetshine > 0.0f && scene.environment.celestialFrame)
             for (const Nebula::Entity& e : scene.Entities())
             {
                 if (!e.active || !e.marker || !e.celestial || e.celestial->body != scene.environment.frameBody || e.marker->bodyRadius <= 0.0) continue;

@@ -827,6 +827,14 @@ namespace Nebula
             }
             glActiveTexture(GL_TEXTURE0 + EnvironmentSlot);
             glBindTexture(GL_TEXTURE_2D, environmentTexture);
+            GLuint specularTexture = 0;
+            if (m_frame.environmentSpecular)
+            {
+                const auto rt = std::static_pointer_cast<OpenGLRenderTargetResource>(m_frame.environmentSpecular->GetNativeResource());
+                if (rt->framebuffer != m_currentFramebuffer) specularTexture = rt->colorTexture;
+            }
+            glActiveTexture(GL_TEXTURE0 + EnvironmentSpecularSlot);
+            glBindTexture(GL_TEXTURE_2D, specularTexture);
             glActiveTexture(GL_TEXTURE0);
         }
 #endif
@@ -1085,6 +1093,8 @@ namespace Nebula
         if (cloudLocation >= 0) glUniform1i(cloudLocation, static_cast<GLint>(CloudSlot));
         const GLint environmentLocation = glGetUniformLocation(resource->program, "u_EnvSH");
         if (environmentLocation >= 0) glUniform1i(environmentLocation, static_cast<GLint>(EnvironmentSlot));
+        const GLint specularLocation = glGetUniformLocation(resource->program, "u_EnvSpecular");
+        if (specularLocation >= 0) glUniform1i(specularLocation, static_cast<GLint>(EnvironmentSpecularSlot));
         resource->frameLocation = glGetUniformLocation(resource->program, "u_Frame");
         glUseProgram(0);
 #endif

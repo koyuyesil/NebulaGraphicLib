@@ -2648,7 +2648,9 @@ int main(int argc, char** argv)
 					}
 
 							renderer.Flush();
-							post.Finish(postSettings, uiVisible ? sceneOutput : nullptr);
+							Nebula::PostProcessSettings finish = postSettings;   // sahnenin pozlama dengelemesi panel değerinin üstüne biner
+							if (meshScene) finish.exposure *= std::exp2(editorScene.environment.exposureCompensationEV);
+							post.Finish(finish, uiVisible ? sceneOutput : nullptr);
 							if (IsGalaxyScene(demoScene) && galaxy.IsReady())
 							{
 								const Mat4 markerViewProjection = camera.Projection(aspect, galaxy.GetSceneRadius() * 3.0f) * camera.View();
