@@ -468,6 +468,9 @@ namespace NebulaApp
         section("Kontroller");
         row("Fare hassasiyeti");
         ImGui::SliderFloat("##mouse", &s.mouseSensitivity, 0.2f, 3.0f, "%.2f");
+        row("W / S dikey eksen ters");
+        ImGui::Checkbox("##invertpitch", &s.invertPitch);
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("Kapalı: W burun aşağı, S burun yukarı. Açık: tersi.");
         // Tuş düzeni (sabit; Engine/Control/KeyLayout): tuş adları o anki klavye dilinde. Oyunda F1 aynı tabloyu açar.
         row("Tuş düzeni");
         ImGui::TextUnformatted("Oyunda F1");

@@ -40,13 +40,26 @@ float4 PlumeMarch(float3 world, float3 normal, float2 pixel)
         float w0 = dot(float4(cam, 1.0), wv), wd = dot(float4(rd, 0.0), wv);
         if (wd > 1e-8) { t0 = max(t0, (F(15).x - w0) / wd); t1 = min(t1, (F(15).y - w0) / wd); }
     }
-    if (t1 <= t0) return float4(0.0, 0.0, 0.0, -1.0);
     float Lc = D(0).w, re = D(1).w, rj = D(2).w, Ls = D(3).w, spread = D(4).z, A = D(4).w;
+    // Jetin sınır konisi, yarıçap 1,5 (max(r_e, r_j) + yayılma x) >= 1,5 r(x): dışında yoğunluk e^(-4,5)'in altındadır. Işın aralığı
+    // koni kesişimiyle daraltılır (Real-Time Rendering 4. bs. §22.7); boş kutuda adım atılmaz.
+    float q0 = 1.5 * (max(re, rj) + spread * lo.y), q1 = 1.5 * spread * ld.y;
+    float qa = dot(ld.xz, ld.xz) - q1 * q1, qb = dot(lo.xz, ld.xz) - q0 * q1, qc = dot(lo.xz, lo.xz) - q0 * q0;
+    if (qa > 1e-5)
+    {
+        float disc = qb * qb - qa * qc;
+        if (disc <= 0.0) return float4(0.0, 0.0, 0.0, -1.0);
+        float root = sqrt(disc);
+        t0 = max(t0, (-qb - root) / qa);
+        t1 = min(t1, (-qb + root) / qa);
+    }
+    if (t1 <= t0) return float4(0.0, 0.0, 0.0, -1.0);
     float3 S = D(5).xyz;
     float k0 = D(5).w;
     float3 Jd = D(6).xyz;
     float adjust = max(Ls, re);
-    const int N = 96;
+    // Mach diski olmayan jette yoğunluk pürüzsüzdür (Gauss kesit): 28 adım yeter; diskler ince olduğu için 96.
+    int N = A > 0.0 && Ls > 0.0 ? 96 : 28;
     float dt = (t1 - t0) / float(N);
     float jit = PlumeNoise(pixel);
     float3 L = float3(0.0, 0.0, 0.0);

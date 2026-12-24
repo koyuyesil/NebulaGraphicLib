@@ -50,6 +50,7 @@ namespace NebulaApp
         j.Set("vibration", vibration);
         j.Set("cameraEffects", cameraEffects);
         j.Set("mouseSensitivity", mouseSensitivity);
+        j.Set("invertPitch", invertPitch);
         j.Set("showFps", showFps);
         j.Set("developerMode", developerMode);
         return j;
@@ -85,6 +86,7 @@ namespace NebulaApp
         vibration = std::clamp(Num(j, "vibration", vibration), 0.0f, 1.0f);
         cameraEffects = Bool(j, "cameraEffects", cameraEffects);
         mouseSensitivity = std::clamp(Num(j, "mouseSensitivity", mouseSensitivity), 0.1f, 5.0f);
+        invertPitch = Bool(j, "invertPitch", invertPitch);
         showFps = Bool(j, "showFps", showFps);
         developerMode = Bool(j, "developerMode", developerMode);
     }

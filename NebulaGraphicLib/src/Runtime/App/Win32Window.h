@@ -27,6 +27,24 @@ namespace NebulaApp
 	};
 	extern WindowEvents g_windowEvents;
 
+	// Yapışkan / Süzme / Geçiş tuşlarının kısayolları (5 kez Shift, sağ Shift 8 s): oyun önde ve oynanırken kapatılır; açılan ileti
+	// odağı alır ya da tuşları yok saydırır. Microsoft, "Disabling Shortcut Keys in Games". Kullanıcının açtığı özellik değişmez,
+	// kayda yazılmaz; eski değerler bırakınca (ve yıkıcıda) geri konur.
+	class ShortcutKeyGuard
+	{
+	public:
+		ShortcutKeyGuard() = default;
+		~ShortcutKeyGuard() { Suspend(false); }
+		ShortcutKeyGuard(const ShortcutKeyGuard&) = delete;
+		ShortcutKeyGuard& operator=(const ShortcutKeyGuard&) = delete;
+		void Suspend(bool on);
+	private:
+		bool m_active = false;
+		STICKYKEYS m_sticky{};
+		FILTERKEYS m_filter{};
+		TOGGLEKEYS m_toggle{};
+	};
+
 	class AppWindow
 	{
 	public:

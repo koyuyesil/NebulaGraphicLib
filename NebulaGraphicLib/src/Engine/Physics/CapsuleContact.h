@@ -17,7 +17,7 @@ namespace Nebula
     {
         struct Capsule
         {
-            double a[3], b[3];   // eksen uçları (dünya)
+            double a[3] = {}, b[3] = {};   // eksen uçları (dünya)
             double radius = 0.0;
         };
 

@@ -43,7 +43,7 @@ namespace NebulaApp
         float m_trauma = 0.0f, m_flash = 0.0f, m_damage = 0.0f, m_rumbleLow = 0.0f, m_rumbleHigh = 0.0f, m_clock = 0.0f;
         float m_flashColor[3] = { 1, 1, 1 };
         float m_thrust = 0.0f, m_fov = 0.0f;
-        float m_missileWarn = 0.0f, m_hullWarn = 0.0f, m_kineticGap = 0.0f;
+        float m_missileWarn = 0.0f, m_hullWarn = 0.0f, m_kineticGap = 0.0f, m_debrisGap = 0.0f, m_sparkGap = 0.0f;
         int m_weapon = -1;
         size_t m_feedCount = 0;
         double m_feedTime = -1.0;

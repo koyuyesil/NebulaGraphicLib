@@ -259,6 +259,11 @@ namespace
     HANDLE g_mainThread = nullptr;
     void WatchdogLoop()
     {
+#if defined(__SANITIZE_ADDRESS__)
+        constexpr int Slowdown = 10;   // AddressSanitizer derlemesi (bellek denetimi) çok yavaş çalışır
+#else
+        constexpr int Slowdown = 1;
+#endif
         uint64_t last = g_heartbeat.load();
         int64_t lastSim = g_simMs.load();
         int still = 0, simStill = 0, samples = 0;
@@ -270,7 +275,7 @@ namespace
             if (sim != lastSim) { lastSim = sim; simStill = 0; } else ++simStill;
             const bool beat = now != last;
             if (beat) { last = now; still = 0; } else ++still;
-            const bool frozen = still >= 15, slow = simStill >= 20 && simStill % 5 == 0;
+            const bool frozen = still >= 15 * Slowdown, slow = simStill >= 20 * Slowdown && simStill % 5 == 0;
             if (!frozen && !slow) continue;
             SuspendThread(g_mainThread);
             CONTEXT ctx{};
@@ -283,7 +288,7 @@ namespace
             frame.AddrPC.Offset = ctx.Rip; frame.AddrPC.Mode = AddrModeFlat;
             frame.AddrFrame.Offset = ctx.Rbp; frame.AddrFrame.Mode = AddrModeFlat;
             frame.AddrStack.Offset = ctx.Rsp; frame.AddrStack.Mode = AddrModeFlat;
-            if (frozen) std::fprintf(stderr, "[Donma] ana döngü 15 s ilerlemedi (t = %.1f s); yığın:\n", double(sim) / 1000.0);
+            if (frozen) std::fprintf(stderr, "[Donma] ana döngü %d s ilerlemedi (t = %.1f s); yığın:\n", still, double(sim) / 1000.0);
             else std::fprintf(stderr, "[Yavaş] benzetim saati %d s ilerlemedi (t = %.1f s, kare %llu); yığın örneği:\n", simStill,
                 double(sim) / 1000.0, (unsigned long long)now);
             alignas(SYMBOL_INFO) char buffer[sizeof(SYMBOL_INFO) + 256];
@@ -444,9 +449,14 @@ int Nebula::RunGame(int argc, char** argv, const GameLaunch& launch)
             runtime.feedback.flashScale = settings.screenFlash;
             runtime.feedback.rumbleScale = settings.vibration;
             runtime.feedback.cameraEffects = settings.cameraEffects;
+            runtime.humanInput.invertPitch = settings.invertPitch;
         };
         applyFeedback();
         KeyboardPoller keyboard;
+#if defined(_WIN32)
+        ShortcutKeyGuard shortcutKeys;
+#endif
+        float dragLook = -1.0f;            // s: savaş aracında fareyle bakıştan sonra takip kamerasına dönüşe kalan süre
         OrbitCamera camera;
         SkyMapState skyMap;                // gök haritası (M)
         MapViewState mapView;              // harita görünümü (H): aracın yörüngesi
@@ -823,6 +833,8 @@ int Nebula::RunGame(int argc, char** argv, const GameLaunch& launch)
 
                 // ---- Yakalama senaryosu (--capture) ----
                 Nebula::EntityId captureTarget = Nebula::InvalidEntity;
+                double frameMsPeak = 0.0;
+                int framePeakSkip = 3;
                 double frameMsAverage = 0.0;   // kare süresi, üstel ortalama (α = 0,1; yakalama kaydına "frameMs")
                 bool captureObserverSet = false;
                 DVec3 captureObserver{ 0, 0, 0 };
@@ -989,6 +1001,9 @@ int Nebula::RunGame(int argc, char** argv, const GameLaunch& launch)
                             t.Set("particles", static_cast<double>(scene.particles.Items().size()));
                             t.Set("particleCapacity", static_cast<double>(scene.particles.capacity));
                             t.Set("frameMs", frameMsAverage);
+                            t.Set("frameMsMax", frameMsPeak);   // önceki çekimden beri en uzun kare
+                            frameMsPeak = 0.0;
+                            framePeakSkip = 3;                  // çekimin kendi kareleri ölçüme girmez
                         }
                     return true;
                 };
@@ -997,7 +1012,9 @@ int Nebula::RunGame(int argc, char** argv, const GameLaunch& launch)
                 {
 #if defined(_WIN32)
                     g_heartbeat.fetch_add(1);
-                    g_simMs.store(int64_t(runtime.physics.GetDiagnostics().time * 1000.0));
+                    // Yüklemede benzetim durur: ilerleme ölçüsü kare sayısıdır (tek işin takılmasını kalp atışı yakalar).
+                    if (mode == Mode::Loading) g_simMs.store(-int64_t(g_heartbeat.load()));
+                    else g_simMs.store(int64_t(runtime.physics.GetDiagnostics().time * 1000.0));
 #endif
 #if defined(_WIN32)
                     if (!window.PumpMessages()) break;
@@ -1024,6 +1041,8 @@ int Nebula::RunGame(int argc, char** argv, const GameLaunch& launch)
                     const float dt = std::min(frameSeconds, 0.1f);
                     lastFrame = now;
                     frameMsAverage = frameMsAverage <= 0.0 ? frameSeconds * 1000.0 : 0.9 * frameMsAverage + 0.1 * frameSeconds * 1000.0;
+                    if (framePeakSkip > 0) --framePeakSkip;
+                    else frameMsPeak = std::max(frameMsPeak, double(frameSeconds) * 1000.0);
                     const float time = std::chrono::duration<float>(now - startTime).count();
                     fpsTimer += dt;
                     ++fpsFrames;
@@ -1034,6 +1053,9 @@ int Nebula::RunGame(int argc, char** argv, const GameLaunch& launch)
                     models.Resolve(scene, primitives);
                     SceneRuntime::UpdateDerivedProperties(scene, meshVolume);
 
+#if defined(_WIN32)
+                    shortcutKeys.Suspend(mode == Mode::Playing && cl.capture.empty() && GetForegroundWindow() == window.GetHandle());
+#endif
                     // ---- Oyun ----
                     captureDirective = CaptureSession::FrameDirective{};
                     if (mode == Mode::Playing && !cl.capture.empty() && !capture.Active() && !capture.Finished())
@@ -1131,6 +1153,14 @@ int Nebula::RunGame(int argc, char** argv, const GameLaunch& launch)
                         ApplyMapView(mapView, scene, camera);
                         if (!simPaused && !hangarOpen) Nebula::UpdateTrails(scene);
 
+                        // Savaşta fareyle bakış geçicidir: bırakınca kamera aracın arkasına döner (yoksa tuşların yönü ekranla uyuşmaz).
+                        // C ile seçilen serbest kamera kalıcıdır.
+                        if (Nebula::KeyLayout::Pressed(input.keys, Nebula::GameAction::CameraFree) || !canHangar) dragLook = -1.0f;
+                        else if (dragLook >= 0.0f && !ImGui::IsMouseDown(ImGuiMouseButton_Left) && !ImGui::IsMouseDown(ImGuiMouseButton_Right))
+                        {
+                            dragLook -= dt;
+                            if (dragLook < 0.0f) runtime.gameplay.SetCameraFree(false);
+                        }
                         // Kamera: sol sürükleme döndürür, tekerlek yaklaştırır (oyuncu kontrolü klavyede).
                         if (!io.WantCaptureMouse && !hangarOpen && !combatHud.hovering)
                         {
@@ -1138,7 +1168,11 @@ int Nebula::RunGame(int argc, char** argv, const GameLaunch& launch)
                             if (ImGui::IsMouseDown(ImGuiMouseButton_Left) || ImGui::IsMouseDown(ImGuiMouseButton_Right))
                             {
                                 // Fareyle döndürmek serbest kameraya geçirir (betiğin takip kamerası bırakır; C ile döner).
-                                if (io.MouseDelta.x != 0.0f || io.MouseDelta.y != 0.0f) runtime.gameplay.SetCameraFree(true);
+                                if (io.MouseDelta.x != 0.0f || io.MouseDelta.y != 0.0f)
+                                {
+                                    if (canHangar && (!runtime.gameplay.State().cameraFree || dragLook >= 0.0f)) dragLook = 1.5f;
+                                    runtime.gameplay.SetCameraFree(true);
+                                }
                                 camera.yawDeg -= io.MouseDelta.x * k;
                                 camera.pitchDeg = std::clamp(camera.pitchDeg + io.MouseDelta.y * k, -85.0f, 85.0f);
                             }

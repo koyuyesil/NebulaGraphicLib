@@ -573,6 +573,9 @@ namespace Nebula
         // Karşılaşma tanımı (Engine/Combat/Encounter): dalgalar, korunan varlık, kazanma/kaybetme kuralları; içerik köküne göreli
         // JSON. Boş: yok.
         std::string encounter;
+        // Büyük enkaz parçalarının görünümü: bu adlı (etkin olmayan) varlıkların ağı; boyu 1 m sayılır, parçanın boyuyla ölçeklenir.
+        // Boş: yassı kutu.
+        std::vector<std::string> debrisTemplates;
         double fixedTimeStep = 1.0 / 240.0;                // s
         double timeScale = 1.0;
         int maxSubSteps = 32;                              // kare başına en fazla fizik adımı

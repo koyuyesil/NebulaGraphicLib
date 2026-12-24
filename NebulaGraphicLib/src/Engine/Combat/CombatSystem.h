@@ -60,11 +60,14 @@ namespace Nebula
             double lc = 0.0;
             EntityId visual = InvalidEntity;    // büyük enkaz parçasının çizim varlığı
             bool wantsVisual = false;
-            float spin[3] = { 0, 0, 0 };        // °/s (görsel takla)
+            float size[3] = { 1, 1, 1 };        // çizim ölçeği (m)
+            // Serbest takla (torksuz katı cisim; Euler denklemleri): yönelim dördeyi (x, y, z, w), gövde açısal hızı (rad/s) ve
+            // ana eylemsizlik momentleri / kütle (m²). Kopma darbesinin rastgele momentiyle başlar.
+            double q[4] = { 0, 0, 0, 1 }, omega[3] = { 0, 0, 0 }, inertia[3] = { 1, 1, 1 };
             bool alive = true;
         };
 
-        enum class EventType { Fired, Hit, Destroyed, Disabled, Captured, NetTorn, Deorbited, Expired, ShieldHit, ShieldDown, Stunned, Ability, Blast };
+        enum class EventType { Fired, Hit, Destroyed, Disabled, Captured, NetTorn, Deorbited, Expired, ShieldHit, ShieldDown, Stunned, Ability, Blast, SparkHit };
         struct Event
         {
             EventType type = EventType::Hit;
@@ -103,6 +106,8 @@ namespace Nebula
         // Parçalanma ayarı (izlenen en küçük parça ve sayı sınırı).
         Fragmentation::Settings fragmentation;
         size_t maxDebris = 4000;
+        // Enkazın sahnede kalma süresi (s, eşit dağılımlı): oyun kuralı — gerçek enkaz yörüngede kalır. Üst uç <= 0: süresiz.
+        double smallDebrisLife[2] = { 12.0, 25.0 }, largeDebrisLife[2] = { 45.0, 90.0 };
 
         void Reset();
         static bool HasCombat(const Scene& scene);
@@ -155,6 +160,14 @@ namespace Nebula
         void UpdateDefense(Scene& scene, Entity& e, double t, double h);
         void UseAbility(Scene& scene, Entity& e, AbilityKind kind, double t);
         void HullContacts(Scene& scene, double t);
+        // Enkaz parçası gövdeden seker (darbe, sürtünme, yeni takla). n: dış yüz normali (dünya).
+        void Bounce(Scene& scene, Projectile& p, Entity& e, const double at[3], const double n[3], const double hull[3], double t);
+        // Patlama kıvılcımları oyuncunun gövdesinden seker ve söner.
+        void SparkContacts(Scene& scene, double t, double h);
+        void Tumble(Projectile& p, const double impulse[3], const double arm[3]) const;
+        // Verilen noktadaki kütleçekimi ivmesi (efektler araçlarla birlikte düşer); fizik henüz yoksa 0.
+        void Gravity(const Scene& scene, const double x[3], const double v[3], double a[3]) const;
+        void EmitEffect(Scene& scene, EnergyEffect fx) const;
         void UpdateWaves(Scene& scene, double t, double h);
         void Detonate(Scene& scene, const Projectile& p, const double at[3], const double v[3], EntityId direct, double t);
         void Stun(Entity& e, double seconds, EntityId source, double t);
@@ -176,5 +189,6 @@ namespace Nebula
         double m_fragmentMass = -1.0;   // ≥ 0: sıradaki Destroy'un kopan kütlesi (çarpışmanın NASA modeli değeri)   // son adımın fizik dünyası (nişan çözümü ve parçalanma için)
         Fragmentation::Rng m_rng;
         uint32_t m_visualCounter = 0;
+        std::vector<EntityId> m_deadVisuals;   // süresi dolan enkazın çizim varlıkları (EndFrame siler)
     };
 }

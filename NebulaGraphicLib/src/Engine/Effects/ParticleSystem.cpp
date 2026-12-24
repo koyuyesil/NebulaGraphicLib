@@ -26,7 +26,7 @@ namespace Nebula
     {
         const double t = std::max(0.0, time - p.birth);
         const double k = p.tau > 0.0f ? p.tau * (1.0 - std::exp(-t / p.tau)) : 0.0;
-        for (int i = 0; i < 3; ++i) out[i] = p.position[i] + p.air[i] * t + p.velocity[i] * k;
+        for (int i = 0; i < 3; ++i) out[i] = p.position[i] + p.air[i] * t + p.velocity[i] * k + 0.5 * p.accel[i] * t * t;
     }
 
     double ParticleSystem::RadiusAt(const Particle& p, double time)

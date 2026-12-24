@@ -653,7 +653,7 @@ void main()
         // Tek bir galaksinin denge modeli (G = 1): kara delik + Hernquist bulge + üstel disk.
         struct GalaxyModel
         {
-            double blackHoleMass, bulgeMass, bulgeScale, diskMass, scaleLength, scaleHeight, softening, toomreQ;
+            double blackHoleMass = 0.0, bulgeMass = 0.0, bulgeScale = 0.0, diskMass = 0.0, scaleLength = 0.0, scaleHeight = 0.0, softening = 0.0, toomreQ = 0.0;
             // Hernquist 1990 karanlık madde halosu (Springel, Di Matteo & Hernquist 2005, §2.1); haloCut yarıçapında kesilir.
             double haloMass = 0.0, haloScale = 1.0, haloCut = 0.0;
 

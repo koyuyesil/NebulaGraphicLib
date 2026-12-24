@@ -205,11 +205,10 @@ namespace NebulaApp
         }
         for (const CombatSystem::Projectile& p : in.combat->Projectiles())
         {
-            if (!p.alive) continue;
+            if (!p.alive || p.debris) continue;   // enkaz sahnede çizilir (derinlik sınamalı); arayüz noktası aracın üstünde görünürdü
             ImVec2 s;
             if (!P.Point(p.x, s)) continue;
-            if (p.debris) list->AddRectFilled({ s.x - dpi, s.y - dpi }, { s.x + dpi, s.y + dpi }, IM_COL32(255, 170, 90, 150));
-            else if (pc && p.team != pc->team && p.target == in.player && !p.enemyDecoyed)
+            if (pc && p.team != pc->team && p.target == in.player && !p.enemyDecoyed)
             {
                 // Oyuncuya gelen güdümlü mermi: yanıp sönen baklava.
                 const float r = (7.0f + 3.0f * blink) * dpi;
@@ -438,13 +437,46 @@ namespace NebulaApp
                 Label(list, { x + w - 10.0f * dpi, y + 4.0f * dpi }, Alpha(Text, alpha), pts, 1.0f + 0.5f * (1.0f - in01), 1.0f);
                 y += h + 5.0f * dpi;
             }
+            // Son imha: ekranın üst ortasında büyük duyuru; puan ayrıca imha yerinden yükselir.
+            const EncounterDirector::Feed* last = nullptr;
+            for (const EncounterDirector::Feed& f : st.feed)
+            {
+                if (f.medal) continue;
+                const float age = float(time - f.time);
+                if (age < 0.0f) continue;
+                if (age < 2.4f) last = &f;
+                const Nebula::Entity* anchor = scene.Find(st.protectedId);
+                if (!f.hasAt || !anchor || age > 1.8f) continue;
+                double w[3];
+                Pos(*anchor, w);
+                for (int k = 0; k < 3; ++k) w[k] += f.at[k];
+                ImVec2 s;
+                if (!P.Point(w, s)) continue;
+                char pts[24];
+                std::snprintf(pts, sizeof pts, "%+d", f.points);
+                Label(list, { s.x, s.y - (34.0f + 46.0f * age) * dpi }, Alpha(Warn, std::clamp((1.8f - age) / 0.6f, 0.0f, 1.0f)), pts, 1.9f, 0.5f);
+            }
+            if (last)
+            {
+                const float age = float(time - last->time), punch = std::exp(-age / 0.09f);
+                const float a = std::min(std::clamp(age / 0.06f, 0.0f, 1.0f), std::clamp((2.4f - age) / 0.5f, 0.0f, 1.0f));
+                const std::string verb = last->detail.rfind("YAKALANDI", 0) == 0 ? "YAKALANDI" : last->detail.rfind("ETKİSİZ", 0) == 0 ? "ETKİSİZ" : "İMHA EDİLDİ";
+                char pts[24];
+                std::snprintf(pts, sizeof pts, "   %+d", last->points);
+                const float y1 = origin.y + 0.205f * size.y;
+                Label(list, { mid.x, y1 - 0.6f * punch * line }, Alpha(Hostile, a), last->text + "  " + verb, 1.9f + 1.0f * punch, 0.5f);
+                Label(list, { mid.x, y1 + 2.2f * line }, Alpha(Warn, a), pts, 1.5f, 0.5f);
+            }
             if (st.combo >= 2 && time < st.comboUntil)
             {
-                char t[48];
-                std::snprintf(t, sizeof t, "SERİ %d   x%.2f", st.combo, st.multiplier);
-                const ImVec2 a(x0, origin.y + 0.36f * size.y - line - 22.0f * dpi);
-                Label(list, a, Warn, t, 1.35f);
-                Bar(list, { a.x, a.y + 1.5f * line }, { a.x + 160.0f * dpi, a.y + 1.5f * line + 4.0f * dpi }, float((st.comboUntil - time) / EncounterDirector::ComboWindow), Warn, dpi);
+                char t[48], m[24];
+                std::snprintf(t, sizeof t, "%dx SERİ", st.combo);
+                std::snprintf(m, sizeof m, "puan x%.2f", st.multiplier);
+                const float since = float(EncounterDirector::ComboWindow - (st.comboUntil - time)), punch = std::exp(-std::max(since, 0.0f) / 0.12f);
+                const ImVec2 a(x0, origin.y + 0.36f * size.y - 4.6f * line);
+                Label(list, { a.x, a.y - 0.5f * punch * line }, Warn, t, 2.4f + 1.2f * punch);
+                Label(list, { a.x, a.y + 2.7f * line }, Text, m, 1.0f);
+                Bar(list, { a.x, a.y + 4.0f * line }, { a.x + 210.0f * dpi, a.y + 4.0f * line + 6.0f * dpi }, float((st.comboUntil - time) / EncounterDirector::ComboWindow), Warn, dpi);
             }
         }
 

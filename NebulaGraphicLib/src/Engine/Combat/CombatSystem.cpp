@@ -18,6 +18,9 @@ namespace Nebula
         constexpr double SinkTemperature = 233.0;            // K
         constexpr double DebrisVisualMinLc = 0.4;            // m: bu boydan büyük enkaz parçası mesh ile çizilir
         constexpr size_t MaxDebrisVisuals = 48;
+        constexpr size_t MaxDebrisDots = 800;
+        constexpr double DebrisDotRange = 4000.0;            // m
+        constexpr double DebrisBounceSpeed = 400.0;          // m/s: altında parça seker, üstünde gövdede dağılır (oyun kuralı)
         constexpr double ProximityFuze = 2.0;                // m: önleyicinin yakınlık tapası
 
         double Dot(const double a[3], const double b[3]) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
@@ -71,6 +74,50 @@ namespace Nebula
         }
     }
 
+    namespace
+    {
+        // Torksuz katı cisim: I ω̇ = (I ω) × ω (Goldstein, "Classical Mechanics" 3. bs. §5.5), RK4; yönelim q ← q ⊗ exp(½ ω h).
+        void SpinRate(const double I[3], const double w[3], double d[3])
+        {
+            d[0] = (I[1] - I[2]) * w[1] * w[2] / I[0];
+            d[1] = (I[2] - I[0]) * w[2] * w[0] / I[1];
+            d[2] = (I[0] - I[1]) * w[0] * w[1] / I[2];
+        }
+        void SpinStep(double q[4], double w[3], const double I[3], double h)
+        {
+            double k1[3], k2[3], k3[3], k4[3], y[3], mid[3];
+            SpinRate(I, w, k1);
+            for (int k = 0; k < 3; ++k) y[k] = w[k] + 0.5 * h * k1[k];
+            SpinRate(I, y, k2);
+            for (int k = 0; k < 3; ++k) y[k] = w[k] + 0.5 * h * k2[k];
+            SpinRate(I, y, k3);
+            for (int k = 0; k < 3; ++k) y[k] = w[k] + h * k3[k];
+            SpinRate(I, y, k4);
+            for (int k = 0; k < 3; ++k)
+            {
+                const double next = w[k] + h / 6.0 * (k1[k] + 2.0 * k2[k] + 2.0 * k3[k] + k4[k]);
+                mid[k] = 0.5 * (w[k] + next);
+                w[k] = next;
+            }
+            const double rate = Length(mid), half = 0.5 * rate * h, s = rate > 1e-9 ? std::sin(half) / rate : 0.5 * h, c = std::cos(half);
+            const double r[3] = { mid[0] * s, mid[1] * s, mid[2] * s };
+            const double x = q[3] * r[0] + q[0] * c + q[1] * r[2] - q[2] * r[1], yq = q[3] * r[1] + q[1] * c + q[2] * r[0] - q[0] * r[2],
+                z = q[3] * r[2] + q[2] * c + q[0] * r[1] - q[1] * r[0], a = q[3] * c - q[0] * r[0] - q[1] * r[1] - q[2] * r[2];
+            const double n = std::sqrt(x * x + yq * yq + z * z + a * a);
+            if (!(n > 0.0)) return;
+            q[0] = x / n; q[1] = yq / n; q[2] = z / n; q[3] = a / n;
+        }
+        // Dördey → Transform açıları (Rz Ry Rx, derece).
+        Geometry::Vec3 EulerFrom(const double q[4])
+        {
+            const double x = q[0], y = q[1], z = q[2], w = q[3];
+            constexpr double Deg = 180.0 / Pi;
+            return { float(std::atan2(2.0 * (y * z + w * x), 1.0 - 2.0 * (x * x + y * y)) * Deg),
+                float(std::asin(std::clamp(2.0 * (w * y - x * z), -1.0, 1.0)) * Deg), float(std::atan2(2.0 * (x * y + w * z), 1.0 - 2.0 * (y * y + z * z)) * Deg) };
+        }
+        constexpr double DebrisShape[3] = { 1.0, 0.35, 0.8 };   // boyların Lc'ye oranı: yassı levha (Johnson 2001)
+    }
+
     void CombatSystem::Reset()
     {
         m_projectiles.clear(); m_spawned.clear(); m_events.clear(); m_beams.clear(); m_waves.clear(); m_abilities.clear();
@@ -78,6 +125,31 @@ namespace Nebula
         m_rng.state = seed ? seed : 0x5EED5EED12345ull;
         m_visualCounter = 0;
         m_physics = nullptr;
+        m_deadVisuals.clear();
+    }
+
+    void CombatSystem::Gravity(const Scene& scene, const double x[3], const double v[3], double a[3]) const
+    {
+        a[0] = a[1] = a[2] = 0.0;
+        if (m_physics) m_physics->TestParticleAcceleration(scene.environment, x, v, a);
+    }
+
+    void CombatSystem::EmitEffect(Scene& scene, EnergyEffect fx) const
+    {
+        double a[3];
+        Gravity(scene, fx.position, fx.velocity, a);
+        for (int k = 0; k < 3; ++k) fx.acceleration[k] = float(a[k]);
+        scene.energyEffects.Emit(fx);
+    }
+
+    void CombatSystem::Tumble(Projectile& p, const double impulse[3], const double arm[3]) const
+    {
+        // Merkez dışı darbe: ΔL = r × J, ω += I⁻¹ ΔL (gövde ekseni; J ve I kütleye bölünmüş, m/s ve m²). Sınır: 2 tur/s.
+        const double L[3] = { arm[1] * impulse[2] - arm[2] * impulse[1], arm[2] * impulse[0] - arm[0] * impulse[2], arm[0] * impulse[1] - arm[1] * impulse[0] };
+        for (int k = 0; k < 3; ++k) p.omega[k] += L[k] / std::max(p.inertia[k], 1e-6);
+        constexpr double MaxSpin = 4.0 * Pi;
+        const double w = Length(p.omega);
+        if (w > MaxSpin) for (double& o : p.omega) o *= MaxSpin / w;
     }
 
     bool CombatSystem::HasCombat(const Scene& scene)
@@ -195,6 +267,8 @@ namespace Nebula
         double life, double t, int count, double spread)
     {
         const double scale = scene.environment.LuminanceScale();
+        double g[3];
+        Gravity(scene, at, v, g);
         for (int i = 0; i < count; ++i)
         {
             Particle p;
@@ -204,8 +278,10 @@ namespace Nebula
             for (int k = 0; k < 3; ++k)
             {
                 p.position[k] = at[k];
-                p.velocity[k] = float(v[k] + d[k] * sp);
-                p.air[k] = 0.0f;
+                // Kaynağın hızı taşıyıcı hızdır (kesin doğrusal); saçılma hızı ona eklenir. Çekim: ½ g t².
+                p.velocity[k] = float(d[k] * sp);
+                p.air[k] = float(v[k]);
+                p.accel[k] = float(g[k]);
             }
             p.birth = t;
             p.life = float(life);
@@ -217,6 +293,7 @@ namespace Nebula
             p.opticalDepth = 0.0f;
             for (int k = 0; k < 3; ++k) p.color[k] = float(color[k] * luminance / scale);
             p.kind = ParticleKind::Glow;
+            p.solid = count > 1;
             scene.particles.Emit(p);
         }
     }
@@ -279,12 +356,14 @@ namespace Nebula
         Collide(scene, t);
         RamCheck(scene, t);
         HullContacts(scene, t);
+        SparkContacts(scene, t, h);
         UpdateWaves(scene, t, h);
         for (Entity& e : scene.Entities())
             if (e.combat && e.active && !e.combat->destroyed) Fire(scene, physics, e, t, h);
         // Yeni atılanlar bir sonraki adımdan itibaren yayılır.
         for (Projectile& p : m_spawned) m_projectiles.push_back(p);
         m_spawned.clear();
+        for (const Projectile& p : m_projectiles) if (!p.alive && p.visual != InvalidEntity) m_deadVisuals.push_back(p.visual);
         m_projectiles.erase(std::remove_if(m_projectiles.begin(), m_projectiles.end(), [](const Projectile& p) { return !p.alive; }), m_projectiles.end());
         for (Entity& e : scene.Entities())
         {
@@ -388,7 +467,7 @@ namespace Nebula
                 for (int k = 0; k < 3; ++k) { fx.position[k] = x[k]; fx.velocity[k] = vs[k]; }
                 fx.birth = t; fx.life = float(w.blastRadius / wave.speed); fx.radius0 = 2.0f; fx.radius1 = float(w.blastRadius);
                 WeaponColor(w.kind, fx.color); fx.luminance = 2.5e4f; fx.seed = float(m_rng.Uniform());
-                scene.energyEffects.Emit(fx);
+                EmitEffect(scene, fx);
                 Event ev; ev.type = EventType::Fired; ev.source = e.id; ev.kind = w.kind; ev.time = t;
                 for (int k = 0; k < 3; ++k) ev.position[k] = x[k];
                 m_events.push_back(ev);
@@ -464,7 +543,7 @@ namespace Nebula
                     fx.kind = EnergyEffectKind::Beam;
                     for (int k = 0; k < 3; ++k) { fx.position[k] = pos[k]; fx.end[k] = pos[k] + axis[k] * std::min(w.range, 6000.0); fx.velocity[k] = vs[k]; fx.color[k] = col[k]; }
                     fx.birth = t; fx.life = 0.55f; fx.radius0 = 0.35f; fx.radius1 = 0.9f; fx.luminance = 1.2e5f;
-                    scene.energyEffects.Emit(fx);
+                    EmitEffect(scene, fx);
                 }
             }
         }
@@ -541,6 +620,8 @@ namespace Nebula
         for (Projectile& p : m_projectiles)
         {
             if (!p.alive) continue;
+            if (p.debris && t - p.born > p.life) { p.alive = false; continue; }
+            if (p.visual != InvalidEntity) SpinStep(p.q, p.omega, p.inertia, h);
             if (!p.debris && t - p.born > p.life)
             {
                 p.alive = false;
@@ -694,17 +775,29 @@ namespace Nebula
                 double sc[3] = { e.transform.scale.x, e.transform.scale.y, e.transform.scale.z };
                 bool hitAny = false;
                 double hitT = 2.0;
+                int hitFace = 0;
+                const double margin = fuze + (p.debris ? 0.3 * p.lc : 0.0);   // enkazın kendi yarıçapı
                 for (const HitBox& b : e.combat->hitboxes)
                 {
                     const double c[3] = { b.center[0] * sc[0], b.center[1] * sc[1], b.center[2] * sc[2] };
-                    double hb[3] = { b.half[0] * std::fabs(sc[0]) + fuze, b.half[1] * std::fabs(sc[1]) + fuze, b.half[2] * std::fabs(sc[2]) + fuze };
+                    double hb[3] = { b.half[0] * std::fabs(sc[0]) + margin, b.half[1] * std::fabs(sc[1]) + margin, b.half[2] * std::fabs(sc[2]) + margin };
                     double s = 0.0; int face = 0;
-                    if (Ballistics::SegmentBox(q0, q1, c, hb, s, face) && s < hitT) { hitT = s; hitAny = true; }
+                    if (Ballistics::SegmentBox(q0, q1, c, hb, s, face) && s < hitT) { hitT = s; hitFace = face; hitAny = true; }
                 }
                 if (!hitAny) continue;
-                p.alive = false;
                 double at[3];
                 for (int k = 0; k < 3; ++k) at[k] = p.px[k] + hitT * (p.x[k] - p.px[k]);
+                if (p.debris && Length(vrel) < DebrisBounceSpeed)
+                {
+                    double n[3] = { 0, 0, 0 }, nb[3] = { 0, 0, 0 };
+                    const int axis = std::abs(hitFace) - 1;
+                    if (axis >= 0 && axis < 3) nb[axis] = hitFace > 0 ? 1.0 : -1.0;
+                    ToWorld(R1, nb, n);
+                    // İçeride doğan ya da uzaklaşan parça çarpmaz.
+                    if (axis >= 0 && axis < 3 && Dot(vrel, n) < 0.0) Bounce(scene, p, e, at, n, tv, t);
+                    break;
+                }
+                p.alive = false;
                 // Kinetik enerji (göreli): E = ½ m |v_göreli|².
                 const double energy = 0.5 * p.mass * Dot(vrel, vrel);
                 // Momentum aktarımı (tam esnek olmayan; mermi kütlesi araca eklenmez — kraterden ejekta olarak ayrıldığı
@@ -909,7 +1002,9 @@ namespace Nebula
             p.mass = f.mass;
             p.lc = f.lc;
             p.born = time;
-            p.life = 1e30;
+            const bool large = f.lc >= DebrisVisualMinLc && visuals < MaxDebrisVisuals;
+            const double* span = large ? largeDebrisLife : smallDebrisLife;
+            p.life = span[1] > 0.0 ? span[0] + (span[1] - span[0]) * m_rng.Uniform() : 1e30;
             const double u = 2.0 * m_rng.Uniform() - 1.0, th = 2.0 * Pi * m_rng.Uniform(), rr = std::sqrt(std::max(0.0, 1.0 - u * u));
             const double off[3] = { rr * std::cos(th), rr * std::sin(th), u };
             const double rad = spread * std::cbrt(m_rng.Uniform());
@@ -920,8 +1015,20 @@ namespace Nebula
                 p.px[k] = p.x[k];
             }
             if (m_physics) m_physics->TestParticleAcceleration(scene.environment, p.x, p.v, p.a);
-            for (int k = 0; k < 3; ++k) p.spin[k] = float((m_rng.Uniform() - 0.5) * 360.0);
-            if (f.lc >= DebrisVisualMinLc && visuals < MaxDebrisVisuals) { p.wantsVisual = true; ++visuals; }
+            if (large)
+            {
+                // Kopma darbesi parçanın rastgele bir noktasına uygulanır: rastgele moment, rastgele takla.
+                p.wantsVisual = true;
+                ++visuals;
+                double d[3], arm[3], qn = 0.0;
+                for (int k = 0; k < 3; ++k) d[k] = f.lc * DebrisShape[k];
+                for (int k = 0; k < 3; ++k) p.inertia[k] = (d[(k + 1) % 3] * d[(k + 1) % 3] + d[(k + 2) % 3] * d[(k + 2) % 3]) / 12.0;
+                for (int k = 0; k < 3; ++k) arm[k] = 0.25 * (m_rng.Uniform() - 0.5) * d[k];
+                for (double& c4 : p.q) { c4 = m_rng.Normal(); qn += c4 * c4; }   // eş dağılımlı yönelim (Marsaglia 1972)
+                qn = std::sqrt(std::max(qn, 1e-12));
+                for (double& c4 : p.q) c4 /= qn;
+                Tumble(p, f.dv, arm);
+            }
             Spawn(p);
         }
         // Patlama: sıcak parçacık bulutu ve ışık darbesi (görsel; kızgın metal kıvılcımları ~2000 K).
@@ -931,7 +1038,7 @@ namespace Nebula
         float spark[3];
         const double L = BlackbodyLuminance(2000.0);
         BlackbodyColor(2000.0, 1.0, spark);
-        Emit(scene, x, v, 0.08, L, spark, 1.6, time, 60, 60.0);
+        Emit(scene, x, v, 0.08, L, spark, 1.6, time, 140, 60.0);
         // Aşamalı patlama (görsel): çekirdek topu, gecikmeli ikincil patlamalar, genişleyen dalga ve uzun ömürlü korlar.
         const double big = c.rank >= 2 ? 3.0 : c.rank == 1 ? 1.5 : 1.0, R = big * std::max(6.0, 4.0 * r);
         const float fire[3] = { 1.0f, 0.42f, 0.12f }, hot[3] = { 1.0f, 0.8f, 0.55f };
@@ -948,30 +1055,37 @@ namespace Nebula
         ring.kind = EnergyEffectKind::Shockwave;
         for (int k = 0; k < 3; ++k) { ring.position[k] = x[k]; ring.velocity[k] = v[k]; ring.color[k] = hot[k]; }
         ring.birth = time; ring.life = float(0.7 * big); ring.radius0 = float(0.3 * R); ring.radius1 = float(4.0 * R); ring.luminance = 6.0e3f;
-        scene.energyEffects.Emit(ring);
-        Emit(scene, x, v, 0.12, 0.6 * L, spark, 3.5, time, int(50 * big), 25.0 * big);
+        EmitEffect(scene, ring);
+        Emit(scene, x, v, 0.12, 0.6 * L, spark, 3.5, time, int(110 * big), 25.0 * big);
         // Varlık devre dışı: fizik, araç denetimi ve çizim onu atlar.
         target.active = false;
     }
 
-    void CombatSystem::EndFrame(Scene& scene, double time, float)
+    void CombatSystem::EndFrame(Scene& scene, double time, float dt)
     {
         // Büyük enkaz parçalarının çizim varlıkları (fizik dışı: konumu deneme parçacığından gelir).
         for (Projectile& p : m_projectiles)
         {
             if (p.debris && p.wantsVisual && p.visual == InvalidEntity && p.alive)
             {
-                Entity& e = scene.CreateEntity("Enkaz " + std::to_string(++m_visualCounter));
                 MeshRendererComponent mr;
-                mr.mesh = "Cube";
-                mr.material.baseColor[0] = 0.55f; mr.material.baseColor[1] = 0.55f; mr.material.baseColor[2] = 0.58f;
-                mr.material.metallic = 0.6f;
-                mr.material.roughness = 0.55f;
-                e.meshRenderer = mr;
-                // Ortalama kesit alanı A = 0,556945 Lc^2,0047 olan kutu: boyutlar Lc × Lc × (A/Lc)·… ; görsel için Lc kenarlı
-                // yassı levha (parçaların çoğu levha biçimlidir, Johnson 2001).
-                const float s = float(p.lc);
-                e.transform.scale = { s, s * 0.35f, s * 0.8f };
+                double unit = 0.0;   // şablon ağı: eşit ölçek
+                if (const std::vector<std::string>& names = scene.environment.debrisTemplates; !names.empty())
+                {
+                    const std::string& name = names[m_visualCounter % names.size()];
+                    for (const Entity& t : scene.Entities())
+                        if (t.name == name && t.meshRenderer) { mr = *t.meshRenderer; mr.visible = true; unit = p.lc; break; }
+                }
+                if (unit <= 0.0)
+                {
+                    mr.mesh = "Cube";
+                    mr.material.baseColor[0] = 0.55f; mr.material.baseColor[1] = 0.55f; mr.material.baseColor[2] = 0.58f;
+                    mr.material.metallic = 0.6f;
+                    mr.material.roughness = 0.55f;
+                }
+                Entity& e = scene.CreateEntity("Enkaz " + std::to_string(++m_visualCounter));
+                e.meshRenderer = std::move(mr);
+                for (int k = 0; k < 3; ++k) p.size[k] = float(unit > 0.0 ? unit : p.lc * DebrisShape[k]);
                 p.visual = e.id;
                 p.wantsVisual = false;
             }
@@ -979,11 +1093,37 @@ namespace Nebula
             {
                 if (Entity* e = scene.Find(p.visual))
                 {
-                    if (!p.alive) { e->active = false; continue; }
                     e->transform.position = { p.x[0], p.x[1], p.x[2] };
-                    const double age = time - p.born;
-                    e->transform.rotationDeg = { float(std::fmod(p.spin[0] * age, 360.0)), float(std::fmod(p.spin[1] * age, 360.0)), float(std::fmod(p.spin[2] * age, 360.0)) };
+                    e->transform.rotationDeg = EulerFrom(p.q);
+                    // Ömrünün son 2 saniyesinde küçülerek kaybolur.
+                    const float fade = float(std::clamp((p.life - (time - p.born)) / 2.0, 0.0, 1.0));
+                    e->transform.scale = { p.size[0] * fade, p.size[1] * fade, p.size[2] * fade };
                 }
+            }
+        }
+        for (EntityId id : m_deadVisuals) scene.Destroy(id);
+        m_deadVisuals.clear();
+        // Küçük enkaz: Güneş'in aydınlattığı, derinlik sınamalı noktalar (duman geçişi: Lambert, gezegen gölgesi dahil). Her kare
+        // parçanın yayılmış konumunda yenilenir.
+        if (const Entity* view = scene.Find(domainCenter))
+        {
+            double eye[3];
+            Pos(*view, eye);
+            size_t drawn = 0;
+            for (const Projectile& p : m_projectiles)
+            {
+                if (!p.alive || !p.debris || p.visual != InvalidEntity || drawn >= MaxDebrisDots) continue;
+                const double d[3] = { p.x[0] - eye[0], p.x[1] - eye[1], p.x[2] - eye[2] };
+                if (Dot(d, d) > DebrisDotRange * DebrisDotRange) continue;
+                ++drawn;
+                Particle dot;
+                for (int k = 0; k < 3; ++k) { dot.position[k] = p.x[k]; dot.air[k] = float(p.v[k]); dot.color[k] = 0.45f; }
+                dot.birth = time;
+                dot.life = std::max(0.9f * dt, 1e-3f);
+                dot.radius = float(0.5 * p.lc * std::clamp((p.life - (time - p.born)) / 2.0, 0.0, 1.0));
+                dot.diffusion = 0.0f;
+                dot.opticalDepth = 6.0f;
+                if (dot.radius > 0.0f) scene.particles.Emit(dot);
             }
         }
         // İzli mermi (tracer): kendi oksitleyicisiyle yanan piroteknik iz boşlukta da yanar; ışık şiddeti ~2·10⁴ cd
@@ -1067,7 +1207,7 @@ namespace Nebula
             for (int k = 0; k < 3; ++k) fx.color[k] = e.combat->team == 2 ? enemy[k] : friendly[k];
             fx.luminance = float(5.0e4 * throttle);
             fx.follow = e.id;
-            scene.energyEffects.Emit(fx);
+            EmitEffect(scene, fx);
         }
         // Işın görseli (KURGU: boşlukta gerçek ışın görünmez): enerji sistemi olan araçların lazeri sahnede çizilir.
         for (const Beam& b : m_beams)
@@ -1081,7 +1221,7 @@ namespace Nebula
             fx.birth = time; fx.life = 0.05f; fx.radius0 = 0.14f; fx.radius1 = 0.14f; fx.luminance = 7.0e4f;
             WeaponColor(WeaponKind::Laser, fx.color);
             fx.follow = b.owner;
-            scene.energyEffects.Emit(fx);
+            EmitEffect(scene, fx);
         }
         // Kalkan küresi: yalnız vurulunca (ve emici alan etkinken) görünür, sonra söner; efekt aracı izler.
         for (Entity& e : scene.Entities())
@@ -1102,7 +1242,7 @@ namespace Nebula
             fx.luminance = float(1.6e4 * strength);
             fx.seed = float(std::clamp(1.0 - c.shieldFlash, 0.0, 1.0));   // vuruş halkasının ilerlemesi
             fx.follow = e.id;
-            scene.energyEffects.Emit(fx);
+            EmitEffect(scene, fx);
         }
         scene.energyEffects.Update(time);
     }
@@ -1117,7 +1257,7 @@ namespace Nebula
         fx.birth = t; fx.life = float(life); fx.radius0 = float(0.25 * radius); fx.radius1 = float(radius);
         fx.luminance = float(luminance);
         fx.seed = float(m_rng.Uniform() * 100.0);
-        scene.energyEffects.Emit(fx);
+        EmitEffect(scene, fx);
     }
 
     bool CombatSystem::Hidden(const Scene& scene, const Entity& e)
@@ -1190,7 +1330,11 @@ namespace Nebula
             AbilityState& s = c.abilityStates[i];
             s.ready = std::max(0.0, s.ready - h);
             s.left = std::max(0.0, s.left - h);
-            for (int k = 0; k < 3; ++k) s.position[k] += s.velocity[k] * h;
+            if (s.left <= 0.0) continue;
+            // Bırakılan bulut / flare araçlarla aynı çekimde düşer (yarı örtük Euler).
+            double g[3];
+            Gravity(scene, s.position, s.velocity, g);
+            for (int k = 0; k < 3; ++k) { s.velocity[k] += g[k] * h; s.position[k] += s.velocity[k] * h; }
         }
         // Karıştırma: etkin yetenek ya da sürekli yayan araç; yarıçaptaki düşman takımın nişanı bozulur.
         const AbilitySpec& js = c.abilities[int(AbilityKind::Jammer)];
@@ -1247,6 +1391,8 @@ namespace Nebula
         }
         else if (kind == AbilityKind::Smoke)
         {
+            double g[3];
+            Gravity(scene, s.position, s.velocity, g);
             // Yanıltma bulutu: soğuran duman parçacıkları (ParticleKind::Smoke) bırakıldığı yerde araçla aynı yörüngede kalır.
             for (int n = 0; n < 90; ++n)
             {
@@ -1258,6 +1404,7 @@ namespace Nebula
                     p.position[k] = s.position[k];
                     p.velocity[k] = float(dir[k] * reach / 0.8);   // τ ile durur: yer değiştirme = v τ
                     p.air[k] = float(s.velocity[k]);
+                    p.accel[k] = float(g[k]);
                     p.color[k] = 0.55f + 0.08f * k;
                 }
                 p.birth = t; p.life = float(a.duration + 1.5); p.tau = 0.8f; p.decay = p.life;
@@ -1273,7 +1420,7 @@ namespace Nebula
             for (int k = 0; k < 3; ++k) { fx.position[k] = s.position[k]; fx.velocity[k] = s.velocity[k]; }
             fx.birth = t; fx.life = 1.2f; fx.radius0 = 3.0f; fx.radius1 = float(a.radius);
             fx.color[0] = 0.7f; fx.color[1] = 0.4f; fx.color[2] = 1.0f; fx.luminance = 7.0e3f;
-            scene.energyEffects.Emit(fx);
+            EmitEffect(scene, fx);
         }
     }
 
@@ -1296,7 +1443,7 @@ namespace Nebula
             fx.kind = EnergyEffectKind::Shockwave;
             for (int k = 0; k < 3; ++k) { fx.position[k] = at[k]; fx.velocity[k] = v[k]; fx.color[k] = col[k]; }
             fx.birth = t; fx.life = float(p.blastRadius / w.speed); fx.radius0 = 2.0f; fx.radius1 = float(p.blastRadius); fx.luminance = 3.0e4f;
-            scene.energyEffects.Emit(fx);
+            EmitEffect(scene, fx);
             return;
         }
         Fireball(scene, at, v, std::max(3.0, 0.6 * p.blastRadius), 0.55, col, 9.0e4, t);
@@ -1374,6 +1521,104 @@ namespace Nebula
                 Emit(scene, at, vb, 0.1, 1.5e5, spark, 0.7, t, 20, 18.0);
                 Damage(scene, b, energy, a.id, WeaponKind::Kinetic, false, at, t);
                 Damage(scene, a, energy, b.id, WeaponKind::Kinetic, false, at, t);
+            }
+        }
+    }
+
+    void CombatSystem::Bounce(Scene& scene, Projectile& p, Entity& e, const double at[3], const double n[3], const double hull[3], double t)
+    {
+        // Sekme: normal darbe j = −(1 + ε) v_n μ, teğet hız Coulomb sürtünmesiyle azalır (|Δv_t| ≤ μ_s (1 + ε)|v_n|; Baraff, SIGGRAPH
+        // 1997 ders notları). ε = 0,4, μ_s = 0,3: metal–metal yaklaşık değerler. Zarar: yitirilen hareket enerjisi.
+        constexpr double Restitution = 0.4, Friction = 0.3;
+        const double m = std::max(p.mass, 1e-6), M = Movable(e) ? Mass(e) : 0.0, mu = M > 0.0 ? m * M / (m + M) : m;
+        double v[3], vt[3], dv[3];
+        for (int k = 0; k < 3; ++k) v[k] = p.v[k] - hull[k];
+        const double vn = Dot(v, n), before = 0.5 * mu * Dot(v, v);
+        for (int k = 0; k < 3; ++k) vt[k] = v[k] - vn * n[k];
+        const double slide = Length(vt), cut = slide > 1e-9 ? std::min(1.0, Friction * (1.0 + Restitution) * std::fabs(vn) / slide) : 0.0;
+        for (int k = 0; k < 3; ++k) dv[k] = (-(1.0 + Restitution) * vn * n[k] - cut * vt[k]) * mu / m;
+        for (int k = 0; k < 3; ++k)
+        {
+            p.v[k] += dv[k];
+            p.x[k] = at[k] + n[k] * 0.02;
+            if (M > 0.0) e.rigidBody->velocity[k] -= m / M * dv[k];
+        }
+        double after[3];
+        for (int k = 0; k < 3; ++k) after[k] = v[k] + dv[k] * m / mu;
+        // Oyun kuralı: seken tek parça oyuncunun dayanımının (gövde + kalkan) en çok %12'sini alır; yakın patlama tek vuruşta öldürmez.
+        const double lost = std::max(0.0, before - 0.5 * mu * Dot(after, after));
+        const CombatComponent& hit = *e.combat;
+        const double energy = hit.energyMax > 0.0 ? std::min(lost, 0.12 * (hit.hullMax + hit.shieldMax)) : lost;
+        if (p.visual != InvalidEntity)
+        {
+            double arm[3];
+            for (int k = 0; k < 3; ++k) arm[k] = 0.4 * (m_rng.Uniform() - 0.5) * p.lc * DebrisShape[k];
+            Tumble(p, dv, arm);
+        }
+        else p.life = std::min(p.life, t - p.born + 0.8);   // küçük parça seker ve kaybolur (oyun kuralı)
+        const float col[3] = { 1.0f, 0.75f, 0.45f };
+        Emit(scene, at, hull, 0.05, 1.2e5, col, 0.45, t, p.visual != InvalidEntity ? 18 : 7, 9.0);
+        Damage(scene, e, energy, p.owner, p.kind, true, at, t);
+    }
+
+    void CombatSystem::SparkContacts(Scene& scene, double t, double h)
+    {
+        for (Entity& e : scene.Entities())
+        {
+            if (!e.active || !e.combat || e.combat->destroyed || e.combat->energyMax <= 0.0 || e.combat->autonomy != CombatAutonomy::None) continue;
+            const Pose& pose = m_prev[e.id];
+            double x1[3], v1[3], R1[9];
+            Pos(e, x1); Vel(e, v1);
+            RotationMatrix(e.transform, R1);
+            const double reach = BoundingRadius(e) + 1.0;
+            const double sc[3] = { std::fabs(e.transform.scale.x), std::fabs(e.transform.scale.y), std::fabs(e.transform.scale.z) };
+            for (Particle& p : scene.particles.Items())
+            {
+                if (!p.solid || t - h < p.birth || t - p.birth > p.life) continue;   // adım: [t − h, t]
+                double a[3], b[3];
+                ParticleSystem::PositionAt(p, t, b);
+                const double w1[3] = { b[0] - x1[0], b[1] - x1[1], b[2] - x1[2] };
+                if (Dot(w1, w1) > reach * reach) continue;
+                ParticleSystem::PositionAt(p, t - h, a);
+                const double w0[3] = { a[0] - pose.x[0], a[1] - pose.x[1], a[2] - pose.x[2] };
+                double q0[3], q1[3];
+                ToBody(pose.R, w0, q0);
+                ToBody(R1, w1, q1);
+                double first = 2.0;
+                int face = 0;
+                for (const HitBox& box : e.combat->hitboxes)
+                {
+                    const double c[3] = { box.center[0] * e.transform.scale.x, box.center[1] * e.transform.scale.y, box.center[2] * e.transform.scale.z };
+                    const double half[3] = { box.half[0] * sc[0], box.half[1] * sc[1], box.half[2] * sc[2] };
+                    double s = 0.0;
+                    int f = 0;
+                    if (Ballistics::SegmentBox(q0, q1, c, half, s, f) && s < first) { first = s; face = f; }
+                }
+                const int axis = std::abs(face) - 1;
+                if (first > 1.0 || axis < 0 || axis > 2) continue;
+                double nb[3] = { 0, 0, 0 }, n[3], rel[3];
+                nb[axis] = face > 0 ? 1.0 : -1.0;
+                ToWorld(R1, nb, n);
+                for (int k = 0; k < 3; ++k) rel[k] = p.air[k] + p.velocity[k] + p.accel[k] * (t - p.birth) - v1[k];
+                const double vn = Dot(rel, n);
+                if (vn >= 0.0) continue;
+                // Kıvılcım 0,35 geri tepmeyle seker, yarım saniyede söner.
+                const double bodyAt[3] = { q0[0] + first * (q1[0] - q0[0]), q0[1] + first * (q1[1] - q0[1]), q0[2] + first * (q1[2] - q0[2]) };
+                double at[3];
+                ToWorld(R1, bodyAt, at);
+                for (int k = 0; k < 3; ++k)
+                {
+                    p.position[k] = x1[k] + at[k] + 0.02 * n[k];
+                    p.velocity[k] = float(0.6 * (rel[k] - 1.35 * vn * n[k]));
+                    p.air[k] = float(v1[k]);
+                }
+                p.birth = t;
+                p.life = std::min(p.life, 0.5f);
+                p.decay = 0.2f;
+                p.solid = false;
+                Event ev; ev.type = EventType::SparkHit; ev.target = e.id; ev.time = t; ev.debris = true;
+                for (int k = 0; k < 3; ++k) ev.position[k] = p.position[k];
+                m_events.push_back(ev);
             }
         }
     }

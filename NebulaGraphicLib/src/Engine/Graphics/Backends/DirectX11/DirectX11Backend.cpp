@@ -108,6 +108,7 @@ namespace Nebula
             {
             case TextureFormat::RGBA16F: return DXGI_FORMAT_R16G16B16A16_FLOAT;
             case TextureFormat::RGBA32F: return DXGI_FORMAT_R32G32B32A32_FLOAT;
+            case TextureFormat::R8: return DXGI_FORMAT_R8_UNORM;
             case TextureFormat::RGBA8_SRGB: return DXGI_FORMAT_R8G8B8A8_UNORM_SRGB;
             case TextureFormat::Depth32F: return DXGI_FORMAT_R32_TYPELESS;
             case TextureFormat::RGBA8:
@@ -1242,7 +1243,7 @@ namespace Nebula
 #if defined(_WIN32) && defined(NEBULA_ENABLE_D3D11)
         if (IsDepthFormat(description.format)) throw std::invalid_argument("CreateTexture: derinlik dokusu icin CreateRenderTarget kullanin.");
         const bool mips = description.generateMips && !description.pixels.empty() && (description.width > 1 || description.height > 1);
-        const UINT pitch = description.width * (description.format == TextureFormat::RGBA32F ? 16 : description.format == TextureFormat::RGBA16F ? 8 : 4);
+        const UINT pitch = description.width * (description.format == TextureFormat::RGBA32F ? 16 : description.format == TextureFormat::RGBA16F ? 8 : description.format == TextureFormat::R8 ? 1 : 4);
         D3D11_TEXTURE2D_DESC textureDescription{};
         textureDescription.Width = std::max(1u, description.width);
         textureDescription.Height = std::max(1u, description.height);

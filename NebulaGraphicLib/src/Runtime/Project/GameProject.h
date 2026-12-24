@@ -96,6 +96,7 @@ namespace NebulaApp
         float vibration = 1.0f;         // denetleyici titreşimi [0, 1]
         bool cameraEffects = true;      // hızlanmada görüş açısının genişlemesi
         float mouseSensitivity = 1.0f;
+        bool invertPitch = false;       // W/S ve sağ çubuk: dikey eksen ters
         bool showFps = false;
         bool developerMode = false;     // betiklere bildirilir: sonsuz yakıt, sınırsız oyun alanı vb.
 

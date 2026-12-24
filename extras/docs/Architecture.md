@@ -817,6 +817,10 @@ Engine/Orbital
 - `Runtime/Combat/EncounterDirector` ek alanları: `stations` (onarım/ikmal), `drones` (refakatçi doğuşu), `objectives` (reach, scan, supply,
   kills), `endless`; seri, madalya, telsiz. `Runtime/Combat/PilotProfile`: deneyim, kredi, yükseltme, silah kilidi, başarım (pilot.json).
 - `Runtime/Combat/CombatFeedback`: sarsıntı, parlama, titreşim, ses olayları. `Runtime/Audio/SynthAudio`: `IGameAudio`'nun sentezli efekt yolu.
+- Parçalanma görselleri: `environment.debrisTemplates` (`debrisTemplate "ad"`) etkin olmayan şablon varlıklardır; büyük parçalar bunların
+  kopyası olarak serbest döner, küçükler noktadır. Parçalar araca çarpınca seker (`EventType::SparkHit`, ses `debris_hit` / `spark_hit`), ömrü dolunca kaybolur.
+- Silahlı araçta tuşlar takip kamerası çerçevesindedir (`VehicleInputMap::Frame`): A/D dönüş, Q/E yatış, W burun aşağı, S burun yukarı;
+  ayar "W / S dikey eksen ters" (`invertPitch`). `ShortcutKeyGuard`: oyun öndeyken yapışkan/filtre tuş kısayollarını askıya alır, sonra geri verir.
 - Takip kamerası: `energyMax > 0` ve `chase` eksenleri olan araçta gövdeye bağlıdır (`OrbitCamera::chase`); harita ve sabit çekimde kapanır.
 - Güdüm hedefi ve mermi aynı ana getirilir (fizik adımından sonra hedef t+h, mermi t anındadır).
 - Oynatıcı seçenekleri: `--hidden` (pencere gösterilmez, ses kapalı), `--backend d3d11|opengl` (yalnız yakalamada).

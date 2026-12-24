@@ -147,9 +147,11 @@ namespace NebulaApp
             if (m_textures && e.active && e.atmosphere && !e.atmosphere->cloudMap.empty())
             {
                 const std::string resolved = ResolvePath(e.atmosphere->cloudMap);
-                m_warm.push_back([this, resolved] { m_textures->Get(resolved, false); });
+                m_warm.push_back([this, resolved] { m_textures->Get(resolved, false, true); });
             }
-            if (!e.active || !e.meshRenderer || !e.meshRenderer->visible) continue;
+            // Etkin olmayan varlıklar da ısıtılır: düşman ve enkaz şablonları oyun sırasında çoğaltılır; ilk çizimde yüklenen model
+            // ve dokular kareyi durdururdu.
+            if (!e.meshRenderer || !e.meshRenderer->visible) continue;
             const Nebula::MeshRendererComponent& mr = *e.meshRenderer;
             if (PlanetRenderer::IsPlanetMesh(mr.mesh)) { addTextures(mr.material); continue; }
             const int index = primitives.Find(mr.mesh);
@@ -259,7 +261,7 @@ namespace NebulaApp
                 s.mieG = a.mieG;
                 // Bulut haritası gövde çerçevesinde (yüzey renk haritasıyla aynı: PlanetRenderer boylam/enlemi).
                 // Dünya yönü → gövde: reliefFrame · Rᵀ (R: model → dünya, reliefFrame: model → gövde).
-                s.clouds = m_textures && !a.cloudMap.empty() ? m_textures->Get(ResolvePath(a.cloudMap), false) : nullptr;
+                s.clouds = m_textures && !a.cloudMap.empty() ? m_textures->Get(ResolvePath(a.cloudMap), false, true) : nullptr;
                 s.cloudAltitude = a.cloudAltitude;
                 s.cloudAlbedo = a.cloudAlbedo;
                 static const double Identity[9] = { 1, 0, 0, 0, 1, 0, 0, 0, 1 };

@@ -148,6 +148,7 @@ namespace Nebula
             {
             case TextureFormat::RGBA16F: return GL_RGBA16F;
             case TextureFormat::RGBA32F: return GL_RGBA32F;
+            case TextureFormat::R8: return GL_R8;
             case TextureFormat::RGBA8_SRGB: return GL_SRGB8_ALPHA8;
             case TextureFormat::Depth32F: return GL_DEPTH_COMPONENT32F;
             default: return GL_RGBA8;
@@ -1037,11 +1038,13 @@ namespace Nebula
         const bool mips = description.generateMips && !description.pixels.empty() && (description.width > 1 || description.height > 1);
         glGenTextures(1, &resource->texture);
         glBindTexture(GL_TEXTURE_2D, resource->texture);
-        glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+        const bool gray = description.format == TextureFormat::R8;
+        glPixelStorei(GL_UNPACK_ALIGNMENT, gray ? 1 : 4);
         glTexImage2D(GL_TEXTURE_2D, 0, static_cast<GLint>(ToInternalFormat(description.format)),
             static_cast<int>(description.width), static_cast<int>(description.height), 0,
-            GL_RGBA, description.format == TextureFormat::RGBA32F ? GL_FLOAT : description.format == TextureFormat::RGBA16F ? GL_HALF_FLOAT : GL_UNSIGNED_BYTE,
+            gray ? GL_RED : GL_RGBA, description.format == TextureFormat::RGBA32F ? GL_FLOAT : description.format == TextureFormat::RGBA16F ? GL_HALF_FLOAT : GL_UNSIGNED_BYTE,
             description.pixels.empty() ? nullptr : description.pixels.data());
+        glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
         if (mips) glGenerateMipmap(GL_TEXTURE_2D);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, mips ? GL_LINEAR_MIPMAP_LINEAR : GL_LINEAR);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);

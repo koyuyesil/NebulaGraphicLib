@@ -73,18 +73,20 @@ float4 EnergyShade(float3 world, float2 uv, float viewDepth, float2 pixel)
     float b = dot(oc, rd), disc = b * b - dot(oc, oc) + R * R;
     if (disc <= 0.0) return float4(0.0, 0.0, 0.0, -1.0);
     float h = sqrt(disc), t0 = -b - h, t1 = -b + h;
-    if (t1 <= 0.0) return float4(0.0, 0.0, 0.0, -1.0);
+    float cosv = max(dot(rd, D(8).xyz), 1e-4), s0 = D(7).x / cosv, s1 = D(7).y / cosv;   // dilimin ışın üzerindeki aralığı
+    if (t1 <= s0 || t0 >= s1) return float4(0.0, 0.0, 0.0, -1.0);
     if (mode < 2.5)
     {
         float s = 0.0;
-        if (t0 > 0.0) s += EShell((oc + rd * t0) / R, rd, mode, age, seed, D(3).xyz, time);
-        s += 0.5 * EShell((oc + rd * t1) / R, rd, mode, age, seed, D(3).xyz, time);
+        if (t0 > s0 && t0 <= s1) s += EShell((oc + rd * t0) / R, rd, mode, age, seed, D(3).xyz, time);
+        if (t1 > s0 && t1 <= s1) s += 0.5 * EShell((oc + rd * t1) / R, rd, mode, age, seed, D(3).xyz, time);
         if (mode > 1.5 && t0 <= 0.0) s *= 0.4;   // dalganın içinden bakış: bütün ekranı boyamasın
-        float glow = mode < 1.5 ? 0.0 : 0.05 * pow(1.0 - age, 3.0);
+        float glow = mode < 1.5 ? 0.0 : 0.05 * pow(1.0 - age, 3.0) * D(7).z;
         return float4(L * (s + glow), 0.0);
     }
-    t0 = max(t0, 0.0);
-    const int N = 22;
+    t0 = max(t0, s0);
+    t1 = min(t1, s1);
+    const int N = 4;   // dilim başına adım
     float dt = (t1 - t0) / float(N);
     float jit = frac(52.9829189 * frac(dot(pixel, float2(0.06711056, 0.00583715))));
     float3 sum = float3(0.0, 0.0, 0.0);
@@ -226,7 +228,7 @@ void main()
     }
 
     void EnergyEffectRenderer::Submit(Renderer& renderer, const EnergyEffects* effects, const double origin[3], const float camera[3],
-        const float vp[16], float viewportHeight, float luminanceScale)
+        const float vp[16], float viewportHeight, float luminanceScale, float depthNear, float depthFar)
     {
         if (!m_material || !m_quad || !effects || effects->Items().empty()) return;
         const double now = effects->Now();
@@ -236,7 +238,8 @@ void main()
         {
             if (now < e.birth || now - e.birth > e.life) continue;
             double d2 = 0.0;
-            for (int k = 0; k < 3; ++k) { const double d = e.position[k] + e.velocity[k] * (now - e.birth) - origin[k] - camera[k]; d2 += d * d; }
+            const double t = now - e.birth;
+            for (int k = 0; k < 3; ++k) { const double d = e.position[k] + e.velocity[k] * t + 0.5 * e.acceleration[k] * t * t - origin[k] - camera[k]; d2 += d * d; }
             order.emplace_back(-d2, &e);
         }
         std::sort(order.begin(), order.end());
@@ -252,8 +255,9 @@ void main()
             float c[3], end[3];
             for (int k = 0; k < 3; ++k)
             {
-                c[k] = float(e->position[k] + e->velocity[k] * (now - e->birth) - origin[k]);
-                end[k] = float(e->end[k] + e->velocity[k] * (now - e->birth) - origin[k]);
+                const double t = now - e->birth, move = e->velocity[k] * t + 0.5 * e->acceleration[k] * t * t;
+                c[k] = float(e->position[k] + move - origin[k]);
+                end[k] = float(e->end[k] + move - origin[k]);
             }
             const float grow = e->kind == EnergyEffectKind::Fireball ? 1.0f - (1.0f - a01) * (1.0f - a01) * (1.0f - a01) : a01;
             const float radius = e->radius0 + (e->radius1 - e->radius0) * grow;
@@ -277,30 +281,40 @@ void main()
             }
             else
             {
-                float to[3] = { camera[0] - c[0], camera[1] - c[1], camera[2] - c[2] };
-                const float dist = Len(to);
-                float n[3], q[3], half;
-                if (dist > 1.02f * radius)
-                {
-                    // Ön yüze teğet dörtgen; siluet konisi (sin θ = R / d) kapsanır.
-                    for (int k = 0; k < 3; ++k) { n[k] = to[k] / dist; q[k] = c[k] + n[k] * radius; }
-                    half = (dist - radius) * radius / std::sqrt(std::max(dist * dist - radius * radius, 1e-6f)) * 1.02f;
-                }
-                else
-                {
-                    // Kamera kürenin içinde: ekranı kaplayan dörtgen, 1 m önde.
-                    for (int k = 0; k < 3; ++k) { n[k] = -fwd[k]; q[k] = camera[k] + fwd[k]; }
-                    half = 6.0f;
-                }
-                const float ref[3] = { std::fabs(n[1]) < 0.9f ? 0.0f : 1.0f, std::fabs(n[1]) < 0.9f ? 1.0f : 0.0f, 0.0f };
-                float u[3], v[3];
-                Cross(ref, n, u);
+                // Küre: bakış derinliğine dik dilimler ("view-aligned slices", Ikits ve ark., GPU Gems böl. 39; Engel ve ark.,
+                // "Real-Time Volume Graphics" böl. 3). Işın her dilimde yalnız kendi derinlik aralığında yürünür, dörtgen dilimin
+                // ortasındadır: donanımın derinlik sınaması opak cisimleri hacmin içinde doğru yere yerleştirir. Dilimler
+                // uzaktan yakına "over" ile birleşir; toplam, tek parça tümlevle aynıdır.
+                float ref[3] = { 0.0f, 1.0f, 0.0f }, u[3], v[3];
+                if (std::fabs(fwd[1]) > 0.9f) { ref[0] = 1.0f; ref[1] = 0.0f; }
+                Cross(ref, fwd, u);
                 const float ul = Len(u);
                 for (float& x : u) x /= ul;
-                Cross(n, u, v);
-                set(4, q[0], q[1], q[2], 0.0f);
-                set(5, u[0] * half, u[1] * half, u[2] * half, 0.0f);
-                set(6, v[0] * half, v[1] * half, v[2] * half, 0.0f);
+                Cross(fwd, u, v);
+                float zc = 0.0f, uc = 0.0f, vc = 0.0f;
+                for (int k = 0; k < 3; ++k) { const float o = c[k] - camera[k]; zc += o * fwd[k]; uc += o * u[k]; vc += o * v[k]; }
+                constexpr float NearLimit = 0.3f;   // m
+                for (int s = Slices - 1; s >= 0; --s)
+                {
+                    const float lo = -radius + 2.0f * radius * float(s) / float(Slices), hi = lo + 2.0f * radius / float(Slices);
+                    const float z0 = std::max(zc + lo, NearLimit), z1 = zc + hi, zm = 0.5f * (z0 + z1);
+                    if (z1 <= z0 || zm < depthNear || zm >= depthFar) continue;
+                    // Dilimin sınır kutusu (eksene dik yarıçap ρ), dilimin orta düzlemine izdüşürülür: aralık z0 ve z1 uçlarından.
+                    const float gap = lo > 0.0f ? lo : hi < 0.0f ? -hi : 0.0f, rho = std::sqrt(std::max(radius * radius - gap * gap, 0.0f)) * 1.01f;
+                    const float a = zm / z0, b = zm / z1;
+                    const float u0 = std::min((uc - rho) * a, (uc - rho) * b), u1 = std::max((uc + rho) * a, (uc + rho) * b);
+                    const float v0 = std::min((vc - rho) * a, (vc - rho) * b), v1 = std::max((vc + rho) * a, (vc + rho) * b);
+                    float q[3];
+                    for (int k = 0; k < 3; ++k) q[k] = camera[k] + fwd[k] * zm + u[k] * 0.5f * (u0 + u1) + v[k] * 0.5f * (v0 + v1);
+                    const float hu = 0.5f * (u1 - u0), hv = 0.5f * (v1 - v0);
+                    set(4, q[0], q[1], q[2], 0.0f);
+                    set(5, u[0] * hu, u[1] * hu, u[2] * hu, 0.0f);
+                    set(6, v[0] * hv, v[1] * hv, v[2] * hv, 0.0f);
+                    set(7, z0, z1, 1.0f / float(Slices), 0.0f);
+                    set(8, fwd[0], fwd[1], fwd[2], 0.0f);
+                    renderer.Submit(cmd);
+                }
+                continue;
             }
             renderer.Submit(std::move(cmd));
         }

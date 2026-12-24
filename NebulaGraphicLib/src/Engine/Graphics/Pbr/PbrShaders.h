@@ -183,12 +183,19 @@ float V_SmithGGXCorrelated(float NoV, float NoL, float a)
 float3 F_Schlick(float VoH, float3 F0) { return F0 + (1.0f - F0) * pow(1.0f - VoH, 5.0f); }
 
 // Bulut örtüsü q noktasında (çizim uzayı): gövde çerçevesinde boylam/enlem → eşdikdörtgen UV (PlanetRenderer ile aynı).
-float CloudCoverage(float3 q)
+// Türevler (dqx, dqy: q'nun ekran türevi) UV'ye analitik taşınır: uzakta doğru mip, yakında tam çözünürlük, boylam dikişinde
+// kesiklik yok (Real-Time Rendering 4. bs. §6.2.2).
+float CloudCoverage(float3 q, float3 dqx, float3 dqy)
 {
     float3 n = normalize(q - f[40].xyz);
     float3 b = float3(dot(f[47].xyz, n), dot(f[48].xyz, n), dot(f[49].xyz, n));
     float2 uv = float2((atan2(b.y, b.x) + ATMO_PI) / (2.0f * ATMO_PI), (0.5f * ATMO_PI - asin(clamp(b.z, -1.0f, 1.0f))) / ATMO_PI);
-    return TexClouds.SampleLevel(MaterialSampler, uv, 0).r;
+    float ir = 1.0f / length(q - f[40].xyz), c2 = max(1.0f - b.z * b.z, 1e-6f);
+    float3 bx = float3(dot(f[47].xyz, dqx), dot(f[48].xyz, dqx), dot(f[49].xyz, dqx)) * ir;
+    float3 by = float3(dot(f[47].xyz, dqy), dot(f[48].xyz, dqy), dot(f[49].xyz, dqy)) * ir;
+    float2 gx = float2((b.x * bx.y - b.y * bx.x) / (c2 * 2.0f * ATMO_PI), -bx.z / (sqrt(c2) * ATMO_PI));
+    float2 gy = float2((b.x * by.y - b.y * by.x) / (c2 * 2.0f * ATMO_PI), -by.z / (sqrt(c2) * ATMO_PI));
+    return TexClouds.SampleGrad(MaterialSampler, uv, gx, gy).r;
 }
 
 float3 Brdf(float3 N, float3 V, float3 L, float3 base, float metallic, float a, float3 F0)
@@ -348,6 +355,7 @@ float4 PSMain(VSOutput input) : SV_TARGET
     // dışındaysa görüş ışınının kabuğa giriş noktası örtülür; yerdeki nokta güneşe giden ışının kabuktan çıkış noktasının
     // gölgesinde kalır (ışın–küre: Haines ve ark. 2019, Ray Tracing Gems böl. 7).
     float cloudAlpha = 0.0f;
+    float3 dWx = ddx(input.World), dWy = ddy(input.World);
     float3 cloudColor = float3(0.0f, 0.0f, 0.0f);
     if (atmo.on > 0.5f && f[46].y > 0.5f)
     {
@@ -357,7 +365,7 @@ float4 PSMain(VSOutput input) : SV_TARGET
         if (rp < Rc)
         {
             float t0, t1;
-            if (AtmoRaySphere(pc, L, Rc, t0, t1) && t1 > 0.0f) sunLight *= 1.0f - CloudCoverage(input.World + L * t1);
+            if (AtmoRaySphere(pc, L, Rc, t0, t1) && t1 > 0.0f) sunLight *= 1.0f - CloudCoverage(input.World + L * t1, dWx, dWy);
             float3 oc = f[8].xyz - atmo.c;
             float3 toP = input.World - f[8].xyz;
             float dist = length(toP);
@@ -365,7 +373,7 @@ float4 PSMain(VSOutput input) : SV_TARGET
             if (length(oc) > Rc && AtmoRaySphere(oc, dv, Rc, t0, t1) && t0 > 0.0f && t0 < dist)
             {
                 float3 q = f[8].xyz + dv * t0;
-                cloudAlpha = CloudCoverage(q);
+                cloudAlpha = CloudCoverage(q, dWx * (t0 / dist), dWy * (t0 / dist));
                 float3 nq = normalize(q - atmo.c);
                 cloudColor = f[46].z / ATMO_PI * max(dot(nq, L), 0.0f) * f[10].rgb * AtmoSunTransmittance(atmo, q);
             }
@@ -554,12 +562,17 @@ float V_SmithGGXCorrelated(float NoV, float NoL, float a)
 vec3 F_Schlick(float VoH, vec3 F0) { return F0 + (1.0 - F0) * pow(1.0 - VoH, 5.0); }
 
 // Bulut örtüsü q noktasında (HLSL CloudCoverage ile aynı).
-float CloudCoverage(vec3 q)
+float CloudCoverage(vec3 q, vec3 dqx, vec3 dqy)
 {
     vec3 n = normalize(q - u_Frame[40].xyz);
     vec3 b = vec3(dot(u_Frame[47].xyz, n), dot(u_Frame[48].xyz, n), dot(u_Frame[49].xyz, n));
     vec2 uv = vec2((atan(b.y, b.x) + ATMO_PI) / (2.0 * ATMO_PI), (0.5 * ATMO_PI - asin(clamp(b.z, -1.0, 1.0))) / ATMO_PI);
-    return textureLod(u_Clouds, uv, 0.0).r;
+    float ir = 1.0 / length(q - u_Frame[40].xyz), c2 = max(1.0 - b.z * b.z, 1e-6);
+    vec3 bx = vec3(dot(u_Frame[47].xyz, dqx), dot(u_Frame[48].xyz, dqx), dot(u_Frame[49].xyz, dqx)) * ir;
+    vec3 by = vec3(dot(u_Frame[47].xyz, dqy), dot(u_Frame[48].xyz, dqy), dot(u_Frame[49].xyz, dqy)) * ir;
+    vec2 gx = vec2((b.x * bx.y - b.y * bx.x) / (c2 * 2.0 * ATMO_PI), -bx.z / (sqrt(c2) * ATMO_PI));
+    vec2 gy = vec2((b.x * by.y - b.y * by.x) / (c2 * 2.0 * ATMO_PI), -by.z / (sqrt(c2) * ATMO_PI));
+    return textureGrad(u_Clouds, uv, gx, gy).r;
 }
 
 vec3 Brdf(vec3 N, vec3 V, vec3 L, vec3 base, float metallic, float a, vec3 F0)
@@ -709,6 +722,7 @@ void main()
     if (atmo.on > 0.5) sunLight *= AtmoSunTransmittance(atmo, v_World);
     // Bulut katmanı: HLSL gövdesindeki açıklama (yaklaşık yöntem: ince küresel kabuk).
     float cloudAlpha = 0.0;
+    vec3 dWx = dFdx(v_World), dWy = dFdy(v_World);
     vec3 cloudColor = vec3(0.0);
     if (atmo.on > 0.5 && u_Frame[46].y > 0.5)
     {
@@ -718,7 +732,7 @@ void main()
         if (rp < Rc)
         {
             float t0, t1;
-            if (AtmoRaySphere(pc, L, Rc, t0, t1) && t1 > 0.0) sunLight *= 1.0 - CloudCoverage(v_World + L * t1);
+            if (AtmoRaySphere(pc, L, Rc, t0, t1) && t1 > 0.0) sunLight *= 1.0 - CloudCoverage(v_World + L * t1, dWx, dWy);
             vec3 oc = u_Frame[8].xyz - atmo.c;
             vec3 toP = v_World - u_Frame[8].xyz;
             float dist = length(toP);
@@ -726,7 +740,7 @@ void main()
             if (length(oc) > Rc && AtmoRaySphere(oc, dv, Rc, t0, t1) && t0 > 0.0 && t0 < dist)
             {
                 vec3 q = u_Frame[8].xyz + dv * t0;
-                cloudAlpha = CloudCoverage(q);
+                cloudAlpha = CloudCoverage(q, dWx * (t0 / dist), dWy * (t0 / dist));
                 vec3 nq = normalize(q - atmo.c);
                 cloudColor = u_Frame[46].z / ATMO_PI * max(dot(nq, L), 0.0) * u_Frame[10].rgb * AtmoSunTransmittance(atmo, q);
             }

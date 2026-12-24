@@ -21,6 +21,7 @@ namespace Nebula
         double position[3] = { 0, 0, 0 };    // doğumdaki yer (sahne)
         double end[3] = { 0, 0, 0 };         // Beam: diğer uç
         double velocity[3] = { 0, 0, 0 };    // m/s: efekt bu hızla sürüklenir (yörünge hızı)
+        float acceleration[3] = { 0, 0, 0 }; // m/s²: doğduğu yerdeki kütleçekimi (yörüngede araçlarla birlikte düşer)
         double birth = 0.0;                  // s
         float life = 1.0f;                   // s
         float radius0 = 1.0f, radius1 = 1.0f;   // m: başlangıç ve bitiş yarıçapı

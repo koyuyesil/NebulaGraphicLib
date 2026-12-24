@@ -90,10 +90,15 @@ namespace Nebula
         }
     }
 
+    double RateLoopTime(double inertia, double torque)
+    {
+        constexpr double Slow = 0.25, Fast = 0.05, ModulatorDeadzone = 0.1, ResidualRate = 0.01;
+        return torque > 0.0 ? std::clamp(ResidualRate * inertia / (ModulatorDeadzone * torque), Fast, Slow) : Slow;
+    }
+
     void AttitudeControl(const AttitudeControlInput& in, double u[3])
     {
         constexpr double Tau = 1.5;       // s: küçük açılarda yönelim hatasının zaman sabiti
-        constexpr double RateTau = 0.25;  // s: hız döngüsünün zaman sabiti
         double wd[3] = { 0.0, 0.0, 0.0 };
         auto rateFor = [&](double theta) {
             double alpha = HUGE_VAL;
@@ -143,7 +148,7 @@ namespace Nebula
                 }
                 for (int k = 0; k < 3; ++k)
                 {
-                    const double cmd = in.inertia[k] * (wd[k] - in.omega[k]) / (RateTau * std::max(in.maxTorque[k], 1e-9));
+                    const double cmd = in.inertia[k] * (wd[k] - in.omega[k]) / (RateLoopTime(in.inertia[k], in.maxTorque[k]) * std::max(in.maxTorque[k], 1e-9));
                     u[k] = fire[k] ? std::clamp(cmd, -1.0, 1.0) : 0.0;
                 }
                 return;
@@ -183,7 +188,7 @@ namespace Nebula
         }
         for (int k = 0; k < 3; ++k)
         {
-            const double cmd = in.inertia[k] * (wd[k] - in.omega[k]) / (RateTau * std::max(in.maxTorque[k], 1e-9));
+            const double cmd = in.inertia[k] * (wd[k] - in.omega[k]) / (RateLoopTime(in.inertia[k], in.maxTorque[k]) * std::max(in.maxTorque[k], 1e-9));
             u[k] = std::clamp(cmd, -1.0, 1.0);
         }
     }

@@ -107,7 +107,7 @@ namespace NebulaApp
                 env.exposureLowPercent = 0.6f;
                 env.exposureHighPercent = 0.98f;
                 if (Nebula::Entity& earth = scene.Entities()[earthIndex]; earth.atmosphere)
-                    earth.atmosphere->cloudMap = "Assets/Earth/dunya_bulut_2k.png";
+                    earth.atmosphere->cloudMap = "Assets/Earth/dunya_bulut.jpg";
             }
             Nebula::CelestialBodies::AddSkyBodies(scene, Body::Earth, { Body::Moon });
             return f;
@@ -1292,6 +1292,8 @@ namespace NebulaApp
             s.radius = 1.05; s.height = 7.5;
             s.translateThrust = 36000.0; s.maxTorque = 30000.0; s.maxRate = 1.05;
             s.rcsThruster = 9000.0; s.rcsIsp = 20000.0;
+            // Dönme: burun ve sapma 30 kN·m, yatış 4 kN·m (açısal ivme ~1,5 ve ~1,8 rad/s²).
+            s.rcsTorqueLimit[0] = s.rcsTorqueLimit[2] = 3.0e4; s.rcsTorqueLimit[1] = 4.0e3;
             p.marker = Nebula::MarkerComponent{};
             p.marker->label = "Muhafız";
             p.marker->color[0] = 1.0f; p.marker->color[1] = 0.65f; p.marker->color[2] = 0.2f;
@@ -1379,6 +1381,38 @@ namespace NebulaApp
             th.radius = i == 0 ? 0.5f : 0.25f; th.length = i == 0 ? 9.0f : 5.0f; th.minLength = 1.0f; th.group = 1;
             th.plume.enabled = true; th.plume.chamberPressure = 2.0e6f; th.plume.areaRatio = 25.0f; th.plume.gamma = 1.25f; th.plume.luminance = 4.0e4f;
             th.plume.color[0] = 0.55f; th.plume.color[1] = 1.0f; th.plume.color[2] = 2.1f; th.plume.opticalDepth = 0.06f;
+        }
+
+        // RCS (grup 0): modeldeki sekiz küme (combat_vehicles.rcs_quad; y = 2,0 ve −2,2 m, 45° aralı), kümede beş nozul: ±Y, ±teğet,
+        // dışa. 4500 N: burun yönünde 8 × 4500 = 36 kN (translateThrust ile aynı). Alevler ve dinamik aynı eyleyicilerdir (BindRcs).
+        int jet = 0;
+        for (const double y : { 2.0, -2.2 })
+            for (int k = 0; k < 4; ++k)
+            {
+                const double a = (45.0 + 90.0 * k) * 3.14159265358979323846 / 180.0, ux = std::cos(a), uz = std::sin(a);
+                const double dirs[5][3] = { { 0, 1, 0 }, { 0, -1, 0 }, { -uz, 0, ux }, { uz, 0, -ux }, { ux, 0, uz } };
+                for (const double* d : dirs)
+                {
+                    Nebula::Entity& t = scene.CreateEntity("Muhafız RCS " + std::to_string(++jet));
+                    t.meshRenderer = Nebula::MeshRendererComponent{};
+                    t.meshRenderer->mesh = "Cone";
+                    t.meshRenderer->visible = false;
+                    t.thruster = Nebula::ThrusterComponent{};
+                    Nebula::ThrusterComponent& th = *t.thruster;
+                    th.vehicle = "Muhafız";
+                    const double c[3] = { 1.10 * ux, y, 1.10 * uz };
+                    for (int i = 0; i < 3; ++i) { th.mount[i] = float(c[i] + 0.21 * d[i]); th.direction[i] = float(d[i]); }
+                    th.radius = 0.05f; th.length = 2.2f; th.minLength = 0.4f; th.group = 0; th.thrust = 4500.0f;
+                    th.plume.enabled = true; th.plume.chamberPressure = 1.0e6f; th.plume.areaRatio = 60.0f; th.plume.gamma = 1.25f; th.plume.luminance = 3.0e4f;
+                    th.plume.color[0] = 0.75f; th.plume.color[1] = 1.0f; th.plume.color[2] = 1.45f; th.plume.opticalDepth = 0.04f;
+                }
+            }
+        // Büyük enkaz parçalarının görünümü (Tools/debris_models.py; ~1 m, motor parçanın boyuyla ölçekler).
+        for (const char* piece : { "panel", "kafes", "govde", "hucre", "motor" })
+        {
+            Nebula::Entity& e = MeshEntity(scene, std::string("Şablon enkaz ") + piece, std::string("model:Assets/Models/Araclar/Savas/enkaz_") + piece + ".glb", 1.0);
+            e.active = false;
+            scene.environment.debrisTemplates.push_back(e.name);
         }
 
         // Düşman şablonları (etkin değil): dalga yöneticisi çoğaltıp yerleştirir. ISS'den 20 km uzakta beklerler.

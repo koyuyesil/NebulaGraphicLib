@@ -14,6 +14,7 @@ dunya_gece_8k.jpg: NASA Earth Observatory, Black Marble 2016 (Suomi NPP VIIRS; J
   NASA GSFC). https://science.nasa.gov/earth/earth-observatory/earth-at-night/maps/  BlackMarble_2016_3km.jpg.
   Yalnız ışık: kara taban katmanı ayrılmış (yaklaşık yöntem); doğrusal değer radyansla orantılı, 1,0 = tepe.
   sRGB, aynı düzen 8192×4096.
-dunya_bulut_2k.png: NASA Earth Observatory, The Blue Marble (2002; Reto Stöckli), cloud_combined_2048.jpg.
+dunya_bulut.jpg: NASA Earth Observatory, The Blue Marble (2002; Reto Stöckli), imagerecords/57000/57747
+  (cloud.W / cloud.E 2001210, 43200×21600; geniş yapı ve kutuplar cloud_combined_2048; Internet Archive kopyası).
   https://science.nasa.gov/earth/earth-observatory/the-blue-marble-true-color-global-imagery-at-1km-resolution/
-  Gri: bulut örtücülüğü (0 açık, 255 tam). 2048×1024, satırlar jeosantrik enlem.
+  Gri: bulut örtücülüğü (0 açık, 255 tam). 16384×8192 (~2,4 km/piksel), satırlar jeosantrik enlem.

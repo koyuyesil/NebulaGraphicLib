@@ -131,6 +131,9 @@ namespace Nebula
         // Yönelim tutma ölü bandı (SAS ve süzülüş; faz düzlemi, gövde X, Y, Z; rad) ve bant içi hız eşiği (rad/s). 0: kapalı.
         double holdDeadband[3] = { 0.0, 0.0, 0.0 };
         double holdRateDeadband = 0.0;
+        // RCS dönme torkunun eksen başına üst sınırı (N·m, gövde X, Y, Z; dosyada "rcstorque x y z"; 0: sınır yok). Ötelemeye göre
+        // boyutlanmış güçlü iticilerde dönme komutu kısılır; yoksa en kısa darbe bile aracı ince denetlenemeyecek kadar döndürür.
+        double rcsTorqueLimit[3] = { 0.0, 0.0, 0.0 };
         // RCS eyleyicileri (çalışma anı, kaydedilmez): sahnedeki grup 0 iticilerinden VehicleController kurar. Boşsa
         // translateThrust / maxTorque / rcsThruster soyut modeli kullanılır.
         Actuators::Set rcs;
@@ -192,6 +195,8 @@ namespace Nebula
         double MainAccel(const VehicleSpec& spec, const VehicleState& state);
         // Eksen başına denetim torku: aracın kendi (RCS) + bağlı katların itki yönlendirmesi.
         double ControlTorque(const VehicleSpec& spec, const VehicleState& state);
+        // Eyleyicili RCS'nin eksen başına kullanılabilir torku: kapasite ile rcsTorqueLimit'in küçüğü.
+        double RcsTorque(const VehicleSpec& spec, int axis);
         // Eksen başına denetim torku (N·m): RCS eyleyicilerinin saf eksen kapasitesi ya da maxTorque, + katların torku.
         void ControlTorqueAxes(const VehicleSpec& spec, const VehicleState& state, double torque[3], double ambientPressure = 0.0);
         // Eksen başına öteleme itkisi (N): RCS eyleyicilerinin saf kuvvet kapasitesi ya da translateThrust.

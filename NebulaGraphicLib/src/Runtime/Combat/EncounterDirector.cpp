@@ -381,6 +381,13 @@ namespace NebulaApp
         f.detail = ev.type == EventType::Captured ? "YAKALANDI" : ev.type == EventType::Disabled ? "ETKİSİZ" : "İMHA";
         if (ev.source != m_status.playerId) f.detail += "  ·  " + source->name;
         f.points = points; f.time = time; f.weapon = ev.kind;
+        if (const Nebula::Entity* anchor = scene.Find(m_status.protectedId))
+        {
+            f.hasAt = true;
+            f.at[0] = target.transform.position.x - anchor->transform.position.x;
+            f.at[1] = target.transform.position.y - anchor->transform.position.y;
+            f.at[2] = target.transform.position.z - anchor->transform.position.z;
+        }
         m_status.feed.push_back(std::move(f));
         if (m_status.feed.size() > 8) m_status.feed.erase(m_status.feed.begin());
         Score(gameplay, points);

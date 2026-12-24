@@ -43,6 +43,9 @@ namespace NebulaApp
         combatAi.clear();
         m_encounterTried = false;
         m_aimAssistWasOn = false;
+        m_aimPause = 0.0f;
+        m_aimYield = false;
+        m_aimTarget = Nebula::InvalidEntity;
         feedback.Reset();
         flightAssist = true;
         uiCommand = Nebula::VehicleCommand{};
@@ -126,8 +129,13 @@ namespace NebulaApp
                 if (!ascent.Active() && !maneuver.Active() && !entry.Active()) control.SetController(Nebula::ControlSource::Human);
             }
             const bool armed = vehicle->combat && !vehicle->combat->weapons.empty();
+            // Takip kamerası ekseni verilmiş araçta tuşlar kameranın gördüğü yönlere göredir.
+            VehicleInputMap::Frame view;
+            if (vehicle->vehicle->chaseAxes)
+                for (int k = 0; k < 3; ++k) { view.forward[k] = vehicle->vehicle->chaseForward[k]; view.up[k] = vehicle->vehicle->chaseUp[k]; }
+            view.steer = armed;
             Nebula::VehicleCommand human = humanInput.Read(input.keys, dt, static_cast<int>(pilot.mode), vehicle->vehicle->fineControl, armed,
-                vehicle->vehicle->spec.thrust > 0.0);
+                vehicle->vehicle->spec.thrust > 0.0, &view);
             if (uiCommand.selectWeapon >= 0) human.selectWeapon = uiCommand.selectWeapon;
             human.abilities |= uiCommand.abilities;
             if (uiCommand.aimAssist >= 0) human.aimAssist = uiCommand.aimAssist;
@@ -162,12 +170,23 @@ namespace NebulaApp
                         if (d < nearest) { nearest = d; next = e.id; }
                     }
                     pilot.target = next;
+                    m_aimTarget = next;   // kendiliğinden geçiş: burun yeni hedefe çekilmez
+                    m_aimYield = true;
                 }
                 combat.SetTarget(vehicle->id, pilot.target);
                 combat.ApplyCommand(scene, *vehicle, command);
                 Nebula::VehicleObservation o;
                 combat.Observe(scene, *vehicle, o);
-                if (vehicle->combat->aimAssist && o.hasLead && !command.HasRotate())
+                // Nişan yardımı pilotla çekişmez: elle dönüşten sonra bekler; pilot burnu hedeften uzağa çevirdiyse (> 35°) karışmaz.
+                if (m_aimTarget != pilot.target || !m_aimAssistWasOn) { m_aimTarget = pilot.target; m_aimYield = false; m_aimPause = 0.0f; }
+                if (command.HasRotate()) { m_aimPause = 1.2f; m_aimYield = true; }
+                else m_aimPause = std::max(0.0f, m_aimPause - dt);
+                double nose[9];
+                Nebula::VehicleDynamics::BodyToWorld(vehicle->vehicle->state, nose);
+                const double along = nose[1] * o.leadDirection[0] + nose[4] * o.leadDirection[1] + nose[7] * o.leadDirection[2];
+                const bool assist = m_aimPause <= 0.0f && (!m_aimYield || along > 0.82);
+                if (vehicle->combat->aimAssist && !assist && pilot.mode == Nebula::AttitudeMode::Direction) pilot.SetMode(Nebula::AttitudeMode::Hold);
+                if (vehicle->combat->aimAssist && assist && o.hasLead && !command.HasRotate())
                 {
                     command.hasDirection = true;
                     for (int k = 0; k < 3; ++k) command.direction[k] = float(o.leadDirection[k]);

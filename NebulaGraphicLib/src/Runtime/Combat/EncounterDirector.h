@@ -80,6 +80,9 @@ namespace NebulaApp
             double time = 0.0;
             bool medal = false;
             Nebula::WeaponKind weapon = Nebula::WeaponKind::Kinetic;
+            // İmhanın yeri, korunan istasyona göre (m): istasyonla birlikte yörüngede kalır. hasAt yoksa çizilmez.
+            bool hasAt = false;
+            double at[3] = { 0, 0, 0 };
         };
         static constexpr double ComboWindow = 9.0;   // s
 

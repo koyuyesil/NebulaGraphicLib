@@ -42,6 +42,7 @@ namespace Nebula
     enum class TextureFormat
     {
         RGBA8,
+        R8,         // tek kanal (bulut örtüsü gibi haritalar): RGBA'nın dörtte biri bellek
         RGBA16F,    // HDR render hedefleri için (doğrusal renk, 1.0 üstü değerler)
         RGBA32F,    // tam duyarlık ara değerler (ör. pozlama ölçümü, histogram sayımları); küçük hedefler için
         RGBA8_SRGB, // renk dokuları (taban renk, yayılım): örneklenirken donanım sRGB → doğrusal çevirir (IEC 61966-2-1)

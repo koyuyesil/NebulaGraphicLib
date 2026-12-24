@@ -332,10 +332,13 @@ void main()
             {
                 const Particle& p = items[k.index];
                 const float age = float(now - p.birth);
+                // Sabit ivme payı ½ a t² burada (çift duyarlık) konuma katılır; kalan kapalı biçim köşe shader'ındadır.
+                const double half = 0.5 * double(age) * age;
                 const uint32_t base = uint32_t(m.vertices.size() / 24);
                 for (const auto& c : corners)
                     m.vertices.insert(m.vertices.end(), {
-                        float(p.position[0] - origin[0]), float(p.position[1] - origin[1]), float(p.position[2] - origin[2]), age,
+                        float(p.position[0] + half * p.accel[0] - origin[0]), float(p.position[1] + half * p.accel[1] - origin[1]),
+                        float(p.position[2] + half * p.accel[2] - origin[2]), age,
                         p.velocity[0], p.velocity[1], p.velocity[2], p.tau,
                         p.air[0], p.air[1], p.air[2], p.kind == ParticleKind::Glow ? 1.0f : 0.0f,
                         c[0], c[1], p.radius, p.diffusion,

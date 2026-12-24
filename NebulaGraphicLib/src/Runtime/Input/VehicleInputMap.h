@@ -16,12 +16,16 @@ namespace NebulaApp
         static constexpr float ThrottleRate = 0.6f;   // 1/s
         float throttleSetting = 0.0f;
 
+        bool invertPitch = false;      // ayar: W/S (ve sağ çubuk) dikey ekseni ters
         void Reset() { throttleSetting = 0.0f; }
+        // Pilotun gördüğü eksenler (gövde): ileri F, yukarı U; sağ S = F × U. Kamera aracın arkasındayken tuşların yönü ekranla
+        // aynı olur. Varsayılan (F = −Z, U = +Y) eski eşlemedir. steer: A/D dönüş (sapma), Q/E yatış (savaş aracı).
+        struct Frame { float forward[3] = { 0, 0, -1 }, up[3] = { 0, 1, 0 }; bool steer = false; };
         // currentMode: pilot yardımcısının kipi (gamepad Y düğmesi SAS'ı açıp kapatır).
         // fine: aracın şu anki kumanda ölçeği (Caps Lock değiştirir).
         // armed: araç silah taşıyor (ateş tuşu ateş eder); değilse ateş tuşu kademe ayırır.
         // hasMainEngine: ileri itki ana motoru yakar; yoksa ileri öteleme yapar.
         Nebula::VehicleCommand Read(const Nebula::ScriptInputState& keys, float dt, int currentMode, bool fine = false, bool armed = false,
-            bool hasMainEngine = true);
+            bool hasMainEngine = true, const Frame* frame = nullptr);
     };
 }

@@ -51,7 +51,7 @@ namespace NebulaApp
         m_damage *= std::exp(-dt / 0.45f);
         m_rumbleLow *= std::exp(-dt / 0.16f);
         m_rumbleHigh *= std::exp(-dt / 0.08f);
-        m_missileWarn -= dt; m_hullWarn -= dt; m_kineticGap -= dt;
+        m_missileWarn -= dt; m_hullWarn -= dt; m_kineticGap -= dt; m_debrisGap -= dt; m_sparkGap -= dt;
         const Nebula::Entity* player = scene.Find(playerId);
         const Nebula::CombatComponent* pc = player && player->combat ? &*player->combat : nullptr;
 
@@ -99,9 +99,24 @@ namespace NebulaApp
                     m_damage = std::min(1.0f, m_damage + s);
                     m_rumbleLow = std::max(m_rumbleLow, s);
                 }
+                if (e.debris)
+                {
+                    // Enkaz çarpması: büyük parça kalın ve gür, küçük parça ince.
+                    if (m_debrisGap > 0.0f) break;
+                    m_debrisGap = 0.08f;
+                    const float weight = std::clamp(float(std::log10(std::max(e.energy, 1.0)) / 5.0), 0.15f, 1.0f);
+                    Play(audio, "debris_hit", e.position, (onMe ? 1.0f : 0.4f) * (0.35f + 0.65f * weight), 1.7f - 0.8f * weight, onMe ? 1000.0 : 200.0);
+                    break;
+                }
                 Play(audio, "hit", e.position, onMe ? 0.9f : 0.45f, onMe ? 0.8f : 1.1f, onMe ? 1000.0 : 200.0);
                 break;
+            case EventType::SparkHit:
+                if (m_sparkGap > 0.0f) break;
+                m_sparkGap = 0.05f;
+                Play(audio, "spark_hit", e.position, 0.3f, 0.8f + 0.1f * float(int(time * 60.0) % 6), 400.0);
+                break;
             case EventType::ShieldHit:
+                if (e.debris && m_debrisGap <= 0.0f) { m_debrisGap = 0.08f; Play(audio, "debris_hit", e.position, onMe ? 0.5f : 0.2f, 1.4f, onMe ? 1000.0 : 200.0); }
                 Play(audio, "shield_hit", e.position, onMe ? 0.6f : 0.35f, onMe ? 0.9f : 1.2f, onMe ? 1000.0 : 220.0);
                 if (onMe) { Shake(0.1f); m_rumbleHigh = std::max(m_rumbleHigh, 0.35f); }
                 break;

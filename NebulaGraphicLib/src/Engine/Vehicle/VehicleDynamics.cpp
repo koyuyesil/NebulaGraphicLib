@@ -190,6 +190,13 @@ namespace Nebula::VehicleDynamics
         }
     }
 
+    double RcsTorque(const VehicleSpec& spec, int axis)
+    {
+        if (spec.rcs.Empty()) return spec.maxTorque;
+        const double cap = spec.rcs.Capability().torque[axis], limit = spec.rcsTorqueLimit[axis];
+        return limit > 0.0 ? std::min(cap, limit) : cap;
+    }
+
     void ControlTorqueAxes(const VehicleSpec& spec, const VehicleState& state, double torque[3], double ambientPressure)
     {
         const double stage = StageTorque(spec, state);
@@ -199,7 +206,7 @@ namespace Nebula::VehicleDynamics
         if (!engines.empty()) Actuators::GimbalCapability(engines, gimbal);
         // Motorlar yönlendirirken RCS dönme için kullanılmaz (Step).
         for (int k = 0; k < 3; ++k)
-            torque[k] = (engines.empty() ? (spec.rcs.Empty() ? spec.maxTorque : spec.rcs.Capability().torque[k]) : 0.0) + gimbal[k] + stage;
+            torque[k] = (engines.empty() ? RcsTorque(spec, k) : 0.0) + gimbal[k] + stage;
     }
 
     void TranslateThrustAxes(const VehicleSpec& spec, double thrust[3])
@@ -367,7 +374,10 @@ namespace Nebula::VehicleDynamics
         const double stageTorque = StageTorque(spec, state);
         if (!spec.rcs.Empty())
         {
-            const double wanted[6] = { translate[0], translate[1], translate[2], tvc ? 0.0 : u[0], tvc ? 0.0 : u[1], tvc ? 0.0 : u[2] };
+            double wanted[6] = { translate[0], translate[1], translate[2], tvc ? 0.0 : u[0], tvc ? 0.0 : u[1], tvc ? 0.0 : u[2] };
+            for (int k = 0; k < 3; ++k)   // istek kapasitenin oranıdır
+                if (const double cap = spec.rcs.Capability().torque[k]; spec.rcsTorqueLimit[k] > 0.0 && cap > spec.rcsTorqueLimit[k])
+                    wanted[3 + k] *= spec.rcsTorqueLimit[k] / cap;
             state.rcsLevels = spec.rcs.Allocate(wanted);
             const Actuators::Wrench w = Actuators::Evaluate(spec.rcs.Items(), state.rcsLevels);
             for (int k = 0; k < 3; ++k) { tau[k] = w.torque[k] + u[k] * stageTorque + engineWrench.torque[k]; rcsForce[k] = w.force[k]; }

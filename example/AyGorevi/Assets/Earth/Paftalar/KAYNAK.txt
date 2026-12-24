@@ -13,4 +13,4 @@ z7–z12 (her düzeyde 6 × 6 pafta, LC-39B merkezli; z12 ≈ 9,6 m/piksel):
   https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer
   Kıyı maskesi: açık deniz renkle ayrılır, kara + lagünler ~1,5 km genişletilip yumuşatılır (ortofotoların basamaklı
   veri sınırı görünmez); ötesinde Blue Marble okyanusu.
-Bulutlar burada yok: atmosferin bulut katmanı (dunya_bulut_2k.png) ayrı efekt olarak çizilir.
+Bulutlar burada yok: atmosferin bulut katmanı (dunya_bulut.jpg) ayrı efekt olarak çizilir.

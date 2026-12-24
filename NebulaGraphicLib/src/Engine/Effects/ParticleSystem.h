@@ -6,7 +6,7 @@
 // kullanır). CPU yalnız doğurur ve süresi dolanı atar.
 //
 // Hareket: duman, havaya göre ilk hızını üstel olarak yitirir (Stokes sürüklemesi, gevşeme süresi τ) ve havayla taşınır:
-//   x(t) = x₀ + v_hava t + v₀ τ (1 − e^{−t/τ}).
+//   x(t) = x₀ + v_hava t + v₀ τ (1 − e^{−t/τ}) + ½ a t²  (a: doğduğu yerdeki kütleçekimi ivmesi; yörüngede araçlarla birlikte düşer).
 // Yayılma: türbülanslı yayınım (Fick; Pasquill–Gifford dağılım modelinin temeli, σ² = σ₀² + 2Kt), yarıçap r = √(r₀² + 4Kt).
 // Görünürlük: duman kütlesi korunur, merkezden geçen optik kalınlık τ = τ₀ (r₀/r)² (Beer–Lambert, alan büyüdükçe seyrelir).
 // YAKLAŞIK YÖNTEM: τ, K ve parlama sönümü sabit katsayılardır (ExhaustEffects.cpp); türbülans ve yanma çözülmez.
@@ -25,6 +25,8 @@ namespace Nebula
         double position[3] = { 0, 0, 0 };   // doğduğu yer (sahne, m)
         float velocity[3] = { 0, 0, 0 };    // havaya göre ilk hız (m/s)
         float air[3] = { 0, 0, 0 };         // havanın sahnedeki hızı (m/s)
+        float accel[3] = { 0, 0, 0 };       // m/s²: ömür boyunca sabit (çekim); 0: havada taşınan duman
+        bool solid = false;                 // kıvılcım: gövdeye çarpınca seker (CombatSystem::SparkContacts)
         double birth = 0.0;                 // s (fizik saati)
         float life = 1.0f;                  // s
         float tau = 0.1f;                   // s: göreli hızın gevşeme süresi
@@ -44,6 +46,7 @@ namespace Nebula
         void Update(double time);
         void Clear() { m_items.clear(); m_emitters.clear(); }
         const std::vector<Particle>& Items() const { return m_items; }
+        std::vector<Particle>& Items() { return m_items; }
         double Now() const { return m_now; }
         size_t capacity = 24000;            // dolunca en eski duman atılır
 

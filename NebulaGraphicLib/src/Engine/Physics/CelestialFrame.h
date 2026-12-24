@@ -25,7 +25,7 @@ namespace Nebula
         // Ay yüzeyindeki noktanın yerel çerçevesi: toLocal (J2000 ekvatoral → yerel, satır düzeni), dönme modeli.
         struct Site
         {
-            double toLocal[9];
+            double toLocal[9] = {};
             double poleRaDeg = 0.0, poleDecDeg = 0.0, meridianDeg = 0.0, localAngleDeg = 0.0;
         };
         Site MoonSite(double jd, double latitudeDeg, double longitudeDeg);

@@ -85,6 +85,9 @@ namespace NebulaApp
         bool m_lastEnded = false;
         bool m_encounterTried = false;
         bool m_aimAssistWasOn = false;
+        float m_aimPause = 0.0f;        // s: elle dönüş bırakıldıktan sonra nişan yardımının beklemesi
+        bool m_aimYield = false;        // pilot bu hedefteyken elle döndü: yardım yalnız burun hedefe yakınken
+        Nebula::EntityId m_aimTarget = Nebula::InvalidEntity;
         void ApplyFlightAssist(const Nebula::Scene& scene, const Nebula::Entity& vehicle, Nebula::VehicleCommand& command) const;
         void UpdateCombatVehicles(Nebula::Scene& scene, double t);
     };

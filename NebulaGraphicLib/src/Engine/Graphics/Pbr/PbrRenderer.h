@@ -216,7 +216,7 @@ namespace Nebula::Pbr
         ParticleRenderer m_particles;
         PlumeRenderer m_plumes;
         EnergyEffectRenderer m_energy;
-        void SubmitEnergy(Renderer& renderer, const float viewProjection[16]);
+        void SubmitEnergy(Renderer& renderer, const float viewProjection[16], float depthNear, float depthFar);
         EnvironmentProbe m_probe;
         bool m_probeValid = false;
         std::shared_ptr<Material> m_surfaceMaterial;
@@ -245,7 +245,7 @@ namespace Nebula::Pbr
     public:
         explicit TextureLibrary(Renderer& renderer) : m_renderer(renderer) {}
         // srgb: renk verisi (taban renk, yayılım); false: doğrusal veri (normal, metal-pürüzlülük, örtme).
-        std::shared_ptr<Texture> Get(const std::string& path, bool srgb);
+        std::shared_ptr<Texture> Get(const std::string& path, bool srgb, bool gray = false)   /* gray: tek kanal (R8), örtü haritaları */;
         const std::string& LastError() const { return m_lastError; }
         void Clear() { m_cache.clear(); }
         static std::vector<std::string> BuiltInNames();

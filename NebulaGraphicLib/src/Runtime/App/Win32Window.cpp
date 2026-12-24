@@ -16,6 +16,31 @@ namespace NebulaApp
 {
 	WindowEvents g_windowEvents;
 
+	void ShortcutKeyGuard::Suspend(bool on)
+	{
+		if (on == m_active) return;
+		if (on)
+		{
+			m_sticky.cbSize = sizeof(m_sticky); m_filter.cbSize = sizeof(m_filter); m_toggle.cbSize = sizeof(m_toggle);
+			if (!SystemParametersInfoW(SPI_GETSTICKYKEYS, sizeof(m_sticky), &m_sticky, 0)
+				|| !SystemParametersInfoW(SPI_GETFILTERKEYS, sizeof(m_filter), &m_filter, 0)
+				|| !SystemParametersInfoW(SPI_GETTOGGLEKEYS, sizeof(m_toggle), &m_toggle, 0)) return;
+		}
+		STICKYKEYS s = m_sticky;
+		FILTERKEYS f = m_filter;
+		TOGGLEKEYS t = m_toggle;
+		if (on)
+		{
+			if ((s.dwFlags & SKF_STICKYKEYSON) == 0) s.dwFlags &= ~DWORD(SKF_HOTKEYACTIVE | SKF_CONFIRMHOTKEY);
+			if ((f.dwFlags & FKF_FILTERKEYSON) == 0) f.dwFlags &= ~DWORD(FKF_HOTKEYACTIVE | FKF_CONFIRMHOTKEY);
+			if ((t.dwFlags & TKF_TOGGLEKEYSON) == 0) t.dwFlags &= ~DWORD(TKF_HOTKEYACTIVE | TKF_CONFIRMHOTKEY);
+		}
+		SystemParametersInfoW(SPI_SETSTICKYKEYS, sizeof(s), &s, 0);
+		SystemParametersInfoW(SPI_SETFILTERKEYS, sizeof(f), &f, 0);
+		SystemParametersInfoW(SPI_SETTOGGLEKEYS, sizeof(t), &t, 0);
+		m_active = on;
+	}
+
 	namespace
 	{
 	LRESULT CALLBACK WindowProcedure(HWND window, UINT message, WPARAM wParam, LPARAM lParam)

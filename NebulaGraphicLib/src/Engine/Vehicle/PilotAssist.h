@@ -190,6 +190,9 @@ namespace Nebula
         double deadband[3] = { 0, 0, 0 };
         double rateDeadband = 0.0;            // rad/s
     };
+    // Hız döngüsünün zaman sabiti (s): 0,25; güçlü iticili araçta (T/I > 0,4 rad/s²) kısalır. PWPF modülatörü |u| < U_on/K = 0,1
+    // komutunu ateşlemez (Pwpf.h), yani 0,1 τ T/I'nin altındaki dönme hızı söndürülemez; τ bu hızı 0,01 rad/s'de tutar.
+    double RateLoopTime(double inertia, double torque);
     // u: eksen başına tork komutu [−1, 1].
     void AttitudeControl(const AttitudeControlInput& in, double u[3]);
 

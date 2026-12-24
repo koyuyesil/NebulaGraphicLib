@@ -98,7 +98,7 @@ namespace Nebula
             Wrench m_capability;
             double m_reach[6][2] = {};
             double m_rowScale[6] = { 1, 1, 1, 1, 1, 1 };   // B̃ satırı = B satırı × ölçek
-            struct Entry { double command[6]; std::vector<float> levels; };
+            struct Entry { double command[6] = {}; std::vector<float> levels; };
             mutable std::vector<Entry> m_cache;
             mutable size_t m_next = 0;
         };

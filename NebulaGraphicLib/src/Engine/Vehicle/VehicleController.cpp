@@ -53,7 +53,7 @@ namespace Nebula::VehicleController
         {
             VehicleComponent& v = *e.vehicle;
             if (v.initialized) return;
-            double R[9];
+            double R[9] = {};
             RotationMatrix(e.transform, R);
             v.state = VehicleDynamics::Initial(v.spec, R);
             v.initialized = true;
@@ -105,7 +105,7 @@ namespace Nebula::VehicleController
         void ReleaseStages(Scene& scene, Entity& e, int first, int count)
         {
             VehicleComponent& v = *e.vehicle;
-            double R[9];
+            double R[9] = {};
             VehicleDynamics::BodyToWorld(v.state, R);
             for (int index = first; index >= 0 && index < first + count; ++index)
             {
@@ -160,9 +160,9 @@ namespace Nebula::VehicleController
         {
             Entity* entity = nullptr;
             FreeStageState* free = nullptr;   // nullptr: aracın kendisi
-            double R[9];
-            double inertia[3];
-            double inverseBody[9];            // serbest kat: tam ters tensör (gövde ekseni)
+            double R[9] = {};
+            double inertia[3] = {};
+            double inverseBody[9] = {};            // serbest kat: tam ters tensör (gövde ekseni)
             std::vector<CapsuleContact::Capsule> capsules;
             CapsuleContact::Body body;
         };
@@ -343,7 +343,7 @@ namespace Nebula::VehicleController
         if (e.rigidBody && v.matedTo == InvalidEntity)
         {
             VehicleCommand cmd = v.command;
-            double R[9];
+            double R[9] = {};
             VehicleDynamics::BodyToWorld(v.state, R);
             if (pilot && pilot->vehicle == e.id) RendezvousTranslate(v, *pilot, R, VehicleDynamics::TotalMass(v.spec, v.state), cmd);
             if (v.fineControl) for (float& t : cmd.translate) t *= float(FineTranslateFraction);
@@ -644,7 +644,7 @@ namespace Nebula::VehicleController
             VehicleComponent& v = *e.vehicle;
             if (v.matedTo != InvalidEntity) continue;   // bağlı araçlar ikinci geçişte taşıyıcıyı izler
             VehicleCommand cmd = v.command;
-            double R[9];
+            double R[9] = {};
             VehicleDynamics::BodyToWorld(v.state, R);
             const double mass = VehicleDynamics::TotalMass(v.spec, v.state);
             const bool assisted = pilot && pilot->vehicle == e.id;
@@ -677,12 +677,12 @@ namespace Nebula::VehicleController
             {
                 // Elle dönme: açısal hız komutu (RCAH, Apollo LM "rate command / attitude hold"): girdi [−1, 1] ×
                 // hız ölçeği istenen gövde açısal hızıdır, dokunulmayan eksenlerde 0. Tork u = I (ω_c − ω) / (τ T_max),
-                // τ = 0,25 s; PWPF darbelerine çevrilir. Bırakınca pilot yardımcısı (SAS) o yönelimi tutar.
+                // τ = RateLoopTime (≤ 0,25 s); PWPF darbelerine çevrilir. Bırakınca pilot yardımcısı (SAS) o yönelimi tutar.
                 const double scale = v.spec.maxRate * (v.fineControl ? FineRateFraction : 1.0);
                 for (int k = 0; k < 3; ++k)
                 {
                     const double wc = std::clamp(double(cmd.rotate[k]), -1.0, 1.0) * scale;
-                    u[k] = std::clamp(in.inertia[k] * (wc - v.state.omega[k]) / (0.25 * in.maxTorque[k]), -1.0, 1.0);
+                    u[k] = std::clamp(in.inertia[k] * (wc - v.state.omega[k]) / (RateLoopTime(in.inertia[k], in.maxTorque[k]) * std::max(in.maxTorque[k], 1e-9)), -1.0, 1.0);
                     cmd.rotate[k] = 0.0f;
                 }
                 hasAuto = true;

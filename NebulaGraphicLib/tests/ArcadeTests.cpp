@@ -97,6 +97,119 @@ struct Game
     }
 };
 
+// Tuş yönleri kameranın gördüğü eksenlere göre: A burnu sola, W aşağı, D sağa, S yukarı; Ctrl geri.
+void Controls()
+{
+    std::printf("[0] Kontroller: yönler takip kamerasıyla aynı\n");
+    struct Case { GameAction key; int axis; double sign; const char* what; };
+    const Case cases[] = { { GameAction::RollLeft, 0, -1, "A: burun sola" }, { GameAction::RollRight, 0, 1, "D: burun sağa" },
+        { GameAction::NoseUp, 1, 1, "S: burun yukarı" }, { GameAction::NoseDown, 1, -1, "W: burun aşağı" },
+        { GameAction::TranslateRight, 2, 1, "sağ ok: sağa öteleme" }, { GameAction::TranslateUp, 3, 1, "yukarı ok: yukarı öteleme" },
+        { GameAction::Reverse, 4, -1, "Ctrl: geri" } };
+    for (const Case& c : cases)
+    {
+        Game g;
+        if (!g.Load("Scenes/IssSavunma/IssSavunma.nscene", false)) return;
+        g.P().transform.position.y += 3000.0;
+        g.rt.flightAssist = false;
+        g.Run(0.1);
+        double R0[9], R1[9];
+        RotationMatrix(g.P().transform, R0);
+        const VehicleComponent& v = *g.P().vehicle;
+        double F[3], U[3], S[3];
+        for (int i = 0; i < 3; ++i)
+        {
+            F[i] = U[i] = 0.0;
+            for (int j = 0; j < 3; ++j) { F[i] += R0[i * 3 + j] * v.chaseForward[j]; U[i] += R0[i * 3 + j] * v.chaseUp[j]; }
+        }
+        S[0] = F[1] * U[2] - F[2] * U[1]; S[1] = F[2] * U[0] - F[0] * U[2]; S[2] = F[0] * U[1] - F[1] * U[0];
+        const Entity station = *g.s.Find(Named(g.s, "ISS"));
+        double r0[3], r1[3];
+        const auto rel = [&](double o[3]) { const Entity& i = *g.s.Find(station.id); for (int k = 0; k < 3; ++k) o[k] = g.P().rigidBody->velocity[k] - i.rigidBody->velocity[k]; };
+        rel(r0);
+        g.Run(0.5, [&](int i) { KeyLayout::Press(g.input.keys, c.key, i == 0); });
+        rel(r1);
+        RotationMatrix(g.P().transform, R1);
+        double nose[3] = { 0, 0, 0 }, m = 0.0;
+        for (int i = 0; i < 3; ++i) for (int j = 0; j < 3; ++j) nose[i] += R1[i * 3 + j] * v.chaseForward[j];
+        const double* axis = c.axis == 0 || c.axis == 2 ? S : c.axis == 1 || c.axis == 3 ? U : F;
+        for (int k = 0; k < 3; ++k) m += axis[k] * (c.axis < 2 ? nose[k] : r1[k] - r0[k]);
+        Check(m * c.sign > (c.axis < 2 ? 0.02 : 0.2), c.what, m * c.sign, c.axis < 2 ? 0.02 : 0.2);
+    }
+    std::printf("    Nişan yardımı elle dönüşle çekişmez\n");
+    Game g;
+    if (!g.Load("Scenes/IssSavunma/IssSavunma.nscene", false)) return;
+    g.P().transform.position.y += 3000.0;
+    const EntityId dummy = g.Dummy(500.0, 0.0);
+    g.Run(0.1);
+    g.rt.uiCommand.aimAssist = 1;
+    g.Run(0.5, [&](int) { g.rt.pilot.target = dummy; });
+    g.Run(2.0, [&](int i) { g.rt.pilot.target = dummy; KeyLayout::Press(g.input.keys, GameAction::RollLeft, i == 0); });
+    double R0[9], R1[9];
+    g.Run(0.8, [&](int) { g.rt.pilot.target = dummy; });
+    RotationMatrix(g.P().transform, R0);
+    g.Run(3.0, [&](int) { g.rt.pilot.target = dummy; });
+    RotationMatrix(g.P().transform, R1);
+    const double same = R0[1] * R1[1] + R0[4] * R1[4] + R0[7] * R1[7];
+    Check(same > 0.995, "burun bırakılan yönde kaldı (kosinüs)", same, 0.995);
+    for (const GameAction key : { GameAction::RollLeft, GameAction::NoseUp, GameAction::YawRight })
+    {
+        g.rt.uiCommand.aimAssist = 0;
+        g.Run(1.5, [&](int i) { KeyLayout::Press(g.input.keys, key, i == 0); });
+        g.Run(1.5);
+        const VehicleState& vs = g.P().vehicle->state;
+        const double w = std::sqrt(vs.omega[0] * vs.omega[0] + vs.omega[1] * vs.omega[1] + vs.omega[2] * vs.omega[2]);
+        Check(w < 0.03, "tuş bırakılınca dönme durdu (rad/s)", w, 0.03);
+    }
+}
+
+// Enkaz: hedefin hızıyla sürüklenir, döner, süresi dolunca kaybolur; oyuncuya çarpan parça seker.
+void Debris()
+{
+    std::printf("[0b] Enkaz: sekme, takla, ömür\n");
+    Game g;
+    if (!g.Load("Scenes/IssSavunma/IssSavunma.nscene", false)) return;
+    g.P().transform.position.y += 3000.0;
+    const EntityId dummy = g.Dummy(14.0, 0.0);
+    g.s.Find(dummy)->combat->hullMax = 1.0e4;
+    g.Run(0.1);
+    g.Run(1.0, [&](int i) { g.rt.pilot.target = dummy; KeyLayout::Press(g.input.keys, GameAction::Fire, i == 0); });
+    // Oyuncuya doğru fırlatılan kıvılcımlar (rastgele saçılmaya bağlı kalmadan).
+    {
+        const Entity& p = g.P();
+        for (int i = 0; i < 20; ++i)
+        {
+            Particle q;
+            q.position[0] = p.transform.position.x + 6.0; q.position[1] = p.transform.position.y; q.position[2] = p.transform.position.z;
+            for (int k = 0; k < 3; ++k) q.air[k] = float(p.rigidBody->velocity[k]);
+            q.velocity[0] = -20.0f - i; q.tau = 1.0e3f; q.life = 3.0f; q.kind = ParticleKind::Glow; q.solid = true;
+            q.birth = g.rt.physics.GetDiagnostics().time;
+            g.s.particles.Emit(q);
+        }
+        g.Run(1.0);
+    }
+    Check(!g.P().combat->destroyed, "14 m'deki patlamadan sağ çıktı (gövde, J)", g.P().combat->hull, 0.0);
+    int hits = 0, sparks = 0, visuals = 0;
+    double spin = 0.0;
+    for (const auto& e : g.events)
+    {
+        if (e.target != g.player) continue;
+        if (e.debris && e.type != CombatSystem::EventType::SparkHit) ++hits;
+        if (e.type == CombatSystem::EventType::SparkHit) ++sparks;
+    }
+    for (const auto& p : g.rt.combat.Projectiles())
+        if (p.debris && p.visual != InvalidEntity) { ++visuals; spin = std::max(spin, std::sqrt(p.omega[0] * p.omega[0] + p.omega[1] * p.omega[1] + p.omega[2] * p.omega[2])); }
+    Check(hits > 0, "yakın patlamanın enkazı oyuncuya çarptı", hits, 1);
+    Check(sparks >= 20, "kıvılcımlar gövdeden sekti", sparks, 20);
+    Check(visuals > 0, "büyük parçalar sahnede", visuals, 1);
+    Check(spin > 0.1 && spin < 30.0, "parçalar dönüyor (rad/s)", spin, 30.0);
+    g.Run(95.0);
+    int left = 0, entities = 0;
+    for (const auto& p : g.rt.combat.Projectiles()) if (p.debris) ++left;
+    for (const Entity& e : g.s.Entities()) if (e.name.rfind("Enkaz ", 0) == 0) ++entities;
+    Check(left == 0 && entities == 0, "süresi dolan enkaz temizlendi (parça + varlık)", left + entities, 0);
+}
+
 void Weapons()
 {
     std::printf("[1] Silahlar: her biri ateşlenir, enerji harcar, hedefe zarar verir\n");
@@ -458,10 +571,10 @@ int Start(char** argv, std::initializer_list<void (*)()> parts)
 }
 // Birbirinden bağımsız parçalar ayrı testtir: koşu aracı hepsini aynı anda çalıştırır.
 int RunWeapons(int, char** argv) { return Start(argv, { Weapons, LongRange, LongRangeWave, Defense, Profile, Audio }); }
-int RunFlight(int, char** argv) { return Start(argv, { Flight, Stations }); }
+int RunFlight(int, char** argv) { return Start(argv, { Controls, Debris, Flight, Stations }); }
 int RunMissions(int, char** argv) { return Start(argv, { Missions }); }
 }
 
 NEBULA_TEST(arcadeweapons, "Savaş bölümleri: kurgu silahlar, savunma yetenekleri, pilot profili, sentezlenmiş sesler", RunWeapons, true)
-NEBULA_TEST(arcadeflight, "Savaş bölümleri: uçuş yardımı, gövde teması, istasyon hizmeti, refakatçi dronlar", RunFlight, true)
+NEBULA_TEST(arcadeflight, "Savaş bölümleri: kontrol yönleri, enkaz, uçuş yardımı, gövde teması, istasyon hizmeti, refakatçi dronlar", RunFlight, true)
 NEBULA_TEST(arcademissions, "Savaş bölümleri: devriye hedefleri, sonsuz nöbet", RunMissions, true)

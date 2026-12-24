@@ -265,6 +265,8 @@ namespace Nebula
                 o << "  hull " << Number(c.y0) << " " << Number(c.y1) << " " << Number(c.radius) << " " << Number(c.x) << " "
                   << Number(c.z) << "\n";
             if (v.dragArea > 0.0) o << "  aero " << Number(v.dragArea) << "\n";
+            if (v.rcsTorqueLimit[0] > 0.0 || v.rcsTorqueLimit[1] > 0.0 || v.rcsTorqueLimit[2] > 0.0)
+                o << "  rcstorque " << Number(v.rcsTorqueLimit[0]) << " " << Number(v.rcsTorqueLimit[1]) << " " << Number(v.rcsTorqueLimit[2]) << "\n";
             if (v.coastSunTail || v.holdDeadband[0] > 0.0 || v.holdDeadband[1] > 0.0 || v.holdDeadband[2] > 0.0)
                 o << "  coast " << (v.coastSunTail ? 1 : 0) << " " << Number(v.holdDeadband[0]) << " " << Number(v.holdDeadband[1]) << " "
                   << Number(v.holdDeadband[2]) << " " << Number(v.holdRateDeadband) << "\n";
@@ -406,6 +408,7 @@ namespace Nebula
               << Number(env.exposureLowPercent) << " " << Number(env.exposureHighPercent) << "\n";
         if (!env.gravityFrame.empty()) o << "  gravityFrame " << QuoteText(env.gravityFrame) << "\n";
         if (!env.encounter.empty()) o << "  encounter " << QuoteText(env.encounter) << "\n";
+        for (const std::string& name : env.debrisTemplates) o << "  debrisTemplate " << QuoteText(name) << "\n";
         if (env.celestialFrame)
         {
             o << "  celestialFrame " << Number(env.epochJd) << " " << Number(env.siteLatitudeDeg) << " " << Number(env.siteLongitudeDeg);
@@ -747,6 +750,11 @@ namespace Nebula
                 >> p.raiseLead >> p.raiseThresholdDeg >> p.leadTime);
             if (ok) e.vehicle->entry = p;
         }
+        else if (key == "rcstorque" && e.vehicle)
+        {
+            double* limit = e.vehicle->spec.rcsTorqueLimit;
+            ok = static_cast<bool>(in >> limit[0] >> limit[1] >> limit[2]) && limit[0] >= 0.0 && limit[1] >= 0.0 && limit[2] >= 0.0;
+        }
         else if (key == "coast" && e.vehicle)
         {
             VehicleSpec& v = e.vehicle->spec;
@@ -972,6 +980,12 @@ namespace Nebula
                 }
                 else if (key == "gravityFrame") ok = ReadQuotedText(in, env.gravityFrame);
                 else if (key == "encounter") ok = ReadQuotedText(in, env.encounter);
+                else if (key == "debrisTemplate")
+                {
+                    std::string name;
+                    ok = ReadQuotedText(in, name);
+                    if (ok) env.debrisTemplates.push_back(std::move(name));
+                }
                 else if (key == "celestialFrame")
                 {
                     env.celestialFrame = true;

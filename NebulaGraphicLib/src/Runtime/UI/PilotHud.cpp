@@ -905,7 +905,7 @@ namespace NebulaApp
                 SmallText(list, ImVec2(a.x + pad, y), Muted, b);
                 y += rowH;
                 double g = 0.0;
-                if (vc && craft->rigidBody && craft->rigidBody->mass > 0.0)
+                if (vc && craft && craft->rigidBody && craft->rigidBody->mass > 0.0)
                     g = std::sqrt(vc->appliedForce[0] * vc->appliedForce[0] + vc->appliedForce[1] * vc->appliedForce[1] + vc->appliedForce[2] * vc->appliedForce[2])
                         / craft->rigidBody->mass / 9.80665;
                 std::snprintf(b, sizeof b, "Ḣ %+.1f m/s   ivme %.2f g", vertical, g);

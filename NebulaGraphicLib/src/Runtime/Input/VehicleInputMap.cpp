@@ -17,7 +17,7 @@ namespace NebulaApp
     }
 
     Nebula::VehicleCommand VehicleInputMap::Read(const Nebula::ScriptInputState& k, float dt, int currentMode, bool fine, bool armed,
-        bool hasMainEngine)
+        bool hasMainEngine, const Frame* frame)
     {
         namespace KL = Nebula::KeyLayout;
         Nebula::VehicleCommand c;
@@ -35,24 +35,32 @@ namespace NebulaApp
         if (pad) throttle = std::max(throttle, k.padAxes[PadRightTrigger]);
         c.throttle = throttle;
 
-        // Öteleme (gövde): x sağ, y burun (yukarı), z geri. Ters itici geri öteleme yapar (yavaşlama).
-        c.translate[0] = Act(k, GameAction::TranslateRight) - Act(k, GameAction::TranslateLeft);
-        c.translate[1] = Act(k, GameAction::TranslateUp) - Act(k, GameAction::TranslateDown);
-        c.translate[2] = Act(k, GameAction::Reverse) - (forward && !hasMainEngine ? 1.0f : 0.0f);
-        if (pad) { c.translate[0] += k.padAxes[PadLeftX]; c.translate[2] -= k.padAxes[PadLeftY]; }
+        const Frame view = frame ? *frame : Frame{};
+        const float* F = view.forward;
+        const float* U = view.up;
+        const float S[3] = { F[1] * U[2] - F[2] * U[1], F[2] * U[0] - F[0] * U[2], F[0] * U[1] - F[1] * U[0] };
+        // Öteleme: sağ S, yukarı U, ileri F. Ters itici geri öteleme yapar (yavaşlama).
+        float right = Act(k, GameAction::TranslateRight) - Act(k, GameAction::TranslateLeft);
+        const float up = Act(k, GameAction::TranslateUp) - Act(k, GameAction::TranslateDown);
+        float ahead = (forward && !hasMainEngine ? 1.0f : 0.0f) - Act(k, GameAction::Reverse);
+        if (pad) { right += k.padAxes[PadLeftX]; ahead += k.padAxes[PadLeftY]; }
+        for (int i = 0; i < 3; ++i) c.translate[i] = right * S[i] + up * U[i] + ahead * F[i];
         const float tl = std::sqrt(c.translate[0] * c.translate[0] + c.translate[1] * c.translate[1] + c.translate[2] * c.translate[2]);
         if (tl > 1.0f) for (float& t : c.translate) t /= tl;
 
-        // Dönme (gövde): x pitch, y yaw, z roll
-        c.rotate[0] = Act(k, GameAction::NoseUp) - Act(k, GameAction::NoseDown);
-        c.rotate[1] = Act(k, GameAction::YawLeft) - Act(k, GameAction::YawRight);
-        c.rotate[2] = Act(k, GameAction::RollLeft) - Act(k, GameAction::RollRight);
+        // Dönme (sağ el kuralı): burun yukarı +S, sola dönüş +U, sağa yatış +F.
+        float pitch = Act(k, GameAction::NoseUp) - Act(k, GameAction::NoseDown);
+        float side = Act(k, GameAction::RollRight) - Act(k, GameAction::RollLeft);   // A / D
+        float twist = Act(k, GameAction::YawRight) - Act(k, GameAction::YawLeft);    // Q / E
         if (pad)
         {
-            c.rotate[0] -= k.padAxes[PadRightY];
-            c.rotate[2] -= k.padAxes[PadRightX];
-            c.rotate[1] += (k.padDown[PadLeftShoulder] ? 1.0f : 0.0f) - (k.padDown[PadRightShoulder] ? 1.0f : 0.0f);
+            pitch -= k.padAxes[PadRightY];
+            side += k.padAxes[PadRightX];
+            twist += (k.padDown[PadRightShoulder] ? 1.0f : 0.0f) - (k.padDown[PadLeftShoulder] ? 1.0f : 0.0f);
         }
+        if (invertPitch) pitch = -pitch;
+        const float yawRight = view.steer ? side : twist, rollRight = view.steer ? twist : side;
+        for (int i = 0; i < 3; ++i) c.rotate[i] = pitch * S[i] - yawRight * U[i] + rollRight * F[i];
         for (float& r : c.rotate) r = Clamp1(r);
 
         if (KL::Pressed(k, GameAction::FineControl)) c.fineControl = fine ? 0 : 1;

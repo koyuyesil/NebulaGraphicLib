@@ -207,10 +207,11 @@ namespace Nebula::Pbr
         m_shadowMapSize = 0;
     }
 
-    void PbrRenderer::SubmitEnergy(Renderer& renderer, const float viewProjection[16])
+    void PbrRenderer::SubmitEnergy(Renderer& renderer, const float viewProjection[16], float depthNear, float depthFar)
     {
         if (m_frame.orthographic) return;
-        m_energy.Submit(renderer, m_frame.energyEffects, m_frame.origin, m_frame.cameraPosition, viewProjection, m_frame.viewportHeight, m_frame.luminanceScale);
+        m_energy.Submit(renderer, m_frame.energyEffects, m_frame.origin, m_frame.cameraPosition, viewProjection, m_frame.viewportHeight, m_frame.luminanceScale,
+            depthNear, depthFar);
     }
 
     void PbrRenderer::Begin(const FrameInput& frame)
@@ -561,7 +562,7 @@ namespace Nebula::Pbr
             }
             m_plumes.Submit(renderer, m_frame.plumes);
             m_particles.Submit(renderer);
-            SubmitEnergy(renderer, slice.viewProjection);
+            SubmitEnergy(renderer, slice.viewProjection, slice.nearPlane, s + 1 < m_slices.size() ? m_slices[s + 1].nearPlane : 3.0e38f);
             if (any) renderer.ClearDepth();
         }
 
@@ -574,7 +575,7 @@ namespace Nebula::Pbr
         }
         m_plumes.Submit(renderer, m_frame.plumes);   // saydam: opak yüzeylerden sonra, dumandan önce
         m_particles.Submit(renderer);
-        SubmitEnergy(renderer, m_frame.viewProjection);
+        SubmitEnergy(renderer, m_frame.viewProjection, -3.0e38f, m_slices.empty() ? 3.0e38f : m_slices[0].nearPlane);
         renderer.Flush();
         // Sonraki çizimler (ızgara, izler, arayüz) gölge haritasını bağlamasın.
         renderer.SetFrameConstants(FrameConstants{});
@@ -587,10 +588,10 @@ namespace Nebula::Pbr
         return names;
     }
 
-    std::shared_ptr<Texture> TextureLibrary::Get(const std::string& path, bool srgb)
+    std::shared_ptr<Texture> TextureLibrary::Get(const std::string& path, bool srgb, bool gray)
     {
         if (path.empty()) return nullptr;
-        const std::string key = (srgb ? "s|" : "l|") + path;
+        const std::string key = (gray ? "g|" : srgb ? "s|" : "l|") + path;
         for (const Entry& e : m_cache)
             if (e.key == key) return e.texture;
 
@@ -604,7 +605,7 @@ namespace Nebula::Pbr
         }
         else
         {
-            ok = Assets::LoadImageFile(path, image, &error);
+            ok = Assets::LoadImageFile(path, image, &error, gray ? 1 : 4);
         }
         std::shared_ptr<Texture> texture;
         if (ok)
@@ -612,7 +613,7 @@ namespace Nebula::Pbr
             TextureDescription d;
             d.width = image.width;
             d.height = image.height;
-            d.format = srgb ? TextureFormat::RGBA8_SRGB : TextureFormat::RGBA8;
+            d.format = image.channels == 1 ? TextureFormat::R8 : srgb ? TextureFormat::RGBA8_SRGB : TextureFormat::RGBA8;
             d.pixels.resize(image.rgba.size());
             std::memcpy(d.pixels.data(), image.rgba.data(), image.rgba.size());
             d.generateMips = true;
