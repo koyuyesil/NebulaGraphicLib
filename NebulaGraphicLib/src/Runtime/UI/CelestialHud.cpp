@@ -256,7 +256,7 @@ namespace NebulaApp
             }
             const double sphereR = oblate ? ea : bodyRadius;
             const double scaledDistance = std::sqrt(ds[0] * ds[0] + ds[1] * ds[1] + ds[2] * ds[2]);
-            if (bodyRadius > 0.0 && scaledDistance > sphereR * 1.000001 && scaledDistance < 50.0 * sphereR)
+            if ((!range || range->horizon) && bodyRadius > 0.0 && scaledDistance > sphereR * 1.000001 && scaledDistance < 50.0 * sphereR)
             {
                 const double u[3] = { ds[0] / scaledDistance, ds[1] / scaledDistance, ds[2] / scaledDistance };
                 const double k = sphereR * sphereR / scaledDistance;

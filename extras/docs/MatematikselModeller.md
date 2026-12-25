@@ -328,6 +328,10 @@ Kaynak ayrıntıları: `Kaynaklar/Kaynaklar.md` "ISS savunması" bölümü.
 | Elle dönüşte hız döngüsü zaman sabiti: PWPF ölü bölgesinin altında kalan hız hatası kalmayacak biçimde I/T'den; RCS tork sınırı sahnede (`rcstorque`) | `Engine/Vehicle/PilotAssist.cpp` (RateLoopTime), `VehicleDynamics.cpp` (RcsTorque) | Wie, *Space Vehicle Dynamics and Control* 2. bs. §7.3 | test: `arcadeflight` |
 | Kapsül–kapsül en yakın noktalar | `Engine/Physics/CapsuleContact.cpp` | Ericson, *Real-Time Collision Detection*, 2005, §5.1.9 |
 | Dönmeli rijit cisim darbesi (Coulomb sürtünmeli), sızma izdüşümü; ayrılan katların çarpışması (YAKLAŞIK: kapsül çarpışma gövdeleri) | `Engine/Physics/CapsuleContact.cpp`, `Engine/Vehicle/VehicleController.cpp` | Mirtich, *Impulse-based Dynamic Simulation of Rigid Body Systems*, 1996; Baraff, SIGGRAPH 2001 ders notları |
+| Saydam yüzey (cam): önçarpımlı karıştırma, uzaktan yakına sıralama; aynasal pay α ile azalmaz, örtme 1 − (1 − α)(1 − F). Tek arayüz, kırılma yok | `Engine/Graphics/Pbr/PbrRenderer.cpp` (`SubmitTransparent`), `PbrShaders.h` | glTF 2.0 §3.9.4 (alphaMode) ve Ek B; *Real-Time Rendering* 4. bs. §5.5, §14.5.2; Porter ve Duff 1984 |
+| Kabinde yürüme: dikdörtgen birleşiminde nokta, eksen eksen sınama (duvar boyunca kayma), üstel hız yaklaşımı 1 − e^(−10 dt) | `Engine/Vehicle/CabinWalk.cpp` | Ericson, *Real-Time Collision Detection*, 2005, §5.1 |
+| Kabin ışığı renk döngüsü: ton h = t / T + faz, HSV → RGB | `Engine/Effects/CabinLights.h` | Smith, "Color Gamut Transform Pairs", SIGGRAPH 1978 |
+| Kabin ekranları: işaretli uzaklıktan örtme α = clamp(½ − d), "over" karıştırma, TrueType tarama | `Runtime/UI/DisplayCanvas.cpp` | *Real-Time Rendering* 4. bs. §15.5; Quilez, "2D distance functions"; stb_truetype |
 
 
 ## Uzaklık ve yükseklik referansları (tek tanım; karışmasın)

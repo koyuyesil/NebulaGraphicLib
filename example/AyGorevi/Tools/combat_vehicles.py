@@ -3,9 +3,7 @@
 Eksenler motorun araç kuralıyla aynı (Engine/Control/VehicleControl.h): +Y burun (ana motorun itki yönü, silahların atış
 ekseni), +X sağ, +Z geri (alt yüz). Köken kütle merkezi. Birim metre.
 
-  muhafiz.glb       "Muhafız" devriye aracı (oyuncu): sekizgen gövde 2,1 m çap × 5,9 m, burunda lazer aynası (0,2 m),
-                    üstte kinetik top, yanlarda iki önleyici kovanı (2'şer tüp), altta ağ atıcı, ±X'te iki radyatör kanadı
-                    (her biri 3,0 × 1,6 m, iki yüz: toplam ışınım alanı ~19 m² — lazerin ısıl modelindeki A ile aynı).
+  muhafiz.glb       "Muhafız" devriye aracı (oyuncu): camlı burunda kokpit, arkasında gezilen kabin, dokuz silah (muhafiz_model.py).
   avci_uydu.glb     "Avcı" düşman uydusu: 1,6 × 2,0 × 1,6 m kutu gövde (altın ısıl örtü), burunda top, tek eksenli iki güneş
                     paneli, algılayıcı çanağı, kırmızı tanıtım şeritleri.
   kamikaze_dron.glb Kamikaze dron: 0,7 m çaplı, 1,7 m boylu silindir, harp başlığı burun konisi, dört kanatçık (anten), motor.
@@ -27,6 +25,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import generate_moon_assets as g  # noqa: E402
 import vehicle_textures as tex  # noqa: E402
+import muhafiz_model  # noqa: E402
 
 ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 OUT = os.path.join(ROOT, "Assets", "Models", "Araclar", "Savas")
@@ -93,98 +92,6 @@ def rcs_quad(m, center, outward):
         m.merge(g.cone(g.DARK, p, g.add(p, g.mul(side, 0.10 * s)), 0.025, 0.05, 8))
     p = g.add(center, g.mul(outward, 0.11))
     m.merge(g.cone(g.DARK, p, g.add(p, g.mul(outward, 0.10)), 0.025, 0.05, 8))
-
-
-def muhafiz():
-    m = g.Model()
-    r = 1.05
-    # Gövde: sekizgen kesit, aşağıda motor bölmesi, yukarıda burun konisi
-    octagon_body(m, r, -2.6, 2.4, ARMOR)
-    m.merge(g.prism(HULL, 8, r, 0.45, 2.4, 3.15, phase_deg=22.5))
-    m.merge(g.prism(g.DARK, 8, 0.85, r, -3.0, -2.6, phase_deg=22.5))
-    zirh(m, HULL, 8, r, r, -1.66, 1.56, 3, 22.5)
-    zirh(m, ARMOR, 8, r, r, -2.58, -1.94, 1, 22.5)
-    zirh(m, ARMOR, 8, r, 0.45, 2.44, 3.1, 1, 22.5)
-    # Turuncu tanıtım şeritleri
-    for y in (-1.9, 1.6):
-        m.merge(g.prism(STRIPE, 8, r + 0.01, r + 0.01, y, y + 0.18, phase_deg=22.5))
-    # Ana motor çanı
-    m.merge(g.lathe(g.DARK, [(0.18, -3.0), (0.22, -3.05), (0.55, -3.95), (0.51, -3.95)], 32, closed=True, crease_deg=20))
-    # Lazer aynası (burun): çanak + koruma halkası
-    mir = g.dish(MIRROR, 0.24, 0.05, 0.02, 32, 6)
-    m.merge(mir, g.IDENTITY, (0, 3.18, 0))
-    m.merge(g.tube(g.DARK, (0, 3.12, 0), (0, 3.3, 0), 0.28, 24))
-    # Kinetik top (üst, −Z yüzü): kundak, namlu, namlu freni
-    m.merge(kutu(g.DARK, (0.36, 1.0, 0.30), (0, 1.9, -1.15)))
-    m.merge(g.tube(g.DARK, (0, 2.4, -1.15), (0, 3.45, -1.15), 0.055, 12))
-    m.merge(g.tube(g.DARK, (0, 3.3, -1.15), (0, 3.5, -1.15), 0.085, 12))
-    # Önleyici kovanları (±X): iki tüp, ağızlar +Y'de
-    for sx in (1, -1):
-        cx = sx * 1.35
-        m.merge(kutu(HULL, (0.42, 1.6, 0.62), (cx, 0.9, 0)))
-        for dz in (-0.15, 0.15):
-            m.merge(g.tube(g.DARK, (cx, 1.7, dz), (cx, 1.74, dz), 0.12, 16))
-            m.merge(g.tube(STRIPE, (cx, 1.71, dz), (cx, 1.75, dz), 0.07, 12))
-    # Ağ atıcı (alt, +Z yüzü): silindir kapsül
-    m.merge(g.tube(g.PANEL, (0, 0.8, 1.2), (0, 2.25, 1.2), 0.22, 20))
-    m.merge(g.tube(STRIPE, (0, 2.2, 1.2), (0, 2.28, 1.2), 0.23, 20))
-    # Radyatör kanatları (±X): kol ve iki yüzlü beyaz panel
-    for sx in (1, -1):
-        root = (sx * r, -0.6, 0)
-        m.merge(g.tube(g.SILVER, root, (sx * 1.15, -0.6, 0), 0.05, 8))
-        m.merge(kutu(RADIATOR, (3.0, 1.6, 0.04), (sx * 2.65, -0.6, 0)))
-        m.merge(kutu(g.SILVER, (3.04, 0.04, 0.06), (sx * 2.65, 0.2, 0)))
-        m.merge(kutu(g.SILVER, (3.04, 0.04, 0.06), (sx * 2.65, -1.4, 0)))
-    # RCS kümeleri: dört köşede, önde ve arkada
-    for y in (2.0, -2.2):
-        for ang in (45, 135, 225, 315):
-            a = math.radians(ang)
-            out = (math.cos(a), 0.0, math.sin(a))
-            rcs_quad(m, (out[0] * (r + 0.05), y, out[2] * (r + 0.05)), out)
-    kokpit(m)
-    # Gövde ışık şeritleri
-    for a in (45, 135, 225, 315):
-        t = math.radians(a)
-        m.merge(kutu(BLUE_LAMP, (0.05, 2.6, 0.05), (1.0 * math.cos(t), -0.2, 1.0 * math.sin(t))))
-    # Yan motor yuvaları (kurgu sürücü): gövdenin iki yanında, ana motorla birlikte yanar
-    for sx in (1, -1):
-        m.merge(g.prism(HULL, 12, 0.26, 0.30, -3.0, -1.2), g.IDENTITY, (sx * 1.32, 0, 0))
-        m.merge(g.prism(STRIPE, 12, 0.31, 0.31, -1.5, -1.38), g.IDENTITY, (sx * 1.32, 0, 0))
-        m.merge(g.lathe(g.DARK, [(0.14, -3.0), (0.16, -3.03), (0.28, -3.5), (0.25, -3.5)], 24, closed=True, crease_deg=20), g.IDENTITY, (sx * 1.32, 0, 0))
-        m.merge(kutu(g.DARK, (0.4, 0.8, 0.12), (sx * 1.1, -2.0, 0)))
-    # Seyir lambaları
-    m.merge(kutu(g.LAMP_RED, (0.06, 0.06, 0.06), (-4.17, -0.6, 0)))
-    m.merge(kutu(g.LAMP_GREEN, (0.06, 0.06, 0.06), (4.17, -0.6, 0)))
-    return m
-
-
-def kokpit(m):
-    """Kokpit: burnun altında (+Z), göz (0; 2,7; 0,95), bakış +Y, üst −Z. Gösterge paneli gözün altında (+Z), 0,75-1,0 m
-    önde; tavan çubukları ve yan konsollar görüş alanının kenarında (60° düşey görüş açısına göre)."""
-    ey, ez = 2.7, 0.95
-    # Gösterge paneli: göze eğik levha, üstünde kapak ve dört ekran çerçevesi
-    m.merge(kutu(g.DARK, (1.9, 0.05, 0.36), (0, ey + 0.86, ez + 0.46), g.rot_x(-32)))
-    m.merge(kutu(g.BLACK, (1.96, 0.30, 0.03), (0, ey + 0.88, ez + 0.285), g.rot_x(6)))
-    m.merge(kutu(CYAN_STRIP, (1.7, 0.012, 0.010), (0, ey + 0.735, ez + 0.300)))
-    for i, x in enumerate((-0.66, -0.22, 0.22, 0.66)):
-        m.merge(kutu(SCREEN, (0.36, 0.012, 0.18), (x, ey + 0.825, ez + 0.43), g.rot_x(-32)))
-        for k in range(4):
-            m.merge(kutu((g.LAMP_GREEN, g.LAMP_AMBER, g.LAMP_GREEN, g.LAMP_RED)[(i + k) % 4], (0.022, 0.012, 0.012), (x - 0.12 + 0.08 * k, ey + 0.90, ez + 0.555)))
-    # Yan konsollar
-    for sx in (1, -1):
-        m.merge(kutu(g.DARK, (0.16, 0.9, 0.30), (sx * 0.86, ey + 0.35, ez + 0.44)))
-        m.merge(kutu(CYAN_STRIP, (0.012, 0.8, 0.012), (sx * 0.775, ey + 0.35, ez + 0.30)))
-        for k in range(6):
-            m.merge(kutu((g.LAMP_AMBER, g.LAMP_GREEN)[k % 2], (0.03, 0.03, 0.012), (sx * 0.86, ey + 0.05 + 0.11 * k, ez + 0.285)))
-        # Tavan çubukları: panel köşesinden yukarı ve geriye
-        m.merge(g.tube(HULL, (sx * 0.95, ey + 0.95, ez + 0.32), (sx * 0.62, ey + 0.80, ez - 0.52), 0.032, 10))
-        m.merge(g.tube(HULL, (sx * 0.62, ey + 0.80, ez - 0.52), (sx * 0.50, ey - 0.45, ez - 0.55), 0.032, 10))
-        m.merge(g.tube(HULL, (sx * 0.95, ey + 0.95, ez + 0.32), (sx * 0.95, ey - 0.45, ez + 0.32), 0.032, 10))
-    m.merge(g.tube(HULL, (-0.62, ey + 0.80, ez - 0.52), (0.62, ey + 0.80, ez - 0.52), 0.032, 10))
-    m.merge(kutu(CYAN_STRIP, (0.9, 0.012, 0.010), (0, ey + 0.76, ez - 0.50)))
-    # Alt tekne ve arka perde (dış görünüş)
-    m.merge(kutu(HULL, (1.9, 1.45, 0.06), (0, ey + 0.23, ez + 0.66)))
-    m.merge(kutu(HULL, (1.9, 0.06, 1.1), (0, ey - 0.50, ez + 0.12)))
 
 
 def motor(m, x, z, y, r):
@@ -334,10 +241,10 @@ def kamikaze_dron():
 def main():
     os.makedirs(OUT, exist_ok=True)
     tex.write_all()
-    for name, fn in (("muhafiz", muhafiz), ("avci_uydu", avci_uydu), ("kamikaze_dron", kamikaze_dron),
+    for name, fn in (("muhafiz", lambda: muhafiz_model.build(sys.modules[__name__])), ("avci_uydu", avci_uydu), ("kamikaze_dron", kamikaze_dron),
                      ("refakatci", refakatci), ("akinci", akinci), ("bombardiman", bombardiman), ("karistirici", karistirici), ("kruvazor", kruvazor)):
         path = os.path.join(OUT, name + ".glb")
-        g.write_glb(fn(), path, name)
+        g.write_glb(fn(), path, name, welded=name == "muhafiz")
         print("yazıldı:", os.path.relpath(path, ROOT))
 
 

@@ -84,4 +84,24 @@ namespace NebulaApp
         if (KL::Pressed(k, GameAction::AimAssist)) c.aimAssist = 2;
         return c;
     }
+
+    Nebula::VehicleCommand VehicleInputMap::ReadCabin(const Nebula::ScriptInputState& k, float headYawDeg)
+    {
+        Nebula::VehicleCommand c;
+        // Yürürken tuşlar uçuş düzenindeki yerlerinde kalır: W ileri, S geri, A sol, D sağ.
+        float ahead = Act(k, GameAction::NoseDown) - Act(k, GameAction::NoseUp), side = Act(k, GameAction::RollRight) - Act(k, GameAction::RollLeft);
+        if (k.padConnected) { ahead += k.padAxes[PadLeftY]; side += k.padAxes[PadLeftX]; }
+        const float a = headYawDeg * 0.017453292519943295f, s = std::sin(a), n = std::cos(a);
+        // Bakış (kabin: sağ, ileri) = (−sin a, cos a); başın sağı = (cos a, sin a).
+        c.cabinMove[0] = Clamp1(side * n - ahead * s);
+        c.cabinMove[1] = Clamp1(side * s + ahead * n);
+        return c;
+    }
+
+    void VehicleInputMap::ReadCabinRequests(const Nebula::ScriptInputState& k, Nebula::VehicleCommand& c)
+    {
+        namespace KL = Nebula::KeyLayout;
+        if (KL::Pressed(k, GameAction::CabinUse)) c.cabinUse = true;
+        if (KL::Pressed(k, GameAction::CabinLights)) c.cabinLights = 2;
+    }
 }

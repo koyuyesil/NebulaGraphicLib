@@ -283,6 +283,10 @@ namespace Nebula
                         }
                     }
                 }
+                else if (image->uri && std::strncmp(image->uri, "display:", 8) == 0)
+                {
+                    return image->uri;   // canlı ekran: içeriği uygulama üretir (TextureLibrary::Set)
+                }
                 else if (image->uri)
                 {
                     std::string uri = image->uri;
@@ -338,7 +342,7 @@ namespace Nebula
                 }
                 if (g.alpha_mode == cgltf_alpha_mode_mask) m.alphaCutoff = std::max(g.alpha_cutoff, 1e-3f);
                 else if (g.alpha_mode == cgltf_alpha_mode_blend)
-                    Warn(m_info, "alphaMode BLEND (yarı saydamlık) desteklenmiyor: \"" + m.name + "\" opak çizilir.");
+                    m.blend = true;
                 m.doubleSided = g.double_sided != 0;
                 return m;
             }

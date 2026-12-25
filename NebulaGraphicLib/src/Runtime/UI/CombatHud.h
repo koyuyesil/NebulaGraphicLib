@@ -38,8 +38,14 @@ namespace NebulaApp
         double time = 0.0;
         float dt = 0.0f, dpi = 1.0f;
         bool flightAssist = false, interactive = true;
+        // Araç içi görünüm: konsol, radar ve hedef paneli sahnedeki ekranlardadır (UI/CabinDisplays), burada çizilmez. away: pilot
+        // kaptan koltuğunda değil; nişan ve hedef işaretleri de kapanır, kabin ipucu kalır.
+        bool inside = false, away = false;
+        std::string cabinHint;            // ör. "K: otur"
     };
 
+    // Kabin görünümünün HUD alanları (inside, away, cabinHint) araçtan doldurulur.
+    void SetCabinHud(CombatHudInput& input, bool cockpitView);
     void DrawCombatHud(ImDrawList* list, ImVec2 origin, ImVec2 size, const CombatHudInput& input, CombatHudState& state);
 
     // Hangar: silah kilitleri, yükseltmeler, başarımlar (PilotProfile). Bir şey satın alındıysa true; open kapatılabilir.

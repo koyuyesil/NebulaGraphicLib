@@ -377,6 +377,13 @@ sonra menü o chapter'ın sahnesini (yer ve tarih) gösterir.
 - Testler: `arcadeweapons`, `arcadeflight`, `arcademissions`; görüntü: `Tests/scenarios/iss_arcade.json`.
 - Açık: savaşa özel müzik parçası; OpenGL kapanışında kaynak silme uyarıları (1282, savaş dışı sahnede de var).
 
+## ISS savunması: kokpit, gezilebilir kabin, silah modelleri — bitti (2026-12-26)
+- Muhafız yeniden modellendi: camlı burunda kokpit (dört canlı ekran, düğmeler, kumanda kolları), arkasında gezilen kabin (deri kaptan
+  koltuğu, kapitone kanepe, puf, büyük ekran, RGB şeritler). Dokuz silahın her biri kendi modeli ve ağzıyla.
+- Motor: saydam malzeme, `CabinComponent`, `CabinLights`, `CabinDisplays` (Architecture.md §24).
+- Test `cabin`; görüntü `Tests/scenarios/iss_kabin.json`.
+- Açık: kabin ışıkları gölgesizdir (nokta ışık gölgesi yok); saydam yüzeylerde kırılma yok.
+
 ## Bekleyen / sonraki işler
 - **Bekleyen karar: simülasyon modunda gerçek astronomik birimler (2026-12-13).** AU, gün, Güneş kütlesi gibi birimler
   kullanıcıyla birlikte plan modunda tasarlanacak; kullanıcı istemeden başlanmaz.

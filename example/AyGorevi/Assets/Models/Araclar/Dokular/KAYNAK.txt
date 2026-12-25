@@ -1,2 +1,3 @@
 Savaş araçları ve istasyonların döşenebilir PBR dokuları (panel, folyo, hucre, metal): renk, ORM (örtme/pürüzlülük/metallik), normal.
 Yordamsal üretilir, dış kaynak yoktur. Üretici: Tools/vehicle_textures.py; proje lisansıyla.
+Kabin dokuları (deri, hali, karbon, ic_panel, cam) aynı üreticidendir; örtme kanalları düşüktür (kapalı hacme gök ışığı az ulaşır).

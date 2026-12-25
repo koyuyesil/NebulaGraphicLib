@@ -316,7 +316,7 @@ namespace Nebula::Pbr
         renderer.BeginRenderPass(m_shadowMap, nullptr, true);
         for (const DrawItem& item : m_items)
         {
-            if (item.distant || !item.castShadows || !item.mesh) continue;
+            if (item.distant || !item.castShadows || !item.mesh || item.material.blend) continue;   // cam ışığı geçirir
             DrawCommand command;
             command.mesh = item.mesh;
             command.material = item.material.lodChunk ? m_chunkShadowMaterial : m_shadowMaterial;
@@ -363,8 +363,20 @@ namespace Nebula::Pbr
             command.textures[MaterialSlotCount + 1] = item.chunkColor;        // t6
             command.textures[MaterialSlotCount + 2] = item.parentChunkColor;  // t7
         }
-        command.state = { depth, BlendMode::Opaque, false, item.doubleSided ? CullMode::None : CullMode::Back };
+        SetVec4(d, 14, m.blend ? 1.0f : 0.0f, 0.0f, 0.0f, 0.0f);
+        command.state = { m.blend ? DepthMode::TestOnly : depth, m.blend ? BlendMode::Premultiplied : BlendMode::Opaque, false,
+            item.doubleSided ? CullMode::None : CullMode::Back };
         renderer.Submit(std::move(command));
+    }
+
+    void PbrRenderer::SubmitTransparent(Renderer& renderer, float nearDepth, float farDepth)
+    {
+        std::vector<const DrawItem*> order;
+        for (const DrawItem& item : m_items)
+            if (item.mesh && item.material.blend && item.distance - item.boundsRadius <= farDepth && item.distance + item.boundsRadius >= nearDepth)
+                order.push_back(&item);
+        std::stable_sort(order.begin(), order.end(), [](const DrawItem* a, const DrawItem* b) { return a->distance > b->distance; });
+        for (const DrawItem* item : order) SubmitSurface(renderer, *item, DepthMode::TestOnly);
     }
 
     bool PbrRenderer::PrepareAtmosphere(Renderer& renderer, float atmoVec[5][4])
@@ -556,10 +568,11 @@ namespace Nebula::Pbr
             bool any = false;
             for (const DrawItem& item : m_items)
             {
-                if (!item.mesh || item.distance - item.boundsRadius > slice.farPlane || item.distance + item.boundsRadius < slice.nearPlane) continue;
+                if (!item.mesh || item.material.blend || item.distance - item.boundsRadius > slice.farPlane || item.distance + item.boundsRadius < slice.nearPlane) continue;
                 SubmitSurface(renderer, item, DepthMode::TestWrite);
                 any = true;
             }
+            SubmitTransparent(renderer, slice.nearPlane, slice.farPlane);
             m_plumes.Submit(renderer, m_frame.plumes);
             m_particles.Submit(renderer);
             SubmitEnergy(renderer, slice.viewProjection, slice.nearPlane, s + 1 < m_slices.size() ? m_slices[s + 1].nearPlane : 3.0e38f);
@@ -570,9 +583,10 @@ namespace Nebula::Pbr
         renderer.SetFrameConstants(frame);
         for (const DrawItem& item : m_items)
         {
-            if (!item.mesh || item.distant) continue;
+            if (!item.mesh || item.distant || item.material.blend) continue;
             SubmitSurface(renderer, item, DepthMode::TestWrite);
         }
+        SubmitTransparent(renderer, -3.0e38f, m_slices.empty() ? 3.0e38f : m_slices[0].nearPlane);
         m_plumes.Submit(renderer, m_frame.plumes);   // saydam: opak yüzeylerden sonra, dumandan önce
         m_particles.Submit(renderer);
         SubmitEnergy(renderer, m_frame.viewProjection, -3.0e38f, m_slices.empty() ? 3.0e38f : m_slices[0].nearPlane);
@@ -588,12 +602,27 @@ namespace Nebula::Pbr
         return names;
     }
 
+    bool TextureLibrary::Has(const std::string& path, bool srgb) const
+    {
+        const std::string key = (srgb ? "s|" : "l|") + path;
+        return std::any_of(m_cache.begin(), m_cache.end(), [&](const Entry& e) { return e.key == key; });
+    }
+
+    void TextureLibrary::Set(const std::string& path, bool srgb, std::shared_ptr<Texture> texture)
+    {
+        const std::string key = (srgb ? "s|" : "l|") + path;
+        for (Entry& e : m_cache)
+            if (e.key == key) { e.texture = std::move(texture); return; }
+        m_cache.push_back({ key, std::move(texture) });
+    }
+
     std::shared_ptr<Texture> TextureLibrary::Get(const std::string& path, bool srgb, bool gray)
     {
         if (path.empty()) return nullptr;
         const std::string key = (gray ? "g|" : srgb ? "s|" : "l|") + path;
         for (const Entry& e : m_cache)
             if (e.key == key) return e.texture;
+        if (path.rfind("display:", 0) == 0) return nullptr;   // içeriği uygulama verir (Set); henüz yok
 
         Assets::Image image;
         std::string error;

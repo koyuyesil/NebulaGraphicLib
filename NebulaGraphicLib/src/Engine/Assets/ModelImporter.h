@@ -10,10 +10,10 @@
 //  - Sahne düğümleri dolaşılır; her düğümün dünya matrisi (TRS veya matris, ataları dahil) konumlara, ters devriği
 //    normallere uygulanır. TRIANGLES, TRIANGLE_STRIP ve TRIANGLE_FAN primitifleri üçgen listesine çevrilir.
 //  - Malzeme: pbrMetallicRoughness (taban rengi, metallik, pürüzlülük ve dokuları), normal, örtme, yayılım dokuları,
-//    alphaMode MASK (alfa kesme), doubleSided, KHR_materials_emissive_strength. glTF renk çarpanları doğrusaldır;
+//    alphaMode MASK (alfa kesme) ve BLEND, doubleSided, KHR_materials_emissive_strength. glTF renk çarpanları doğrusaldır;
 //    SurfaceMaterial sRGB tuttuğu için sRGB'ye kodlanır (IEC 61966-2-1).
 //  - Gömülü görüntüler (GLB bufferView, data: URI) dosyaya çıkarılır: dokular diğer dosya dokuları gibi yüklenir.
-//  - Desteklenmeyenler uyarı olarak bildirilir: alphaMode BLEND (opak çizilir), TEXCOORD_1, KHR_texture_transform,
+//  - Desteklenmeyenler uyarı olarak bildirilir: TEXCOORD_1, KHR_texture_transform,
 //    KHR_materials_pbrSpecularGlossiness, Draco sıkıştırması.
 //  - Ayrıştırma cgltf (MIT, J. Kuhlmann) ile; dosyalar UTF-8 yoldan geniş karakterli API ile okunur.
 // OBJ (Wavefront Technologies, "Appendix B1: Object Files (.obj)" ve "B1: Material Library File (.mtl)"):

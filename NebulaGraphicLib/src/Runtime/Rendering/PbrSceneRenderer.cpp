@@ -36,7 +36,7 @@ namespace NebulaApp
 
     std::string PbrSceneRenderer::ResolvePath(const std::string& path) const
     {
-        if (path.empty() || path.rfind("builtin:", 0) == 0) return path;
+        if (path.empty() || path.rfind("builtin:", 0) == 0 || path.rfind("display:", 0) == 0) return path;
         const std::filesystem::path p = Utf8Path(path);
         if (p.is_absolute()) return path;
         return (m_root / p).lexically_normal().u8string();
@@ -79,6 +79,7 @@ namespace NebulaApp
         p.uvScale = m.uvScale;
         p.alphaCutoff = m.alphaCutoff;
         p.triplanar = !hasUVs;
+        p.blend = m.blend;
         if (m_textures)
         {
             p.textures[BaseColorSlot] = m_textures->Get(ResolvePath(m.baseColorMap), true);
@@ -277,7 +278,7 @@ namespace NebulaApp
         std::vector<Candidate> lights;
         for (const Nebula::Entity& e : scene.Entities())
         {
-            if (!e.active || !e.light || !e.light->enabled || !e.light->lit) continue;
+            if (!e.active || !e.light || !e.light->enabled || !e.light->lit || e.light->intensity <= 0.0f) continue;
             Nebula::Pbr::PointLight l;
             const Vec3 rel = ToFloat(e.transform.position - frame.origin);   // çizim uzayı
             l.position[0] = rel.x; l.position[1] = rel.y; l.position[2] = rel.z;
@@ -462,7 +463,8 @@ namespace NebulaApp
                     // Dokunun ortalamasına göre (kenar kararması dokuda): ortalama ≈ 1 kabul edilir, renk ışınımdan.
                     for (int k = 0; k < 3; ++k) { item.material.emissive[k] = sunRadiance[k]; item.material.baseColor[k] = 0.0f; }
                 }
-                item.doubleSided = material.doubleSided || !entry.cullBackFaces || mirrored;
+                // Cam: açık ağda da malzemenin dediği geçerli (iç ve dış cam yüzleri ayrı katmandır).
+                item.doubleSided = material.doubleSided || (!entry.cullBackFaces && !material.blend) || mirrored;
                 item.firstIndex = first;
                 item.indexCount = count;
                 m_pbr.Add(item);

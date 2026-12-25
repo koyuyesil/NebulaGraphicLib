@@ -54,6 +54,7 @@
 #include "../Runtime/Scene/GpuComputeBinding.h"
 #include "../Runtime/Scene/SceneRuntime.h"
 #include "../Runtime/UI/PilotHud.h"
+#include "../Runtime/UI/CabinDisplays.h"
 #include "../Runtime/UI/CombatHud.h"
 #include "../Runtime/UI/OrbitOverlay.h"
 #include "../Runtime/UI/KeyHelp.h"
@@ -315,6 +316,7 @@ int main(int argc, char** argv)
 		std::string sceneMessage;                     // son kaydet/aç sonucu (durum satırı)
 		SynthAudio audio;                             // oyun sesleri: MIDI müzik ve notalar + sentezlenmiş efektler
 		CombatHudState combatHud;
+		CabinDisplays cabinDisplays;
 		Nebula::ScriptSystem scripts;                 // C++ betikleri (MSVC ile derlenen DLL); yalnız Oynat'ta çalışır
 		scripts.SetAudio(&audio);
 		sceneRuntime.audio = &audio;
@@ -825,6 +827,7 @@ int main(int argc, char** argv)
 						ch.player = sceneRuntime.pilot.vehicle; ch.target = sceneRuntime.pilot.target;
 						ch.time = sceneRuntime.physics.GetDiagnostics().time; ch.dt = ImGui::GetIO().DeltaTime; ch.dpi = dpiScale;
 						ch.flightAssist = sceneRuntime.flightAssist;
+						SetCabinHud(ch, sceneRuntime.gameplay.State().cockpitView);
 						DrawCombatHud(list, origin, size, ch, combatHud);
 						sceneRuntime.uiCommand = combatHud.ui;
 						combatHud.ui = Nebula::VehicleCommand{};
@@ -1261,7 +1264,7 @@ int main(int argc, char** argv)
 							// Oynatılırken fareyle döndürmek serbest kameraya geçirir (betiğin takip kamerası bırakır).
 							if (physicsPlaying && (delta.x != 0.0f || delta.y != 0.0f)) gameplay.SetCameraFree(true);
 							camera.yawDeg -= delta.x * 0.35f;
-							camera.pitchDeg = std::clamp(camera.pitchDeg + delta.y * 0.35f, -89.0f, 89.0f);
+							camera.pitchDeg = std::clamp(camera.pitchDeg + (camera.cabin ? -0.35f : 0.35f) * delta.y, -89.0f, 89.0f);
 						}
 						if (ImGui::IsMouseDown(ImGuiMouseButton_Right) || ImGui::IsMouseDown(ImGuiMouseButton_Middle))
 						{
@@ -1302,6 +1305,7 @@ int main(int argc, char** argv)
 						if (physicsPlaying)
 						{
 							// Animasyon da yalnız oynatırken ilerler: düzenleme hali (ve geri al geçmişi) değişmez.
+							sceneRuntime.CabinLook(editorScene, camera, scriptInput, dt);
 							sceneRuntime.Update(editorScene, FrameInput{ gameInput, scriptInput }, dt, &scripts);
 							SceneRuntime::FollowCamera(editorScene, camera, dt, &gameplay);
 						}
@@ -2602,6 +2606,15 @@ int main(int argc, char** argv)
 					postSettings.exposureKey = editorScene.environment.exposureKey; postSettings.exposureCenterWeighted = editorScene.environment.exposureCenterWeighted; postSettings.exposureCenterSigma = editorScene.environment.exposureCenterSigma; postSettings.exposureLowPercent = editorScene.environment.exposureLowPercent; postSettings.exposureHighPercent = editorScene.environment.exposureHighPercent;
 					postSettings.deltaTime = dt;
 					sceneView.Pbr().SetExposure(post.Exposure(postSettings));
+					if (meshScene && demoScene == DemoScene::Editor && physicsPlaying && sceneView.Pbr().Textures())
+					{
+						CabinDisplayInput cd;
+						cd.scene = &editorScene; cd.combat = &sceneRuntime.combat; cd.encounter = &sceneRuntime.encounter;
+						cd.player = sceneRuntime.pilot.vehicle; cd.target = sceneRuntime.pilot.target;
+						cd.time = sceneRuntime.physics.GetDiagnostics().time;
+						cd.flightAssist = sceneRuntime.flightAssist;
+						cabinDisplays.Update(renderer, *sceneView.Pbr().Textures(), cd);
+					}
 					if (meshScene) sceneView.Prepare(renderer, viewParams);
 
 					post.BeginScene(clearLinear);

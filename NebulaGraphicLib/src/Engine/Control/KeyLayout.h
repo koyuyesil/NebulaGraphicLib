@@ -34,6 +34,7 @@ namespace Nebula
         ManeuverAssist, AssistOff, Rendezvous,
         // Kamera ve görünüm
         CameraFree, Cockpit,
+        CabinUse, CabinLights,                  // araç içinde kalk / otur, ışık kipi
         KeyHelp, HideHud, Map, SkyMap, WarpSlower, WarpFaster, Pause, RangeDown, RangeUp, Menu,
         Count
     };

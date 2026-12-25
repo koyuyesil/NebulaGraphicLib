@@ -27,5 +27,10 @@ namespace NebulaApp
         // hasMainEngine: ileri itki ana motoru yakar; yoksa ileri öteleme yapar.
         Nebula::VehicleCommand Read(const Nebula::ScriptInputState& keys, float dt, int currentMode, bool fine = false, bool armed = false,
             bool hasMainEngine = true, const Frame* frame = nullptr);
+        // Pilot kaptan koltuğunda değil: uçuş tuşları aracı sürmez. Ayaktaysa W/S/A/D (sol çubuk) başın baktığı yöne göre yürür.
+        // headYawDeg: başın kabin çerçevesindeki sapması (+ sola).
+        static Nebula::VehicleCommand ReadCabin(const Nebula::ScriptInputState& keys, float headYawDeg);
+        // Her kipte geçerli kabin istekleri (kalk / otur, ışık).
+        static void ReadCabinRequests(const Nebula::ScriptInputState& keys, Nebula::VehicleCommand& command);
     };
 }

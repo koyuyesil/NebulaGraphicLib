@@ -68,6 +68,8 @@ namespace Nebula
         // Yanıp sönme (seyir/çarpışma önleme ışığı): blinkPeriod > 0 ise ışık her dönemin başında blinkOn saniye yanar
         // (blinkPhase: sahne saatine eklenen kayma). Sönükken ışık ve varlığın lamba mesh'i çizilmez (Effects/BlinkingLights).
         float blinkPeriod = 0.0f, blinkOn = 0.0f, blinkPhase = 0.0f;   // s
+        // Renk döngüsü (kabin LED'i): cyclePeriod > 0 ise renk tonu bu sürede bir tur döner (Effects/CabinLights).
+        float cyclePeriod = 0.0f, cyclePhase = 0.0f;   // s, tur
         bool lit = true;                         // durum (kaydedilmez)
     };
 
@@ -300,6 +302,32 @@ namespace Nebula
         float fovDeg = 70.0f;
     };
 
+    // Gezilebilir araç içi (Engine/Vehicle/CabinWalk). Ölçüler kabin çerçevesinde (sağ, yukarı, ileri; m), yönler CockpitComponent'ten.
+    // İlk koltuk kaptan koltuğudur: yalnız orada oturan aracı kullanır.
+    struct CabinSeat
+    {
+        std::string name;
+        float eye[3] = { 0.0f, 0.0f, 0.0f };     // oturan gözün yeri (sağ, yukarı, ileri)
+        float yawDeg = 0.0f;                     // oturunca bakış sapması (+ sola)
+        float stand[2] = { 0.0f, 0.0f };         // kalkınca basılan nokta (sağ, ileri)
+    };
+    struct CabinArea { float min[2] = { 0.0f, 0.0f }, max[2] = { 0.0f, 0.0f }; };   // yürünebilir dikdörtgen (sağ, ileri)
+    enum class CabinLightMode : int { Rgb = 0, Neon, Work, Off, Count };
+    struct CabinComponent
+    {
+        float floor = 0.0f;                      // zeminin yüksekliği
+        float eyeHeight = 1.62f;                 // ayakta göz yüksekliği
+        int lightMode = 0;                       // CabinLightMode
+        std::vector<CabinSeat> seats;
+        std::vector<CabinArea> areas;
+        // Durum (kaydedilmez)
+        int seat = 0;                            // oturulan koltuk; −1 ayakta
+        float position[2] = { 0.0f, 0.0f };      // ayakta: zemindeki nokta (sağ, ileri)
+        float velocity[2] = { 0.0f, 0.0f };      // m/s
+        float eye[3] = { 0.0f, 0.0f, 0.0f };     // yumuşatılmış göz (sağ, yukarı, ileri)
+        bool initialized = false;
+    };
+
     // İtici (motor ya da tepki denetim iticisi) alevi: bu varlığın mesh'i (koni, tepe +Y) `vehicle` adlı aracın gövdesine
     // bağlanır; ağız gövdede `mount`, egzoz yönü `direction` (gövde ekseni). Düzey 0…1: grup 0 (RCS) Vehicle/Thrusters
     // seçicisinden, diğer gruplar doğrudan ayarlanır. Yalnız görseldir; itkinin kendisini araç dinamiği uygular.
@@ -439,6 +467,7 @@ namespace Nebula
         std::optional<OrbitLineComponent> orbitLine;
         std::optional<AtmosphereComponent> atmosphere;
         std::optional<CockpitComponent> cockpit;
+        std::optional<CabinComponent> cabin;
         std::optional<VehicleComponent> vehicle;
         std::optional<DockingPortComponent> dockingPort;
         std::optional<ThrusterComponent> thruster;

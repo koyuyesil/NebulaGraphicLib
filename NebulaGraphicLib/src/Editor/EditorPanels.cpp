@@ -297,6 +297,7 @@ namespace NebulaApp
             ImGui::SliderFloat("Alfa kesme", &m.alphaCutoff, 0.0f, 1.0f, "%.2f");
             HelpMarker("0: opak. >0: taban alfası bu eşiğin altındaki pikseller atılır (glTF alphaMode MASK; yaprak, çit).");
             ImGui::Checkbox("İki yüzlü", &m.doubleSided);
+            ImGui::Checkbox("Saydam (cam; taban renk alfası)", &m.blend);
             ImGui::SameLine();
             ImGui::Checkbox("Gölge düşürür", &mr.castShadows);
             ImGui::SameLine();
@@ -579,6 +580,49 @@ namespace NebulaApp
                 ImGui::TextDisabled("Oynat'ta V: kokpit / takip kamerası");
             }
             if (!keep) e.cockpit.reset();
+        }
+
+        void DrawCabin(Nebula::Entity& e)
+        {
+            bool keep = true;
+            if (ImGui::CollapsingHeader("Kabin (içinde gezilir)", &keep, ImGuiTreeNodeFlags_DefaultOpen))
+            {
+                Nebula::CabinComponent& c = *e.cabin;
+                ImGui::DragFloat("Zemin yüksekliği (m)", &c.floor, 0.01f);
+                ImGui::DragFloat("Göz yüksekliği (m)", &c.eyeHeight, 0.01f, 0.3f, 2.5f);
+                ImGui::Combo("Işık", &c.lightMode, "RGB\0neon\0çalışma\0kapalı\0");
+                int remove = -1;
+                for (size_t i = 0; i < c.seats.size(); ++i)
+                {
+                    Nebula::CabinSeat& s = c.seats[i];
+                    ImGui::PushID(static_cast<int>(i));
+                    ImGui::SeparatorText(i == 0 ? "Kaptan koltuğu" : "Koltuk");
+                    char name[64];
+                    strncpy_s(name, s.name.c_str(), _TRUNCATE);
+                    if (ImGui::InputText("Ad##seat", name, sizeof name)) s.name = name;
+                    ImGui::DragFloat3("Göz (sağ, yukarı, ileri)", s.eye, 0.01f);
+                    ImGui::DragFloat("Bakış (° sola)", &s.yawDeg, 1.0f, -180.0f, 180.0f);
+                    ImGui::DragFloat2("Kalkınca (sağ, ileri)", s.stand, 0.01f);
+                    if (ImGui::SmallButton("Sil")) remove = static_cast<int>(i);
+                    ImGui::PopID();
+                }
+                if (remove >= 0) { c.seats.erase(c.seats.begin() + remove); c.initialized = false; }
+                if (ImGui::Button("Koltuk ekle")) c.seats.emplace_back().name = "Koltuk";
+                ImGui::SeparatorText("Yürünebilir alanlar (sağ, ileri)");
+                remove = -1;
+                for (size_t i = 0; i < c.areas.size(); ++i)
+                {
+                    ImGui::PushID(1000 + static_cast<int>(i));
+                    ImGui::DragFloat2("en küçük", c.areas[i].min, 0.01f);
+                    ImGui::DragFloat2("en büyük", c.areas[i].max, 0.01f);
+                    if (ImGui::SmallButton("Sil")) remove = static_cast<int>(i);
+                    ImGui::PopID();
+                }
+                if (remove >= 0) c.areas.erase(c.areas.begin() + remove);
+                if (ImGui::Button("Alan ekle")) c.areas.push_back({ { -0.5f, -0.5f }, { 0.5f, 0.5f } });
+                ImGui::TextDisabled("Kokpit görünümünde K: kalk / otur, L: ışık");
+            }
+            if (!keep) e.cabin.reset();
         }
 
         void DrawThruster(Nebula::Entity& e)
@@ -896,6 +940,7 @@ namespace NebulaApp
         if (e->orbitLine) DrawOrbitLine(*e);
         if (e->atmosphere) DrawAtmosphere(c, *e);
         if (e->cockpit) DrawCockpit(*e);
+        if (e->cabin) DrawCabin(*e);
         if (e->thruster) DrawThruster(*e);
         if (e->marker) DrawMarker(*e);
         if (e->playerController) DrawPlayerController(*e);
@@ -917,6 +962,7 @@ namespace NebulaApp
             if (ImGui::MenuItem("Yörünge çizgisi", nullptr, false, !e->orbitLine)) e->orbitLine = Nebula::OrbitLineComponent{};
             if (ImGui::MenuItem("Atmosfer", nullptr, false, !e->atmosphere)) e->atmosphere = Nebula::AtmosphereComponent{};
             if (ImGui::MenuItem("Kokpit (araç içi görünüm)", nullptr, false, !e->cockpit)) e->cockpit = Nebula::CockpitComponent{};
+            if (ImGui::MenuItem("Kabin (içinde gezilir)", nullptr, false, e->cockpit && !e->cabin)) e->cabin = Nebula::CabinComponent{};
             if (ImGui::MenuItem("İtici alevi", nullptr, false, !e->thruster)) e->thruster = Nebula::ThrusterComponent{};
             if (ImGui::MenuItem("Nokta ışık", nullptr, false, !e->light)) e->light = Nebula::LightComponent{};
             if (ImGui::MenuItem("HUD işareti (▼)", nullptr, false, !e->marker)) e->marker = Nebula::MarkerComponent{};

@@ -1297,12 +1297,12 @@ namespace NebulaApp
             p.marker = Nebula::MarkerComponent{};
             p.marker->label = "Muhafız";
             p.marker->color[0] = 1.0f; p.marker->color[1] = 0.65f; p.marker->color[2] = 0.2f;
-            // Kokpit: burnun altındaki algılayıcı penceresi (kamera görüşü), burun yönünde.
+            // Kokpit: camlı burunda kaptan koltuğu. Kabin (koltuklar, ışıklar) Tools/cabin_fittings.py ile eklenir.
             Nebula::CockpitComponent ck;
-            ck.eye[0] = 0.0f; ck.eye[1] = 2.7f; ck.eye[2] = 0.95f;
+            ck.eye[0] = 0.0f; ck.eye[1] = 3.2f; ck.eye[2] = -0.25f;
             ck.forward[0] = 0.0f; ck.forward[1] = 1.0f; ck.forward[2] = 0.0f;
             ck.up[0] = 0.0f; ck.up[1] = 0.0f; ck.up[2] = -1.0f;
-            ck.fovDeg = 60.0f;
+            ck.fovDeg = 64.0f;
             p.cockpit = ck;
             p.vehicle->chaseAxes = true;
             p.vehicle->chaseForward[0] = 0.0f; p.vehicle->chaseForward[1] = 1.0f; p.vehicle->chaseForward[2] = 0.0f;
@@ -1324,43 +1324,44 @@ namespace NebulaApp
             ability(Nebula::AbilityKind::Flare, 10.0, 8.0, 4.0, 900.0, 1.0);
             ability(Nebula::AbilityKind::Smoke, 20.0, 22.0, 9.0, 130.0, 1.0);
             ability(Nebula::AbilityKind::Jammer, 35.0, 28.0, 8.0, 1800.0, 7.0);
-            c.hitboxes = { Box(0, -0.2f, 0, 1.05f, 3.7f, 1.05f), Box(0, 2.9f, 1.2f, 0.95f, 0.75f, 0.45f), Box(2.65f, -0.6f, 0, 1.5f, 0.8f, 0.05f), Box(-2.65f, -0.6f, 0, 1.5f, 0.8f, 0.05f) };
+            c.hitboxes = { Box(0, 1.25f, 0, 1.6f, 3.75f, 1.6f), Box(0, -2.35f, 0, 1.6f, 0.85f, 1.1f), Box(3.05f, 0.1f, 0, 1.5f, 0.8f, 0.05f), Box(-3.05f, 0.1f, 0, 1.5f, 0.8f, 0.05f),
+                Box(1.95f, 2.4f, 0, 0.35f, 2.4f, 0.95f), Box(-1.95f, 2.4f, 0, 0.35f, 2.4f, 0.95f) };
             // Kinetik top: 100 g izli mermi, 1 km/s, 10 atış/s, 400 atım (geri tepme her atışta 0,025 m/s).
-            Nebula::WeaponSpec gun = Weapon(Nebula::WeaponKind::Kinetic, "Kinetik top", 0.0f, 3.5f, -1.15f);
+            Nebula::WeaponSpec gun = Weapon(Nebula::WeaponKind::Kinetic, "Kinetik top", 1.95f, 4.95f, 0.55f);
             gun.ammo = 400; gun.interval = 0.1; gun.range = 3000.0; gun.projectileMass = 0.1; gun.muzzleSpeed = 1000.0; gun.projectileLife = 12.0;
             gun.gimbalDeg = 3.0;   // taret: ±3° (atış denetimi namluyu nişan yönüne çevirir)
             // Lazer: 100 kW iterbiyum fiber (λ 1,07 µm), çıkış bel yarıçapı 10 cm, M² 1,5; verim %35, ısı deposu 20 kJ/K,
             // radyatör 2 × (3 × 1,6 m) × 2 yüz ≈ 19 m², ε 0,85; 400 K'de kesilir.
-            Nebula::WeaponSpec laser = Weapon(Nebula::WeaponKind::Laser, "Lazer", 0.0f, 3.3f, 0.0f);
+            Nebula::WeaponSpec laser = Weapon(Nebula::WeaponKind::Laser, "Lazer", 0.0f, 4.75f, 1.4f);
             laser.laserPower = 100e3; laser.wavelength = 1.07e-6; laser.beamWaist = 0.1; laser.beamQuality = 1.5; laser.efficiency = 0.35;
             laser.heatCapacity = 2.0e4; laser.radiatorArea = 19.2; laser.emissivity = 0.85; laser.temperatureLimit = 400.0; laser.range = 5000.0;
             laser.gimbalDeg = 2.0;   // hızlı yönlendirme aynası
             laser.energyCost = 9.0;  // EN/s
             // Güdümlü önleyici: 15 kg, 450 N (30 m/s²), Δv 600 m/s, N = 4, istenen yaklaşma 150 m/s; 4 adet.
-            Nebula::WeaponSpec missile = Weapon(Nebula::WeaponKind::Interceptor, "Güdümlü önleyici", 1.35f, 1.75f, 0.0f);
+            Nebula::WeaponSpec missile = Weapon(Nebula::WeaponKind::Interceptor, "Güdümlü önleyici", 1.95f, 1.95f, -0.55f);
             missile.ammo = 4; missile.interval = 1.0; missile.range = 8000.0; missile.projectileMass = 15.0; missile.muzzleSpeed = 5.0;
             missile.projectileLife = 90.0; missile.thrust = 450.0; missile.deltaV = 600.0; missile.navigationGain = 4.0; missile.closingSpeed = 150.0;
             // Ağ: 10 kg kapsül, 30 m/s; ağız 8 m (1,5 s'de açılır), 20 m/s üstü göreli hızda yırtılır. Yakalananı 200 N kit,
             // Δv 150 m/s ile yörüngeden indirir (RemoveDEBRIS ağ deneyi ölçeğinde, kurgu kit).
-            Nebula::WeaponSpec net = Weapon(Nebula::WeaponKind::Net, "Ağ", 0.0f, 2.3f, 1.2f);
+            Nebula::WeaponSpec net = Weapon(Nebula::WeaponKind::Net, "Ağ", -0.75f, 2.95f, 1.72f);
             net.ammo = 3; net.interval = 2.0; net.range = 600.0; net.projectileMass = 10.0; net.muzzleSpeed = 30.0; net.projectileLife = 60.0;
             net.netRadius = 4.0; net.netDeployTime = 1.5; net.netMaxSpeed = 20.0; net.deorbitThrust = 200.0; net.deorbitDeltaV = 150.0;
             net.gimbalDeg = 5.0;
             // KURGU enerji silahları: isabet zararı ve enerji bedeli oyun dengesidir (EN: enerji birimi).
-            Nebula::WeaponSpec plasma = Weapon(Nebula::WeaponKind::Plasma, "Plazma topu", 0.0f, 3.5f, -1.15f);
+            Nebula::WeaponSpec plasma = Weapon(Nebula::WeaponKind::Plasma, "Plazma topu", -1.95f, 4.78f, 0.55f);
             plasma.ammo = -1; plasma.interval = 0.28; plasma.range = 2500.0; plasma.projectileMass = 0.02; plasma.muzzleSpeed = 900.0; plasma.projectileLife = 4.0;
             plasma.gimbalDeg = 4.0; plasma.energyCost = 3.5; plasma.blastRadius = 7.0; plasma.blastEnergy = 6.0e4;
-            Nebula::WeaponSpec rail = Weapon(Nebula::WeaponKind::Railgun, "Railgun", 0.0f, 3.5f, -1.15f);
+            Nebula::WeaponSpec rail = Weapon(Nebula::WeaponKind::Railgun, "Railgun", 0.0f, 4.75f, -1.8f);
             rail.ammo = -1; rail.interval = 2.2; rail.range = 6000.0; rail.projectileMass = 0.3; rail.muzzleSpeed = 6000.0; rail.projectileLife = 3.0;
             rail.gimbalDeg = 1.5; rail.energyCost = 28.0; rail.blastEnergy = 5.5e5;
-            Nebula::WeaponSpec swarm = Weapon(Nebula::WeaponKind::Swarm, "Enerji roketleri", -1.35f, 1.75f, 0.0f);
+            Nebula::WeaponSpec swarm = Weapon(Nebula::WeaponKind::Swarm, "Enerji roketleri", -1.95f, 1.95f, -0.55f);
             swarm.ammo = -1; swarm.interval = 6.0; swarm.range = 4000.0; swarm.projectileMass = 4.0; swarm.muzzleSpeed = 25.0; swarm.projectileLife = 25.0;
             swarm.thrust = 480.0; swarm.deltaV = 1100.0; swarm.navigationGain = 4.0; swarm.closingSpeed = 260.0; swarm.energyCost = 32.0;
             swarm.salvo = 6; swarm.salvoDelay = 0.13; swarm.blastRadius = 14.0; swarm.blastEnergy = 1.1e5;
-            Nebula::WeaponSpec emp = Weapon(Nebula::WeaponKind::Emp, "EMP darbesi", 0.0f, 0.0f, 0.0f);
+            Nebula::WeaponSpec emp = Weapon(Nebula::WeaponKind::Emp, "EMP darbesi", 0.0f, -2.2f, 0.0f);
             emp.ammo = -1; emp.interval = 14.0; emp.range = 900.0; emp.projectileMass = 0.0; emp.muzzleSpeed = 600.0; emp.energyCost = 45.0;
             emp.blastRadius = 900.0; emp.blastEnergy = 4.0e5; emp.stunTime = 6.0;
-            Nebula::WeaponSpec nova = Weapon(Nebula::WeaponKind::Nova, "Nova", 0.0f, 3.5f, -1.15f);
+            Nebula::WeaponSpec nova = Weapon(Nebula::WeaponKind::Nova, "Nova", 0.0f, 3.65f, 1.85f);
             nova.ammo = -1; nova.interval = 16.0; nova.range = 3000.0; nova.projectileMass = 1.0; nova.muzzleSpeed = 450.0; nova.projectileLife = 8.0;
             nova.gimbalDeg = 3.0; nova.energyCost = 65.0; nova.blastRadius = 160.0; nova.blastEnergy = 9.0e5;
             c.weapons = { gun, laser, missile, net, plasma, rail, swarm, emp, nova };
@@ -1383,7 +1384,7 @@ namespace NebulaApp
             th.plume.color[0] = 0.55f; th.plume.color[1] = 1.0f; th.plume.color[2] = 2.1f; th.plume.opticalDepth = 0.06f;
         }
 
-        // RCS (grup 0): modeldeki sekiz küme (combat_vehicles.rcs_quad; y = 2,0 ve −2,2 m, 45° aralı), kümede beş nozul: ±Y, ±teğet,
+        // RCS (grup 0): modeldeki sekiz küme (muhafiz_model.py; y = 2,0 m'de r 1,62, −2,2 m'de r 1,10, 45° aralı), kümede beş nozul: ±Y, ±teğet,
         // dışa. 4500 N: burun yönünde 8 × 4500 = 36 kN (translateThrust ile aynı). Alevler ve dinamik aynı eyleyicilerdir (BindRcs).
         int jet = 0;
         for (const double y : { 2.0, -2.2 })
@@ -1400,7 +1401,7 @@ namespace NebulaApp
                     t.thruster = Nebula::ThrusterComponent{};
                     Nebula::ThrusterComponent& th = *t.thruster;
                     th.vehicle = "Muhafız";
-                    const double c[3] = { 1.10 * ux, y, 1.10 * uz };
+                    const double rr = y > 0.0 ? 1.62 : 1.10, c[3] = { rr * ux, y, rr * uz };
                     for (int i = 0; i < 3; ++i) { th.mount[i] = float(c[i] + 0.21 * d[i]); th.direction[i] = float(d[i]); }
                     th.radius = 0.05f; th.length = 2.2f; th.minLength = 0.4f; th.group = 0; th.thrust = 4500.0f;
                     th.plume.enabled = true; th.plume.chamberPressure = 1.0e6f; th.plume.areaRatio = 60.0f; th.plume.gamma = 1.25f; th.plume.luminance = 3.0e4f;

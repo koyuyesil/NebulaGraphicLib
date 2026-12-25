@@ -87,6 +87,8 @@ class Material:
         self.emissive_strength = emissive_strength
         self.double_sided = double_sided
         self.maps = None         # {'base','orm','normal'}: GLB'ye göreli doku yolları (vehicle_textures.attach)
+        self.alpha = None        # 0-1: yarı saydam (glTF alphaMode BLEND; cam)
+        self.screen = None       # canlı ekran: (görüntü adı "display:…", sol üst köşe, sağa kenar, aşağı kenar); UV 0-1 ekranı kaplar
         self.uv_metres = 1.0     # dokunun bir tekrarının yüzeydeki boyu
 
 
@@ -893,7 +895,22 @@ def surface_uv(P, N, I, metres):
     return uv
 
 
-def write_glb(model, path, name):
+def weld(P, N, uv, I):
+    """Konumu, normali ve UV'si aynı köşeleri birleştirir (dosya boyu; görüntü değişmez)."""
+    index, P2, N2, uv2, I2 = {}, [], [], [], []
+    for i in I:
+        key = tuple(round(c, 5) for c in P[i] + N[i] + (tuple(uv[i]) if uv else ()))
+        if key not in index:
+            index[key] = len(P2)
+            P2.append(P[i])
+            N2.append(N[i])
+            if uv:
+                uv2.append(uv[i])
+        I2.append(index[key])
+    return P2, N2, uv2, I2
+
+
+def write_glb(model, path, name, welded=False):
     images = []   # doku yolları; images / textures dizinleri aynı
     bin_data = bytearray()
     buffer_views, accessors, primitives, materials = [], [], [], []
@@ -910,6 +927,15 @@ def write_glb(model, path, name):
         mat, P, N, I = model.parts[mat_name]
         if not I:
             continue
+        uv = None
+        if any(p[0].maps for p in model.parts.values()):   # içe aktarıcı UV'yi mesh bütününde bekler
+            if mat.screen:
+                _, o, u, v = mat.screen
+                uv = [(dot(sub(p, o), u) / dot(u, u), dot(sub(p, o), v) / dot(v, v)) for p in P]
+            else:
+                uv = surface_uv(P, N, I, mat.uv_metres)
+        if welded:
+            P, N, uv, I = weld(P, N, uv, I)
         pos = struct.pack("<%df" % (len(P) * 3), *[c for p in P for c in p])
         nrm = struct.pack("<%df" % (len(N) * 3), *[c for n in N for c in n])
         idx = struct.pack("<%dI" % len(I), *I)
@@ -927,6 +953,13 @@ def write_glb(model, path, name):
             m["emissiveFactor"] = mat.emissive
             if mat.emissive_strength != 1.0:
                 m["extensions"] = {"KHR_materials_emissive_strength": {"emissiveStrength": mat.emissive_strength}}
+        if mat.alpha is not None:
+            m["alphaMode"] = "BLEND"
+            m["pbrMetallicRoughness"]["baseColorFactor"] = mat.base[:3] + [mat.alpha]
+        if mat.screen:
+            if mat.screen[0] not in images:
+                images.append(mat.screen[0])
+            m["emissiveTexture"] = {"index": images.index(mat.screen[0])}
         if mat.double_sided:
             m["doubleSided"] = True
         attributes = {"POSITION": a_pos, "NORMAL": a_nrm}
@@ -939,8 +972,7 @@ def write_glb(model, path, name):
             m["pbrMetallicRoughness"]["metallicRoughnessTexture"] = texture(mat.maps["orm"])
             m["occlusionTexture"] = texture(mat.maps["orm"])
             m["normalTexture"] = texture(mat.maps["normal"])
-        if any(p[0].maps for p in model.parts.values()):   # içe aktarıcı UV'yi mesh bütününde bekler
-            uv = surface_uv(P, N, I, mat.uv_metres)
+        if uv:
             accessors.append({"bufferView": push(struct.pack("<%df" % (len(uv) * 2), *[c for t in uv for c in t]), 34962),
                               "componentType": 5126, "count": len(uv), "type": "VEC2"})
             attributes["TEXCOORD_0"] = len(accessors) - 1

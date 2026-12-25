@@ -44,6 +44,11 @@ namespace Nebula
         uint32_t abilities = 0;
         int flightAssist = -1;                 // uçuş yardımı (hedefe / istasyona göre hızı sönümler): 1 aç, 0 kapat, 2 değiştir, −1 dokunma
 
+        // Kabin (Vehicle/CabinWalk): ayaktayken yürüme (sağ, ileri; kabin ekseni, [−1, 1], sürekli), kalk / otur ve ışık kipi (ayrık).
+        float cabinMove[2] = { 0, 0 };
+        bool cabinUse = false;
+        int cabinLights = -1;                  // 2: sonraki kip, 10 + CabinLightMode: o kip, −1: dokunma
+
         // Bu komut sürekli eksenlerde bir şey istiyor mu (eşik: ölü bölge)?
         bool HasTranslate(float deadzone = 0.05f) const;
         bool HasRotate(float deadzone = 0.05f) const;
@@ -120,6 +125,9 @@ namespace Nebula
         double stunned = 0.0, jammed = 0.0;    // s: etkisi kalan
         double abilityReady[4] = { -1, -1, -1, -1 };   // s: yeteneğin yeniden kullanımına kalan (−1: araçta yok)
         double abilityActive[4] = { 0, 0, 0, 0 };      // s: etkin kalan
+        bool hasCabin = false;                 // gezilebilir kabin (CabinComponent)
+        int cabinSeat = 0;                     // oturulan koltuk (0 kaptan, −1 ayakta)
+        double cabinPosition[2] = { 0, 0 };    // m: ayaktayken zemindeki yer (sağ, ileri)
         int incomingGuided = 0;                // araca güdümlü gelen düşman mermisi
     };
 }

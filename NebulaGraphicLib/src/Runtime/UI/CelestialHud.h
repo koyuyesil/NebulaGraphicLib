@@ -43,6 +43,7 @@ namespace NebulaApp
         double range = 0.0;
         Nebula::Math::DVec3 from;
         Nebula::EntityId keep[2] = { Nebula::InvalidEntity, Nebula::InvalidEntity };
+        bool horizon = true;                        // ufuk eğrisi (kabinde kapalı: gerçek ufuk camdan görünür, çizgi panelin önüne düşerdi)
         bool combat = false;                        // savaş ekranı: ekran dışındaki dost dronlara ve gök cismine kenar oku yok
         float insetTop = 0.0f, insetBottom = 0.0f;  // px, işaretlere kapalı üst ve alt bant (savaş panelleri)
         Nebula::EntityId hide = Nebula::InvalidEntity;   // işareti çizilmeyen nesne (savaşta oyuncunun aracı)

@@ -82,6 +82,7 @@ namespace Nebula
               << Number(m.baseColor[3]) << " " << Number(m.metallic) << " " << Number(m.roughness) << " " << Number(m.emissive[0]) << " "
               << Number(m.emissive[1]) << " " << Number(m.emissive[2]) << " " << Number(m.emissiveStrength) << " " << Number(m.normalScale) << " "
               << Number(m.occlusionStrength) << " " << Number(m.uvScale) << " " << Number(m.alphaCutoff) << " " << m.doubleSided << "\n";
+            if (m.blend) o << "  blend 1\n";
             if (!m.baseColorMap.empty() || !m.metallicRoughnessMap.empty() || !m.normalMap.empty() || !m.occlusionMap.empty() || !m.emissiveMap.empty())
                 o << "  maps " << Quote(m.baseColorMap) << " " << Quote(m.metallicRoughnessMap) << " " << Quote(m.normalMap) << " "
                   << Quote(m.occlusionMap) << " " << Quote(m.emissiveMap) << "\n";
@@ -98,6 +99,7 @@ namespace Nebula
               << Number(l.range) << " " << l.enabled << "\n";
             if (l.blinkPeriod > 0.0f)
                 o << "  lightblink " << Number(l.blinkPeriod) << " " << Number(l.blinkOn) << " " << Number(l.blinkPhase) << "\n";
+            if (l.cyclePeriod > 0.0f) o << "  lightcycle " << Number(l.cyclePeriod) << " " << Number(l.cyclePhase) << "\n";
         }
         if (e.rigidBody)
         {
@@ -226,6 +228,16 @@ namespace Nebula
             for (float x : c.forward) o << " " << Number(x);
             for (float x : c.up) o << " " << Number(x);
             o << " " << Number(c.fovDeg) << "\n";
+        }
+        if (e.cabin)
+        {
+            const CabinComponent& c = *e.cabin;
+            o << "  cabin " << Number(c.floor) << " " << Number(c.eyeHeight) << " " << c.lightMode << "\n";
+            for (const CabinSeat& s : c.seats)
+                o << "  cabinseat " << Quote(s.name) << " " << Number(s.eye[0]) << " " << Number(s.eye[1]) << " " << Number(s.eye[2]) << " "
+                  << Number(s.yawDeg) << " " << Number(s.stand[0]) << " " << Number(s.stand[1]) << "\n";
+            for (const CabinArea& a : c.areas)
+                o << "  cabinarea " << Number(a.min[0]) << " " << Number(a.min[1]) << " " << Number(a.max[0]) << " " << Number(a.max[1]) << "\n";
         }
         if (e.vehicle)
         {
@@ -458,6 +470,7 @@ namespace Nebula
                 >> m.emissive[0] >> m.emissive[1] >> m.emissive[2] >> m.emissiveStrength >> m.normalScale >> m.occlusionStrength >> m.uvScale
                 >> m.alphaCutoff >> m.doubleSided);
         }
+        else if (key == "blend" && e.meshRenderer) ok = static_cast<bool>(in >> e.meshRenderer->material.blend);
         else if (key == "maps" && e.meshRenderer)
         {
             SurfaceMaterial& m = e.meshRenderer->material;
@@ -476,6 +489,7 @@ namespace Nebula
             e.light = l;
         }
         else if (key == "lightblink" && e.light) ok = static_cast<bool>(in >> e.light->blinkPeriod >> e.light->blinkOn >> e.light->blinkPhase);
+        else if (key == "lightcycle" && e.light) ok = static_cast<bool>(in >> e.light->cyclePeriod >> e.light->cyclePhase);
         else if (key == "drag" && e.rigidBody) ok = static_cast<bool>(in >> e.rigidBody->drag);
         else if (key == "player")
         {
@@ -676,6 +690,24 @@ namespace Nebula
             ok = static_cast<bool>(in >> c.eye[0] >> c.eye[1] >> c.eye[2] >> c.forward[0] >> c.forward[1] >> c.forward[2]
                 >> c.up[0] >> c.up[1] >> c.up[2] >> c.fovDeg);
             e.cockpit = c;
+        }
+        else if (key == "cabin")
+        {
+            CabinComponent c;
+            ok = static_cast<bool>(in >> c.floor >> c.eyeHeight >> c.lightMode) && c.lightMode >= 0 && c.lightMode < static_cast<int>(CabinLightMode::Count);
+            if (ok) e.cabin = c;
+        }
+        else if (key == "cabinseat" && e.cabin)
+        {
+            CabinSeat s;
+            ok = ReadQuoted(in, s.name) && static_cast<bool>(in >> s.eye[0] >> s.eye[1] >> s.eye[2] >> s.yawDeg >> s.stand[0] >> s.stand[1]);
+            if (ok) e.cabin->seats.push_back(s);
+        }
+        else if (key == "cabinarea" && e.cabin)
+        {
+            CabinArea a;
+            ok = static_cast<bool>(in >> a.min[0] >> a.min[1] >> a.max[0] >> a.max[1]) && a.min[0] <= a.max[0] && a.min[1] <= a.max[1];
+            if (ok) e.cabin->areas.push_back(a);
         }
         else if (key == "vehicle")
         {

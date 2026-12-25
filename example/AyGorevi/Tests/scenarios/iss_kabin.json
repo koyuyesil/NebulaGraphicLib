@@ -1,0 +1,103 @@
+{
+  "name": "iss_kabin",
+  "scene": "Scenes/IssSavunma/SonsuzNobet.nscene",
+  "output": "captures/iss_kabin",
+  "width": 1600,
+  "height": 900,
+  "toneMapper": "agx",
+  "sensor": "camera",
+  "hud": true,
+  "step": 0.016666666666666666,
+  "settleFrames": 8,
+  "input": [
+    {
+      "vk": 75,
+      "from": 3.5,
+      "to": 3.5
+    },
+    {
+      "vk": 83,
+      "from": 6.1,
+      "to": 7.5
+    },
+    {
+      "vk": 75,
+      "from": 8.0,
+      "to": 8.0
+    },
+    {
+      "vk": 76,
+      "from": 11.0,
+      "to": 11.0
+    },
+    {
+      "vk": 76,
+      "from": 12.5,
+      "to": 12.5
+    }
+  ],
+  "shots": [
+    {
+      "name": "01_takip",
+      "time": 0.8
+    },
+    {
+      "name": "02_dis_on",
+      "time": 1.0,
+      "camera": {
+        "yaw": 150,
+        "pitch": 14,
+        "distance": 15,
+        "fov": 45
+      }
+    },
+    {
+      "name": "03_dis_alt",
+      "time": 1.2,
+      "camera": {
+        "yaw": 205,
+        "pitch": -22,
+        "distance": 15,
+        "fov": 45
+      }
+    },
+    {
+      "name": "04_kaptan",
+      "time": 3.0,
+      "cockpit": true
+    },
+    {
+      "name": "05_salon",
+      "time": 5.0,
+      "cockpit": true,
+      "camera": {
+        "yaw": 180,
+        "pitch": -12
+      }
+    },
+    {
+      "name": "06_ayakta_on",
+      "time": 5.5,
+      "cockpit": true,
+      "camera": {
+        "yaw": 0,
+        "pitch": -15
+      }
+    },
+    {
+      "name": "07_kanepe",
+      "time": 10.0,
+      "cockpit": true
+    },
+    {
+      "name": "08_neon",
+      "time": 12.0,
+      "cockpit": true
+    },
+    {
+      "name": "09_calisma",
+      "time": 13.5,
+      "cockpit": true
+    }
+  ]
+}

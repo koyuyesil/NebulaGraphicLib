@@ -50,6 +50,8 @@
 #include "../Runtime/Scene/GpuComputeBinding.h"
 #include "../Runtime/Scene/SceneRuntime.h"
 #include "../Runtime/UI/PilotHud.h"
+#include "../Engine/Vehicle/CabinWalk.h"
+#include "../Runtime/UI/CabinDisplays.h"
 #include "../Runtime/UI/CombatHud.h"
 #include "../Runtime/UI/OrbitOverlay.h"
 #include "../Runtime/UI/KeyHelp.h"
@@ -126,7 +128,7 @@ namespace
         return cl;
     }
 
-    bool g_silent = false;   // --check: hata iletişim kutusu açılmaz, yalnız standart hataya yazılır
+    bool g_silent = false;   // --check, --hidden: hata iletişim kutusu açılmaz, yalnız standart hataya yazılır
 
     void ShowFatal(const std::string& text)
     {
@@ -328,7 +330,7 @@ int Nebula::RunGame(int argc, char** argv, const GameLaunch& launch)
     try
     {
         CommandLine cl = ParseCommandLine(Paths::CommandLineArguments(argc, argv));
-        g_silent = cl.check;
+        g_silent = cl.check || cl.hidden;
 #if defined(_WIN32)
         if (!cl.capture.empty()) InstallCrashReporter();
 #endif
@@ -443,6 +445,7 @@ int Nebula::RunGame(int argc, char** argv, const GameLaunch& launch)
         runtime.audio = &audio;
         runtime.encounter.profile = &pilotProfile;
         CombatHudState combatHud;
+        CabinDisplays cabinDisplays;
         bool hangarOpen = false;           // hangar (U): benzetim durur
         auto applyFeedback = [&]() {
             runtime.feedback.shakeScale = settings.cameraShake;
@@ -865,6 +868,7 @@ int Nebula::RunGame(int argc, char** argv, const GameLaunch& launch)
                         if (first) none.keys.pressed[k.vk] = true;
                         if (first || now <= k.to) none.keys.down[k.vk] = true;
                     }
+                    runtime.CabinLook(scene, camera, none.keys, static_cast<float>(h));
                     runtime.Update(scene, none, static_cast<float>(h), scripts.IsLoaded() ? &scripts : nullptr);
                 };
                 captureHost.applyShot = [&](const CaptureShot& shot) {
@@ -1143,7 +1147,11 @@ int Nebula::RunGame(int argc, char** argv, const GameLaunch& launch)
                         runtime.uiCommand = combatHud.ui;
                         combatHud.ui = Nebula::VehicleCommand{};
                         if (simPaused || hangarOpen) audio.StopAllTones();
-                        else runtime.Update(scene, input, dt, scripts.IsLoaded() ? &scripts : nullptr);
+                        else
+                        {
+                            runtime.CabinLook(scene, camera, input.keys, dt);
+                            runtime.Update(scene, input, dt, scripts.IsLoaded() ? &scripts : nullptr);
+                        }
                         SceneRuntime::FollowCamera(scene, camera, simPaused || hangarOpen ? 0.0f : dt, &runtime.gameplay, !mapView.open);
                         runtime.feedback.SetListener(camera);
 #if defined(_WIN32)
@@ -1174,7 +1182,7 @@ int Nebula::RunGame(int argc, char** argv, const GameLaunch& launch)
                                     runtime.gameplay.SetCameraFree(true);
                                 }
                                 camera.yawDeg -= io.MouseDelta.x * k;
-                                camera.pitchDeg = std::clamp(camera.pitchDeg + io.MouseDelta.y * k, -85.0f, 85.0f);
+                                camera.pitchDeg = std::clamp(camera.pitchDeg + (camera.cabin ? -1.0f : 1.0f) * io.MouseDelta.y * k, -85.0f, 85.0f);
                             }
                             // Sağ tık + tekerlek: yakınlaştırma (dürbün gibi görüş açısını daraltır, ×1–×64); orta tuş sıfırlar.
                             // (Ctrl ters itici, Shift ileri itkidir: Control/KeyLayout.)
@@ -1335,6 +1343,16 @@ int Nebula::RunGame(int argc, char** argv, const GameLaunch& launch)
                     }
                     // Yüklemenin ilk adımlarında sahne çizilmez (yalnız yükleme ekranı); sonra arkada ısınır.
                     const bool sceneHidden = mode == Mode::Loading && loading.step < 5 && !loading.seamless;
+                    if (!sceneHidden && view.Pbr().Textures())
+                    {
+                        // Kabin ekranları (yalnız gezilebilir kabini olan araçta).
+                        CabinDisplayInput cd;
+                        cd.scene = &scene; cd.combat = &runtime.combat; cd.encounter = &runtime.encounter;
+                        cd.player = runtime.pilot.vehicle; cd.target = runtime.pilot.target;
+                        cd.time = runtime.physics.GetDiagnostics().time;
+                        cd.flightAssist = runtime.flightAssist;
+                        cabinDisplays.Update(renderer, *view.Pbr().Textures(), cd);
+                    }
                     if (!sceneHidden) view.Prepare(renderer, vp);
                     const float* bg = scene.environment.background;
                     const float clear[4] = { SrgbToLinear(bg[0]), SrgbToLinear(bg[1]), SrgbToLinear(bg[2]), 1.0f };
@@ -1362,6 +1380,9 @@ int Nebula::RunGame(int argc, char** argv, const GameLaunch& launch)
                         const Nebula::Entity* own = scene.Find(runtime.pilot.vehicle);
                         const bool arcade = own && own->combat && own->combat->energyMax > 0.0 && !mapView.open;
                         const bool timelineShown = missionTimeline.Valid() && !skyMap.open;
+                        // Kabinde gezerken gök işaretleri ve ipuçları çizilmez (duvarların önüne düşerdi).
+                        const bool inCabin = own && own->cabin && runtime.gameplay.State().cockpitView && !mapView.open;
+                        const bool cabinAway = inCabin && !Nebula::CabinWalk::Piloting(*own);
                         if (!skyMap.open && !arcade)
                         {
                             Nebula::OrbitSelection::TargetQuery oq;
@@ -1384,10 +1405,11 @@ int Nebula::RunGame(int argc, char** argv, const GameLaunch& launch)
                             // Kenar okları savaş panellerinin arasındaki açık bantta; görünmeyen dost dronlar ve Dünya yalnız radarda.
                             markerRange.hide = own->id;
                             markerRange.combat = true;
+                            markerRange.horizon = !inCabin;
                             markerRange.insetTop = 124.0f * dpiScale;
                             markerRange.insetBottom = 148.0f * dpiScale;
                         }
-                        DrawSceneMarkers(fg, ImVec2(0.0f, 0.0f), io.DisplaySize, scene, vp.frame, dpiScale, &hudBounds,
+                        if (!cabinAway) DrawSceneMarkers(fg, ImVec2(0.0f, 0.0f), io.DisplaySize, scene, vp.frame, dpiScale, &hudBounds,
                             timelineShown ? MissionTimelineTop(ImVec2(0.0f, 0.0f), io.DisplaySize, dpiScale) : -1.0f, &markerRange);
                         separationCallouts.Update(scene, dt, runtime.physics.GetDiagnostics().time);
                         if (!skyMap.open)
@@ -1430,6 +1452,7 @@ int Nebula::RunGame(int argc, char** argv, const GameLaunch& launch)
                                 ch.player = runtime.pilot.vehicle; ch.target = runtime.pilot.target;
                                 ch.time = runtime.physics.GetDiagnostics().time; ch.dt = dt; ch.dpi = dpiScale;
                                 ch.flightAssist = runtime.flightAssist; ch.interactive = !simPaused && cl.capture.empty();
+                                SetCabinHud(ch, runtime.gameplay.State().cockpitView);
                                 DrawCombatHud(fg, ImVec2(0.0f, 0.0f), io.DisplaySize, ch, combatHud);
                             }
                             const float* tr = cockpitDisplays.timelineRect;
@@ -1441,7 +1464,7 @@ int Nebula::RunGame(int argc, char** argv, const GameLaunch& launch)
                                     missionTimeline.Met(scene, simTime), timelineView, dt, dpiScale);
                             }
                         }
-                        if (HasCelestialMarkers(scene) && !skyMap.open)
+                        if (HasCelestialMarkers(scene) && !skyMap.open && !inCabin)
                         {
                             // Gösterim uzaklığı: L ile değişince bir süre belirgin.
                             const bool autoRange = Nebula::OrbitSelection::ParseRangeSetting(settings.displayRange) < 0;

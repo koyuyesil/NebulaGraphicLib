@@ -203,11 +203,67 @@ def metal():
          np.ones((n, n)), 0.00012 * line, texel)
 
 
+def deri():
+    """Deri: ince gözenekli damar dokusu (iki ölçekli gürültünün sırtları); renk çarpanı malzemeden gelir. AO düşük: kapalı kabinde
+    gök ışığının küçük bir payı ulaşır (kabin dokularının hepsinde)."""
+    n, rng = 512, np.random.default_rng(11)
+    texel = 0.30 / n
+    grain = np.minimum(np.abs(noise(n, 64, rng) - 0.5), np.abs(noise(n, 48, rng) - 0.5)) * 4
+    grain = blur(np.clip(grain, 0, 1), 1)
+    wear = fbm(n, 4, 4, rng)
+    v = 0.80 + 0.12 * grain + 0.10 * (wear - 0.5)
+    save("deri", np.clip(np.dstack([v, v, v]), 0, 1), np.full((n, n), 0.22), np.clip(0.52 - 0.12 * grain + 0.16 * (wear - 0.5), 0, 1),
+         np.zeros((n, n)), 0.00035 * grain, texel)
+
+
+def hali():
+    """Halı: kısa havlı, benekli."""
+    n, rng = 512, np.random.default_rng(12)
+    texel = 0.40 / n
+    pile = blur(rng.random((n, n)), 1)
+    pile = np.clip((pile - pile.min()) / (pile.max() - pile.min()), 0, 1)
+    v = 0.55 + 0.45 * pile + 0.10 * (fbm(n, 6, 3, rng) - 0.5)
+    save("hali", np.clip(np.dstack([v, v, v]), 0, 1), np.full((n, n), 0.18), np.full((n, n), 0.96), np.zeros((n, n)), 0.0011 * pile, texel)
+
+
+def karbon():
+    """Karbon elyaf: 2 × 2 dimi örgü (iplik 2 mm); her iplik bombeli, sıra her satırda bir kayar."""
+    n = 512
+    tow = 16
+    y, x = np.mgrid[0:n, 0:n]
+    warp = ((x // tow + y // tow) % 4) < 2
+    u, w = (x % tow + 0.5) / tow, (y % tow + 0.5) / tow
+    dome = np.where(warp, np.sin(np.pi * u), np.sin(np.pi * w))
+    v = 0.62 + 0.28 * dome * np.where(warp, 1.0, 0.75)
+    save("karbon", np.clip(np.dstack([v, v, v * 1.03]), 0, 1), np.full((n, n), 0.24), np.where(warp, 0.34, 0.42), np.zeros((n, n)), 0.00010 * dome, 0.064 / n)
+
+
+def ic_panel():
+    """Kabin plastiği: yumuşak dokunuşlu, ince pütürlü."""
+    n, rng = 512, np.random.default_rng(13)
+    fine = blur(rng.random((n, n)), 1)
+    smudge = fbm(n, 5, 4, rng)
+    v = 0.90 + 0.08 * (smudge - 0.5) + 0.05 * (fine - 0.5)
+    save("ic_panel", np.clip(np.dstack([v, v, v]), 0, 1), np.full((n, n), 0.24), np.clip(0.58 + 0.2 * (smudge - 0.5), 0, 1), np.zeros((n, n)), 0.00025 * fine, 0.5 / n)
+
+
+def cam():
+    """Kabin camının iç yüzü: yalnız örtme taşır. Camın içinden bakan yansıma kabini görmelidir, dışarıdaki gökyüzünü değil."""
+    n = 16
+    one = np.ones((n, n))
+    save("cam", np.dstack([one, one, one]), 0.04 * one, one, 0 * one, 0 * one, 1.0)
+
+
 def write_all():
     panel()
     folyo()
     hucre()
     metal()
+    deri()
+    hali()
+    karbon()
+    ic_panel()
+    cam()
 
 
 if __name__ == "__main__":

@@ -21,6 +21,9 @@ namespace Nebula
         float occlusionStrength = 1.0f;
         float uvScale = 1.0f;             // UV çarpanı; UV'siz mesh'te birim uzunluk başına tekrar
         float alphaCutoff = 0.0f;         // 0: kapalı (opak); glTF alphaMode MASK
+        // glTF alphaMode BLEND: baseColor alfası örtme oranıdır (cam: ~0,05). Aynasal yansıma alfayla azalmaz; geçen ışık (1 − α)(1 − F).
+        // Opak yüzeylerden sonra uzaktan yakına çizilir, gölge düşürmez.
+        bool blend = false;
         bool doubleSided = false;         // true: arka yüzler de çizilir (açık ağlar her zaman iki yüzlüdür)
         std::string baseColorMap;
         std::string metallicRoughnessMap; // G = pürüzlülük, B = metallik

@@ -30,7 +30,7 @@ namespace Nebula
     {
         return attitudeMode >= 0 || cycleTarget != 0 || separateStage || makePlan || clearPlan || startRendezvous
             || stopRendezvous || timeWarpStep != 0 || fineControl >= 0 || selectWeapon >= 0 || cycleWeapon != 0 || aimAssist >= 0
-            || abilities != 0 || flightAssist >= 0;
+            || abilities != 0 || flightAssist >= 0 || cabinUse || cabinLights >= 0;
     }
 
     void ControlChannel::Reset()
@@ -58,6 +58,7 @@ namespace Nebula
         out.attitudeMode = -1; out.cycleTarget = 0; out.separateStage = false; out.makePlan = out.clearPlan = false;
         out.startRendezvous = out.stopRendezvous = false; out.timeWarpStep = 0; out.fineControl = -1;
         out.selectWeapon = -1; out.cycleWeapon = 0; out.aimAssist = -1; out.abilities = 0; out.flightAssist = -1;
+        out.cabinUse = false; out.cabinLights = -1;
         // Yön komutu yalnız etkin denetleyiciden (sürekli girdi gibi); insan elle dönme verirse geçersiz.
         bool overridden[7] = {};
         if (ctrl != human && m_has[human])
@@ -69,6 +70,8 @@ namespace Nebula
                 if (std::fabs(h.translate[k]) > Deadzone) { out.translate[k] = h.translate[k]; overridden[1 + k] = true; }
                 if (std::fabs(h.rotate[k]) > Deadzone) { out.rotate[k] = h.rotate[k]; overridden[4 + k] = true; }
             }
+            for (int k = 0; k < 2; ++k)
+                if (std::fabs(h.cabinMove[k]) > Deadzone) out.cabinMove[k] = h.cabinMove[k];
         }
         auto mergeDiscrete = [&](const VehicleCommand& c) {
             if (c.attitudeMode >= 0) out.attitudeMode = c.attitudeMode;
@@ -80,6 +83,8 @@ namespace Nebula
             if (c.aimAssist >= 0) out.aimAssist = c.aimAssist;
             out.abilities |= c.abilities;
             if (c.flightAssist >= 0) out.flightAssist = c.flightAssist;
+            out.cabinUse = out.cabinUse || c.cabinUse;
+            if (c.cabinLights >= 0) out.cabinLights = c.cabinLights;
             out.fire = out.fire || c.fire;   // ateş: herhangi bir kaynak isterse
             out.separateStage = out.separateStage || c.separateStage;
             out.makePlan = out.makePlan || c.makePlan;

@@ -878,6 +878,12 @@ namespace Nebula::VehicleController
         o.time = time;
         o.position[0] = e.transform.position.x; o.position[1] = e.transform.position.y; o.position[2] = e.transform.position.z;
         if (e.rigidBody) for (int k = 0; k < 3; ++k) o.velocity[k] = e.rigidBody->velocity[k];
+        if (e.cabin)
+        {
+            o.hasCabin = true;
+            o.cabinSeat = e.cabin->seat;
+            for (int k = 0; k < 2; ++k) o.cabinPosition[k] = e.cabin->position[k];
+        }
         if (e.vehicle)
         {
             const VehicleComponent& v = *e.vehicle;

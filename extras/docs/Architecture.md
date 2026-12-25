@@ -744,7 +744,7 @@ Engine/Orbital
   `LightingSettings::moon*`; PBR kare sabitleri 32 (yön + bayrak) ve 33 (ışınım).
 - Bölüm bitişi: başarıda benzetim sürer, alt ortada sonuç ve "Sonraki bölüm (N)" düğmesi; 3 dk sonra kendiliğinden duraklar.
   Sonraki bölüm kendi sahnesinden açılır, sonradan akan benzetimden etkilenmez.
-- Oyuncuda duraklat/devam: K ya da Pause, üst ortada düğme (`DrawPauseButton`); benzetim durur, kamera serbest.
+- Oyuncuda duraklat/devam: F7 ya da Pause, üst ortada düğme (`DrawPauseButton`); benzetim durur, kamera serbest.
 - Yakalama senaryosunda `"hud": true`: kare arayüz çizildikten sonra alınır (göstergelerin görsel doğrulaması).
 - `Engine/Physics/Actuators`: eyleyici kümesi — gövdede sabit noktadan kuvvet veren her şey (RCS nozulu, motor, drone
   pervanesi; pervanede tepki torku κ). Kuvvet/tork toplamı, kütle akışı, eksen kapasitesi ve önbellekli denetim dağıtımı (NNLS).
@@ -825,8 +825,18 @@ Engine/Orbital
 - Güdüm hedefi ve mermi aynı ana getirilir (fizik adımından sonra hedef t+h, mermi t anındadır).
 - Oynatıcı seçenekleri: `--hidden` (pencere gösterilmez, ses kapalı), `--backend d3d11|opengl` (yalnız yakalamada).
 - `Runtime/UI/CombatHud`: silah paneli, dayanım çubukları, dalga ve puan, hedef ayraçları, nişan halkası, lazer çizgisi (arayüz).
+- Gezilebilir kabin: `CabinComponent` (sahne satırları `cabin zemin göz ışık`, `cabinseat "ad" göz bakış basma`, `cabinarea`), kabin çerçevesi
+  (sağ, yukarı, ileri) `CockpitComponent`'ten. `Engine/Vehicle/CabinWalk` kalkma, yürüme ve oturmayı `VehicleCommand::cabinMove / cabinUse /
+  cabinLights`'tan yürütür (insan, betik, otonomi, dış yapay zekâ aynı yol); gözlemde `hasCabin`, `cabinSeat`, `cabinPosition`. Pilot kaptan
+  koltuğunda değilken uçuş tuşları aracı sürmez, SAS yönelimi tutar; dış kameraya geçince koltuğa döner. Tuşlar: K kalk / otur, L ışık.
+- `Engine/Effects/CabinLights`: `lightcycle dönem faz` satırlı ışıklar (LED); kip aracın kabininden (RGB, neon, çalışma, kapalı), dayanım
+  %30 altında kırmızı alarm. En çok 8 nokta ışık çizildiği için şeritlerin çoğu yalnız yayılımdır (şiddet 0).
+- `Runtime/UI/CabinDisplays` + `DisplayCanvas`: malzemenin yayılım haritası `display:radar|gemi|silah|seyir|oyun` ise içerik benzetimden
+  çizilir (sayfa başına ~10 Hz, `TextureLibrary::Set`). glTF'te doku adresi olarak yazılır. Kabinde savaş konsolu ve radar bu ekranlardadır.
+- Saydam malzeme: glTF `alphaMode BLEND` (`SurfaceMaterial::blend`, sahnede `blend 1`); opaklardan sonra sıralı çizilir, gölge düşürmez.
+  Sıralama alt ağ sınır küresinin merkezine göredir: iç içe geçen saydam yüzeylerde sıra yanlış olabilir.
 - İçerik: `Scenes/IssSavunma/IssSavunma.nscene`, `game.json` bölümü "ISS Muhafızı (kurgu)",
-  modeller `Assets/Models/Araclar/Savas/` (`example/AyGorevi/Tools/combat_vehicles.py`). Testler: `combat` (hızlı), `issdefense` (yavaş, tam oyun).
+  modeller `Assets/Models/Araclar/Savas/` (`example/AyGorevi/Tools/combat_vehicles.py`; Muhafız `muhafiz_model.py`, sahne yerleşimi `cabin_fittings.py`). Testler: `cabin`, `combat` (hızlı), `issdefense` (yavaş, tam oyun).
 
 ## 25) Gezegen çizimi
 

@@ -71,6 +71,10 @@ namespace NebulaApp
         Nebula::CombatSystem combat;
         EncounterDirector encounter;
         CombatFeedback feedback;             // ses, sarsıntı, parlama (Runtime/Combat/CombatFeedback)
+        // Kabinde baş (Update'ten önce, kameradan): yürüme yönü başın sapmasına göredir; kaptan koltuğu dışında Q / E ve sağ çubuk
+        // başı çevirir. Görünüm hareketidir, araca komut değildir.
+        void CabinLook(const Nebula::Scene& scene, OrbitCamera& camera, const Nebula::ScriptInputState& keys, float dt);
+        float headYawDeg = 0.0f;             // başın kabin çerçevesindeki sapması (uygulama kameradan yazar): yürüme yönü buna göre
         bool flightAssist = true;            // uçuş yardımı (enerji sistemi olan savaş aracında; H)
         // Arayüzden (tıklanabilir yuvalar) gelen ayrık istekler: bir sonraki karede insan komutuna katılır.
         Nebula::VehicleCommand uiCommand;

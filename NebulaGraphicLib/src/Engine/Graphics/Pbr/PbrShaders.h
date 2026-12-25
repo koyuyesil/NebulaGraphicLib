@@ -34,6 +34,9 @@
 //   8     taban renk (doğrusal rgba)       9     yayılım rengi (doğrusal rgb × şiddet), w = UV / üç düzlem ölçeği
 //   10    metallik, pürüzlülük, örtme şiddeti, normal ölçeği
 //   11    doku var mı: taban, metal-pürüzlülük, normal, örtme
+//   14    x = yarı saydam (glTF BLEND): yayınık terim α ile çarpılır, aynasal çarpılmaz; çıktı alfası 1 − (1 − α)(1 − F(θ)),
+//         F Schlick (glTF 2.0 Ek B: Fresnel karışımı; Real-Time Rendering 4. bs. §14.5.2 ince saydam yüzey). Tek arayüz: kırılma ve
+//         camın iç yansımaları yoktur.
 //   12    x = yayılım dokusu var mı, y = üç düzlemli izdüşüm, z = alfa kesme eşiği (0: kapalı), w = gölge alır
 // Kare sabitleri (b1, f[64]): bkz. PbrRenderer.h.
 // LOD öbeği varyantı (lodChunk = true; OBJECT_NORMALS 1, GEOMORPH 1; köşe düzeni LitVertexChunkLayout):
@@ -267,6 +270,7 @@ float4 PSMain(VSOutput input) : SV_TARGET
     }
 #endif
     if (d[12].z > 0.0f) clip(base.a - d[12].z);
+    if (d[14].x > 0.5f) base.rgb *= base.a;   // önçarpımlı yayınık
     float metallic = d[10].x, roughness = d[10].y;
     if (d[11].y > 0.5f) { float4 mr = SampleMaterial(TexMetalRough, input.UV, input.Local, w, tri); roughness *= mr.g; metallic *= mr.b; }
     roughness = clamp(roughness, 0.045f, 1.0f); // 0'da GGX tekilleşir (Karis 2013)
@@ -433,11 +437,13 @@ float4 PSMain(VSOutput input) : SV_TARGET
         float dist = length(toP);
         float3 atmoT;
         float3 atmoIn = AtmoScatter(atmo, f[8].xyz, toP / max(dist, 1e-6f), dist, atmoT);
-        color = color * atmoT + atmoIn;
+        color = color * atmoT + atmoIn * (d[14].x > 0.5f ? base.a : 1.0f);
     }
     if (f[45].x > 0.5f) color *= exp2(ExposureTex.Load(int3(0, 0, 0)).r);
     color = min(color, 6.0e4f);   // RGBA16F hedefin üst sınırı (65 504): taşma sonsuz/NaN üretmesin (Güneş diski)
-    return float4(color, base.a);
+    float alpha = base.a;
+    if (d[14].x > 0.5f) alpha = 1.0f - (1.0f - base.a) * (1.0f - F_Schlick(NoV, F0).g);
+    return float4(color, alpha);
 }
 )hlsl";
 
@@ -795,11 +801,13 @@ void main()
         float dist = length(toP);
         vec3 atmoT;
         vec3 atmoIn = AtmoScatter(atmo, u_Frame[8].xyz, toP / max(dist, 1e-6), dist, atmoT);
-        color = color * atmoT + atmoIn;
+        color = color * atmoT + atmoIn * (u_Data[14].x > 0.5 ? base.a : 1.0);
     }
     if (u_Frame[45].x > 0.5) color *= exp2(texelFetch(u_Exposure, ivec2(0, 0), 0).r);
     color = min(color, vec3(6.0e4));   // RGBA16F üst sınırı
-    FragColor = vec4(color, base.a);
+    float alpha = base.a;
+    if (u_Data[14].x > 0.5) alpha = 1.0 - (1.0 - base.a) * (1.0 - F_Schlick(NoV, F0).g);
+    FragColor = vec4(color, alpha);
 }
 )glsl";
 

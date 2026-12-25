@@ -51,6 +51,7 @@ namespace Nebula::Pbr
         float uvScale = 1.0f;                        // UV çarpanı; üç düzlemde metre başına tekrar
         float alphaCutoff = 0.0f;                    // 0: kapalı (glTF alphaMode MASK)
         bool triplanar = false;                      // mesh'te UV yok
+        bool blend = false;                          // yarı saydam (glTF BLEND): saydam geçişte, uzaktan yakına
         // LOD öbeği (PbrShaders.h, "LOD öbeği varyantı"): normal dokusu nesne uzayında normalleştirilmemiş ortalama
         // normaller (RGBA16F, ikinci UV ile), köşeler geomorph farkı taşır. Mesh LitVertexChunkLayout biçiminde olmalıdır.
         bool lodChunk = false;
@@ -212,6 +213,8 @@ namespace Nebula::Pbr
         void EnsureShadowMap(Renderer& renderer, int size);
         bool PrepareAtmosphere(Renderer& renderer, float atmoVec[5][4]);
         void SubmitSurface(Renderer& renderer, const DrawItem& item, DepthMode depth);
+        // Yarı saydam yüzeyler [near, far] derinlik aralığında, uzaktan yakına (ressam algoritması; Real-Time Rendering 4. bs. §5.5).
+        void SubmitTransparent(Renderer& renderer, float nearDepth, float farDepth);
 
         ParticleRenderer m_particles;
         PlumeRenderer m_plumes;
@@ -246,6 +249,9 @@ namespace Nebula::Pbr
         explicit TextureLibrary(Renderer& renderer) : m_renderer(renderer) {}
         // srgb: renk verisi (taban renk, yayılım); false: doğrusal veri (normal, metal-pürüzlülük, örtme).
         std::shared_ptr<Texture> Get(const std::string& path, bool srgb, bool gray = false)   /* gray: tek kanal (R8), örtü haritaları */;
+        // Çalışırken üretilen doku (ör. "display:radar"): aynı adlı girdinin yerini alır.
+        void Set(const std::string& path, bool srgb, std::shared_ptr<Texture> texture);
+        bool Has(const std::string& path, bool srgb) const;
         const std::string& LastError() const { return m_lastError; }
         void Clear() { m_cache.clear(); }
         static std::vector<std::string> BuiltInNames();

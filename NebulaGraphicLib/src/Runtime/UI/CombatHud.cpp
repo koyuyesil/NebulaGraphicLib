@@ -1,5 +1,7 @@
 #include "CombatHud.h"
 #include "../../Engine/Control/KeyLayout.h"
+#include "../../Engine/Effects/CabinLights.h"
+#include "../../Engine/Vehicle/CabinWalk.h"
 
 #include <algorithm>
 #include <cmath>
@@ -126,6 +128,21 @@ namespace NebulaApp
         }
     }
 
+    void SetCabinHud(CombatHudInput& in, bool cockpitView)
+    {
+        const Nebula::Entity* e = in.scene ? in.scene->Find(in.player) : nullptr;
+        if (!cockpitView || !e || !e->cabin || !e->cabin->initialized) return;
+        using KL = Nebula::GameAction;
+        const Nebula::CabinComponent& c = *e->cabin;
+        in.inside = true;
+        in.away = !Nebula::CabinWalk::Piloting(*e);
+        const std::string use = Nebula::KeyLayout::KeysText(KL::CabinUse), lights = Nebula::KeyLayout::KeysText(KL::CabinLights);
+        const std::string light = "   ·   " + lights + ": ışık (" + Nebula::CabinLights::ModeName(c.lightMode) + ")";
+        if (c.seat >= 0) in.cabinHint = use + ": kalk" + light;
+        else if (const int s = Nebula::CabinWalk::SeatInReach(c); s >= 0) in.cabinHint = use + ": otur (" + c.seats[size_t(s)].name + ")" + light;
+        else in.cabinHint = "W A S D: yürü   ·   Q E: dön" + light;
+    }
+
     void DrawCombatHud(ImDrawList* list, ImVec2 origin, ImVec2 size, const CombatHudInput& in, CombatHudState& state)
     {
         using Nebula::CombatSystem;
@@ -168,11 +185,20 @@ namespace NebulaApp
             }
         }
 
+        if (!in.cabinHint.empty())
+        {
+            Label(list, { origin.x + 0.5f * size.x, origin.y + size.y - 1.6f * line }, Alpha(Text, 0.75f), in.cabinHint, 0.95f, 0.5f);
+            // Kaptan koltuğu boşken saldırı uyarısı
+            if (in.away && pc && time - pc->lastHitTime < 4.0)
+                Label(list, { origin.x + 0.5f * size.x, origin.y + 0.2f * size.y }, Alpha(Hostile, 0.5f + 0.5f * blink), "SALDIRI ALTINDASIN: KAPTAN KOLTUĞUNA DÖN", 1.5f, 0.5f);
+        }
+
         // --- Sahne içi ---
         list->PushClipRect(origin, { origin.x + size.x, origin.y + size.y }, true);
         // Hız çizgileri: korunan istasyonun çerçevesinde duran KURGU toz taneleri (uzayda görünür toz yoktur; yalnız hız algısı).
         // Taneler 40 m'lik ızgaranın karma (hash) ile kaydırılmış köşeleridir; çizgi, 50 ms'lik göreli yer değiştirmedir.
-        if (const Nebula::Entity* ref = scene.Find(st.protectedId); ref && ref->rigidBody && player && player->rigidBody && in.feedback && in.feedback->cameraEffects)
+        // Araç içinde çizilmez: arayüz çizgisi kabin duvarlarının önüne düşerdi.
+        if (const Nebula::Entity* ref = scene.Find(st.protectedId); !in.inside && ref && ref->rigidBody && player && player->rigidBody && in.feedback && in.feedback->cameraEffects)
         {
             double rel[3], v[3], speed = 0.0;
             const double pp[3] = { player->transform.position.x - ref->transform.position.x, player->transform.position.y - ref->transform.position.y, player->transform.position.z - ref->transform.position.z };
@@ -205,7 +231,7 @@ namespace NebulaApp
         }
         for (const CombatSystem::Projectile& p : in.combat->Projectiles())
         {
-            if (!p.alive || p.debris) continue;   // enkaz sahnede çizilir (derinlik sınamalı); arayüz noktası aracın üstünde görünürdü
+            if (in.away || !p.alive || p.debris) continue;   // enkaz sahnede çizilir (derinlik sınamalı); arayüz noktası aracın üstünde görünürdü
             ImVec2 s;
             if (!P.Point(p.x, s)) continue;
             if (pc && p.team != pc->team && p.target == in.player && !p.enemyDecoyed)
@@ -223,6 +249,7 @@ namespace NebulaApp
             if (!e.active || !e.combat || e.id == in.player || e.combat->destroyed) continue;
             const bool enemy = e.combat->team == 2;
             if (enemy && !e.combat->disabled) ++hostile;
+            if (in.away) continue;
             double x[3];
             Pos(e, x);
             const double d[3] = { x[0] - frame.origin.x, x[1] - frame.origin.y, x[2] - frame.origin.z };
@@ -258,7 +285,7 @@ namespace NebulaApp
             else if (e.combat->stunnedFor > 0.0) list->AddText({ s.x + r + 4.0f * dpi, s.y - 0.5f * line }, Accent, "SİSTEM KAPALI");
         }
         // Nişan halkası: seçili silahın vuruş yönü (atış yerinden sonsuza; taret konisi içindeyse dolu).
-        if (pc)
+        if (pc && !in.away)
         {
             double R[9];
             Nebula::RotationMatrix(player->transform, R);
@@ -495,6 +522,13 @@ namespace NebulaApp
             list->AddText({ a.x + 32.0f * dpi, a.y + 6.0f * dpi }, Text, text.c_str());
         }
         if (!pc) return;
+        if (in.inside)
+        {
+            if (st.stationIndex >= 0 && st.stationIndex < int(in.encounter->Stations().size()))
+                Label(list, { mid.x, origin.y + size.y - 3.2f * line }, Friendly,
+                    in.encounter->Stations()[size_t(st.stationIndex)].entity + (st.serving ? "  ·  YENİLENİYOR" : "  ·  bağlantı kuruldu"), 1.0f, 0.5f);
+            return;   // göstergeler kabindeki ekranlarda (UI/CabinDisplays)
+        }
 
         // --- Alt orta: konsol (göstergeler | silahlar | yetenekler). Kokpitte gösterge panelinin üstüne oturur. ---
         const bool full = pc->energyMax > 0.0;

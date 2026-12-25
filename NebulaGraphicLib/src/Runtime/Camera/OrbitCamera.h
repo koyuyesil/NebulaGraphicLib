@@ -43,6 +43,8 @@ namespace NebulaApp
         bool chase = false;
         float chaseSavedFovDeg = 50.0f;               // kipten çıkınca geri verilir
         Vec3 chaseBack{ 0, 0, 1 }, chaseUp{ 0, 1, 0 };
+        bool cabin = false;                           // gezilebilir kabinde birinci şahıs görünüm (fare: aşağı sürükle = aşağı bak)
+        int cabinSeat = 0;                            // son görülen koltuk (CabinComponent; −1 ayakta): oturunca bakış koltuğun yönüne döner
         float savedYawDeg = 0.0f, savedPitchDeg = 0.0f, savedFovDeg = 50.0f, savedDistance = 4.5f;   // kokpitten dönüş için
 
         // Gözün hedefe göre konumu (göz − hedef).

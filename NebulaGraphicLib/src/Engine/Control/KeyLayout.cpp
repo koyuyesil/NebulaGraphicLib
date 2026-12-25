@@ -17,7 +17,7 @@ namespace Nebula
             using A = GameAction;
             // Tarama kodları (küme 1). Konum adları TR-Q / ABD düzenine göre yorumdadır.
             constexpr int Esc = 0x01, Tab = 0x0F, Q = 0x10, W = 0x11, E = 0x12, R = 0x13, T = 0x14, O = 0x18, P = 0x19,
-                Y = 0x15, U = 0x16, H = 0x23, J = 0x24, Z = 0x2C, X = 0x2D, B = 0x30, OemBracketL = 0x1A /* Ğ / [ */, OemBracketR = 0x1B /* Ü / ] */, LCtrl = 0x1D, ASc = 0x1E, S = 0x1F, D = 0x20, F = 0x21, G = 0x22,
+                Y = 0x15, U = 0x16, H = 0x23, J = 0x24, K = 0x25, L = 0x26, Z = 0x2C, X = 0x2D, B = 0x30, OemBracketL = 0x1A /* Ğ / [ */, OemBracketR = 0x1B /* Ü / ] */, LCtrl = 0x1D, ASc = 0x1E, S = 0x1F, D = 0x20, F = 0x21, G = 0x22,
                 OemSemicolon = 0x27 /* Ş / ; */, OemQuote = 0x28 /* İ / ' */, LShift = 0x2A, C = 0x2E, V = 0x2F,
                 RShift = 0x36, NumMul = 0x37, Space = 0x39, Caps = 0x3A, F1 = 0x3B, F2 = 0x3C, F3 = 0x3D, F4 = 0x3E, F5 = 0x3F,
                 F6 = 0x40, F7 = 0x41, F8 = 0x42, F9 = 0x43, NumSub = 0x4A, NumAdd = 0x4E,
@@ -61,6 +61,8 @@ namespace Nebula
                 { A::Rendezvous, { O, 0 }, "Pilot yardımı", "Otonom yanaşma" },
                 { A::CameraFree, { C, 0 }, "Kamera", "Serbest / takip kamerası" },
                 { A::Cockpit, { V, 0 }, "Kamera", "Kokpit görünümü" },
+                { A::CabinUse, { K, 0 }, "Kabin", "Koltuktan kalk / otur (kokpit görünümünde; ayaktayken W A S D yürür, Q E döner)" },
+                { A::CabinLights, { L, 0 }, "Kabin", "Kabin ışığı: RGB, neon, çalışma, kapalı" },
                 { A::KeyHelp, { F1, 0 }, "Görünüm", "Tuş düzeni" },
                 { A::HideHud, { F2, 0 }, "Görünüm", "Arayüzü gizle" },
                 { A::Map, { F3, 0 }, "Görünüm", "Harita" },
