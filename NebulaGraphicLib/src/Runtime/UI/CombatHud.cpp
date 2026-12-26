@@ -138,9 +138,13 @@ namespace NebulaApp
         in.away = !Nebula::CabinWalk::Piloting(*e);
         const std::string use = Nebula::KeyLayout::KeysText(KL::CabinUse), lights = Nebula::KeyLayout::KeysText(KL::CabinLights);
         const std::string light = "   ·   " + lights + ": ışık (" + Nebula::CabinLights::ModeName(c.lightMode) + ")";
-        if (c.seat >= 0) in.cabinHint = use + ": kalk" + light;
-        else if (const int s = Nebula::CabinWalk::SeatInReach(c); s >= 0) in.cabinHint = use + ": otur (" + c.seats[size_t(s)].name + ")" + light;
-        else in.cabinHint = "W A S D: yürü   ·   Q E: dön" + light;
+        const std::string view = c.roomMin[0] < c.roomMax[0] ? "   ·   " + Nebula::KeyLayout::KeysText(KL::CabinView) + (c.thirdPerson ? ": gözünden bak" : ": arkadan bak") : "";
+        if (Nebula::CabinWalk::AtConsole(c))
+            in.cabinHint = Nebula::KeyLayout::KeysText(KL::NoseDown) + " / " + Nebula::KeyLayout::KeysText(KL::NoseUp) + ": raket   ·   "
+                + Nebula::KeyLayout::KeysText(KL::Fire) + ": başla / güçlü vuruş (basılı tut)   ·   " + use + ": kalk";
+        else if (c.seat >= 0) in.cabinHint = use + ": kalk" + light + view;
+        else if (const int s = Nebula::CabinWalk::SeatInReach(c); s >= 0) in.cabinHint = use + ": otur (" + c.seats[size_t(s)].name + ")" + light + view;
+        else in.cabinHint = "W A S D: yürü   ·   Q E: dön" + light + view;
     }
 
     void DrawCombatHud(ImDrawList* list, ImVec2 origin, ImVec2 size, const CombatHudInput& in, CombatHudState& state)

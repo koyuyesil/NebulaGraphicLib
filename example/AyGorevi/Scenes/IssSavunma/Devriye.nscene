@@ -268,6 +268,8 @@ entity "Muhafız" 18
   cabinarea -0.42 -0.5 0.55 1.4
   cabinarea -0.72 1.3 0.12 2.38
   cabinarea -0.72 2.05 0.72 2.38
+  cabinconsole 1 30
+  cabinroom -1.05 -0.7 -0.6 1.15 1.15 3.6 1.68
   vehicle 2500 1500 110000 20000 1.05 7.5 36000 30000 1.05 9000 20000 0
   rcstorque 30000 4000 30000
   chase 0 1 0 0 0 -1 8 0
@@ -822,10 +824,10 @@ entity "Muhafız kabin ışığı 2" 75
 end
 entity "Muhafız kabin ışığı 3" 76
   active 1
-  transform -0.95 0.22 -0.05 0 0 0 1 1 1
+  transform -0.8 0.22 -0.98 0 0 0 1 1 1
   light 1 1 1 0.9 2.6 1
   lightcycle 9 0.55
-  appendage "Muhafız" -0.95 0.22 -0.05 0 0 0 0 0 1 0 0 -1 0
+  appendage "Muhafız" -0.8 0.22 -0.98 0 0 0 0 0 1 0 0 -1 0
 end
 entity "Muhafız kabin ışığı 4" 77
   active 1
@@ -950,4 +952,132 @@ entity "Muhafız kabin ışığı 16" 89
   light 1 1 1 0 1 1
   lightcycle 9 0.8
   appendage "Muhafız" -0.66 0.22 0.965 0 0 0 0 0 1 0 0 -1 0
+end
+entity "Muhafız pilotu hips" 90
+  active 1
+  transform -2431311.6298599844 -200143.98799755596 -1491281.6436696323 -168.682797 -38.677757 -168.864771 1 1 1
+  mesh "model:Assets/Models/Araclar/Astronot/hips.glb" 1
+  material 0.8 0.8 0.8 1 0 0.5 0 0 0 0 1 1 1 0 0
+  shadows 1 1
+  crewpart "Muhafız" hips
+end
+entity "Muhafız pilotu chest" 91
+  active 1
+  transform -2431311.665624393 -200143.89722481734 -1491281.665606291 -171.681569 -38.677757 -168.864771 1 1 1
+  mesh "model:Assets/Models/Araclar/Astronot/chest.glb" 1
+  material 0.8 0.8 0.8 1 0 0.5 0 0 0 0 1 1 1 0 0
+  shadows 1 1
+  crewpart "Muhafız" chest
+end
+entity "Muhafız pilotu head" 92
+  active 1
+  transform -2431311.7831177856 -200143.4967961676 -1491281.7130115572 -163.680298 -38.677757 -168.864771 1 1 1
+  mesh "model:Assets/Models/Araclar/Astronot/head.glb" 1
+  material 0.8 0.8 0.8 1 0 0.5 0 0 0 0 1 1 1 0 0
+  shadows 1 1
+  crewpart "Muhafız" head
+end
+entity "Muhafız pilotu upperarm_l" 93
+  active 1
+  transform -2431311.596037126 -200143.54061916252 -1491281.838316074 170.144704 -28.703739 -131.613289 1 1 1
+  mesh "model:Assets/Models/Araclar/Astronot/upperarm_l.glb" 1
+  material 0.8 0.8 0.8 1 0 0.5 0 0 0 0 1 1 1 0 0
+  shadows 1 1
+  crewpart "Muhafız" upperarm_l
+end
+entity "Muhafız pilotu upperarm_r" 94
+  active 1
+  transform -2431311.9254068932 -200143.60544927994 -1491281.5695920293 -143.588131 -35.177911 150.626796 1 1 1
+  mesh "model:Assets/Models/Araclar/Astronot/upperarm_r.glb" 1
+  material 0.8 0.8 0.8 1 0 0.5 0 0 0 0 1 1 1 0 0
+  shadows 1 1
+  crewpart "Muhafız" upperarm_r
+end
+entity "Muhafız pilotu forearm_l" 95
+  active 1
+  transform -2431311.405120099 -200143.7410595012 -1491281.8803713873 -97.939232 -28.703739 -131.613289 1 1 1
+  mesh "model:Assets/Models/Araclar/Astronot/forearm_l.glb" 1
+  material 0.8 0.8 0.8 1 0 0.5 0 0 0 0 1 1 1 0 0
+  shadows 1 1
+  crewpart "Muhafız" forearm_l
+end
+entity "Muhafız pilotu forearm_r" 96
+  active 1
+  transform -2431311.9524866934 -200143.84879811027 -1491281.4337895212 -51.671162 -35.177911 150.626796 1 1 1
+  mesh "model:Assets/Models/Araclar/Astronot/forearm_r.glb" 1
+  material 0.8 0.8 0.8 1 0 0.5 0 0 0 0 1 1 1 0 0
+  shadows 1 1
+  crewpart "Muhafız" forearm_r
+end
+entity "Muhafız pilotu hand_l" 97
+  active 1
+  transform -2431311.2961330754 -200143.67240578076 -1491281.6545380077 -97.939232 -28.703739 -131.613289 1 1 1
+  mesh "model:Assets/Models/Araclar/Astronot/hand_l.glb" 1
+  material 0.8 0.8 0.8 1 0 0.5 0 0 0 0 1 1 1 0 0
+  shadows 1 1
+  crewpart "Muhafız" hand_l
+end
+entity "Muhafız pilotu hand_r" 98
+  active 1
+  transform -2431311.7710383213 -200143.765881764 -1491281.2670754313 -51.671162 -35.177911 150.626796 1 1 1
+  mesh "model:Assets/Models/Araclar/Astronot/hand_r.glb" 1
+  material 0.8 0.8 0.8 1 0 0.5 0 0 0 0 1 1 1 0 0
+  shadows 1 1
+  crewpart "Muhafız" hand_r
+end
+entity "Muhafız pilotu thigh_l" 99
+  active 1
+  transform -2431311.557092245 -200143.97367462303 -1491281.703038898 -82.451622 -47.687544 -173.679402 1 1 1
+  mesh "model:Assets/Models/Araclar/Astronot/thigh_l.glb" 1
+  material 0.8 0.8 0.8 1 0 0.5 0 0 0 0 1 1 1 0 0
+  shadows 1 1
+  crewpart "Muhafız" thigh_l
+end
+entity "Muhafız pilotu thigh_r" 100
+  active 1
+  transform -2431311.702627724 -200144.0023204889 -1491281.5843003667 -87.856233 -29.514659 -165.142158 1 1 1
+  mesh "model:Assets/Models/Araclar/Astronot/thigh_r.glb" 1
+  material 0.8 0.8 0.8 1 0 0.5 0 0 0 0 1 1 1 0 0
+  shadows 1 1
+  crewpart "Muhafız" thigh_r
+end
+entity "Muhafız pilotu shin_l" 101
+  active 1
+  transform -2431311.242846761 -200143.88068543753 -1491281.4093716084 -156.955837 -38.005043 -171.636354 1 1 1
+  mesh "model:Assets/Models/Araclar/Astronot/shin_l.glb" 1
+  material 0.8 0.8 0.8 1 0 0.5 0 0 0 0 1 1 1 0 0
+  shadows 1 1
+  crewpart "Muhafız" shin_l
+end
+entity "Muhafız pilotu shin_r" 102
+  active 1
+  transform -2431311.497457251 -200143.93080062597 -1491281.2016416725 -160.456097 -39.2828 -166.04328 1 1 1
+  mesh "model:Assets/Models/Araclar/Astronot/shin_r.glb" 1
+  material 0.8 0.8 0.8 1 0 0.5 0 0 0 0 1 1 1 0 0
+  shadows 1 1
+  crewpart "Muhafız" shin_r
+end
+entity "Muhafız pilotu foot_l" 103
+  active 1
+  transform -2431311.090230033 -200144.23959360164 -1491281.2829769724 -161.805405 -45.363807 -171.659418 1 1 1
+  mesh "model:Assets/Models/Araclar/Astronot/foot_l.glb" 1
+  material 0.8 0.8 0.8 1 0 0.5 0 0 0 0 1 1 1 0 0
+  shadows 1 1
+  crewpart "Muhafız" foot_l
+end
+entity "Muhafız pilotu foot_r" 104
+  active 1
+  transform -2431311.3200228936 -200144.28482391612 -1491281.0954950808 -165.019091 -31.932703 -166.55147 1 1 1
+  mesh "model:Assets/Models/Araclar/Astronot/foot_r.glb" 1
+  material 0.8 0.8 0.8 1 0 0.5 0 0 0 0 1 1 1 0 0
+  shadows 1 1
+  crewpart "Muhafız" foot_r
+end
+entity "Muhafız pilotu handheld" 105
+  active 1
+  transform -2431311.4861178207 -200143.69441362354 -1491281.396660088 -128.680768 -38.677757 -168.864771 1 1 1
+  mesh "model:Assets/Models/Araclar/Astronot/handheld.glb" 0
+  material 0.8 0.8 0.8 1 0 0.5 0 0 0 0 1 1 1 0 0
+  shadows 1 1
+  crewpart "Muhafız" handheld
 end

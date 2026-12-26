@@ -47,6 +47,8 @@ namespace Nebula
         // Kabin (Vehicle/CabinWalk): ayaktayken yürüme (sağ, ileri; kabin ekseni, [−1, 1], sürekli), kalk / otur ve ışık kipi (ayrık).
         float cabinMove[2] = { 0, 0 };
         bool cabinUse = false;
+        float cabinPad = 0.0f;                 // koltuktaki oyunun çubuğu: + yukarı, [−1, 1], sürekli
+        bool cabinButton = false;              // oyunun düğmesi (basılı): başlat, güçlü vuruş
         int cabinLights = -1;                  // 2: sonraki kip, 10 + CabinLightMode: o kip, −1: dokunma
 
         // Bu komut sürekli eksenlerde bir şey istiyor mu (eşik: ölü bölge)?
@@ -128,6 +130,11 @@ namespace Nebula
         bool hasCabin = false;                 // gezilebilir kabin (CabinComponent)
         int cabinSeat = 0;                     // oturulan koltuk (0 kaptan, −1 ayakta)
         double cabinPosition[2] = { 0, 0 };    // m: ayaktayken zemindeki yer (sağ, ileri)
+        // Kabindeki oyun (Gameplay/PaddleGame): alan 0…1 (y aşağı), genişlik PaddleGame::Width.
+        bool cabinConsole = false;             // oturulan koltuktan oynanıyor
+        int gamePhase = 0, gameLevel = 0;      // Nebula::PaddleGame::Phase, düzey
+        int gameScore[2] = { 0, 0 };           // oyuncu, rakip
+        float gameBall[2] = { 0, 0 }, gameBallVelocity[2] = { 0, 0 }, gamePaddle[2] = { 0, 0 }, gameSmash = 0.0f;
         int incomingGuided = 0;                // araca güdümlü gelen düşman mermisi
     };
 }

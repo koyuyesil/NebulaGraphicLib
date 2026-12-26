@@ -4,6 +4,7 @@
 
 #include "../../Engine/Effects/BlinkingLights.h"
 #include "../../Engine/Effects/CabinLights.h"
+#include "../../Engine/Vehicle/CabinCrew.h"
 #include "../../Engine/Vehicle/CabinWalk.h"
 #include "../../Engine/Physics/CelestialFrame.h"
 #include "../../Engine/Vehicle/Appendages.h"
@@ -139,7 +140,7 @@ namespace NebulaApp
             const bool piloting = Nebula::CabinWalk::Piloting(*vehicle);
             Nebula::VehicleCommand human = piloting
                 ? humanInput.Read(input.keys, dt, static_cast<int>(pilot.mode), vehicle->vehicle->fineControl, armed, vehicle->vehicle->spec.thrust > 0.0, &view)
-                : VehicleInputMap::ReadCabin(input.keys, headYawDeg);
+                : VehicleInputMap::ReadCabin(input.keys, headYawDeg, Nebula::CabinWalk::AtConsole(*vehicle->cabin));
             if (vehicle->cabin) VehicleInputMap::ReadCabinRequests(input.keys, human);
             if (uiCommand.selectWeapon >= 0) human.selectWeapon = uiCommand.selectWeapon;
             human.abilities |= uiCommand.abilities;
@@ -159,6 +160,21 @@ namespace NebulaApp
                     if (audio) audio->PlayEffect("click");
                     humanInput.throttleSetting = 0.0f;
                     if (!Nebula::CabinWalk::Piloting(*vehicle)) pilot.SetMode(Nebula::AttitudeMode::Hold);
+                }
+                cabin.headYawDeg = headYawDeg; cabin.headPitchDeg = headPitchDeg;
+                if (gameplay.State().cockpitView && Nebula::KeyLayout::Pressed(input.keys, Nebula::GameAction::CabinView)) cabin.thirdPerson = !cabin.thirdPerson;
+                cabin.headHidden = gameplay.State().cockpitView && (!cabin.thirdPerson || m_insideHead);
+                Nebula::CabinWalk::UpdateGame(cabin, command, dt);
+                if (const uint32_t ev = cabin.game.events; audio && ev != 0 && Nebula::CabinWalk::AtConsole(cabin))
+                {
+                    using G = Nebula::PaddleGame;
+                    if (ev & G::EventWin) audio->PlayCue("medal", 0.5f, 0.0f, 1.0f);
+                    else if (ev & G::EventGameOver) audio->PlayCue("warn_hull", 0.5f, 0.0f, 1.0f);
+                    else if (ev & G::EventPoint) audio->PlayCue("kill", 0.5f, 0.0f, 1.0f);
+                    else if (ev & G::EventLoss) audio->PlayCue("warn_energy", 0.5f, 0.0f, 1.0f);
+                    else if (ev & G::EventSmash) audio->PlayCue("spark_hit", 0.6f, 0.0f, 1.0f);
+                    else if (ev & G::EventHit) audio->PlayCue("switch", 0.7f, 0.0f, 1.0f);
+                    else if (ev & G::EventBounce) audio->PlayCue("switch", 0.4f, 0.0f, 0.7f);
                 }
             }
             if (hasCombat && vehicle->combat)
@@ -298,6 +314,7 @@ namespace NebulaApp
         if (vehicle) Nebula::VehicleController::EndFrame(scene, *vehicle, &pilot, infiniteFuel);
         // Menteşeli eklentiler (güneş panelleri) ve itici alevleri: aracın bu adımdaki son konum ve yönelimine.
         Nebula::Appendages::Update(scene, physics.GetDiagnostics().time, dt);
+        Nebula::CabinCrew::Update(scene, dt);
         Nebula::BlinkingLights::Update(scene, physics.GetDiagnostics().time);
         Nebula::CabinLights::Update(scene, physics.GetDiagnostics().time);
         Nebula::Thrusters::Update(scene, clock);
@@ -438,6 +455,8 @@ namespace NebulaApp
     void SceneRuntime::CabinLook(const Nebula::Scene& scene, OrbitCamera& camera, const Nebula::ScriptInputState& keys, float dt)
     {
         headYawDeg = camera.firstPerson ? camera.yawDeg : 0.0f;
+        headPitchDeg = camera.firstPerson ? camera.pitchDeg : 0.0f;
+        m_insideHead = camera.insideHead;
         const Nebula::Entity* v = scene.Find(pilot.vehicle);
         if (!camera.firstPerson || !v || !v->cabin || Nebula::CabinWalk::Piloting(*v)) return;
         namespace KL = Nebula::KeyLayout;
@@ -464,7 +483,8 @@ namespace NebulaApp
             // Araç içi görünüm: göz gövdeye bağlı; fare başı çevirir (yawDeg/pitchDeg gövdeye göre). Betiğin takip
             // kamerası istekleri bu kipte uygulanmaz.
             gameplay->TakeCameraView(distance, yaw, pitch);
-            if (!camera.firstPerson)
+            const bool entered = !camera.firstPerson;
+            if (entered)
             {
                 if (camera.chase) camera.fovDeg = camera.chaseSavedFovDeg;
                 camera.savedYawDeg = camera.yawDeg; camera.savedPitchDeg = camera.pitchDeg;
@@ -497,16 +517,42 @@ namespace NebulaApp
                 return Vec3{ float(R[0] * a.x + R[1] * a.y + R[2] * a.z), float(R[3] * a.x + R[4] * a.y + R[5] * a.z), float(R[6] * a.x + R[7] * a.y + R[8] * a.z) };
             };
             Vec3 eyeBody{ c.eye[0], c.eye[1], c.eye[2] };
+            float fov = c.fovDeg;
             if (v.cabin && v.cabin->initialized)
             {
+                const Nebula::CabinComponent& cabin = *v.cabin;
+                float at[3] = { cabin.eye[0], cabin.eye[1], cabin.eye[2] };
+                if (cabin.thirdPerson)
+                {
+                    // Pilotun arkasından: gözden önce omuz üstüne, sonra bakışın tersine; oda kutusunda kalır.
+                    const auto cabinAxis = [&](const Vec3& a, float out[3]) {
+                        const Vec3 r = Cross(f, u);
+                        out[0] = Dot(a, r); out[1] = Dot(a, u); out[2] = Dot(a, f);
+                    };
+                    float shoulder[3], back[3];
+                    cabinAxis(Cross(f1, u), shoulder);
+                    cabinAxis(f2 * -1.0f, back);
+                    const float side = Nebula::CabinWalk::CameraReach(cabin, at, shoulder, 0.30f);
+                    for (int k = 0; k < 3; ++k) at[k] += shoulder[k] * side;
+                    const float reach = Nebula::CabinWalk::CameraReach(cabin, at, back, 1.7f);
+                    for (int k = 0; k < 3; ++k) at[k] += back[k] * reach;
+                    camera.insideHead = reach < 0.6f;
+                }
+                else
+                {
+                    camera.insideHead = true;
+                    if (Nebula::CabinWalk::AtConsole(cabin)) fov = cabin.seats[static_cast<size_t>(cabin.seat)].consoleFovDeg;
+                }
                 float b[3];
-                Nebula::CabinWalk::ToBody(c, Nebula::CabinWalk::Eye(*v.cabin), b);
+                Nebula::CabinWalk::ToBody(c, at, b);
                 eyeBody = Vec3{ b[0], b[1], b[2] };
             }
             const Vec3 eyeOffset = toWorld(eyeBody);
             camera.firstForward = unit(toWorld(f2));
             camera.firstUp = unit(toWorld(u2));
-            camera.fovDeg = c.fovDeg;
+            // Oyun koltuğunda ekrana yumuşakça yaklaşır (üstel, zaman sabiti 1/6 s).
+            if (entered || !v.cabin) camera.fovDeg = c.fovDeg;
+            else camera.fovDeg += (fov - camera.fovDeg) * (1.0f - std::exp(-6.0f * dt));
             camera.distance = 10.0f;
             camera.followId = v.id;
             camera.followOffset = Vec3{ 0, 0, 0 };

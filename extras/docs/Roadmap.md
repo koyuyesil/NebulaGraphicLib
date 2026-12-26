@@ -384,6 +384,12 @@ sonra menü o chapter'ın sahnesini (yer ve tarih) gösterir.
 - Test `cabin`; görüntü `Tests/scenarios/iss_kabin.json`.
 - Açık: kabin ışıkları gölgesizdir (nokta ışık gölgesi yok); saydam yüzeylerde kırılma yok.
 
+## ISS savunması: oynanan ekran oyunu ve zırhlı giysi — bitti (2026-12-26)
+- Büyük ekrandaki top oyunu kanepeden oynanır (W / S raket, Boşluk başlatır ve güçlü vurur); düzeyler, kalkınca duraklama.
+- Pilotun zırhlı uzay giysisi: 16 parça (`example/AyGorevi/Tools/astronaut_suit.py`), yürür ve oturur; N ile arkadan bakış.
+- Motor: `PaddleGame`, `Humanoid`, `CabinCrew` (Architecture.md §24). Test `cabin`.
+- Açık: giysi katı parçalıdır, kumaş kıvrılmaz (deri bağlama yok); parmaklar oynamaz. Ay yüzeyinde yürüyüş aynı iskeletle yapılabilir.
+
 ## Bekleyen / sonraki işler
 - **Bekleyen karar: simülasyon modunda gerçek astronomik birimler (2026-12-13).** AU, gün, Güneş kütlesi gibi birimler
   kullanıcıyla birlikte plan modunda tasarlanacak; kullanıcı istemeden başlanmaz.

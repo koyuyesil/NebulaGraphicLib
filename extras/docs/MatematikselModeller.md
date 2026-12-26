@@ -332,6 +332,10 @@ Kaynak ayrıntıları: `Kaynaklar/Kaynaklar.md` "ISS savunması" bölümü.
 | Kabinde yürüme: dikdörtgen birleşiminde nokta, eksen eksen sınama (duvar boyunca kayma), üstel hız yaklaşımı 1 − e^(−10 dt) | `Engine/Vehicle/CabinWalk.cpp` | Ericson, *Real-Time Collision Detection*, 2005, §5.1 |
 | Kabin ışığı renk döngüsü: ton h = t / T + faz, HSV → RGB | `Engine/Effects/CabinLights.h` | Smith, "Color Gamut Transform Pairs", SIGGRAPH 1978 |
 | Kabin ekranları: işaretli uzaklıktan örtme α = clamp(½ − d), "over" karıştırma, TrueType tarama | `Runtime/UI/DisplayCanvas.cpp` | *Real-Time Rendering* 4. bs. §15.5; Quilez, "2D distance functions"; stb_truetype |
+| Karakter iskeleti: ileri kinematik (kalça → gövde → baş, omuz); kol ve bacak iki kemikli ters kinematik, a = (l₁² − l₂² + d²) / 2d, h = √(l₁² − a²) | `Engine/Animation/Humanoid.cpp` | Parent, *Computer Animation: Algorithms and Techniques*, 3. bs. 2012, §5.2–5.3 |
+| Yürüyüş: %60 basma, %40 salınım; basan ayak gövdeye göre −v ile gider (kaymaz), evre alınan yolla ilerler | `Engine/Animation/Humanoid.cpp` | Perry & Burnfield, *Gait Analysis*, 2. bs. 2010, böl. 1 |
+| Raketli oyun: süpürülmüş top–raket kesişimi, duvar yansımasını katlayan varış öngörüsü (üçgen dalga), sabit 1/240 s adım, SplitMix64 | `Engine/Gameplay/PaddleGame.cpp` | Ericson 2005, §5.3.1; Steele, Lea & Flood, OOPSLA 2014 |
+| Arkadan bakan kabin kamerası: ışının oda kutusundan çıkışı (dilim yöntemi) | `Engine/Vehicle/CabinWalk.cpp` | Ericson 2005, §5.3.3 |
 
 
 ## Uzaklık ve yükseklik referansları (tek tanım; karışmasın)

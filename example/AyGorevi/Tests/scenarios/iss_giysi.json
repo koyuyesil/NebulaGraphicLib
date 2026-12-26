@@ -1,0 +1,137 @@
+{
+  "name": "iss_giysi",
+  "scene": "Scenes/IssSavunma/SonsuzNobet.nscene",
+  "output": "captures/iss_giysi",
+  "width": 1600,
+  "height": 900,
+  "toneMapper": "agx",
+  "sensor": "camera",
+  "hud": true,
+  "step": 0.016666666666666666,
+  "settleFrames": 8,
+  "input": [
+    {
+      "vk": 75,
+      "from": 1.5,
+      "to": 1.5
+    },
+    {
+      "vk": 76,
+      "from": 1.6,
+      "to": 1.6
+    },
+    {
+      "vk": 76,
+      "from": 1.7,
+      "to": 1.7
+    },
+    {
+      "vk": 83,
+      "from": 2.4,
+      "to": 3.4
+    },
+    {
+      "vk": 78,
+      "from": 3.8,
+      "to": 3.8
+    },
+    {
+      "vk": 83,
+      "from": 5.2,
+      "to": 5.7
+    },
+    {
+      "vk": 78,
+      "from": 8.0,
+      "to": 8.0
+    },
+    {
+      "vk": 75,
+      "from": 8.2,
+      "to": 8.2
+    },
+    {
+      "vk": 32,
+      "from": 9.5,
+      "to": 9.5
+    },
+    {
+      "vk": 87,
+      "from": 10.5,
+      "to": 10.6
+    },
+    {
+      "vk": 32,
+      "from": 11,
+      "to": 30
+    },
+    {
+      "vk": 83,
+      "from": 11.6,
+      "to": 11.75
+    }
+  ],
+  "shots": [
+    {
+      "name": "01_kaptan",
+      "time": 0.5,
+      "cockpit": true
+    },
+    {
+      "name": "02_kaptan",
+      "time": 1.2,
+      "cockpit": true
+    },
+    {
+      "name": "03_arka",
+      "time": 4.0,
+      "cockpit": true,
+      "camera": {
+        "yaw": 20,
+        "pitch": -8
+      }
+    },
+    {
+      "name": "04_arka2",
+      "time": 4.2,
+      "cockpit": true,
+      "camera": {
+        "yaw": -25,
+        "pitch": -10
+      }
+    },
+    {
+      "name": "05_salon",
+      "time": 5.0,
+      "cockpit": true,
+      "camera": {
+        "yaw": 0,
+        "pitch": -5
+      }
+    },
+    {
+      "name": "06_kanepe",
+      "time": 9.2,
+      "cockpit": true
+    },
+    {
+      "name": "07_oyun",
+      "time": 10.3,
+      "cockpit": true
+    },
+    {
+      "name": "08_oyun",
+      "time": 12.0,
+      "cockpit": true
+    },
+    {
+      "name": "09_eller",
+      "time": 12.6,
+      "cockpit": true,
+      "camera": {
+        "yaw": -90,
+        "pitch": -42
+      }
+    }
+  ]
+}

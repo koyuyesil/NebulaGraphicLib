@@ -75,6 +75,7 @@ namespace NebulaApp
         // başı çevirir. Görünüm hareketidir, araca komut değildir.
         void CabinLook(const Nebula::Scene& scene, OrbitCamera& camera, const Nebula::ScriptInputState& keys, float dt);
         float headYawDeg = 0.0f;             // başın kabin çerçevesindeki sapması (uygulama kameradan yazar): yürüme yönü buna göre
+        float headPitchDeg = 0.0f;           // başın yunuslaması (pilotun görünür başı için)
         bool flightAssist = true;            // uçuş yardımı (enerji sistemi olan savaş aracında; H)
         // Arayüzden (tıklanabilir yuvalar) gelen ayrık istekler: bir sonraki karede insan komutuna katılır.
         Nebula::VehicleCommand uiCommand;
@@ -83,6 +84,7 @@ namespace NebulaApp
 
     private:
         int m_lastCollected = 0;
+        bool m_insideHead = true;            // kamera pilotun miğferinin içinde (son karenin kamerasından)
         bool m_ascentStarted = false;
         bool m_maneuverStarted = false;
         bool m_entryStarted = false;

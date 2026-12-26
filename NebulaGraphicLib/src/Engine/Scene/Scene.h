@@ -5,9 +5,11 @@
 // Architectures", bileşen kompozisyonu). Her bileşen yalnızca veri taşır; davranışı sistemler (fizik, animasyon,
 // çizim) her karede sahne üzerinde çalıştırır. Bu katman grafik API'sine ve arayüze bağımlı değildir.
 
+#include "../Animation/Humanoid.h"
 #include "../Assets/SurfaceMaterial.h"
 #include "../Combat/CombatTypes.h"
 #include "../Core/ComputeBackend.h"
+#include "../Gameplay/PaddleGame.h"
 #include "../Physics/AirData.h"
 #include "../Geometry/PrimitiveFactory.h"
 #include "../Vehicle/ApsisManeuver.h"
@@ -310,9 +312,19 @@ namespace Nebula
         float eye[3] = { 0.0f, 0.0f, 0.0f };     // oturan gözün yeri (sağ, yukarı, ileri)
         float yawDeg = 0.0f;                     // oturunca bakış sapması (+ sola)
         float stand[2] = { 0.0f, 0.0f };         // kalkınca basılan nokta (sağ, ileri)
+        float consoleFovDeg = 0.0f;              // > 0: bu koltuktan büyük ekrandaki oyun oynanır; oynarken görüş açısı (°)
     };
     struct CabinArea { float min[2] = { 0.0f, 0.0f }, max[2] = { 0.0f, 0.0f }; };   // yürünebilir dikdörtgen (sağ, ileri)
     enum class CabinLightMode : int { Rgb = 0, Neon, Work, Off, Count };
+    // Pilotun görünür karakteri (Vehicle/CabinCrew): çalışma durumu.
+    struct CabinCrewState
+    {
+        bool initialized = false, turning = false;
+        float headingDeg = 0.0f;                 // gövdenin yönü (kabin ekseni, + sola)
+        float sit = 1.0f;                        // 0 ayakta … 1 oturur
+        float phase = 0.0f, breath = 0.0f;       // yürüyüş [0, 1), nefes (rad)
+        int poseSeat = 0;                        // son oturulan koltuk (ellerin yeri)
+    };
     struct CabinComponent
     {
         float floor = 0.0f;                      // zeminin yüksekliği
@@ -320,12 +332,26 @@ namespace Nebula
         int lightMode = 0;                       // CabinLightMode
         std::vector<CabinSeat> seats;
         std::vector<CabinArea> areas;
+        // Arkadan bakan kamera bu kutunun içinde kalır (sağ, yukarı, ileri; m). min = max: yalnız birinci şahıs.
+        float roomMin[3] = { 0.0f, 0.0f, 0.0f }, roomMax[3] = { 0.0f, 0.0f, 0.0f };
+        float roomCorner = 0.0f;                 // > 0: eğik köşeler, |sağ| + |yukarı| ≤ roomCorner (sekizgen kesitli kabin)
         // Durum (kaydedilmez)
         int seat = 0;                            // oturulan koltuk; −1 ayakta
         float position[2] = { 0.0f, 0.0f };      // ayakta: zemindeki nokta (sağ, ileri)
         float velocity[2] = { 0.0f, 0.0f };      // m/s
         float eye[3] = { 0.0f, 0.0f, 0.0f };     // yumuşatılmış göz (sağ, yukarı, ileri)
         bool initialized = false;
+        float headYawDeg = 0.0f, headPitchDeg = 0.0f;   // başın kabin eksenindeki yönü (+ sola, + yukarı)
+        bool thirdPerson = false;                // kabinde pilotun arkasından bakış
+        bool headHidden = false;                 // kamera miğferin içinde
+        CabinCrewState crew;
+        PaddleGame game;                         // büyük ekrandaki oyun (consoleFovDeg'li koltuktan oynanır)
+    };
+    // Pilotun giysisinin bir parçası: `vehicle` adlı aracın kabinindeki iskelete bağlıdır (Vehicle/CabinCrew).
+    struct CrewPartComponent
+    {
+        std::string vehicle;
+        BodyPart part = BodyPart::Hips;
     };
 
     // İtici (motor ya da tepki denetim iticisi) alevi: bu varlığın mesh'i (koni, tepe +Y) `vehicle` adlı aracın gövdesine
@@ -468,6 +494,7 @@ namespace Nebula
         std::optional<AtmosphereComponent> atmosphere;
         std::optional<CockpitComponent> cockpit;
         std::optional<CabinComponent> cabin;
+        std::optional<CrewPartComponent> crewPart;
         std::optional<VehicleComponent> vehicle;
         std::optional<DockingPortComponent> dockingPort;
         std::optional<ThrusterComponent> thruster;

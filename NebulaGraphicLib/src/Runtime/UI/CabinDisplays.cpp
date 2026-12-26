@@ -1,5 +1,7 @@
 #include "CabinDisplays.h"
 
+#include "../../Engine/Vehicle/CabinWalk.h"
+
 #include "../../Engine/Control/KeyLayout.h"
 #include "../../Engine/Graphics/Pbr/PbrRenderer.h"
 #include "../../Engine/Vehicle/VehicleController.h"
@@ -201,24 +203,69 @@ namespace NebulaApp
         }
 
         // Dinlenme köşesinin ekranı: iki raketli top oyunu, oyuncusuz. Konum saatin kapalı işlevidir (üçgen dalga): durum tutmaz.
-        void DrawGame(DisplayCanvas& c, const CabinDisplayInput& in)
+        void DrawGame(DisplayCanvas& c, const CabinDisplayInput& in, const Nebula::PaddleGame& g)
         {
-            const float w = float(c.Width()), h = float(c.Height());
-            auto triangle = [](double t) { const double f = t - std::floor(t); return float(f < 0.5 ? 2.0 * f : 2.0 - 2.0 * f); };
-            for (int i = 0; i < 12; ++i) c.Rect(w * 0.5f - 3, 62 + 22.0f * i, w * 0.5f + 3, 74 + 22.0f * i, Fade(White, 0.25f));
-            for (int k = 6; k >= 0; --k)
+            using G = Nebula::PaddleGame;
+            const float w = float(c.Width()), h = float(c.Height()), top = 50.0f, bottom = h - 26.0f;
+            const C pink{ 1.0f, 0.35f, 0.85f, 1.0f };
+            const auto X = [&](float x) { return 8.0f + x / G::Width * (w - 16.0f); };
+            const auto Y = [&](float y) { return top + y * (bottom - top); };
+            const float unit = bottom - top;
+            const bool demo = g.phase == G::Phase::Demo;
+            c.Line(8, top - 1, w - 8, top - 1, Fade(Cyan, 0.7f), 2);
+            c.Line(8, bottom + 1, w - 8, bottom + 1, Fade(Cyan, 0.7f), 2);
+            for (float y = top + 6; y < bottom - 6; y += 20.0f) c.Rect(w * 0.5f - 2, y, w * 0.5f + 2, y + 10, Fade(White, 0.22f));
+            // Top ve izi: iz, topun hızının tersine (duvar yansıması izde gösterilmez).
+            const bool ball = g.phase != G::Phase::Ready && g.phase != G::Phase::Won && g.phase != G::Phase::Lost;
+            if (ball)
             {
-                const double t = in.time - 0.035 * k;
-                c.Disc(40 + (w - 80) * triangle(t * 0.31), 66 + (h - 90) * triangle(t * 0.47 + 0.2), 11.0f - k, Fade(k ? C{ 1.0f, 0.35f, 0.85f, 1.0f } : White, k ? 0.5f - 0.06f * k : 1.0f));
+                const C trail = g.smashing ? Amber : pink;
+                const bool moving = g.wait <= 0.0f;
+                for (int k = moving ? 6 : 0; k > 0; --k)
+                {
+                    const float t = 0.016f * float(k), y = g.ball[1] - g.velocity[1] * t;
+                    if (y > 0.0f && y < 1.0f) c.Disc(X(g.ball[0] - g.velocity[0] * t), Y(y), G::BallRadius * unit * (1.0f - 0.10f * float(k)), Fade(trail, 0.42f - 0.055f * float(k)));
+                }
+                c.Disc(X(g.ball[0]), Y(g.ball[1]), G::BallRadius * unit * (g.smashing ? 1.25f : 1.0f), g.smashing ? Amber : White);
             }
-            const float by = 66 + (h - 90) * triangle(in.time * 0.47 + 0.2), wobble = 16.0f * float(std::sin(in.time * 2.3));
-            const float ly = std::clamp(by + wobble, 88.0f, h - 34.0f), ry = std::clamp(by - wobble, 88.0f, h - 34.0f);
-            c.Rect(14, ly - 34, 26, ly + 34, Cyan, 5);
-            c.Rect(w - 26, ry - 34, w - 14, ry + 34, C{ 1.0f, 0.35f, 0.85f, 1.0f }, 5);
-            const int score = in.encounter ? in.encounter->State().score : 0, combo = in.encounter ? in.encounter->State().combo : 0;
-            c.Text(20, 8, 32, Cyan, "MUHAFIZ ARCADE");
-            c.Text(w - 20, 8, 32, Amber, "PUAN " + std::to_string(score), 1.0f);
-            if (combo >= 2) c.Text(w * 0.5f, h - 46, 32, Amber, std::to_string(combo) + "x SERİ", 0.5f);
+            const bool charged = g.smash >= 1.0f && !demo;
+            for (int i = 0; i < 2; ++i)
+            {
+                const float x = X(i == 0 ? G::PaddleX : G::Width - G::PaddleX), y0 = Y(g.paddle[i] - G::PaddleHalf), y1 = Y(g.paddle[i] + G::PaddleHalf);
+                const C col = i == 0 ? Cyan : pink;
+                if (i == 0 && charged) c.Rect(x - 11, y0 - 4, x + 4, y1 + 4, Fade(Amber, 0.35f), 7);
+                if (i == 0) c.Rect(x - 7, y0, x, y1, col, 4);
+                else c.Rect(x, y0, x + 7, y1, col, 4);
+            }
+            // Üst satır: ad, skor, düzey
+            c.Text(12, 8, 24, Cyan, "MUHAFIZ ARCADE");
+            if (!demo)
+            {
+                c.Text(w * 0.5f - 16, 2, 38, Cyan, std::to_string(g.score[0]), 1.0f);
+                c.Text(w * 0.5f + 16, 2, 38, pink, std::to_string(g.score[1]));
+            }
+            c.Text(w - 12, 8, 24, Amber, demo ? "GÖREV " + std::to_string(in.encounter ? in.encounter->State().score : 0) : "DÜZEY " + std::to_string(g.level), 1.0f);
+            // Alt satır: güçlü vuruş dolumu ve en uzun ralli
+            if (!demo)
+            {
+                c.Text(12, h - 23, 18, charged ? Amber : Dim, charged ? "GÜÇLÜ VURUŞ HAZIR" : "GÜÇLÜ VURUŞ");
+                if (!charged) { c.Frame(140, h - 16, 230, h - 8, Fade(Amber, 0.6f), 1.0f, 3); c.Rect(140, h - 16, 140 + 90.0f * g.smash, h - 8, Amber, 3); }
+                c.Text(w - 12, h - 23, 18, Dim, "EN UZUN RALLİ " + std::to_string(g.bestRally), 1.0f);
+            }
+            const float my = Y(0.5f);
+            const auto panel = [&](const char* title, C col, const std::string& line, const char* prompt) {
+                c.Rect(w * 0.5f - 168, my - 62, w * 0.5f + 168, my + 62, C{ 0.01f, 0.02f, 0.05f, 0.86f }, 10);
+                c.Frame(w * 0.5f - 168, my - 62, w * 0.5f + 168, my + 62, col, 2, 10);
+                c.Text(w * 0.5f, my - 52, 38, col, title, 0.5f);
+                c.Text(w * 0.5f, my - 6, 20, White, line, 0.5f);
+                if (std::fmod(g.clock, 1.0) < 0.7) c.Text(w * 0.5f, my + 25, 22, Amber, prompt, 0.5f);
+            };
+            const std::string target = std::to_string(G::WinScore) + " sayı alan kazanır";
+            if (g.phase == G::Phase::Ready) panel("HAZIR MISIN?", Cyan, target, "BOŞLUK: BAŞLA");
+            else if (g.phase == G::Phase::Won) panel("KAZANDIN!", Green, "Rakip hızlanıyor", "BOŞLUK: SONRAKİ DÜZEY");
+            else if (g.phase == G::Phase::Lost) panel("MAÇ BİTTİ", Red, "Ulaştığın düzey " + std::to_string(g.level), "BOŞLUK: YENİDEN");
+            else if (g.phase == G::Phase::Paused) panel("DURAKLADI", Amber, "Kanepeye oturunca sürer", "");
+            else if (demo && std::fmod(g.clock, 4.0) < 2.8) c.Text(w * 0.5f, bottom - 40, 24, Amber, "KANEPEYE OTUR, OYNA", 0.5f);
         }
     }
 
@@ -245,7 +292,7 @@ namespace NebulaApp
         case 1: DrawShip(c, *me->combat); break;
         case 2: DrawWeapons(c, *me->combat); break;
         case 3: DrawFlight(c, in, *me); break;
-        default: DrawGame(c, in); break;
+        default: DrawGame(c, in, me->cabin ? me->cabin->game : Nebula::PaddleGame{}); break;
         }
     }
 
@@ -255,22 +302,27 @@ namespace NebulaApp
         if (!me || !me->cabin) return;
         if (!m_font) m_font = std::make_unique<DisplayFont>();
         if (!m_canvas) m_canvas = std::make_unique<DisplayCanvas>(Width, Height, *m_font);
-        // İlk karede hepsi, sonra sırayla: 5 sayfa × 10 Hz → sayfa başına 20 ms.
+        // İlk karede hepsi, sonra sırayla: 5 sayfa × 10 Hz → sayfa başına 20 ms. Oynanan oyunun sayfası ayrıca her karede (en çok 60 Hz).
         const bool fill = !textures.Has(std::string("display:") + PageName(PageCount - 1), true);
-        if (!fill && in.time >= m_lastTime && in.time - m_lastTime < 0.02) return;
-        m_lastTime = in.time;
-        if (fill) m_next = 0;
-        for (int n = 0; n < (fill ? PageCount : 1); ++n)
-        {
-            Draw(*m_canvas, m_next, in);
+        const auto refresh = [&](int page) {
+            Draw(*m_canvas, page, in);
             Nebula::TextureDescription d;
             d.width = Width; d.height = Height;
             d.format = Nebula::TextureFormat::RGBA8_SRGB;
             d.pixels.resize(m_canvas->Pixels().size());
             std::memcpy(d.pixels.data(), m_canvas->Pixels().data(), d.pixels.size());
             d.clampToEdge = true;
-            d.debugName = std::string("display:") + PageName(m_next);
+            d.debugName = std::string("display:") + PageName(page);
             textures.Set(d.debugName, true, renderer.CreateTexture(d));
+        };
+        const bool playing = Nebula::CabinWalk::AtConsole(*me->cabin);
+        if (playing && !fill && (in.time < m_lastGame || in.time - m_lastGame >= 1.0 / 61.0)) { refresh(GamePage); m_lastGame = in.time; }
+        if (!fill && in.time >= m_lastTime && in.time - m_lastTime < 0.02) return;
+        m_lastTime = in.time;
+        if (fill) m_next = 0;
+        for (int n = 0; n < (fill ? PageCount : 1); ++n)
+        {
+            if (fill || !playing || m_next != GamePage) refresh(m_next);
             m_next = (m_next + 1) % PageCount;
         }
     }

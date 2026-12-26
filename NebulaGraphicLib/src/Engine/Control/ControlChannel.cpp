@@ -72,6 +72,7 @@ namespace Nebula
             }
             for (int k = 0; k < 2; ++k)
                 if (std::fabs(h.cabinMove[k]) > Deadzone) out.cabinMove[k] = h.cabinMove[k];
+            if (std::fabs(h.cabinPad) > Deadzone) out.cabinPad = h.cabinPad;
         }
         auto mergeDiscrete = [&](const VehicleCommand& c) {
             if (c.attitudeMode >= 0) out.attitudeMode = c.attitudeMode;
@@ -85,6 +86,7 @@ namespace Nebula
             if (c.flightAssist >= 0) out.flightAssist = c.flightAssist;
             out.cabinUse = out.cabinUse || c.cabinUse;
             if (c.cabinLights >= 0) out.cabinLights = c.cabinLights;
+            out.cabinButton = out.cabinButton || c.cabinButton;
             out.fire = out.fire || c.fire;   // ateş: herhangi bir kaynak isterse
             out.separateStage = out.separateStage || c.separateStage;
             out.makePlan = out.makePlan || c.makePlan;

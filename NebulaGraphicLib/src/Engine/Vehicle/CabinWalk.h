@@ -27,6 +27,11 @@ namespace Nebula
         void Reset(CabinComponent& cabin);
         // Kaptan koltuğunda (ya da kabin yok): araç kumandası pilottadır.
         inline bool Piloting(const Entity& e) { return !e.cabin || e.cabin->seats.empty() || e.cabin->seat == 0; }
+        // Oturulan koltuktan büyük ekrandaki oyun oynanıyor.
+        inline bool AtConsole(const CabinComponent& c)
+        {
+            return c.seat > 0 && c.seat < static_cast<int>(c.seats.size()) && c.seats[static_cast<size_t>(c.seat)].consoleFovDeg > 0.0f;
+        }
         // Kaptan koltuğuna hemen dön (dış kameraya geçiş, araç kaybı).
         inline void ReturnToPilot(CabinComponent& cabin) { if (!cabin.seats.empty()) cabin.seat = 0; }
 
@@ -36,6 +41,11 @@ namespace Nebula
 
         // Bir kare. Kalkma/oturma olduysa true.
         bool Update(CabinComponent& cabin, const VehicleCommand& command, float dt);
+
+        // Büyük ekrandaki oyun: kabinde oynanabilen koltuk yoksa çalışmaz. Olanlar PaddleGame::events'te.
+        void UpdateGame(CabinComponent& cabin, const VehicleCommand& command, double dt);
+        // Arkadan bakan kamera: gözden `back` yönünde (kabin ekseni, birim) en çok `reach` m; oda kutusunun içinde kalan uzaklık.
+        float CameraReach(const CabinComponent& cabin, const float from[3], const float back[3], float reach);
 
         // Gözün kabin çerçevesindeki yeri (yumuşatılmış).
         inline const float* Eye(const CabinComponent& cabin) { return cabin.eye; }

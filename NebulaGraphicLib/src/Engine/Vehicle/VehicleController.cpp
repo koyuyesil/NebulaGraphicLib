@@ -1,4 +1,5 @@
 #include "VehicleController.h"
+#include "CabinWalk.h"
 
 #include "Appendages.h"
 #include "../Effects/ExhaustEffects.h"
@@ -883,6 +884,13 @@ namespace Nebula::VehicleController
             o.hasCabin = true;
             o.cabinSeat = e.cabin->seat;
             for (int k = 0; k < 2; ++k) o.cabinPosition[k] = e.cabin->position[k];
+            const PaddleGame& g = e.cabin->game;
+            o.cabinConsole = CabinWalk::AtConsole(*e.cabin);
+            o.gamePhase = static_cast<int>(g.phase); o.gameLevel = g.level; o.gameSmash = g.smash;
+            for (int k = 0; k < 2; ++k)
+            {
+                o.gameScore[k] = g.score[k]; o.gameBall[k] = g.ball[k]; o.gameBallVelocity[k] = g.velocity[k]; o.gamePaddle[k] = g.paddle[k];
+            }
         }
         if (e.vehicle)
         {

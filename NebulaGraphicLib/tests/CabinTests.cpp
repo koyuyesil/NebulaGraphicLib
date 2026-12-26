@@ -6,11 +6,13 @@
 #include "Engine/Effects/CabinLights.h"
 #include "Engine/Gameplay/GameplaySystem.h"
 #include "Engine/Scene/SceneSerializer.h"
+#include "Engine/Vehicle/CabinCrew.h"
 #include "Engine/Vehicle/CabinWalk.h"
 #include "Runtime/Input/VehicleInputMap.h"
 #include "Runtime/UI/CabinDisplays.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <filesystem>
@@ -182,6 +184,14 @@ namespace
             for (size_t i = 0; i < canvas.Pixels().size(); i += 4) lit += canvas.Pixels()[i + 1] > 100 ? 1u : 0u;
             Check(lit > 300, NebulaApp::CabinDisplays::PageName(p), double(lit), 300);
         }
+        // Oynanan oyunun sayfası her karede çizilir: her evre çizilir, süresi yazılır (sınama değil, makineye bağlı).
+        const auto t0 = std::chrono::steady_clock::now();
+        for (int p = 0; p < 70; ++p)
+        {
+            e.cabin->game.phase = static_cast<PaddleGame::Phase>(p % 7);
+            NebulaApp::CabinDisplays::Draw(canvas, NebulaApp::CabinDisplays::GamePage, in);
+        }
+        std::printf("  oyun sayfası: %.2f ms\n", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count() / 70.0);
         in.player = InvalidEntity;
         NebulaApp::CabinDisplays::Draw(canvas, 0, in);
         Check(true, "araçsız: sinyal yok sayfası");
@@ -212,6 +222,12 @@ namespace
             float eye[3];
             CabinWalk::ToBody(*ship->cockpit, c.seats[0].eye, eye);
             const float d = std::fabs(eye[0] - ship->cockpit->eye[0]) + std::fabs(eye[1] - ship->cockpit->eye[1]) + std::fabs(eye[2] - ship->cockpit->eye[2]);
+            // Giysi: iskeletin her parçasının bir varlığı ve açılan bir modeli var.
+            std::vector<int> parts(static_cast<size_t>(BodyPart::Count), 0);
+            for (const Entity& e : s.Entities())
+                if (e.crewPart && e.crewPart->vehicle == ship->name && e.meshRenderer && std::filesystem::exists(e.meshRenderer->mesh.substr(6))) ++parts[static_cast<size_t>(e.crewPart->part)];
+            Check(std::all_of(parts.begin(), parts.end(), [](int n) { return n == 1; }), "pilotun 16 giysi parçası");
+            Check(c.seats[1].consoleFovDeg > 0.0f && c.roomMin[0] < c.roomMax[0], "kanepeden oyun oynanır, arkadan bakış kutusu var");
             Check(d < 1e-5f, "kaptan koltuğunun gözü = kokpit gözü (m)", d, 1e-5);
             // Bütün koltuklardan bütün koltuklara yürünebilir: alanlar bağlantılı (0,05 m ızgarada taşırma).
             std::vector<int> seen(81 * 81, 0), stack;
@@ -232,7 +248,8 @@ namespace
             std::filesystem::remove(tmp, ec);
             const Entity* copy = saved ? again.Find(ship->id) : nullptr;
             Check(copy && copy->cabin && copy->cabin->seats.size() == c.seats.size() && copy->cabin->areas.size() == c.areas.size()
-                && copy->cabin->seats[1].name == c.seats[1].name && copy->cabin->seats[1].yawDeg == c.seats[1].yawDeg, "serileştirme gidiş-dönüşü");
+                && copy->cabin->seats[1].name == c.seats[1].name && copy->cabin->seats[1].yawDeg == c.seats[1].yawDeg
+                && copy->cabin->seats[1].consoleFovDeg == c.seats[1].consoleFovDeg && copy->cabin->roomMax[2] == c.roomMax[2] && copy->cabin->roomCorner == c.roomCorner, "serileştirme gidiş-dönüşü");
         }
         Geometry::PrimitiveData data;
         ModelInfo info;
@@ -246,10 +263,176 @@ namespace
         Check(info.warnings.empty(), info.warnings.empty() ? "uyarısız" : info.warnings[0].c_str());
     }
 
+    void GameTests()
+    {
+        std::printf("[6] Büyük ekrandaki oyun\n");
+        using G = PaddleGame;
+        const double h = 1.0 / 60.0;
+        const auto step = [&](G& g, bool present, float move, bool button) { G::Input in; in.present = present; in.move = move; in.button = button; g.Update(in, h); return g.events; };
+        G demo;
+        bool inside = true;
+        uint32_t seen = 0;
+        for (int i = 0; i < 60 * 120; ++i)
+        {
+            seen |= step(demo, false, 0, false);
+            inside = inside && demo.ball[1] >= 0.0f && demo.ball[1] <= 1.0f && demo.paddle[0] >= G::PaddleHalf - 1e-5f && demo.paddle[1] <= 1.0f - G::PaddleHalf + 1e-5f;
+        }
+        Check(demo.phase == G::Phase::Demo && inside && (seen & G::EventHit) && (seen & G::EventBounce), "boşken kendi kendine oynar, alanda kalır");
+        // Öngörü: topun raket düzlemine vardığı yer, benzetimle aynı (duvar yansımalı).
+        G aim;
+        step(aim, false, 0, false);
+        aim.wait = 0.0f; aim.ball[0] = 0.4f; aim.ball[1] = 0.5f; aim.velocity[0] = 0.6f; aim.velocity[1] = 1.3f;
+        const float plane = G::Width - G::PaddleX - G::BallRadius, expected = aim.Intercept(plane);
+        aim.paddle[1] = expected;
+        while (!(step(aim, false, 0, false) & G::EventHit) && aim.ball[0] < plane) {}
+        Check(std::fabs(aim.ball[1] - expected) < 0.03f, "varış öngörüsü benzetimle aynı", std::fabs(aim.ball[1] - expected), 0.03);
+
+        // Topu izleyen oyuncu 1. düzeyi kazanır; hiç oynamayan kaybeder. Aynı girdi aynı oyunu verir.
+        const auto play = [&](G& g, bool follow) {
+            step(g, false, 0, false);
+            step(g, true, 0, true);
+            const bool ready = g.phase == G::Phase::Ready;
+            step(g, true, 0, false);
+            step(g, true, 0, true);
+            uint32_t all = 0;
+            for (int i = 0; i < 60 * 600 && g.phase != G::Phase::Won && g.phase != G::Phase::Lost; ++i)
+            {
+                const float goal = g.velocity[0] < 0.0f ? g.Intercept(G::PaddleX) + 0.08f * std::sin(0.7f * i) : 0.5f;
+                all |= step(g, true, follow ? std::clamp((g.paddle[0] - goal) * 14.0f, -1.0f, 1.0f) : 0.0f, follow);
+            }
+            return ready ? all : 0u;
+        };
+        G a, b, idle;
+        const uint32_t won = play(a, true);
+        play(b, true); play(idle, false);
+        Check(a.phase == G::Phase::Won && a.score[0] == G::WinScore && (won & G::EventSmash), "topu izleyen oyuncu kazanır, güçlü vuruş çalışır", a.score[0], G::WinScore);
+        Check(a.ball[1] == b.ball[1] && a.bestRally == b.bestRally && a.score[1] == b.score[1], "aynı girdi aynı oyun");
+        Check(idle.phase == G::Phase::Lost, "oynamayan kaybeder", idle.score[1], G::WinScore);
+        step(a, true, 0, false); step(a, true, 0, true);
+        Check(a.level == 2 && a.phase == G::Phase::Serve, "kazanınca sonraki düzey", a.level, 2);
+        step(a, false, 0, false);
+        const bool paused = a.phase == G::Phase::Paused;
+        const float held = a.ball[0];
+        for (int i = 0; i < 60; ++i) step(a, false, 0, false);
+        const bool still = a.ball[0] == held;
+        step(a, true, 0, false);
+        Check(paused && still && a.phase == G::Phase::Serve && a.level == 2, "kalkınca duraklar, oturunca sürer");
+
+        // Kabin: yalnız oyun koltuğunda, komut kanalından
+        CabinComponent c = TestCabin();
+        VehicleCommand pad;
+        pad.cabinPad = 1.0f;
+        CabinWalk::Update(c, VehicleCommand{}, 0.016f);
+        c.seats[1].consoleFovDeg = 40.0f;
+        CabinWalk::UpdateGame(c, pad, h);
+        Check(!CabinWalk::AtConsole(c) && c.game.phase == G::Phase::Demo, "kaptan koltuğunda gösteri");
+        c.seat = 1;
+        CabinWalk::UpdateGame(c, pad, h);
+        Check(CabinWalk::AtConsole(c) && c.game.phase == G::Phase::Ready, "kanepede oyuna hazır");
+        ScriptInputState keys{};
+        keys.down[0x57] = keys.down[0x20] = true;
+        const VehicleCommand k = NebulaApp::VehicleInputMap::ReadCabin(keys, 0.0f, true);
+        Check(k.cabinPad == 1.0f && k.cabinButton && !k.fire && k.cabinMove[1] == 0.0f, "W ve Boşluk oyuna gider, silaha gitmez");
+        ControlChannel channel;
+        channel.SetController(ControlSource::External);
+        channel.Submit(ControlSource::External, k);
+        const VehicleCommand out = channel.Resolve();
+        Check(out.cabinPad == 1.0f && out.cabinButton, "dış yapay zekâ da oynayabilir");
+    }
+
+    void CrewTests()
+    {
+        std::printf("[7] Mürettebat iskeleti\n");
+        namespace H = Humanoid;
+        const auto length = [](const float a[3], const float b[3]) { return std::sqrt((a[0] - b[0]) * (a[0] - b[0]) + (a[1] - b[1]) * (a[1] - b[1]) + (a[2] - b[2]) * (a[2] - b[2])); };
+        const auto at = [](const H::Skeleton& s, BodyPart p) -> const H::Pose& { return s.part[static_cast<int>(p)]; };
+        float bone = 0.0f, ortho = 0.0f, sink = 0.0f, slip = 0.0f, eye = 0.0f;
+        for (int mode = 0; mode < 3; ++mode)
+        {
+            H::Input in;
+            in.sit = 0.5f * mode;
+            in.grip = 0.5f * mode;
+            in.eyeHeight = mode == 0 ? 1.62f : mode == 1 ? 1.4f : 1.17f;
+            in.travel[1] = mode == 0 ? 1.0f : 0.0f;
+            H::Skeleton last;
+            const float dt = 1.0f / 240.0f;
+            for (int i = 0; i < 400; ++i)
+            {
+                H::Skeleton s;
+                H::Solve(in, s);
+                for (int side = 0; side < 2; ++side)
+                {
+                    const auto& thigh = s.part[static_cast<int>(BodyPart::ThighLeft) + side]; const auto& shin = s.part[static_cast<int>(BodyPart::ShinLeft) + side];
+                    const auto& foot = s.part[static_cast<int>(BodyPart::FootLeft) + side]; const auto& upper = s.part[static_cast<int>(BodyPart::UpperArmLeft) + side];
+                    const auto& fore = s.part[static_cast<int>(BodyPart::ForearmLeft) + side]; const auto& hand = s.part[static_cast<int>(BodyPart::HandLeft) + side];
+                    bone = std::max({ bone, std::fabs(length(thigh.x, shin.x) - H::Thigh), std::fabs(length(shin.x, foot.x) - H::Shin),
+                        std::fabs(length(upper.x, fore.x) - H::UpperArm), std::fabs(length(fore.x, hand.x) - H::Forearm) });
+                    sink = std::max(sink, H::Ankle - foot.x[1]);
+                    if (mode == 0 && i > 0)
+                    {
+                        // Basan ayak zeminde kaymaz: gövdeye göre hızı = −yürüme hızı.
+                        const auto& before = last.part[static_cast<int>(BodyPart::FootLeft) + side];
+                        const float u = in.phase + 0.5f * side, f = u - std::floor(u);
+                        if (f > 0.02f && f < 0.58f) slip = std::max(slip, std::fabs((foot.x[2] - before.x[2]) / dt - CabinWalk::WalkSpeed));
+                    }
+                }
+                for (const H::Pose& p : s.part)
+                    for (int r = 0; r < 3; ++r)
+                        for (int q = 0; q < 3; ++q)
+                            ortho = std::max(ortho, std::fabs(p.R[r * 3] * p.R[q * 3] + p.R[r * 3 + 1] * p.R[q * 3 + 1] + p.R[r * 3 + 2] * p.R[q * 3 + 2] - (r == q ? 1.0f : 0.0f)));
+                if (mode == 2) eye = std::max(eye, std::fabs(at(s, BodyPart::Head).x[1] + H::EyeAboveNeck - in.eyeHeight));
+                last = s;
+                in.phase = H::WalkCycle(in.phase, mode == 0 ? CabinWalk::WalkSpeed : 0.0f, CabinWalk::WalkSpeed, dt);
+            }
+        }
+        {
+            H::Input in;
+            in.sit = 1.0f; in.eyeHeight = 1.25f;
+            H::Skeleton s;
+            H::Solve(in, s);
+            const auto& t = at(s, BodyPart::ThighRight); const auto& a = at(s, BodyPart::HandRight);
+            Check(t.R[0] > 0.8f && t.R[5] < -0.8f && a.R[0] > 0.5f, "otururken uyluğun önü yukarı, sağ taraf sağda", t.R[5], -0.8);
+        }
+        Check(bone < 1e-4f, "kemik boyları değişmez (m)", bone, 1e-4);
+        Check(ortho < 1e-4f, "dönüşler dik", ortho, 1e-4);
+        Check(sink < 1e-3f, "ayak zemine batmaz (m)", sink, 1e-3);
+        Check(slip < 0.05f, "basan ayak kaymaz (m/s)", slip, 0.05);
+        Check(eye < 0.02f, "otururken göz koltuğun gözünde (m)", eye, 0.02);
+
+        Scene s;
+        const EntityId ship = s.CreateEntity("Gemi").id;
+        s.Find(ship)->cabin = TestCabin();
+        s.Find(ship)->cockpit = CockpitComponent{};
+        s.Find(ship)->transform.position = { 1000.0, 2000.0, -500.0 };
+        s.Find(ship)->transform.rotationDeg = { 20.0f, 30.0f, 40.0f };
+        const EntityId head = s.CreateEntity("Baş").id;
+        s.Find(head)->crewPart = CrewPartComponent{ "Gemi", BodyPart::Head };
+        s.Find(head)->meshRenderer = MeshRendererComponent{};
+        CabinCrew::Update(s, 0.016f);
+        const auto& p = s.Find(head)->transform.position;
+        const auto& q = s.Find(ship)->transform.position;
+        const double d = std::sqrt((p.x - q.x) * (p.x - q.x) + (p.y - q.y) * (p.y - q.y) + (p.z - q.z) * (p.z - q.z));
+        Check(d > 2.8 && d < 3.1, "baş kaptan koltuğunda, araçla birlikte (m)", d, 3.0);
+        s.Find(ship)->cabin->headHidden = true;
+        CabinCrew::Update(s, 0.016f);
+        Check(!s.Find(head)->meshRenderer->visible, "birinci şahısta miğfer çizilmez");
+        s.Find(ship)->active = false; s.Find(ship)->cabin->headHidden = false;
+        CabinCrew::Update(s, 0.016f);
+        Check(!s.Find(head)->meshRenderer->visible, "araç yok olunca karakter de kalkar");
+
+        CabinComponent c = TestCabin();
+        for (int k = 0; k < 3; ++k) { c.roomMin[k] = -1.0f; c.roomMax[k] = 1.0f; }
+        const float from[3] = { 0, 0, 0.5f }, back[3] = { 0, 0, 1 }, out[3] = { 0, 0, 2 };
+        Check(std::fabs(CabinWalk::CameraReach(c, from, back, 2.0f) - 0.5f) < 1e-6f && CabinWalk::CameraReach(c, out, back, 2.0f) == 0.0f, "arkadan bakan kamera duvardan çıkmaz");
+        c.roomCorner = 1.2f;
+        const float up[3] = { 0.70710678f, 0.70710678f, 0 }, reach = CabinWalk::CameraReach(c, from, up, 5.0f);
+        Check(std::fabs(reach * 1.41421356f - 1.2f) < 1e-5f, "eğik köşede durur (m)", reach, 0.8485);
+    }
+
     int Run(int, char**)
     {
         failures = 0;
-        WalkTests(); InputTests(); LightTests(); DisplayTests(); SceneTests();
+        WalkTests(); InputTests(); LightTests(); DisplayTests(); GameTests(); CrewTests(); SceneTests();
         std::printf("\nSonuç: %s (%d hata)\n", failures == 0 ? "TAMAM" : "BAŞARISIZ", failures);
         return failures == 0 ? 0 : 1;
     }

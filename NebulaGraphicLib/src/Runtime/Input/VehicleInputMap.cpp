@@ -85,9 +85,18 @@ namespace NebulaApp
         return c;
     }
 
-    Nebula::VehicleCommand VehicleInputMap::ReadCabin(const Nebula::ScriptInputState& k, float headYawDeg)
+    Nebula::VehicleCommand VehicleInputMap::ReadCabin(const Nebula::ScriptInputState& k, float headYawDeg, bool console)
     {
         Nebula::VehicleCommand c;
+        if (console)
+        {
+            // Büyük ekrandaki oyun: W / S ya da ok tuşları raketi oynatır, Boşluk başlatır ve güçlü vurur.
+            c.cabinPad = Act(k, GameAction::NoseDown) + Act(k, GameAction::TranslateUp) - Act(k, GameAction::NoseUp) - Act(k, GameAction::TranslateDown);
+            if (k.padConnected) c.cabinPad += k.padAxes[PadLeftY];
+            c.cabinPad = Clamp1(c.cabinPad);
+            c.cabinButton = Nebula::KeyLayout::Down(k, GameAction::Fire) || (k.padConnected && k.padDown[PadA]);
+            return c;
+        }
         // Yürürken tuşlar uçuş düzenindeki yerlerinde kalır: W ileri, S geri, A sol, D sağ.
         float ahead = Act(k, GameAction::NoseDown) - Act(k, GameAction::NoseUp), side = Act(k, GameAction::RollRight) - Act(k, GameAction::RollLeft);
         if (k.padConnected) { ahead += k.padAxes[PadLeftY]; side += k.padAxes[PadLeftX]; }

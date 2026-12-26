@@ -29,7 +29,8 @@ namespace NebulaApp
             bool hasMainEngine = true, const Frame* frame = nullptr);
         // Pilot kaptan koltuğunda değil: uçuş tuşları aracı sürmez. Ayaktaysa W/S/A/D (sol çubuk) başın baktığı yöne göre yürür.
         // headYawDeg: başın kabin çerçevesindeki sapması (+ sola).
-        static Nebula::VehicleCommand ReadCabin(const Nebula::ScriptInputState& keys, float headYawDeg);
+        // console: büyük ekrandaki oyunun koltuğunda oturuyor (CabinWalk::AtConsole).
+        static Nebula::VehicleCommand ReadCabin(const Nebula::ScriptInputState& keys, float headYawDeg, bool console = false);
         // Her kipte geçerli kabin istekleri (kalk / otur, ışık).
         static void ReadCabinRequests(const Nebula::ScriptInputState& keys, Nebula::VehicleCommand& command);
     };

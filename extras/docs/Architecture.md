@@ -833,6 +833,11 @@ Engine/Orbital
   %30 altında kırmızı alarm. En çok 8 nokta ışık çizildiği için şeritlerin çoğu yalnız yayılımdır (şiddet 0).
 - `Runtime/UI/CabinDisplays` + `DisplayCanvas`: malzemenin yayılım haritası `display:radar|gemi|silah|seyir|oyun` ise içerik benzetimden
   çizilir (sayfa başına ~10 Hz, `TextureLibrary::Set`). glTF'te doku adresi olarak yazılır. Kabinde savaş konsolu ve radar bu ekranlardadır.
+  `oyun` sayfası `Engine/Gameplay/PaddleGame`'i çizer ve oynanırken her karede yenilenir. Sahnede `cabinconsole koltuk açı` satırı olan koltuktan
+  oynanır; girdi `VehicleCommand::cabinPad / cabinButton`, gözlem `cabinConsole`, `game*` alanları (insan, betik, otonomi, dış yapay zekâ aynı yol).
+- `Engine/Animation/Humanoid`: katı parçalı insan iskeleti (yürüyüş, oturma, kumanda tutuşu); sahneden bağımsızdır. `Engine/Vehicle/CabinCrew`
+  bunu kabin durumundan sürer ve `crewpart "araç" parça` satırlı varlıkları yerleştirir (gezilebilir kabinin pilotu). Birinci şahısta miğfer
+  çizilmez; N tuşu pilotun arkasına geçer, kamera `cabinroom` kutusunda (isteğe bağlı eğik köşeleriyle) kalır.
 - Saydam malzeme: glTF `alphaMode BLEND` (`SurfaceMaterial::blend`, sahnede `blend 1`); opaklardan sonra sıralı çizilir, gölge düşürmez.
   Sıralama alt ağ sınır küresinin merkezine göredir: iç içe geçen saydam yüzeylerde sıra yanlış olabilir.
 - İçerik: `Scenes/IssSavunma/IssSavunma.nscene`, `game.json` bölümü "ISS Muhafızı (kurgu)",

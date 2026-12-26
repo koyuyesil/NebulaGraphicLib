@@ -238,7 +238,18 @@ namespace Nebula
                   << Number(s.yawDeg) << " " << Number(s.stand[0]) << " " << Number(s.stand[1]) << "\n";
             for (const CabinArea& a : c.areas)
                 o << "  cabinarea " << Number(a.min[0]) << " " << Number(a.min[1]) << " " << Number(a.max[0]) << " " << Number(a.max[1]) << "\n";
+            for (size_t i = 0; i < c.seats.size(); ++i)
+                if (c.seats[i].consoleFovDeg > 0.0f) o << "  cabinconsole " << i << " " << Number(c.seats[i].consoleFovDeg) << "\n";
+            if (c.roomMin[0] < c.roomMax[0])
+            {
+                o << "  cabinroom";
+                for (float x : c.roomMin) o << " " << Number(x);
+                for (float x : c.roomMax) o << " " << Number(x);
+                if (c.roomCorner > 0.0f) o << " " << Number(c.roomCorner);
+                o << "\n";
+            }
         }
+        if (e.crewPart) o << "  crewpart " << Quote(e.crewPart->vehicle) << " " << BodyPartName(e.crewPart->part) << "\n";
         if (e.vehicle)
         {
             const VehicleSpec& v = e.vehicle->spec;
@@ -708,6 +719,30 @@ namespace Nebula
             CabinArea a;
             ok = static_cast<bool>(in >> a.min[0] >> a.min[1] >> a.max[0] >> a.max[1]) && a.min[0] <= a.max[0] && a.min[1] <= a.max[1];
             if (ok) e.cabin->areas.push_back(a);
+        }
+        else if (key == "cabinconsole" && e.cabin)
+        {
+            size_t seat = 0;
+            float fov = 0.0f;
+            ok = static_cast<bool>(in >> seat >> fov) && seat < e.cabin->seats.size() && fov > 5.0f && fov < 120.0f;
+            if (ok) e.cabin->seats[seat].consoleFovDeg = fov;
+        }
+        else if (key == "cabinroom" && e.cabin)
+        {
+            CabinComponent& c = *e.cabin;
+            for (float& x : c.roomMin) ok = ok && static_cast<bool>(in >> x);
+            for (float& x : c.roomMax) ok = ok && static_cast<bool>(in >> x);
+            for (int k = 0; k < 3; ++k) ok = ok && c.roomMin[k] < c.roomMax[k];
+            float corner = 0.0f;
+            c.roomCorner = ok && in >> corner && corner > 0.0f ? corner : 0.0f;   // isteğe bağlı
+            if (!ok) for (int k = 0; k < 3; ++k) c.roomMin[k] = c.roomMax[k] = 0.0f;
+        }
+        else if (key == "crewpart")
+        {
+            CrewPartComponent p;
+            std::string part;
+            ok = ReadQuoted(in, p.vehicle) && static_cast<bool>(in >> part) && BodyPartFromName(part, p.part);
+            if (ok) e.crewPart = p;
         }
         else if (key == "vehicle")
         {

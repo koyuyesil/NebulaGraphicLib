@@ -122,5 +122,38 @@ namespace Nebula
             for (int i = 0; i < 3; ++i) c.eye[i] += (goal[i] - c.eye[i]) * ease;
             return changed;
         }
+
+        void UpdateGame(CabinComponent& c, const VehicleCommand& command, double dt)
+        {
+            c.game.events = 0;
+            bool playable = false;
+            for (const CabinSeat& s : c.seats) playable = playable || s.consoleFovDeg > 0.0f;
+            if (!playable) return;
+            PaddleGame::Input in;
+            in.present = AtConsole(c);
+            if (in.present) { in.move = std::clamp(command.cabinPad, -1.0f, 1.0f); in.button = command.cabinButton; }
+            c.game.Update(in, dt);
+        }
+
+        float CameraReach(const CabinComponent& c, const float from[3], const float back[3], float reach)
+        {
+            // Işının kutudan çıkışı (dilim yöntemi; Ericson 2005, §5.3.3).
+            float t = std::max(0.0f, reach);
+            for (int k = 0; k < 3; ++k)
+            {
+                if (from[k] <= c.roomMin[k] || from[k] >= c.roomMax[k]) return 0.0f;
+                if (back[k] > 1e-6f) t = std::min(t, (c.roomMax[k] - from[k]) / back[k]);
+                else if (back[k] < -1e-6f) t = std::min(t, (c.roomMin[k] - from[k]) / back[k]);
+            }
+            if (c.roomCorner > 0.0f)
+                for (int i = 0; i < 4; ++i)
+                {
+                    const float sr = i & 1 ? 1.0f : -1.0f, su = i & 2 ? 1.0f : -1.0f;
+                    const float gap = c.roomCorner - (sr * from[0] + su * from[1]), rate = sr * back[0] + su * back[1];
+                    if (gap <= 0.0f) return 0.0f;
+                    if (rate > 1e-6f) t = std::min(t, gap / rate);
+                }
+            return t;
+        }
     }
 }
