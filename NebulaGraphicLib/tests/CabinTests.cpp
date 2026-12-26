@@ -4,6 +4,7 @@
 #include "Engine/Assets/ModelImporter.h"
 #include "Engine/Control/ControlChannel.h"
 #include "Engine/Effects/CabinLights.h"
+#include "Engine/Gameplay/GameplaySystem.h"
 #include "Engine/Scene/SceneSerializer.h"
 #include "Engine/Vehicle/CabinWalk.h"
 #include "Runtime/Input/VehicleInputMap.h"
@@ -202,6 +203,7 @@ namespace
                 if (e.light && e.light->cyclePeriod > 0.0f) { ++strips; lights += e.light->intensity > 0.0f ? 1 : 0; }
             }
             if (!ship || !ship->cabin || !ship->cockpit) { Check(false, "Muhafız'ın kabini var"); continue; }
+            Check(GameplaySystem::HasGameplay(s), "düzenleyici sahneyi oyun sayar (gösterge ve tuşlar)");
             const CabinComponent& c = *ship->cabin;
             Check(strips == 16 && lights == 5, "16 kabin ışığı, 5'i aydınlatır (8 nokta ışık sınırı)", strips, 16);
             bool stands = c.seats.size() == 3;

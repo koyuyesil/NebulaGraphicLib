@@ -54,10 +54,12 @@
 #include "../Runtime/Scene/GpuComputeBinding.h"
 #include "../Runtime/Scene/SceneRuntime.h"
 #include "../Runtime/UI/PilotHud.h"
+#include "../Engine/Vehicle/CabinWalk.h"
 #include "../Runtime/UI/CabinDisplays.h"
 #include "../Runtime/UI/CombatHud.h"
 #include "../Runtime/UI/OrbitOverlay.h"
 #include "../Runtime/UI/KeyHelp.h"
+#include "../Runtime/UI/LoadingScreen.h"
 #include "../Runtime/Rendering/IncidentMeter.h"
 #include "../Runtime/UI/GameHud.h"
 #include "../Runtime/UI/CelestialHud.h"
@@ -169,7 +171,8 @@ namespace
 		while (std::getline(in, line) && list.size() < MaxRecentScenes)
 		{
 			if (!line.empty() && line.back() == '\r') line.pop_back();
-			if (!line.empty()) list.push_back(line);
+			std::error_code ec;   // taşınan ya da silinen sahne listede kalmaz
+			if (!line.empty() && std::filesystem::exists(std::filesystem::u8path(line), ec)) list.push_back(line);
 		}
 		return list;
 	}
@@ -676,11 +679,37 @@ int main(int argc, char** argv)
 					if (scenePath.empty()) saveSceneAs();
 					else saveSceneTo(scenePath);
 				};
-				auto openSceneAt = [&](const std::string& path) {
-					if (path.empty()) return;
+				// Sahne açma sıraya alınır, kare aralarında adım adım yapılır (loadQueuedScene): model ve dokular 10 s'yi aşabilir; bu sürede
+				// yükleme ekranı çizilir ve pencere mesajları işlenir (oyuncu programındaki yükleme ile aynı ısınma yolu).
+				std::string queuedScene;
+				auto openSceneAt = [&](const std::string& path) { if (!path.empty()) queuedScene = path; };
+				// false: yükleme sırasında pencere kapatıldı.
+				auto loadQueuedScene = [&]() -> bool {
+					const std::string path = std::move(queuedScene);
+					queuedScene.clear();
+					LoadingState loading;
+					loading.Begin(0, std::filesystem::u8path(path).stem().u8string(), "");
+					bool open = true;
+					auto lastPresent = std::chrono::steady_clock::now();
+					const auto present = [&](float progress, const char* text) {
+						const auto t = std::chrono::steady_clock::now();
+						const float step = std::chrono::duration<float>(t - lastPresent).count();
+						lastPresent = t;
+						loading.Advance(progress, text);
+						const GameProject& project = projectPanel.Project();
+						ui.BeginFrame();
+						DrawLoadingScreen(ImGui::GetForegroundDrawList(), ImGui::GetIO().DisplaySize, loading, project.menu, project.DisplayTitle(), fonts, dpiScale, step);
+						const float clear[4] = { 0.02f, 0.025f, 0.03f, 1.0f };
+						renderer.BeginRenderPass(nullptr, clear, true);
+						ui.Render();
+						renderer.EndFrame();
+						open = window.PumpMessages() && open;
+					};
+					present(0.05f, "Sahne okunuyor");
 					Nebula::Scene loaded;
 					std::string error;
-					if (!Nebula::SceneSerializer::Load(loaded, path, &error)) { sceneMessage = "Açılamadı: " + error; return; }
+					if (!Nebula::SceneSerializer::Load(loaded, path, &error)) { sceneMessage = "Açılamadı: " + error; return open; }
+					present(0.15f, "Modeller yükleniyor");
 					applyPlayAction(PlayAction::Stop);
 					editorScene = std::move(loaded);
 					Nebula::Appendages::Update(editorScene, 0.0, 0.0);   // eklentiler ebeveynlerinin üzerine oturur
@@ -691,6 +720,17 @@ int main(int argc, char** argv)
 					history.Reset(editorScene, true);
 					if (demoScene != DemoScene::Editor) setScene(DemoScene::Editor);
 					frameOpenedScene();
+					pbrScene.BeginWarmUp(editorScene, primitives);
+					for (bool done = false; !done && open;)
+					{
+						done = pbrScene.WarmUp(0.08);
+						const size_t n = pbrScene.WarmUpTotal(), k = pbrScene.WarmUpDone();
+						char text[96];
+						std::snprintf(text, sizeof(text), "Modeller ve dokular hazırlanıyor (%zu / %zu)", k, n);
+						present(n ? 0.3f + 0.6f * float(k) / float(n) : 0.9f, text);
+					}
+					if (open) present(0.95f, "Arazi ve gölgeler hazırlanıyor");
+					return open;
 				};
 				auto openScene = [&]() {
 #if defined(_WIN32)
@@ -803,6 +843,21 @@ int main(int argc, char** argv)
 					const FrameContext hudFrame = SceneView::MakeFrame(camera, size.x / std::max(size.y, 1.0f), 1.0f, 0.0f, nullptr, size.y);
 					const ImVec4 hudBounds = DrawGameHud(list, origin, gameplay.State(), dpiScale,
 						HasCelestialMarkers(editorScene) && !skyMap.open ? "Esc: düzenlemeye dön   F4: gök haritası" : "Esc: düzenlemeye dön", &scripts.Hud());
+					// Savaş sahnesi: oyuncu programındaki gibi yörünge ve uçuş panelleri çizilmez, ekran savaş göstergelerine kalır.
+					const Nebula::Entity* own = editorScene.Find(sceneRuntime.pilot.vehicle);
+					const bool arcade = own && own->combat && own->combat->energyMax > 0.0;
+					const bool inCabin = own && own->cabin && gameplay.State().cockpitView;
+					const bool cabinAway = inCabin && !Nebula::CabinWalk::Piloting(*own);
+					MarkerRange markerRange;
+					if (arcade)
+					{
+						markerRange.hide = own->id;
+						markerRange.combat = true;
+						markerRange.horizon = !inCabin;
+						markerRange.insetTop = 124.0f * dpiScale;
+						markerRange.insetBottom = 148.0f * dpiScale;
+					}
+					if (!arcade)
 					{
 						// Yörünge çizgileri ekran göstergesinde (UI/OrbitOverlay): uzak düzlem kesmez.
 						Nebula::OrbitSelection::TargetQuery oq;
@@ -812,12 +867,12 @@ int main(int argc, char** argv)
 						if (!skyMap.open)
 							DrawOrbitOverlay(list, origin, size, editorScene, hudFrame, oq, sceneRuntime.physics.GetDiagnostics().time, dpiScale);
 					}
-					DrawSceneMarkers(list, origin, size, editorScene, hudFrame, dpiScale, &hudBounds);
+					if (!cabinAway) DrawSceneMarkers(list, origin, size, editorScene, hudFrame, dpiScale, &hudBounds, -1.0f, arcade ? &markerRange : nullptr);
 					separationCallouts.Update(editorScene, ImGui::GetIO().DeltaTime, sceneRuntime.physics.GetDiagnostics().time);
 					if (!skyMap.open) separationCallouts.Draw(list, origin, size, editorScene, hudFrame, dpiScale, fonts.light);
 					DrawSkyMap(list, origin, size, editorScene, skyMap, dpiScale);
 					DrawTimeWarpHud(list, origin, size, sceneRuntime.timeWarp, dpiScale);
-					if (!skyMap.open)
+					if (!skyMap.open && !arcade)
 						DrawPilotHud(list, origin, size, editorScene, hudFrame, sceneRuntime.pilot, sceneRuntime.physics.GetDiagnostics().time, dpiScale,
 							hudBounds.z >= hudBounds.x ? hudBounds.w + 8.0f * dpiScale : 0.0f);
 					if (!skyMap.open && Nebula::CombatSystem::HasCombat(editorScene))
@@ -840,7 +895,7 @@ int main(int argc, char** argv)
 					scriptPanel.Refresh();
 					if (!Nebula::ScriptCompiler::ListSources(scriptPanel.ScriptsDir()).empty()) scriptPanel.Build();
 					// --project ile açılan projenin ilk oynanabilir bölümü.
-					for (const GameLevel& level : projectPanel.Project().levels)
+					if (arguments.size() <= 2) for (const GameLevel& level : projectPanel.Project().levels)
 						if (level.Playable()) { openSceneAt((Paths::ContentRoot() / std::filesystem::u8path(level.scene)).u8string()); break; }
 					if (arguments.size() > 2 && ToLower(arguments[2]) == "galaxy") setScene(DemoScene::Galaxy);
 					if (arguments.size() > 2 && ToLower(arguments[2]) == "physical") setScene(DemoScene::PhysicalGalaxy);
@@ -1081,6 +1136,12 @@ int main(int argc, char** argv)
 						}
 					}
 #endif
+					if (!queuedScene.empty())
+					{
+						if (!loadQueuedScene()) break;
+						lastFrame = std::chrono::steady_clock::now();
+						continue;   // yükleme sırasında boyut değiştiyse önce o işlenir
+					}
 					const auto now = std::chrono::steady_clock::now();
 					const float dt = std::min(std::chrono::duration<float>(now - lastFrame).count(), 0.1f);
 					lastFrame = now;

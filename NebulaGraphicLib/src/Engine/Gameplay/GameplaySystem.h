@@ -78,7 +78,7 @@ namespace Nebula
         const GameplayState& State() const { return m_state; }
         // Kameranın izleyeceği nesne (cameraFollows açık ilk oyuncu); yoksa InvalidEntity.
         static EntityId CameraTarget(const Scene& scene);
-        // Sahnede oyun mantığı bileşeni var mı (girdi yönlendirmesi buna göre yapılır).
+        // Sahnede oynanan bir şey var mı: oyuncu, araç, savaş, tetikleyici ya da betik (göstergeler ve girdi yönlendirmesi buna göre yapılır).
         static bool HasGameplay(const Scene& scene);
         // Betiklerin puan eklemesi (NebulaHost::addScore).
         void AddScore(int points) { m_state.score += points; }
