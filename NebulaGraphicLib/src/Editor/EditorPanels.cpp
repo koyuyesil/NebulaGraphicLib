@@ -456,7 +456,15 @@ namespace NebulaApp
                         ImGui::TextDisabled("yarıçap = %.1f m + %.3g m × değer", col.reliefBase, col.reliefScale);
                         HelpMarker("Ölçülmüş yükseklik haritası (eşdikdörtgen, 16 bit), bikübik örneklenir; kraterler üstüne eklenir.");
                         ImGui::SameLine();
-                        if (ImGui::SmallButton("Topoğrafyayı kaldır")) col.reliefMap.clear();
+                        if (ImGui::SmallButton("Topoğrafyayı kaldır")) { col.reliefMap.clear(); col.reliefPatch.clear(); }
+                        if (!col.reliefPatch.empty())
+                        {
+                            ImGui::Text("Bölgesel topoğrafya: %s", col.reliefPatch.c_str());
+                            ImGui::TextDisabled("boylam %.2f … %.2f°, enlem %.2f … %.2f°", col.reliefPatchWindow[0], col.reliefPatchWindow[2],
+                                col.reliefPatchWindow[1], col.reliefPatchWindow[3]);
+                            ImGui::SameLine();
+                            if (ImGui::SmallButton("Bölgeyi kaldır")) col.reliefPatch.clear();
+                        }
                     }
                 }
                 else

@@ -85,3 +85,9 @@ hangi değer için kullanıldığı yazılır. Yeni kaynak eklendikçe bu tablo 
 | (kitap) | C. Ericson, *Real-Time Collision Detection*, 2005, §5.3.3 | Mermi yolu–yönlü kutu kesişimi (dilim yöntemi) |
 | (web, PDF yok) | Aglietti vd., "The active space debris removal mission RemoveDEBRIS. Part 2: In orbit operations", *Acta Astronautica* 168, 2020 — doi:10.1016/j.actaastro.2019.09.001 | Ağla yakalama gösteriminin gerçek örneği (ağ yarıçapı birkaç m, düşük açılma hızı); oyundaki ağın ölçeği |
 
+## Ay yüzeyi
+
+| Dosya | Belge ve adres | Kullanıldığı yer |
+|---|---|---|
+| (veri, PDF yok) | NASA GSFC / USGS Astrogeology, *Moon LRO LOLA DEM 118m v1* (Mart 2014) — https://astrogeology.usgs.gov/search/map/moon_lro_lola_dem_118m | Ay üssünün çevresindeki yükseklik haritası (`Assets/Moon/ay_yukseklik_us_256ppd.png`) |
+| (web, PDF yok) | D. E. Smith vd., "Initial observations from the Lunar Orbiter Laser Altimeter (LOLA)", *Geophysical Research Letters* 37, L18204, 2010 — doi:10.1029/2010GL043751 | LOLA verisinin tanıtım yayını |

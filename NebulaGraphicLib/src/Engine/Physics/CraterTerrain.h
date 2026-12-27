@@ -52,6 +52,7 @@ namespace Nebula
             double minHeight = 0.0;    // hmin ≤ 0 (m)
             double maxReach = 0.0;     // en büyük etki yarıçapı 3 Rc (m)
             std::shared_ptr<const ReliefMap> relief;   // gerçek topoğrafya (yoksa yalnız kraterler)
+            std::shared_ptr<const ReliefPatch> patch;  // bölgesel ince topoğrafya (relief varken)
             double frame[9] = { 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0 }; // yerel → gövde (satır düzeni)
             // Cismin sahnedeki dönüşü (dünya → yerel, satır düzeni). Bütün sorgular (Height ve onu kullanan uzaklık, ışın)
             // dünya eksenindeki yönü önce yerel eksene çevirir: dönen gezegen (dönmeyen çerçevede Dünya) de çalışır.

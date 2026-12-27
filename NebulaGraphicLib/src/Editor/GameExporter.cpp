@@ -108,6 +108,7 @@ namespace NebulaApp
         add(scene.environment.ephemeris);   // JPL DE440 kesiti
         for (const Nebula::Entity& e : scene.Entities())
         {
+            if (e.collider) add(e.collider->reliefPatch);
             if (e.collider) add(e.collider->reliefMap);   // gök cismi topoğrafyası (16 bit yükseklik haritası)
             if (e.rockField)
                 for (const std::string& mesh : e.rockField->meshes)

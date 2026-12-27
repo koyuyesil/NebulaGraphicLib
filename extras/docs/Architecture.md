@@ -861,6 +861,10 @@ Engine/Orbital
   Alanın kayaları **çarpışmaz**; araçları etkileyecek boydaki (≳ 0,5 m) kayalar çarpıştırıcılı varlık olarak konur. Uzak düzeyler
   `<model>_lod1.glb`, `<model>_lod2.glb`. Test: `rockfield`.
 - Veri: NASA CGI Moon Kit (LOLA 16 ppd, LROC 8k), `example/AyGorevi/Tools/prepare_moon_maps.py`, `Assets/Moon/KAYNAK.txt`.
+- **Bölgesel topoğrafya:** `reliefpatch yol batı güney doğu kuzey geçiş` (`ColliderComponent::reliefPatch`, `ReliefPatch`) küresel haritanın bir
+  enlem/boylam penceresini ince veriyle değiştirir. `CraterTerrain::Height` içinde uygulandığından çizim, çarpışma ve ışın aynı yüzeyi görür.
+  Üs için LOLA 118 m: `Tools/prepare_moon_region.py` (8,5 GB dosyanın yalnız penceresini indirir), `Tools/moon_region_scene.py`
+  (sahneyi yeni zemine oturtur). Test: `moonbase`.
 
 ## 25b) Gök küresi ve ana menü
 

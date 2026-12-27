@@ -47,4 +47,30 @@ namespace Nebula
         double m_base = 0.0, m_scale = 1.0;
         double m_minRadius = 0.0, m_maxRadius = 0.0;
     };
+
+    // Bölgesel ince yükseklik haritası: küresel haritanın bir enlem/boylam penceresini daha yüksek çözünürlükle değiştirir
+    // (ör. üssün çevresinde LOLA 118 m/piksel). Izgara düzeni ve ara değerleme küresel haritayla aynıdır (eşdikdörtgen, piksel
+    // merkezleri yarımda, Catmull-Rom). Pencerenin kenarındaki geçiş kuşağında iki yüzey ağırlıkla karışır:
+    // r = r_k + w (r_b − r_k), w = s(t_φ) s(t_λ), s(t) = 3t² − 2t³; kenarda w = w′ = 0 olduğundan yüzey C¹ kalır.
+    class ReliefPatch
+    {
+    public:
+        // window: batı, güney, doğu, kuzey (derece; batı < doğu). blend: geçiş kuşağı (derece enlem; boylamda 1 / cos φ ile büyür).
+        bool Load(const std::string& path, double baseRadius, double scale, const double window[4], double blend, std::string* error = nullptr);
+        double MinRadius() const { return m_minRadius; }
+        double MaxRadius() const { return m_maxRadius; }
+        // Küresel haritanın yarıçapını (ve radyan başına türevlerini) pencere içindeyse karışımla değiştirir.
+        void Apply(const double b[3], double& radius, double* dLat = nullptr, double* dLon = nullptr) const;
+
+        static std::shared_ptr<const ReliefPatch> Get(const std::string& path, double baseRadius, double scale, const double window[4],
+            double blend, std::string* error = nullptr);
+
+    private:
+        uint32_t m_width = 0, m_height = 0;
+        std::vector<uint16_t> m_data;
+        double m_base = 0.0, m_scale = 1.0;
+        double m_minRadius = 0.0, m_maxRadius = 0.0;
+        double m_west = 0.0, m_south = 0.0, m_lonSpan = 0.0, m_latSpan = 0.0, m_blendLat = 0.0, m_blendLon = 0.0;   // radyan
+        double m_sinSouth = 0.0, m_sinNorth = 0.0;   // hızlı eleme
+    };
 }

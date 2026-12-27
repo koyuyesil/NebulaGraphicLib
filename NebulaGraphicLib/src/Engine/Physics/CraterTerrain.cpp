@@ -124,9 +124,17 @@ namespace Nebula
             shape.relief = ReliefMap::Get(collider.reliefMap, collider.reliefBase, collider.reliefScale, error);
             if (!shape.relief) return shape;
             std::copy(collider.reliefFrame, collider.reliefFrame + 9, shape.frame);
+            double highest = shape.relief->MaxRadius(), lowest = shape.relief->MinRadius();
+            shape.patch = ReliefPatch::Get(collider.reliefPatch, collider.reliefBase, collider.reliefScale, collider.reliefPatchWindow,
+                collider.reliefPatchBlend, error);
+            if (shape.patch)   // karışım iki yarıçapın arasındadır
+            {
+                highest = std::max(highest, shape.patch->MaxRadius());
+                lowest = std::min(lowest, shape.patch->MinRadius());
+            }
             // Toplam yükseklik iki katmanın toplamıdır: sınırlar da toplanır (üst/alt sınır, kesin).
-            shape.maxHeight += std::max(shape.relief->MaxRadius() - radius, 0.0);
-            shape.minHeight += std::min(shape.relief->MinRadius() - radius, 0.0);
+            shape.maxHeight += std::max(highest - radius, 0.0);
+            shape.minHeight += std::min(lowest - radius, 0.0);
             return shape;
         }
 
@@ -172,7 +180,9 @@ namespace Nebula
                 const double b[3] = { F[0] * u[0] + F[1] * u[1] + F[2] * u[2], F[3] * u[0] + F[4] * u[1] + F[5] * u[2],
                     F[6] * u[0] + F[7] * u[1] + F[8] * u[2] };
                 double dLat = 0.0, dLon = 0.0;
-                h += shape.relief->Radius(b, grad ? &dLat : nullptr, grad ? &dLon : nullptr) - R;
+                double surface = shape.relief->Radius(b, grad ? &dLat : nullptr, grad ? &dLon : nullptr);
+                if (shape.patch) shape.patch->Apply(b, surface, grad ? &dLat : nullptr, grad ? &dLon : nullptr);
+                h += surface - R;
                 if (grad)
                 {
                     const double rho = std::sqrt(b[0] * b[0] + b[1] * b[1]);   // cos φ

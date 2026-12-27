@@ -168,6 +168,10 @@ namespace Nebula
         double reliefBase = 0.0;
         double reliefScale = 1.0;
         double reliefFrame[9] = { 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0 };
+        // İsteğe bağlı bölgesel ince harita (ReliefPatch): aynı taban ve ölçek; pencere batı, güney, doğu, kuzey ve geçiş (derece).
+        std::string reliefPatch;
+        double reliefPatchWindow[4] = { 0.0, 0.0, 0.0, 0.0 };
+        double reliefPatchBlend = 0.4;
         bool IsTerrain() const { return shape == ColliderShape::Sphere && (!craters.empty() || !reliefMap.empty()); }
         // Yalnızca oyun modunda kullanılır (fizik modunda çarpışma katsayısı sahne ayarındadır, bkz. SceneEnvironment).
         double restitution = 0.3;     // sekme katsayısı e

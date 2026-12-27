@@ -89,6 +89,7 @@ Sık geçen kaynakların kısaltmaları:
 | Yüzeye ışın (küre izleme) | `Engine/Physics/CraterTerrain.h` | Hart 1996, The Visual Computer 12 | |
 | Tesviye bölgesi: C¹ kübik Hermite (smoothstep) geçiş | `Engine/Physics/CraterTerrain.h/.cpp` | Ebert, Musgrave, Peachey, Perlin & Worley, *Texturing and Modeling* (3. bs.) §2 | |
 | Yükseklik haritası bikübik örnekleme | `Engine/Physics/ReliefMap.h` | Catmull & Rom 1974; Keys 1981 | |
+| Bölgesel ince yükseklik haritası: r = r_k + w (r_b − r_k), w = s(t_φ) s(t_λ), s(t) = 3t² − 2t³; kenarda C¹ geçiş | `Engine/Physics/ReliefMap.cpp` (`ReliefPatch`) | Hermite yumuşak adımı (*Real-Time Rendering* 4. bs.); veri: LRO LOLA LDEM 118 m, Smith ve ark. 2010, GRL 37, L18204 | |
 | Çokyüzlü kütle, ağırlık merkezi, eylemsizlik | `Engine/Geometry/MeshProcessing.cpp`, `Engine/Scene/PhysicsMaterialSystem.h` | Mirtich 1996; Eberly 2002 | |
 | GPU yolunda 1/√x (fp64 Newton–Raphson) | `Engine/Simulation/GpuGravity.h/.cpp` | Muller ve ark., *Handbook of Floating-Point Arithmetic* §5.3 | |
 

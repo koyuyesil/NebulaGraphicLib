@@ -135,6 +135,12 @@ namespace Nebula
                 o << "  relief " << c.reliefMap << " " << Number(c.reliefBase) << " " << Number(c.reliefScale);
                 for (double v : c.reliefFrame) o << " " << Number(v);
                 o << "\n";
+                if (!c.reliefPatch.empty())
+                {
+                    o << "  reliefpatch " << c.reliefPatch;
+                    for (double v : c.reliefPatchWindow) o << " " << Number(v);
+                    o << " " << Number(c.reliefPatchBlend) << "\n";
+                }
             }
         }
         if (e.rockField)
@@ -625,6 +631,20 @@ namespace Nebula
                 c->reliefBase = base;
                 c->reliefScale = scale;
                 std::copy(frame, frame + 9, c->reliefFrame);
+            }
+        }
+        else if (key == "reliefpatch")
+        {
+            std::string path;
+            double window[4], blend = 0.0;
+            ok = e.collider.has_value() && static_cast<bool>(in >> path);
+            for (int k = 0; ok && k < 4; ++k) ok = static_cast<bool>(in >> window[k]);
+            ok = ok && static_cast<bool>(in >> blend);
+            if (ok)
+            {
+                e.collider->reliefPatch = path;
+                std::copy(window, window + 4, e.collider->reliefPatchWindow);
+                e.collider->reliefPatchBlend = blend;
             }
         }
         else if (key == "rotator")

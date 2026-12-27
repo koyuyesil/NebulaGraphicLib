@@ -1,0 +1,6 @@
+LRO LOLA, "Moon LRO LOLA DEM 118m v1" (Mart 2014), NASA GSFC / USGS Astrogeology. Kamu malı.
+https://astrogeology.usgs.gov/search/map/moon_lro_lola_dem_118m
+Hazırlayan: Tools/prepare_moon_region.py (kaynağın yalnız bu penceresi indirilir, değerler kayıpsız).
+
+ay_yukseklik_us_256ppd.png: 3200×1280, derece başına 256 piksel; boylam 50,75° B … 38,25° B, enlem 69,5° G … 64,5° G.
+  16 bit işaretsiz, birim 0,5 m, yarıçap = 1 727 400 m + 0,5 × değer (küresel ay_yukseklik_16ppd.png ile aynı).

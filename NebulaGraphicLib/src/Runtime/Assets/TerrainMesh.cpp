@@ -22,6 +22,9 @@ namespace NebulaApp
             mix(&collider.reliefBase, sizeof collider.reliefBase);
             mix(&collider.reliefScale, sizeof collider.reliefScale);
             mix(collider.reliefFrame, sizeof collider.reliefFrame);
+            mix(collider.reliefPatch.data(), collider.reliefPatch.size());
+            mix(collider.reliefPatchWindow, sizeof collider.reliefPatchWindow);
+            mix(&collider.reliefPatchBlend, sizeof collider.reliefPatchBlend);
             for (const Nebula::CraterFeature& c : collider.craters)
             {
                 mix(c.direction, sizeof c.direction);
