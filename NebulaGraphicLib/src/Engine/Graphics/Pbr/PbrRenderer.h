@@ -56,7 +56,15 @@ namespace Nebula::Pbr
         // normaller (RGBA16F, ikinci UV ile), köşeler geomorph farkı taşır. Mesh LitVertexChunkLayout biçiminde olmalıdır.
         bool lodChunk = false;
         std::array<std::shared_ptr<Texture>, MaterialSlotCount> textures{};
+        // Yakın plan yüzey ayrıntısı (PbrShaders.h, "Yüzey ayrıntısı"): t14. Boşsa kapalı.
+        std::shared_ptr<Texture> detail;
+        float detailTile = 3.0f;                     // m
+        float detailStrength = 1.0f;
     };
+
+    // Örneklenmiş çizimde (DrawItem::instances) örnek başına veri: (konum xyz, ölçek), (dördey xyzw), (albedo çarpanı, ayrıntı
+    // dokusunun kayması uv, boş). Konum ve dönme çizim uzayındadır; öğenin model matrisi kullanılmaz.
+    constexpr size_t InstanceFloats = 12;
 
     struct DrawItem
     {
@@ -81,7 +89,15 @@ namespace Nebula::Pbr
         float morph = 0.0f;
         std::shared_ptr<Texture> parentNormalMap;
         float parentQuadrant[2] = { 0.0f, 0.0f };
+        // Ayrıntı dokusunun nesne uzayındaki başlangıcı (m; DetailPeriod(tile) ile sarılmış): aynı yüzeyin öbekleri arasında süreklidir.
+        float detailOrigin[3] = { 0.0f, 0.0f, 0.0f };
+        float detailScale = 1.0f;                    // nesne birimi → m
+        std::shared_ptr<GpuBuffer> instances;        // örnekleme: [firstInstance, firstInstance + instanceCount)
+        uint32_t firstInstance = 0, instanceCount = 0;
     };
+
+    // Ayrıntı dokusunun üç ölçeği tile, 13 tile, 169 tile; desen bu uzaklıkta kendini yineler.
+    constexpr double DetailPeriod(double tile) { return 169.0 * tile; }
 
     // Çoklu izdüşüm hacmi kesiti (Cozzi & Ring, "3D Engine Design for Virtual Globes" §6.4): aynı görüş, farklı
     // yakın/uzak düzlem. Uzak/yakın oranı ~1000 tutulur: 24 bitlik derinlikte göreli duyarlık ~10⁻⁴.
@@ -226,6 +242,7 @@ namespace Nebula::Pbr
         std::shared_ptr<Material> m_shadowMaterial;
         std::shared_ptr<Material> m_chunkMaterial;        // LOD öbeği varyantı (nesne uzayı normal + geomorph)
         std::shared_ptr<Material> m_chunkShadowMaterial;  // gölge geçişi, geomorph
+        std::shared_ptr<Material> m_instancedMaterial, m_instancedShadowMaterial;   // örnekleme (GL 4.3 yoksa boş)
         std::shared_ptr<Shader> m_skyShader;              // atmosfer gökyüzü geçişi (tam ekran)
         std::shared_ptr<Texture> m_atmosphereTable;       // güneş geçirgenliği tablosu (parametreler değişince yeniden)
         std::array<double, 12> m_atmosphereTableKey{};

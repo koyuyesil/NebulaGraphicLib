@@ -277,6 +277,12 @@ namespace NebulaApp
             TextureSlot(c, "Normal", m.normalMap, "Teğet uzayı normal haritası (+Y yeşil yukarı, glTF/OpenGL kuralı).");
             TextureSlot(c, "Örtme (AO)", m.occlusionMap, "Ortam ışığı örtmesi (R kanalı).");
             TextureSlot(c, "Yayılım", m.emissiveMap, "sRGB; yayılım rengiyle çarpılır.");
+            TextureSlot(c, "Yüzey ayrıntısı", m.detailMap, "Yakın plan eğim + albedo dokusu (builtin:regolith); üç ölçekte, nesne uzayında eklenir.");
+            if (!m.detailMap.empty())
+            {
+                ImGui::DragFloat("Ayrıntı döşemesi", &m.detailTile, 0.01f, 0.05f, 100.0f, "%.2f m");
+                ImGui::SliderFloat("Ayrıntı eğimi", &m.detailStrength, 0.0f, 2.0f, "%.2f");
+            }
             {
                 char buf[512];
                 std::snprintf(buf, sizeof buf, "%s", m.imagery.c_str());
@@ -305,6 +311,25 @@ namespace NebulaApp
             if (c.effects.renderMode != RenderMode::Realistic)
                 ImGui::TextDisabled("Malzeme \"Gerçekçi (PBR)\" görünüm modunda görünür (Efekt ayarları).");
             ImGui::TreePop();
+        }
+
+        void DrawRockField(Nebula::Entity& e)
+        {
+            bool keep = true;
+            if (ImGui::CollapsingHeader("Kaya alanı", &keep, ImGuiTreeNodeFlags_DefaultOpen))
+            {
+                Nebula::RockFieldComponent& r = *e.rockField;
+                const double coverageMin = 0.0, coverageMax = 0.2, sizeMin = 0.02, sizeMax = 5.0;
+                ImGui::InputScalar("Tohum", ImGuiDataType_U64, &r.seed);
+                ImGui::SliderScalar("Kaplanan alan", ImGuiDataType_Double, &r.coverage, &coverageMin, &coverageMax, "%.3f");
+                ImGui::SliderScalar("En küçük çap", ImGuiDataType_Double, &r.minDiameter, &sizeMin, &sizeMax, "%.2f m", ImGuiSliderFlags_Logarithmic);
+                ImGui::SliderScalar("En büyük çap", ImGuiDataType_Double, &r.maxDiameter, &sizeMin, &sizeMax, "%.2f m", ImGuiSliderFlags_Logarithmic);
+                r.maxDiameter = std::max(r.maxDiameter, r.minDiameter * 1.01);
+                HelpMarker("Boy dağılımı: Golombek & Rapp 1997, F(>D) = k e^(−qD). Kayalar yalnız görüntüdür, çarpışmaz: araçları\n"
+                    "etkileyecek boydaki (≳ 0,5 m) kayaları çarpıştırıcılı nesne olarak ekleyin. \"planet:\" yüzeyli nesnede çalışır.");
+                ImGui::TextDisabled("%zu model, %zu kayasız bölge", r.meshes.size(), r.clearings.size());
+            }
+            if (!keep) e.rockField.reset();
         }
 
         void DrawLight(Nebula::Entity& e)
@@ -947,6 +972,7 @@ namespace NebulaApp
         if (e->pickup) DrawPickup(*e);
         if (e->trigger) DrawTrigger(*e);
         if (e->script) DrawScript(c, *e);
+        if (e->rockField) DrawRockField(*e);
         if (e->light) DrawLight(*e);
 
         ImGui::Separator();

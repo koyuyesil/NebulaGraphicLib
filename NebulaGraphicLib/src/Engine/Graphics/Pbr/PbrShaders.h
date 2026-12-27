@@ -49,6 +49,15 @@
 // Domain Normal Map Filtering"; Neubelt & Pettineo 2013, "Crafting a Next-Gen Material Pipeline for The Order: 1886";
 // Real-Time Rendering 4. bs. §9.13.1): κ = (3r − r³) / (1 − r²), α'² = α² + 2/κ (Toksvig 2005 düzeltmesinin GGX karşılığı).
 // Geomorph sırasında öbeğin ve ebeveynin ortalama normalleri m ile doğrusal karışır (ikisi de ortalama: karışım da ortalamadır).
+// Yüzey ayrıntısı (d[4].w = 1 / döşeme > 0; t14, "regolith" biçimi: RG eğim, B albedo sapması): yüzey gradyanı yöntemi (Blinn 1978,
+// "Simulation of Wrinkled Surfaces"; Mikkelsen 2020, "Surface Gradient–Based Bump Mapping Framework", JCGT 9:3):
+//  N' = normalize(N − (g − N (N·g))), g = Σ w_i g_i, üç düzlemli izdüşümün yükseklik gradyanları (GPU Gems 3 böl. 1).
+//  Üç ölçek (1, 13, 169 döşeme): regolit kraterlerinin denge dağılımı ölçekten bağımsızdır. Tekrar, döşemenin üçgen kafes
+//  köşelerinde rastgele kaydırılıp ağırlıkla karıştırılmasıyla kırılır (Heitz & Neyret 2018, "High-Performance By-Example Noise
+//  using a Histogram-Preserving Blending Operator"; Mikkelsen 2022, "Practical Real-Time Hex-Tiling"; eğimler doğrusal karışır).
+//  Mip zinciri uzakta eğimi sıfıra ortalar; piksel döşemenin yarısını aşınca ölçek hiç örneklenmez. Geometriyi değiştirmez: siluet
+//  ve düşen gölge oluşmaz.
+// Örnekleme varyantı (instanced = true, INSTANCED 1): model matrisi yerine tampondaki konum, ölçek ve dördey (PbrRenderer.h).
 // Dokular: t0 taban (sRGB), t1 metal-pürüzlülük (G = pürüzlülük, B = metallik), t2 normal, t3 örtme (R),
 //          t4 yayılım (sRGB); t8 gölge haritası.
 // Kademeli görüntü (yalnız LOD öbeği): t6 öbeğin renk dokusu (sRGB, normal haritasıyla aynı UV1), t7 ebeveyninki;
@@ -61,7 +70,7 @@
 
 namespace Nebula::Pbr
 {
-    inline ShaderDescription CreatePbrShaderHLSL(bool lodChunk = false)
+    inline ShaderDescription CreatePbrShaderHLSL(bool lodChunk = false, bool instanced = false)
     {
         static const std::string common = R"hlsl(
 cbuffer DrawData : register(b0) { float4 d[16]; };
@@ -74,6 +83,9 @@ struct VSInput
 #endif
 #if GEOMORPH
     float3 Morph : TEXCOORD2;
+#endif
+#if INSTANCED
+    uint Instance : SV_InstanceID;
 #endif
 };
 struct VSOutput
@@ -88,6 +100,10 @@ struct VSOutput
 )hlsl";
 
         static const std::string vertex = common + R"hlsl(
+#if INSTANCED
+StructuredBuffer<float4> Instances : register(t0);   // örnek başına 3 (PbrRenderer.h, InstanceFloats)
+float3 Rotate(float4 q, float3 v) { return v + 2.0f * cross(q.xyz, cross(q.xyz, v) + q.w * v); }
+#endif
 VSOutput VSMain(VSInput input)
 {
     // Sütun ana matrisler: float4x4(c0..c3) devrik yerleşir, mul(v, M) == M · v.
@@ -98,15 +114,27 @@ VSOutput VSMain(VSInput input)
     position += input.Morph * d[13].x;
 #endif
     float4 world = mul(float4(position, 1.0f), model);
+#if INSTANCED
+    uint slot = ((uint)d[13].x + input.Instance) * 3u;
+    float4 place = Instances[slot], turn = Instances[slot + 1u], extra = Instances[slot + 2u];
+    position = Rotate(turn, position) * place.w;
+    world = float4(place.xyz + position, 1.0f);
+    position += float3(extra.y, extra.z, extra.y + extra.z);   // ayrıntı dokusu her kayada başka yerden (m)
+#endif
     VSOutput o;
     o.Position = mul(world, viewProj);
     o.Position.z = o.Position.z * 0.5f + o.Position.w * 0.5f; // GL [-1,1] -> D3D [0,1]
     o.World = world.xyz;
     o.Local = position;
     o.LocalNormal = input.Normal;
+#if INSTANCED
+    o.LocalNormal = Rotate(turn, input.Normal);   // dünya ekseni: normal matrisi birimdir
+#endif
     o.UV = input.UV * d[9].w;
 #if OBJECT_NORMALS
     o.UV1 = input.UV1;
+#elif INSTANCED
+    o.UV1 = float2(extra.x, 0.0f);
 #else
     o.UV1 = float2(0.0f, 0.0f);
 #endif
@@ -149,6 +177,7 @@ float3 EnvSpecular(float3 r, float rough)
     return lerp(EnvSpecularTex.SampleLevel(MaterialClampSampler, float2(x, (y + l0 * 64.0) / 384.0), 0).rgb, EnvSpecularTex.SampleLevel(MaterialClampSampler, float2(x, (y + (l0 + 1.0) * 64.0) / 384.0), 0).rgb, l - l0) / 1024.0;
 }
 Texture2D TexParentNormal : register(t5);
+Texture2D TexDetail : register(t14);
 Texture2D TexChunkColor : register(t6);
 Texture2D TexParentColor : register(t7);
 
@@ -241,6 +270,63 @@ float ShadowFactor(float3 worldPos, float3 geomN, float3 L)
     return sum / 9.0f;
 }
 
+#if DETAIL
+uint DetailHash(int2 c, int period, uint salt)
+{
+    int2 m = ((c % period) + period) % period;
+    uint h = (uint)m.x * 374761393u + (uint)m.y * 668265263u + salt * 2246822519u;
+    h = (h ^ (h >> 13)) * 1274126177u;
+    return h ^ (h >> 16);
+}
+float3 DetailTile(float2 uv, float2 gx, float2 gy, int period, uint salt)
+{
+    if (period == 1)   // en büyük ölçek: desenin tamamı tek döşeme, karıştırma gerekmez
+    {
+        float3 one = TexDetail.SampleGrad(MaterialSampler, uv, gx, gy).rgb;
+        return float3((one.xy * 255.0f - 128.0f) / 127.0f, one.z * 2.0f - 1.0f);
+    }
+    float2 cell = floor(uv), q = uv - cell;
+    bool lower = q.x + q.y < 1.0f;
+    float3 w = lower ? float3(1.0f - q.x - q.y, q.x, q.y) : float3(q.x + q.y - 1.0f, 1.0f - q.y, 1.0f - q.x);
+    w = w * w * w; w *= w; w /= w.x + w.y + w.z;
+    int2 corner[3] = { lower ? int2(0, 0) : int2(1, 1), int2(1, 0), int2(0, 1) };
+    float3 sum = float3(0.0f, 0.0f, 0.0f);
+    [loop] for (int k = 0; k < 3; ++k)
+    {
+        if (w[k] < 0.02f) continue;
+        uint h = DetailHash(int2(cell) + corner[k], period, salt);
+        float2 offset = float2(float(h & 1023u), float((h >> 10) & 1023u)) / 1024.0f;
+        sum += w[k] * TexDetail.SampleGrad(MaterialSampler, q + offset, gx, gy).rgb;
+    }
+    return float3((sum.xy * 255.0f - 128.0f) / 127.0f, sum.z * 2.0f - 1.0f);
+}
+// p: nesne uzayı konumu (m), n: nesne uzayı normali. Dönüş: yükseklik gradyanı (xyz) ve albedo çarpanı (w).
+float4 SurfaceDetail(float3 p, float3 n, float3 px, float3 py)
+{
+    float3 w = pow(abs(n), 8.0f);
+    w /= w.x + w.y + w.z;
+    float lx = length(px), ly = length(py), footprint = max(min(lx, ly), max(lx, ly) / 8.0f);
+    float3 g = float3(0.0f, 0.0f, 0.0f);
+    float albedo = 1.0f, rate = d[4].w, amount = 1.0f;
+    int period = 169;
+    [loop] for (int layer = 0; layer < 3; ++layer)
+    {
+        if (footprint * rate < 0.5f)
+        {
+            float3 sx = float3(0.0f, 0.0f, 0.0f), sy = sx, sz = sx;
+            uint salt = (uint)(layer * 3);
+            if (w.x > 0.02f) sx = DetailTile(p.zy * rate, px.zy * rate, py.zy * rate, period, salt) * w.x;
+            if (w.y > 0.02f) sy = DetailTile(p.xz * rate, px.xz * rate, py.xz * rate, period, salt + 1u) * w.y;
+            if (w.z > 0.02f) sz = DetailTile(p.xy * rate, px.xy * rate, py.xy * rate, period, salt + 2u) * w.z;
+            g += amount * (float3(0.0f, sx.y, sx.x) + float3(sy.x, 0.0f, sy.y) + float3(sz.x, sz.y, 0.0f));
+            albedo *= 1.0f + 0.5f * amount * (sx.z + sy.z + sz.z);
+        }
+        rate /= 13.0f; amount *= 0.5f; period = max(period / 13, 1);
+    }
+    return float4(g * d[6].w, max(albedo, 0.0f));
+}
+#endif
+
 float4 PSMain(VSOutput input) : SV_TARGET
 {
     bool tri = d[12].y > 0.5f;
@@ -269,6 +355,9 @@ float4 PSMain(VSOutput input) : SV_TARGET
         if (d[15].z > 0.5f) nightHi = cc.a * cc.a;
     }
 #endif
+#if INSTANCED
+    base.rgb *= input.UV1.x;   // örneğin albedo çarpanı
+#endif
     if (d[12].z > 0.0f) clip(base.a - d[12].z);
     if (d[14].x > 0.5f) base.rgb *= base.a;   // önçarpımlı yayınık
     float metallic = d[10].x, roughness = d[10].y;
@@ -289,6 +378,16 @@ float4 PSMain(VSOutput input) : SV_TARGET
     }
 
     float3 Ng = normalize(mul(float4(ln, 0.0f), normalMatrix).xyz);
+    float3 detailG = float3(0.0f, 0.0f, 0.0f);
+#if DETAIL
+    float3 lp = input.Local * d[5].w, lpx = ddx(lp), lpy = ddy(lp);
+    if (d[4].w > 0.0f)
+    {
+        float4 detail = SurfaceDetail(d[14].yzw + lp, ln, lpx, lpy);
+        detailG = mul(float4(detail.xyz, 0.0f), normalMatrix).xyz * d[5].w;
+        base.rgb *= detail.w;
+    }
+#endif
     float3 V = normalize(f[8].xyz - input.World);
     if (dot(Ng, V) < 0.0f) Ng = -Ng; // çift yüzlü çizimde arka yüz
     float3 N = Ng;
@@ -341,6 +440,14 @@ float4 PSMain(VSOutput input) : SV_TARGET
             N = normalize(mul(float4(localN, 0.0f), normalMatrix).xyz);
             if (dot(N, Ng) < 0.0f) N = -N;
         }
+    }
+#endif
+
+#if DETAIL
+    if (d[4].w > 0.0f)
+    {
+        // Gradyan nesne uzayında, birim uzunluk başına (boyutsuz eğim): normal matrisinin ölçeği d[5].w ile geri alınır.
+        N = normalize(N - (detailG - N * dot(N, detailG)));
     }
 #endif
 
@@ -447,12 +554,13 @@ float4 PSMain(VSOutput input) : SV_TARGET
 }
 )hlsl";
 
-        const std::string define = lodChunk ? "#define OBJECT_NORMALS 1\n#define GEOMORPH 1\n" : "#define OBJECT_NORMALS 0\n#define GEOMORPH 0\n";
+        const std::string define = std::string(lodChunk ? "#define OBJECT_NORMALS 1\n#define GEOMORPH 1\n" : "#define OBJECT_NORMALS 0\n#define GEOMORPH 0\n")
+            + (instanced ? "#define INSTANCED 1\n" : "#define INSTANCED 0\n") + "#define DETAIL 1\n";
         return { ShaderLanguage::HLSL, define + vertex, define + AtmosphereHlslLut() + AtmosphereLibrarySource() + pixel,
-            lodChunk ? "PBR Surface Shader, LOD chunk (HLSL)" : "PBR Surface Shader (HLSL)" };
+            instanced ? "PBR Surface Shader, instanced (HLSL)" : lodChunk ? "PBR Surface Shader, LOD chunk (HLSL)" : "PBR Surface Shader (HLSL)" };
     }
 
-    inline ShaderDescription CreatePbrShaderGLSL(bool lodChunk = false)
+    inline ShaderDescription CreatePbrShaderGLSL(bool lodChunk = false, bool instanced = false)
     {
         static const char* vertex = R"glsl(#version 330 core
 layout(location = 0) in vec3 a_Position;
@@ -465,6 +573,10 @@ layout(location = 3) in vec2 a_UV1;
 layout(location = 4) in vec3 a_Morph;
 #endif
 uniform vec4 u_Data[16];
+#if INSTANCED
+layout(std430, binding = 0) readonly buffer InstanceData { vec4 Instances[]; };
+vec3 Rotate(vec4 q, vec3 v) { return v + 2.0 * cross(q.xyz, cross(q.xyz, v) + q.w * v); }
+#endif
 uniform vec4 u_Frame[64];
 out vec3 v_World;
 out vec3 v_Local;
@@ -480,12 +592,24 @@ void main()
     position += a_Morph * u_Data[13].x;
 #endif
     vec4 world = model * vec4(position, 1.0);
+#if INSTANCED
+    int slot = (int(u_Data[13].x) + gl_InstanceID) * 3;
+    vec4 place = Instances[slot], turn = Instances[slot + 1], extra = Instances[slot + 2];
+    position = Rotate(turn, position) * place.w;
+    world = vec4(place.xyz + position, 1.0);
+    position += vec3(extra.y, extra.z, extra.y + extra.z);
+#endif
     v_World = world.xyz;
     v_Local = position;
     v_LocalNormal = a_Normal;
+#if INSTANCED
+    v_LocalNormal = Rotate(turn, a_Normal);
+#endif
     v_UV = a_UV * u_Data[9].w;
 #if OBJECT_NORMALS
     v_UV1 = a_UV1;
+#elif INSTANCED
+    v_UV1 = vec2(extra.x, 0.0);
 #else
     v_UV1 = vec2(0.0);
 #endif
@@ -509,6 +633,7 @@ uniform sampler2D u_Tex4; // yayılım
 uniform sampler2D u_Tex5; // ebeveyn öbeğin normal haritası (geomorph)
 uniform sampler2D u_Tex6; // öbeğin kademeli görüntü rengi
 uniform sampler2D u_Tex7; // ebeveyn öbeğinki (geomorph)
+uniform sampler2D u_Detail; // yüzey ayrıntısı
 uniform sampler2DShadow u_ShadowMap;
 uniform sampler2D u_Exposure;
 uniform sampler2D u_Clouds;
@@ -620,6 +745,63 @@ float ShadowFactor(vec3 worldPos, vec3 geomN, vec3 L)
     return sum / 9.0;
 }
 
+#if DETAIL
+uint DetailHash(ivec2 c, int period, uint salt)
+{
+    ivec2 m = ((c % ivec2(period)) + ivec2(period)) % ivec2(period);
+    uint h = uint(m.x) * 374761393u + uint(m.y) * 668265263u + salt * 2246822519u;
+    h = (h ^ (h >> 13)) * 1274126177u;
+    return h ^ (h >> 16);
+}
+vec3 DetailTile(vec2 uv, vec2 gx, vec2 gy, int period, uint salt)
+{
+    if (period == 1)
+    {
+        vec3 one = textureGrad(u_Detail, uv, gx, gy).rgb;
+        return vec3((one.xy * 255.0 - 128.0) / 127.0, one.z * 2.0 - 1.0);
+    }
+    vec2 cell = floor(uv), q = uv - cell;
+    bool lower = q.x + q.y < 1.0;
+    vec3 w = lower ? vec3(1.0 - q.x - q.y, q.x, q.y) : vec3(q.x + q.y - 1.0, 1.0 - q.y, 1.0 - q.x);
+    w = w * w * w; w *= w; w /= w.x + w.y + w.z;
+    ivec2 corner[3] = ivec2[3](lower ? ivec2(0, 0) : ivec2(1, 1), ivec2(1, 0), ivec2(0, 1));
+    vec3 sum = vec3(0.0, 0.0, 0.0);
+    for (int k = 0; k < 3; ++k)
+    {
+        if (w[k] < 0.02) continue;
+        uint h = DetailHash(ivec2(cell) + corner[k], period, salt);
+        vec2 offset = vec2(float(h & 1023u), float((h >> 10) & 1023u)) / 1024.0;
+        sum += w[k] * textureGrad(u_Detail, q + offset, gx, gy).rgb;
+    }
+    return vec3((sum.xy * 255.0 - 128.0) / 127.0, sum.z * 2.0 - 1.0);
+}
+// p: nesne uzayı konumu (m), n: nesne uzayı normali. Dönüş: yükseklik gradyanı (xyz) ve albedo çarpanı (w).
+vec4 SurfaceDetail(vec3 p, vec3 n, vec3 px, vec3 py)
+{
+    vec3 w = pow(abs(n), vec3(8.0));
+    w /= w.x + w.y + w.z;
+    float lx = length(px), ly = length(py), footprint = max(min(lx, ly), max(lx, ly) / 8.0);
+    vec3 g = vec3(0.0, 0.0, 0.0);
+    float albedo = 1.0, rate = u_Data[4].w, amount = 1.0;
+    int period = 169;
+    for (int layer = 0; layer < 3; ++layer)
+    {
+        if (footprint * rate < 0.5)
+        {
+            vec3 sx = vec3(0.0, 0.0, 0.0), sy = sx, sz = sx;
+            uint salt = uint(layer * 3);
+            if (w.x > 0.02) sx = DetailTile(p.zy * rate, px.zy * rate, py.zy * rate, period, salt) * w.x;
+            if (w.y > 0.02) sy = DetailTile(p.xz * rate, px.xz * rate, py.xz * rate, period, salt + 1u) * w.y;
+            if (w.z > 0.02) sz = DetailTile(p.xy * rate, px.xy * rate, py.xy * rate, period, salt + 2u) * w.z;
+            g += amount * (vec3(0.0, sx.y, sx.x) + vec3(sy.x, 0.0, sy.y) + vec3(sz.x, sz.y, 0.0));
+            albedo *= 1.0 + 0.5 * amount * (sx.z + sy.z + sz.z);
+        }
+        rate /= 13.0; amount *= 0.5; period = max(period / 13, 1);
+    }
+    return vec4(g * u_Data[6].w, max(albedo, 0.0));
+}
+#endif
+
 void main()
 {
     bool tri = u_Data[12].y > 0.5;
@@ -647,6 +829,9 @@ void main()
         if (u_Data[15].z > 0.5) nightHi = cc.a * cc.a;
     }
 #endif
+#if INSTANCED
+    base.rgb *= v_UV1.x;
+#endif
     if (u_Data[12].z > 0.0 && base.a < u_Data[12].z) discard;
     float metallic = u_Data[10].x, roughness = u_Data[10].y;
     if (u_Data[11].y > 0.5) { vec4 mr = SampleMaterial(u_Tex1, v_UV, v_Local, w, tri); roughness *= mr.g; metallic *= mr.b; }
@@ -665,6 +850,16 @@ void main()
     }
 
     vec3 Ng = normalize((normalMatrix * vec4(ln, 0.0)).xyz);
+    vec3 detailG = vec3(0.0);
+#if DETAIL
+    vec3 lp = v_Local * u_Data[5].w, lpx = dFdx(lp), lpy = dFdy(lp);
+    if (u_Data[4].w > 0.0)
+    {
+        vec4 detail = SurfaceDetail(u_Data[14].yzw + lp, ln, lpx, lpy);
+        detailG = (normalMatrix * vec4(detail.xyz, 0.0)).xyz * u_Data[5].w;
+        base.rgb *= detail.w;
+    }
+#endif
     vec3 V = normalize(u_Frame[8].xyz - v_World);
     if (dot(Ng, V) < 0.0) Ng = -Ng;
     vec3 N = Ng;
@@ -715,6 +910,14 @@ void main()
             N = normalize((normalMatrix * vec4(localN, 0.0)).xyz);
             if (dot(N, Ng) < 0.0) N = -N;
         }
+    }
+#endif
+
+#if DETAIL
+    if (u_Data[4].w > 0.0)
+    {
+        // Gradyan nesne uzayında, birim uzunluk başına (boyutsuz eğim): normal matrisinin ölçeği d[5].w ile geri alınır.
+        N = normalize(N - (detailG - N * dot(N, detailG)));
     }
 #endif
 
@@ -815,18 +1018,21 @@ void main()
         auto withDefine = [&](const char* source) {
             std::string s = source;
             const size_t eol = s.find('\n') + 1;
-            return s.insert(eol, lodChunk ? "#define OBJECT_NORMALS 1\n#define GEOMORPH 1\n" : "#define OBJECT_NORMALS 0\n#define GEOMORPH 0\n");
+            s.insert(eol, std::string(lodChunk ? "#define OBJECT_NORMALS 1\n#define GEOMORPH 1\n" : "#define OBJECT_NORMALS 0\n#define GEOMORPH 0\n")
+                + (instanced ? "#define INSTANCED 1\n" : "#define INSTANCED 0\n") + "#define DETAIL 1\n");
+            if (instanced) s.replace(0, eol, "#version 430 core\n");   // SSBO
+            return s;
         };
         // Parça shader'ı: atmosfer kütüphanesi #version'dan sonra (HLSL tür adları makroyla).
         std::string fragmentSource = fragment;
         fragmentSource.insert(fragmentSource.find('\n') + 1, std::string(AtmosphereGlslPrelude()) + AtmosphereGlslLut() + AtmosphereLibrarySource());
         return { ShaderLanguage::GLSL, withDefine(vertex), withDefine(fragmentSource.c_str()),
-            lodChunk ? "PBR Surface Shader, LOD chunk (GLSL)" : "PBR Surface Shader (GLSL)" };
+            instanced ? "PBR Surface Shader, instanced (GLSL)" : lodChunk ? "PBR Surface Shader, LOD chunk (GLSL)" : "PBR Surface Shader (GLSL)" };
     }
 
     // Gölge haritası derinlik geçişi: d[0..3] = ışık görüş-izdüşüm × model. Renk çıkışı yoktur.
     // geomorph = true: LOD öbeği (LitVertexChunkLayout), köşe = konum + morph farkı × d[13].x (yüzeyle aynı şekil).
-    inline ShaderDescription CreateShadowShaderHLSL(bool geomorph = false)
+    inline ShaderDescription CreateShadowShaderHLSL(bool geomorph = false, bool instanced = false)
     {
         static const std::string vertex = R"hlsl(
 cbuffer DrawData : register(b0) { float4 d[16]; };
@@ -836,13 +1042,24 @@ struct VSInput
 #if GEOMORPH
     float3 Morph : TEXCOORD2;
 #endif
+#if INSTANCED
+    uint Instance : SV_InstanceID;
+#endif
 };
+#if INSTANCED
+StructuredBuffer<float4> Instances : register(t0);   // örnek başına 3 (PbrRenderer.h, InstanceFloats)
+float3 Rotate(float4 q, float3 v) { return v + 2.0f * cross(q.xyz, cross(q.xyz, v) + q.w * v); }
+#endif
 float4 VSMain(VSInput input) : SV_POSITION
 {
     float4x4 mvp = float4x4(d[0], d[1], d[2], d[3]);
     float3 position = input.Position;
 #if GEOMORPH
     position += input.Morph * d[13].x;
+#endif
+#if INSTANCED
+    uint slot = ((uint)d[13].x + input.Instance) * 3u;
+    position = Instances[slot].xyz + Rotate(Instances[slot + 1u], position) * Instances[slot].w;
 #endif
     float4 p = mul(float4(position, 1.0f), mvp);
     p.z = p.z * 0.5f + p.w * 0.5f;
@@ -852,17 +1069,22 @@ float4 VSMain(VSInput input) : SV_POSITION
         static const std::string pixel = R"hlsl(
 void PSMain() {}
 )hlsl";
-        const std::string define = geomorph ? "#define GEOMORPH 1\n" : "#define GEOMORPH 0\n";
+        const std::string define = std::string(geomorph ? "#define GEOMORPH 1\n" : "#define GEOMORPH 0\n")
+            + (instanced ? "#define INSTANCED 1\n" : "#define INSTANCED 0\n");
         return { ShaderLanguage::HLSL, define + vertex, define + pixel,
             geomorph ? "Shadow Depth Shader, LOD chunk (HLSL)" : "Shadow Depth Shader (HLSL)" };
     }
 
-    inline ShaderDescription CreateShadowShaderGLSL(bool geomorph = false)
+    inline ShaderDescription CreateShadowShaderGLSL(bool geomorph = false, bool instanced = false)
     {
         static const char* vertexBody = R"glsl(
 layout(location = 0) in vec3 a_Position;
 #if GEOMORPH
 layout(location = 4) in vec3 a_Morph;
+#endif
+#if INSTANCED
+layout(std430, binding = 0) readonly buffer InstanceData { vec4 Instances[]; };
+vec3 Rotate(vec4 q, vec3 v) { return v + 2.0 * cross(q.xyz, cross(q.xyz, v) + q.w * v); }
 #endif
 uniform vec4 u_Data[16];
 void main()
@@ -872,10 +1094,15 @@ void main()
 #if GEOMORPH
     position += a_Morph * u_Data[13].x;
 #endif
+#if INSTANCED
+    int slot = (int(u_Data[13].x) + gl_InstanceID) * 3;
+    position = Instances[slot].xyz + Rotate(Instances[slot + 1], position) * Instances[slot].w;
+#endif
     gl_Position = mvp * vec4(position, 1.0);
 }
 )glsl";
-        const std::string vertex = std::string("#version 330 core\n") + (geomorph ? "#define GEOMORPH 1" : "#define GEOMORPH 0") + vertexBody;
+        const std::string vertex = std::string(instanced ? "#version 430 core\n#define INSTANCED 1\n" : "#version 330 core\n#define INSTANCED 0\n")
+            + (geomorph ? "#define GEOMORPH 1" : "#define GEOMORPH 0") + vertexBody;
         static const char* fragment = R"glsl(#version 330 core
 void main() {}
 )glsl";

@@ -885,12 +885,22 @@ namespace Nebula
                 glBindTexture(GL_TEXTURE_2D, command.textures[t]
                     ? std::static_pointer_cast<OpenGLTextureResource>(command.textures[t]->GetNativeResource())->texture : 0);
             }
+            glActiveTexture(GL_TEXTURE0 + DetailSlot);
+            glBindTexture(GL_TEXTURE_2D, command.detail
+                ? std::static_pointer_cast<OpenGLTextureResource>(command.detail->GetNativeResource())->texture : 0);
             glActiveTexture(GL_TEXTURE0);
             glBindVertexArray(meshResource->vertexArray);
             GLenum mode = GL_TRIANGLES;
             if (command.mesh->GetDescription().topology == PrimitiveTopology::Lines) mode = GL_LINES;
             else if (command.mesh->GetDescription().topology == PrimitiveTopology::Points) mode = GL_POINTS;
-            if (command.indexCount > 0)
+            if (command.instanceCount > 0 && command.instances)
+            {
+                glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, std::static_pointer_cast<OpenGLBufferResource>(command.instances->GetNativeResource())->buffer);
+                const uint32_t first = std::min(command.firstIndex, meshResource->indexCount), rest = meshResource->indexCount - first;
+                glDrawElementsInstanced(mode, static_cast<int>(command.indexCount > 0 ? std::min(command.indexCount, rest) : rest), GL_UNSIGNED_INT,
+                    reinterpret_cast<const void*>(static_cast<uintptr_t>(first) * sizeof(uint32_t)), static_cast<int>(command.instanceCount));
+            }
+            else if (command.indexCount > 0)
             {
                 const uint32_t first = std::min(command.firstIndex, meshResource->indexCount);
                 const uint32_t count = std::min(command.indexCount, meshResource->indexCount - first);
@@ -1098,6 +1108,8 @@ namespace Nebula
         if (environmentLocation >= 0) glUniform1i(environmentLocation, static_cast<GLint>(EnvironmentSlot));
         const GLint specularLocation = glGetUniformLocation(resource->program, "u_EnvSpecular");
         if (specularLocation >= 0) glUniform1i(specularLocation, static_cast<GLint>(EnvironmentSpecularSlot));
+        const GLint detailLocation = glGetUniformLocation(resource->program, "u_Detail");
+        if (detailLocation >= 0) glUniform1i(detailLocation, static_cast<GLint>(DetailSlot));
         resource->frameLocation = glGetUniformLocation(resource->program, "u_Frame");
         glUseProgram(0);
 #endif

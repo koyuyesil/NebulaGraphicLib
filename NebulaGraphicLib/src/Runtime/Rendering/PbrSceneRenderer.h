@@ -12,6 +12,7 @@
 #include "../../Engine/Graphics/Pbr/PbrRenderer.h"
 #include "../../Engine/Scene/Scene.h"
 #include "PlanetRenderer.h"
+#include "RockFieldRenderer.h"
 #include "ViewerRendering.h"
 
 #include <filesystem>
@@ -41,6 +42,7 @@ namespace NebulaApp
         const Nebula::Pbr::FrameStats& Stats() const { return m_pbr.Stats(); }
         size_t PointLightCount() const { return m_pointLights; }
         PlanetRenderer::Stats PlanetStats() const { return m_planets.GetStats(); }
+        RockFieldRenderer::Stats RockStats() const { return m_rocks.GetStats(); }
         Nebula::Pbr::TextureLibrary* Textures() { return m_textures.get(); }
         // Son doku yükleme hatası (panelde gösterilir).
         std::string LastTextureError() const { return m_textures ? m_textures->LastError() : std::string(); }
@@ -62,6 +64,9 @@ namespace NebulaApp
 
         Nebula::Pbr::PbrRenderer m_pbr;
         PlanetRenderer m_planets;
+        RockFieldRenderer m_rocks;
+        std::vector<Nebula::Pbr::DrawItem> m_rockItems;
+        std::vector<RockFieldRenderer::Batch> m_rockBatches;
         std::vector<PlanetRenderer::Chunk> m_chunks;
         std::unique_ptr<Nebula::Pbr::TextureLibrary> m_textures;
         std::filesystem::path m_root;

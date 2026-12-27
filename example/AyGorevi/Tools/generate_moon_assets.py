@@ -371,6 +371,30 @@ def rock(mat, seed):
         out.tri(mat, pos[a], pos[b], pos[c], acc[a], acc[b], acc[c], outward=add(add(verts[a], verts[b]), verts[c]))
     return out
 
+def stone(mat, seed, subdiv):
+    """Kaya alanının köşeli taşı (yarıçap ~1): rastgele düzlemlerin sınırladığı dışbükey çokyüzlü + ince gürültü, altı gömülü."""
+    rnd = random.Random(seed)
+    verts, faces = icosphere(subdiv)
+    planes = [(norm((rnd.gauss(0, 1), rnd.gauss(0, 1), rnd.gauss(0, 1))), rnd.uniform(0.62, 0.95)) for _ in range(15)]
+    stretch = (rnd.uniform(0.85, 1.2), rnd.uniform(0.6, 0.95), rnd.uniform(0.75, 1.1))
+    pos = []
+    for v in verts:
+        r = 1.08
+        for n, lim in planes:
+            c = dot(n, v)
+            if c > 1e-3:
+                r = min(r, lim / c)
+        r += 0.07 * fbm(mul(v, 2.5), seed) + 0.03 * fbm(mul(v, 7.0), seed + 99)
+        pos.append((v[0] * r * stretch[0], max(v[1] * r * stretch[1], -0.4), v[2] * r * stretch[2]))
+    out = Model()
+    for a, b, c in faces:
+        fn = cross(sub(pos[b], pos[a]), sub(pos[c], pos[a]))
+        if dot(fn, fn) < 1e-12:
+            continue
+        out.tri(mat, pos[a], pos[b], pos[c], fn, fn, fn, outward=add(add(verts[a], verts[b]), verts[c]))
+    return out
+
+
 # ---------------------------------------------------------------------------------------------------------------------
 # Malzemeler
 # ---------------------------------------------------------------------------------------------------------------------
@@ -1061,6 +1085,11 @@ def main():
     write_glb(beacon(), os.path.join(out_dir, "isaret_diregi.glb"), "İşaret direği")
     for i in range(6):
         write_glb(rock(ROCK, 1000 + 37 * i), os.path.join(out_dir, "kaya_%d.glb" % (i + 1)), "Kaya %d" % (i + 1))
+    for i in range(6):
+        # Kaya alanı (RockFieldRenderer): 1280, 320 ve 80 üçgenli üç ayrıntı düzeyi
+        for lod in range(3):
+            suffix = "_lod%d" % lod if lod else ""
+            write_glb(stone(ROCK, 5000 + 53 * i, 3 - lod), os.path.join(out_dir, "tas_%d%s.glb" % (i + 1, suffix)), "Taş %d" % (i + 1))
     craft_dir = os.path.join(args.root, "Assets", "Models", "Araclar")
     os.makedirs(craft_dir, exist_ok=True)
     print("Araçlar:", os.path.normpath(craft_dir))

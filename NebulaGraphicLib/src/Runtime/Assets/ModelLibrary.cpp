@@ -1,5 +1,6 @@
 #include "ModelLibrary.h"
 #include "TerrainMesh.h"
+#include "../Rendering/RockFieldRenderer.h"
 #include "../../Engine/Physics/PhysicsWorld.h"
 
 #include <algorithm>
@@ -93,6 +94,17 @@ namespace NebulaApp
                 any = true;
                 continue;
             }
+            if (e.rockField)
+                for (const std::string& mesh : e.rockField->meshes)
+                    for (int lod = 0; lod < 3; ++lod)
+                    {
+                        const std::string name = RockFieldRenderer::LodName(mesh, lod);
+                        std::error_code ec;
+                        if (!IsModelMesh(name) || cache.Find(name) >= 0) continue;
+                        if (const ModelRecord* known = Find(name); known && !known->loaded) continue;
+                        if (lod > 0 && !fs::exists(fs::u8path(PathOf(name)), ec)) continue;   // uzak düzeyler isteğe bağlı
+                        any |= Load(PathOf(name), cache, nullptr, nullptr);
+                    }
             if (!e.meshRenderer || !IsModelMesh(e.meshRenderer->mesh) || cache.Find(e.meshRenderer->mesh) >= 0) continue;
             const ModelRecord* known = Find(e.meshRenderer->mesh);
             if (known && !known->loaded) continue; // daha önce hata verdi: her karede yeniden denenmez

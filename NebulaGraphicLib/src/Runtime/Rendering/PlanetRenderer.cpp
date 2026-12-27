@@ -521,6 +521,7 @@ namespace NebulaApp
         chunk.normalMap = node.normalMap;
         chunk.colorMap = node.colorMap;
         chunk.center = world;
+        chunk.local = DVec3(d.center.x, d.center.y, d.center.z);
         chunk.radius = d.radius;
         std::copy(m_rotation, m_rotation + 9, chunk.rotation);
         if (parent.node)

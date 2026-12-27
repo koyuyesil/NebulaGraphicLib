@@ -335,6 +335,9 @@ Kaynak ayrıntıları: `Kaynaklar/Kaynaklar.md` "ISS savunması" bölümü.
 | Karakter iskeleti: ileri kinematik (kalça → gövde → baş, omuz); kol ve bacak iki kemikli ters kinematik, a = (l₁² − l₂² + d²) / 2d, h = √(l₁² − a²) | `Engine/Animation/Humanoid.cpp` | Parent, *Computer Animation: Algorithms and Techniques*, 3. bs. 2012, §5.2–5.3 |
 | Yürüyüş: %60 basma, %40 salınım; basan ayak gövdeye göre −v ile gider (kaymaz), evre alınan yolla ilerler | `Engine/Animation/Humanoid.cpp` | Perry & Burnfield, *Gait Analysis*, 2. bs. 2010, böl. 1 |
 | Raketli oyun: süpürülmüş top–raket kesişimi, duvar yansımasını katlayan varış öngörüsü (üçgen dalga), sabit 1/240 s adım, SplitMix64 | `Engine/Gameplay/PaddleGame.cpp` | Ericson 2005, §5.3.1; Steele, Lea & Flood, OOPSLA 2014 |
+| Kaya boy dağılımı: kaplanan alan F(>D) = k e^(−q D), q = 1,79 + 0,152 / k; sayı dn/dD = 4 k q e^(−q D) / (π D²); hücre başına Poisson sayısı | `Engine/Physics/RockField.cpp` | Golombek & Rapp 1997, JGR 102, 4117; Knuth, TAOCP cilt 2 §3.4.1 |
+| Regolit ayrıntı dokusu: krater sayısı denge dağılımı N(>D) = 0,1 D⁻², yaşla sığlaşan çanak + fBm; eğim haritası merkezi farkla | `Engine/Assets/ProceduralTextures.cpp` ("regolith") | Gault 1970, Radio Science 5; Xiao & Werner 2015, JGR Planets 120; Fassett & Thomson 2014, JGR Planets 119 |
+| Yüzey ayrıntısı: N' = normalize(N − (g − N (N·g))), üç düzlemli gradyan, üç ölçek; tekrar, rastgele kaydırılan üç döşemenin ağırlıklı karışımıyla kırılır | `Engine/Graphics/Pbr/PbrShaders.h` (`SurfaceDetail`) | Blinn 1978; Mikkelsen 2020, JCGT 9:3; Heitz & Neyret 2018; Mikkelsen 2022, JCGT 11:2 |
 | Arkadan bakan kabin kamerası: ışının oda kutusundan çıkışı (dilim yöntemi) | `Engine/Vehicle/CabinWalk.cpp` | Ericson 2005, §5.3.3 |
 
 

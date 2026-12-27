@@ -4,6 +4,7 @@
 #include "../Engine/Scene/SceneSerializer.h"
 #include "../Engine/Scripting/ScriptCompiler.h"
 #include "../Runtime/Assets/ModelLibrary.h"
+#include "../Runtime/Rendering/RockFieldRenderer.h"
 #include "../Runtime/Core/Paths.h"
 
 #include <algorithm>
@@ -108,10 +109,24 @@ namespace NebulaApp
         for (const Nebula::Entity& e : scene.Entities())
         {
             if (e.collider) add(e.collider->reliefMap);   // gök cismi topoğrafyası (16 bit yükseklik haritası)
+            if (e.rockField)
+                for (const std::string& mesh : e.rockField->meshes)
+                    for (int lod = 0; lod < 3; ++lod)
+                    {
+                        const std::string path = ModelLibrary::PathOf(RockFieldRenderer::LodName(mesh, lod));
+                        bool exists = lod == 0;   // uzak düzeyler isteğe bağlı; kök, dosyayı içeren ilk üst klasör
+                        std::error_code ec;
+                        for (fs::path root = fs::u8path(scenePath).parent_path(); !exists && !root.empty(); root = root.parent_path())
+                        {
+                            exists = fs::exists(root / fs::u8path(path), ec);
+                            if (root == root.parent_path()) break;
+                        }
+                        if (exists) add(path);
+                    }
             if (!e.meshRenderer) continue;
             if (ModelLibrary::IsModelMesh(e.meshRenderer->mesh)) add(ModelLibrary::PathOf(e.meshRenderer->mesh));
             const Nebula::SurfaceMaterial& m = e.meshRenderer->material;
-            for (const std::string* map : { &m.baseColorMap, &m.metallicRoughnessMap, &m.normalMap, &m.occlusionMap, &m.emissiveMap }) add(*map);
+            for (const std::string* map : { &m.baseColorMap, &m.metallicRoughnessMap, &m.normalMap, &m.occlusionMap, &m.emissiveMap, &m.detailMap }) add(*map);
             for (const std::string* folder : { &m.imagery, &m.nightImagery })
             if (!folder->empty())
             {

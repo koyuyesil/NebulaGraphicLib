@@ -278,8 +278,8 @@ namespace Nebula
         // Piksel shader'ın tüm doku yuvaları (malzeme t0..t5, gölge t8, atmosfer t9) çözülür: bir doku aynı anda okunup yazılamaz.
         void UnbindShaderResources()
         {
-            ID3D11ShaderResourceView* nullViews[EnvironmentSlot + 1] = {};
-            g_context->PSSetShaderResources(0, EnvironmentSlot + 1, nullViews);
+            ID3D11ShaderResourceView* nullViews[DetailSlot + 1] = {};
+            g_context->PSSetShaderResources(0, DetailSlot + 1, nullViews);
         }
 
         void BindCurrentTarget()
@@ -1046,6 +1046,9 @@ namespace Nebula
                 if (command.textures[t])
                     textureViews[t] = std::static_pointer_cast<DirectX11TextureResource>(command.textures[t]->GetNativeResource())->shaderResourceView.Get();
             g_context->PSSetShaderResources(0, static_cast<UINT>(MaxMaterialTextures), textureViews);
+            ID3D11ShaderResourceView* detailView = command.detail
+                ? std::static_pointer_cast<DirectX11TextureResource>(command.detail->GetNativeResource())->shaderResourceView.Get() : nullptr;
+            g_context->PSSetShaderResources(DetailSlot, 1, &detailView);
 
             const UINT stride = meshResource->vertexStrideBytes;
             const UINT offset = 0;
@@ -1060,7 +1063,17 @@ namespace Nebula
             g_context->IASetIndexBuffer(meshResource->indexBuffer.Get(), DXGI_FORMAT_R32_UINT, 0);
             g_context->VSSetShader(shaderResource->vertexShader.Get(), nullptr, 0);
             g_context->PSSetShader(shaderResource->pixelShader.Get(), nullptr, 0);
-            if (command.indexCount > 0)
+            if (command.instanceCount > 0 && command.instances)
+            {
+                ID3D11ShaderResourceView* instanceView =
+                    std::static_pointer_cast<DirectX11BufferResource>(command.instances->GetNativeResource())->srv.Get();
+                g_context->VSSetShaderResources(0, 1, &instanceView);
+                const UINT first = std::min(command.firstIndex, meshResource->indexCount), rest = meshResource->indexCount - first;
+                g_context->DrawIndexedInstanced(command.indexCount > 0 ? std::min(command.indexCount, rest) : rest, command.instanceCount, first, 0, 0);
+                ID3D11ShaderResourceView* none = nullptr;
+                g_context->VSSetShaderResources(0, 1, &none);
+            }
+            else if (command.indexCount > 0)
                 g_context->DrawIndexed(std::min(command.indexCount, meshResource->indexCount - std::min(command.firstIndex, meshResource->indexCount)),
                     command.firstIndex, 0);
             else

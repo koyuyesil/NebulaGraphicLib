@@ -23,6 +23,7 @@ namespace NebulaApp
     {
         m_pbr.Initialize(renderer);
         m_planets.Initialize(renderer);
+        m_rocks.Initialize(renderer);
         m_textures = std::make_unique<Nebula::Pbr::TextureLibrary>(renderer);
         if (m_root.empty()) m_root = std::filesystem::current_path();
     }
@@ -31,6 +32,7 @@ namespace NebulaApp
     {
         m_pbr.Shutdown();
         m_planets.Shutdown();
+        m_rocks.Shutdown();
         m_textures.reset();
     }
 
@@ -80,6 +82,8 @@ namespace NebulaApp
         p.alphaCutoff = m.alphaCutoff;
         p.triplanar = !hasUVs;
         p.blend = m.blend;
+        p.detailTile = m.detailTile;
+        p.detailStrength = m.detailStrength;
         if (m_textures)
         {
             p.textures[BaseColorSlot] = m_textures->Get(ResolvePath(m.baseColorMap), true);
@@ -87,6 +91,7 @@ namespace NebulaApp
             p.textures[NormalSlot] = m_textures->Get(ResolvePath(m.normalMap), false);
             p.textures[OcclusionSlot] = m_textures->Get(ResolvePath(m.occlusionMap), false);
             p.textures[EmissiveSlot] = m_textures->Get(ResolvePath(m.emissiveMap), true);
+            p.detail = m_textures->Get(ResolvePath(m.detailMap), false);
         }
         return p;
     }
@@ -134,7 +139,7 @@ namespace NebulaApp
             if (!m_textures) return;
             // Her doku ayrı iş (büyük dokular tek başına onlarca–yüzlerce ms sürer). TextureLibrary::Get önbellekler.
             const std::pair<const std::string*, bool> maps[] = { { &m.baseColorMap, true }, { &m.metallicRoughnessMap, false },
-                { &m.normalMap, false }, { &m.occlusionMap, false }, { &m.emissiveMap, true } };
+                { &m.normalMap, false }, { &m.occlusionMap, false }, { &m.emissiveMap, true }, { &m.detailMap, false } };
             for (const auto& [path, srgb] : maps)
                 if (!path->empty())
                 {
@@ -154,7 +159,16 @@ namespace NebulaApp
             // ve dokular kareyi durdururdu.
             if (!e.meshRenderer || !e.meshRenderer->visible) continue;
             const Nebula::MeshRendererComponent& mr = *e.meshRenderer;
-            if (PlanetRenderer::IsPlanetMesh(mr.mesh)) { addTextures(mr.material); continue; }
+            if (PlanetRenderer::IsPlanetMesh(mr.mesh))
+            {
+                addTextures(mr.material);
+                if (e.rockField)
+                    for (const std::string& mesh : e.rockField->meshes)
+                        for (int lod = 0; lod < 3; ++lod)
+                            if (const int rock = primitives.Find(RockFieldRenderer::LodName(mesh, lod)); rock >= 0)
+                                m_warm.push_back([&primitives, rock] { primitives.GetLit(static_cast<size_t>(rock)); });
+                continue;
+            }
             const int index = primitives.Find(mr.mesh);
             if (index < 0) continue;
             const size_t i = static_cast<size_t>(index);
@@ -399,6 +413,11 @@ namespace NebulaApp
                     item.chunkNight = c.nightInAlpha;
                     item.parentQuadrant[0] = float(c.quadrant & 1);
                     item.parentQuadrant[1] = float(c.quadrant >> 1);
+                    {
+                        const double period = Nebula::Pbr::DetailPeriod(std::max(item.material.detailTile, 1e-3f));
+                        const double at[3] = { c.local.x, c.local.y, c.local.z };
+                        for (int k = 0; k < 3; ++k) item.detailOrigin[k] = float(at[k] - period * std::floor(at[k] / period));
+                    }
                     // Model: öteleme × cismin dönüşü (c.rotation satır düzeninde gövde → dünya)
                     Mat4 model = Mat4::Translation(t);
                     for (int row = 0; row < 3; ++row)
@@ -410,6 +429,38 @@ namespace NebulaApp
                     item.distant = !frame.orthographic && frame.farPlane > 0.0f && item.distance - item.boundsRadius > frame.farPlane;
                     farthest = std::max(farthest, double(item.distance) + item.boundsRadius);
                     m_pbr.Add(item);
+                }
+                if (e.rockField)
+                {
+                    m_rockBatches.clear();
+                    float reach = 0.0f;
+                    m_rocks.Select(e.name, *e.rockField, *body, frame, m_rockBatches, reach);
+                    for (const RockFieldRenderer::Batch& batch : m_rockBatches)
+                    {
+                        // Uzak düzey modeli yoksa bir öncekine düşülür.
+                        int index = primitives.Find(batch.mesh);
+                        if (index < 0)
+                            if (const size_t at = batch.mesh.rfind("_lod"); at != std::string::npos && at + 5 <= batch.mesh.size())
+                                index = primitives.Find(batch.mesh.substr(0, at) + batch.mesh.substr(at + 5));
+                        if (index < 0) continue;
+                        const PrimitiveEntry& entry = primitives.GetLit(static_cast<size_t>(index));
+                        if (!entry.lit) continue;
+                        const std::vector<Nebula::SurfaceMaterial>& materials = primitives.Materials(static_cast<size_t>(index));
+                        Nebula::Pbr::DrawItem rocks;
+                        rocks.mesh = entry.lit;
+                        rocks.material = ToParams(materials.empty() ? mr.material : materials.front(), entry.litHasUVs);
+                        rocks.material.detail = item.material.detail;   // aynı toz, kaya boyuna uygun ince ölçekte
+                        rocks.material.detailTile = item.material.detailTile * 0.2f;
+                        rocks.material.detailStrength = item.material.detailStrength;
+                        rocks.castShadows = mr.castShadows;
+                        rocks.receiveShadows = mr.receiveShadows;
+                        rocks.boundsCenter[0] = frame.cameraPosition.x; rocks.boundsCenter[1] = frame.cameraPosition.y; rocks.boundsCenter[2] = frame.cameraPosition.z;
+                        rocks.boundsRadius = reach;
+                        rocks.firstInstance = batch.first;
+                        rocks.instanceCount = batch.count;
+                        farthest = std::max(farthest, double(reach));
+                        m_rockItems.push_back(std::move(rocks));   // tampon büyüyebilir: seçimler bitince bağlanır
+                    }
                 }
                 continue;
             }
@@ -428,6 +479,7 @@ namespace NebulaApp
             item.boundsCenter[1] = model.m[13];
             item.boundsCenter[2] = model.m[14];
             item.boundsRadius = std::max(entry.bounds.radius * MaxAbsScale(e.transform), 0.01f);
+            item.detailScale = MaxAbsScale(e.transform);
             item.castShadows = mr.castShadows;
             item.receiveShadows = mr.receiveShadows;
             item.distance = ViewDepth(frame.view, Vec3{ model.m[12], model.m[13], model.m[14] });
@@ -482,7 +534,14 @@ namespace NebulaApp
                 }
             }
         }
+        for (Nebula::Pbr::DrawItem& rocks : m_rockItems)
+        {
+            rocks.instances = m_rocks.Instances();
+            m_pbr.Add(rocks);
+        }
+        m_rockItems.clear();
         AddFarSlices(frame, farthest);
         m_planets.EndFrame();
+        m_rocks.EndFrame();
     }
 }

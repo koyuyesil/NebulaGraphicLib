@@ -72,14 +72,76 @@ namespace Nebula::Assets
         }
     }
 
+    namespace
+    {
+        // SplitMix64 (Steele, Lea & Flood 2014): tohumlu, platformdan bağımsız dizi.
+        struct Random
+        {
+            uint64_t state;
+            double Next()
+            {
+                uint64_t z = (state += 0x9E3779B97F4A7C15ull);
+                z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ull;
+                z = (z ^ (z >> 27)) * 0x94D049BB133111EBull;
+                return static_cast<double>((z ^ (z >> 31)) >> 11) * (1.0 / 9007199254740992.0);
+            }
+        };
+
+        // Regolit yükseklik alanı ve albedo sapması (doku birimi: kenar = 1). Döşenebilir: krater uzaklığı sarmalıdır.
+        void RegolithFields(uint32_t size, std::vector<float>& height, std::vector<float>& albedo)
+        {
+            const size_t count = static_cast<size_t>(size) * size;
+            height.assign(count, 0.0f);
+            albedo.assign(count, 0.0f);
+            const float inv = 1.0f / static_cast<float>(size);
+            for (uint32_t y = 0; y < size; ++y)
+                for (uint32_t x = 0; x < size; ++x)
+                {
+                    const float u = (x + 0.5f) * inv, v = (y + 0.5f) * inv;
+                    const size_t k = static_cast<size_t>(y) * size + x;
+                    height[k] = 0.010f * Fbm(u * 6.0f, v * 6.0f, 6) + 0.0022f * Fbm(u * 64.0f + 3.0f, v * 64.0f, 64);
+                    albedo[k] = 0.30f * (Fbm(u * 5.0f, v * 5.0f + 2.0f, 5) - 0.5f) + 0.35f * (Fbm(u * 90.0f, v * 90.0f, 90) - 0.5f);
+                }
+            // N(>D) = c D⁻², c = 0,1 (denge; geometrik doygunluğun ~%6'sı). Ters dönüşümle örnekleme: D = D_min / √(1 − ξ (1 − (D_min/D_max)²)).
+            constexpr double Dmin = 0.012, Dmax = 0.13, Density = 0.10;
+            const int craters = static_cast<int>(Density * (1.0 / (Dmin * Dmin) - 1.0 / (Dmax * Dmax)));
+            Random random{ 0x5EED0A7ull };
+            for (int i = 0; i < craters; ++i)
+            {
+                const double cx = random.Next(), cy = random.Next();
+                const double D = Dmin / std::sqrt(1.0 - random.Next() * (1.0 - (Dmin / Dmax) * (Dmin / Dmax)));
+                const double fresh = std::pow(random.Next(), 2.2);          // çoğu yaşlı (sığ)
+                const double R = 0.5 * D, depth = D * (0.03 + 0.15 * fresh), rim = 0.22 * depth;
+                const int reach = static_cast<int>(std::ceil(2.2 * R * size)), ix = static_cast<int>(cx * size), iy = static_cast<int>(cy * size);
+                for (int dy = -reach; dy <= reach; ++dy)
+                    for (int dx = -reach; dx <= reach; ++dx)
+                    {
+                        const double px = (ix + dx + 0.5) * inv - cx, py = (iy + dy + 0.5) * inv - cy;
+                        const double x = std::sqrt(px * px + py * py) / R;
+                        if (x >= 2.2) continue;
+                        // Parabolik çanak (x < 1) ve sönen sırt; ikisi yumuşak minimumla (genişlik yaşla büyür) birleşir.
+                        const double bowl = rim + (depth) * (x * x - 1.0), t = (2.2 - x) / 1.2;
+                        const double outer = rim * (x < 1.0 ? 1.0 : t * t * t);
+                        const double w = depth * (0.12 + 0.5 * (1.0 - fresh)), h = std::max(w - std::fabs(bowl - outer), 0.0) / std::max(w, 1e-9);
+                        const double value = std::min(bowl, outer) - h * h * w * 0.25;
+                        const int sx = ((ix + dx) % static_cast<int>(size) + static_cast<int>(size)) % static_cast<int>(size);
+                        const int sy = ((iy + dy) % static_cast<int>(size) + static_cast<int>(size)) % static_cast<int>(size);
+                        const size_t k = static_cast<size_t>(sy) * size + sx;
+                        height[k] += static_cast<float>(value);
+                        albedo[k] += static_cast<float>(0.16 * fresh * std::exp(-(x - 1.0) * (x - 1.0) * 6.0));   // taze sırt daha parlak
+                    }
+            }
+        }
+    }
+
     std::vector<std::string> ProceduralTextureNames()
     {
-        return { "checker", "grid", "bricks", "bricks-height", "bricks-normal", "noise", "flat-normal" };
+        return { "checker", "grid", "bricks", "bricks-height", "bricks-normal", "noise", "flat-normal", "regolith" };
     }
 
     bool GenerateProceduralTexture(const std::string& name, Image& out, uint32_t size)
     {
-        size = std::max(8u, size);
+        size = std::max(name == "regolith" ? 1024u : 8u, size);
         out.width = out.height = size;
         out.rgba.assign(static_cast<size_t>(size) * size * 4, 255);
         const float inv = 1.0f / static_cast<float>(size);
@@ -157,6 +219,22 @@ namespace Nebula::Assets
                     const float n = Fbm((x + 0.5f) * inv * 8.0f, (y + 0.5f) * inv * 8.0f, 8);
                     Put(out, x, y, n, n, n);
                 }
+            return true;
+        }
+        if (name == "regolith")
+        {
+            std::vector<float> height, albedo;
+            RegolithFields(size, height, albedo);
+            double mean = 0.0;
+            for (float a : albedo) mean += a;
+            const float albedoMean = static_cast<float>(mean / static_cast<double>(albedo.size()));
+            auto h = [&](uint32_t x, uint32_t y) { return height[static_cast<size_t>(y % size) * size + x % size]; };
+            const float scale = 0.5f * static_cast<float>(size);   // merkezi fark: (h₊ − h₋) / (2 / size)
+            auto slope = [](float s) { return (128.0f + 127.0f * std::clamp(s / RegolithSlopeMax, -1.0f, 1.0f)) / 255.0f; };
+            for (uint32_t y = 0; y < size; ++y)
+                for (uint32_t x = 0; x < size; ++x)
+                    Put(out, x, y, slope((h(x + 1, y) - h(x + size - 1, y)) * scale), slope((h(x, y + 1) - h(x, y + size - 1)) * scale),
+                        0.5f + albedo[static_cast<size_t>(y) * size + x] - albedoMean);
             return true;
         }
         if (name == "flat-normal")

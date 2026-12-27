@@ -137,6 +137,20 @@ namespace Nebula
         double height = 0.0;    // m
     };
 
+    // Kaya alanı: arazi küresinin yüzeyine boy dağılımına göre saçılan küçük kayalar (Physics/RockField.h). Yalnız görüntüdür,
+    // çarpışmaz: araçları etkileyecek boydaki kayalar (≳ 0,5 m) çarpıştırıcılı ayrı varlık olmalıdır. "planet:<ad>" mesh'li
+    // varlığa eklenir.
+    struct RockFieldComponent
+    {
+        uint64_t seed = 1;
+        double coverage = 0.02;         // k: kayaların kapladığı alan oranı (Golombek & Rapp 1997)
+        double minDiameter = 0.05;      // m
+        double maxDiameter = 0.5;       // m
+        std::vector<std::string> meshes;   // "model:<yol>.glb"; "<yol>_lod1.glb" ve "<yol>_lod2.glb" varsa uzakta onlar
+        struct Clearing { double direction[3] = { 0.0, 1.0, 0.0 }; double radius = 10.0; };   // kayasız bölge (pist, üs); m
+        std::vector<Clearing> clearings;
+    };
+
     struct ColliderComponent
     {
         ColliderShape shape = ColliderShape::Sphere;
@@ -489,6 +503,7 @@ namespace Nebula
         std::optional<RotatorComponent> rotator;
         std::optional<RigidBodyComponent> rigidBody;
         std::optional<ColliderComponent> collider;
+        std::optional<RockFieldComponent> rockField;
         std::optional<TrailComponent> trail;
         std::optional<OrbitLineComponent> orbitLine;
         std::optional<AtmosphereComponent> atmosphere;

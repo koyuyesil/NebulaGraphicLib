@@ -390,6 +390,13 @@ sonra menü o chapter'ın sahnesini (yer ve tarih) gösterir.
 - Motor: `PaddleGame`, `Humanoid`, `CabinCrew` (Architecture.md §24). Test `cabin`.
 - Açık: giysi katı parçalıdır, kumaş kıvrılmaz (deri bağlama yok); parmaklar oynamaz. Ay yüzeyinde yürüyüş aynı iskeletle yapılabilir.
 
+## Ay yüzeyi: zemin ayrıntısı ve kayalar — bitti (2026-12-27)
+- Yakın planda mikro kraterli, pürüzlü regolit; boy dağılımına göre saçılan köşeli taşlar (5–50 cm), GPU örneklemesiyle.
+- Motor: `builtin:regolith`, `SurfaceDetail`, `RockField`, `RockFieldRenderer`, `DrawCommand::instances` (Architecture.md §25). Test `rockfield`.
+- İçerik: `Tools/generate_moon_assets.py` (`stone`), `Tools/moon_ground.py` (sahne satırları); görüntü `Tests/scenarios/ay_zemin.json`.
+- Açık: gölge tek haritadır, 40 m'den uzaktaki kayaların gölgesi yok (kademeli gölge); ayak ve teker izi, toz yok; ufuktaki tepelerde
+  ayrıntı seyrek; alanın kayaları çarpışmaz.
+
 ## Bekleyen / sonraki işler
 - **Bekleyen karar: simülasyon modunda gerçek astronomik birimler (2026-12-13).** AU, gün, Güneş kütlesi gibi birimler
   kullanıcıyla birlikte plan modunda tasarlanacak; kullanıcı istemeden başlanmaz.

@@ -926,7 +926,7 @@ int Nebula::RunGame(int argc, char** argv, const GameLaunch& launch)
                         for (const Nebula::Entity& e : scene.Entities())
                             if (e.name == shot.camera.target) { captureTarget = e.id; break; }
                 };
-                captureHost.streamingIdle = [&]() { return view.Pbr().PlanetStats().pending == 0; };
+                captureHost.streamingIdle = [&]() { return view.Pbr().PlanetStats().pending == 0 && view.Pbr().RockStats().pending == 0; };
                 captureHost.grab = [&](const CaptureShot& shot, bool wantHdr, std::vector<float>& ldr, std::vector<float>& hdr, uint32_t& w,
                                        uint32_t& h, Json& t) {
                     if (!renderer.ReadRenderTarget(nullptr, ldr, w, h)) return false;

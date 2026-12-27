@@ -851,6 +851,14 @@ Engine/Orbital
   - Öbekler arka iş parçacıklarında kurulur.
 - **Normal haritası** (Aşama 1): öbek başına nesne uzayı normal dokusu ve mip zinciri; Toksvig pürüzlülük düzeltmesi.
 - **Geomorphing** (Aşama 2): köşeler ebeveyn konumuna doğru morph farkı taşır; t ekran hatasından hesaplanır.
+- **Yüzey ayrıntısı:** malzemenin `surfacedetail "doku" döşeme eğim` satırı (`SurfaceMaterial::detailMap`; yerleşik doku `builtin:regolith`).
+  Gölgelendirici eğim ve albedoyu üç ölçekte (1, 13, 169 döşeme) ekler. Her PBR malzemesinde çalışır, yalnız gölgelenmeyi değiştirir:
+  siluet, düşen gölge ve çarpışma yüzeyi aynı kalır.
+- **Kaya alanı:** `RockFieldComponent` (sahne satırları `rockfield tohum k enküçük enbüyük`, `rockmesh`, `rockclear yön yarıçap`).
+  `Engine/Physics/RockField` hücre hücre belirlenimci üretir, `Runtime/Rendering/RockFieldRenderer` eler ve (model, düzey) başına tek
+  örneklenmiş çizimle gönderir (`DrawCommand::instances`: DX11 StructuredBuffer, OpenGL 4.3 SSBO; 3.3'te kaya alanı çizilmez).
+  Alanın kayaları **çarpışmaz**; araçları etkileyecek boydaki (≳ 0,5 m) kayalar çarpıştırıcılı varlık olarak konur. Uzak düzeyler
+  `<model>_lod1.glb`, `<model>_lod2.glb`. Test: `rockfield`.
 - Veri: NASA CGI Moon Kit (LOLA 16 ppd, LROC 8k), `example/AyGorevi/Tools/prepare_moon_maps.py`, `Assets/Moon/KAYNAK.txt`.
 
 ## 25b) Gök küresi ve ana menü

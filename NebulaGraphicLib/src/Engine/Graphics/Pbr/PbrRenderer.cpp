@@ -177,6 +177,15 @@ namespace Nebula::Pbr
         ShaderDescription chunkShadow = d3d ? CreateShadowShaderHLSL(true) : CreateShadowShaderGLSL(true);
         chunkShadow.inputLayout = { { VertexAttributeSemantic::Position, 0, 0, 3 }, { VertexAttributeSemantic::TexCoord2, 4, 10 * sizeof(float), 3 } };
         m_chunkShadowMaterial = renderer.CreateMaterial(renderer.CreateShader(chunkShadow));
+        if (renderer.SupportsCompute())   // yapılandırılmış tampon (SSBO)
+        {
+            ShaderDescription instanced = d3d ? CreatePbrShaderHLSL(false, true) : CreatePbrShaderGLSL(false, true);
+            instanced.inputLayout = Geometry::LitVertexLayout();
+            m_instancedMaterial = renderer.CreateMaterial(renderer.CreateShader(instanced));
+            ShaderDescription instancedShadow = d3d ? CreateShadowShaderHLSL(false, true) : CreateShadowShaderGLSL(false, true);
+            instancedShadow.inputLayout = { { VertexAttributeSemantic::Position, 0, 0, 3 } };
+            m_instancedShadowMaterial = renderer.CreateMaterial(renderer.CreateShader(instancedShadow));
+        }
         m_skyShader = renderer.CreateShader(CreateAtmosphereSkyShader(d3d));
         m_shadowMap.reset();
         m_shadowMapSize = 0;
@@ -202,6 +211,8 @@ namespace Nebula::Pbr
         m_shadowMaterial.reset();
         m_chunkMaterial.reset();
         m_chunkShadowMaterial.reset();
+        m_instancedMaterial.reset();
+        m_instancedShadowMaterial.reset();
         m_skyShader.reset();
         m_atmosphereTable.reset();
         m_shadowMapSize = 0;
@@ -325,6 +336,14 @@ namespace Nebula::Pbr
             float mvp[16];
             Multiply(m_lightViewProjection, item.model, mvp);
             SetMatrix(command.constants.data, 0, mvp);
+            if (item.instanceCount > 0)
+            {
+                if (!m_instancedShadowMaterial) continue;
+                command.material = m_instancedShadowMaterial;
+                command.instances = item.instances;
+                command.instanceCount = item.instanceCount;
+                SetVec4(command.constants.data, 13, static_cast<float>(item.firstInstance), 0.0f, 0.0f, 0.0f);
+            }
             if (item.material.lodChunk) SetVec4(command.constants.data, 13, std::clamp(item.morph, 0.0f, 1.0f), 0.0f, 0.0f, 0.0f);
             command.state = { DepthMode::TestWrite, BlendMode::Opaque, true, CullMode::None };
             renderer.Submit(std::move(command));
@@ -363,7 +382,24 @@ namespace Nebula::Pbr
             command.textures[MaterialSlotCount + 1] = item.chunkColor;        // t6
             command.textures[MaterialSlotCount + 2] = item.parentChunkColor;  // t7
         }
-        SetVec4(d, 14, m.blend ? 1.0f : 0.0f, 0.0f, 0.0f, 0.0f);
+        if (item.instanceCount > 0)
+        {
+            if (!m_instancedMaterial) return;
+            command.material = m_instancedMaterial;
+            command.instances = item.instances;
+            command.instanceCount = item.instanceCount;
+            SetVec4(d, 13, static_cast<float>(item.firstInstance), 0.0f, 0.0f, 0.0f);
+        }
+        SetVec4(d, 14, m.blend ? 1.0f : 0.0f, item.detailOrigin[0], item.detailOrigin[1], item.detailOrigin[2]);
+        if (m.detail && m.detailTile > 0.0f)
+        {
+            // Normal matrisinin kullanılmayan dördüncü bileşenleri: 1 / döşeme, nesne birimi → m, eğim çarpanı.
+            d[4 * 4 + 3] = 1.0f / m.detailTile;
+            d[5 * 4 + 3] = item.detailScale;
+            d[6 * 4 + 3] = m.detailStrength;
+            command.detail = m.detail;
+        }
+        else d[4 * 4 + 3] = 0.0f;
         command.state = { m.blend ? DepthMode::TestOnly : depth, m.blend ? BlendMode::Premultiplied : BlendMode::Opaque, false,
             item.doubleSided ? CullMode::None : CullMode::Back };
         renderer.Submit(std::move(command));
@@ -460,7 +496,9 @@ namespace Nebula::Pbr
         const float texel = m_shadowMapSize > 0 ? 1.0f / static_cast<float>(m_shadowMapSize) : 0.0f;
         // Normal ofseti: bir gölge texel'inin dünya boyu kadar (Holbert 2011).
         const float normalOffset = m_stats.shadowRadius * 2.0f * texel * 1.5f;
-        SetVec4(frame.data, 13, texel, normalOffset, L.depthBias, 0.0f);
+        // Derinlik payı en çok iki gölge tekseli (ışık yönünde; kutu derinliği 4 yarıçap): geniş kutuda sabit pay desimetreleri bulur ve
+        // küçük nesnelerin gölgesi tabanlarından kopar.
+        SetVec4(frame.data, 13, texel, normalOffset, std::min(L.depthBias, texel), 0.0f);
         // Ay ışığı (32: yön, bayrak 0 kapalı / 1 açık / 2 açık ve gölge haritası Ay'ın; 33: ışınım).
         {
             float md[3];

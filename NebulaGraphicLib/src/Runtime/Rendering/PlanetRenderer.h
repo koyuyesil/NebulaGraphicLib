@@ -77,6 +77,7 @@ namespace NebulaApp
             double morph = 0.0;                           // geomorph katsayısı m (1: ebeveyn şekli)
             int quadrant = 0;                             // ebeveyn içindeki çeyrek: bit 0 s yönü, bit 1 t yönü
             DVec3 center;        // dünya
+            DVec3 local;         // cisim merkezine göre, yerel eksende (ayrıntı dokusunun başlangıcı)
             double radius = 0.0; // sınır küresi
             double rotation[9] = { 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0 };   // cismin dönüşü (gövde → dünya, satır düzeni)
         };

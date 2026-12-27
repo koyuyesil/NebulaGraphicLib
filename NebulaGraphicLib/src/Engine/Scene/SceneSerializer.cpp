@@ -88,6 +88,8 @@ namespace Nebula
                   << Quote(m.occlusionMap) << " " << Quote(m.emissiveMap) << "\n";
             if (!m.imagery.empty()) o << "  imagery " << Quote(m.imagery) << "\n";
             if (!m.nightImagery.empty()) o << "  nightimagery " << Quote(m.nightImagery) << "\n";
+            if (!m.detailMap.empty())
+                o << "  surfacedetail " << Quote(m.detailMap) << " " << Number(m.detailTile) << " " << Number(m.detailStrength) << "\n";
             if (!mr.castShadows || !mr.receiveShadows) o << "  shadows " << mr.castShadows << " " << mr.receiveShadows << "\n";
             if (mr.emissiveScale != 1.0f) o << "  emissivescale " << Number(mr.emissiveScale) << "\n";
             if (!mr.useModelMaterials) o << "  modelMaterials 0\n";
@@ -134,6 +136,15 @@ namespace Nebula
                 for (double v : c.reliefFrame) o << " " << Number(v);
                 o << "\n";
             }
+        }
+        if (e.rockField)
+        {
+            const RockFieldComponent& r = *e.rockField;
+            o << "  rockfield " << r.seed << " " << Number(r.coverage) << " " << Number(r.minDiameter) << " " << Number(r.maxDiameter) << "\n";
+            for (const std::string& mesh : r.meshes) o << "  rockmesh " << Quote(mesh) << "\n";
+            for (const RockFieldComponent::Clearing& c : r.clearings)
+                o << "  rockclear " << Number(c.direction[0]) << " " << Number(c.direction[1]) << " " << Number(c.direction[2]) << " "
+                  << Number(c.radius) << "\n";
         }
         if (e.rotator)
         {
@@ -490,6 +501,32 @@ namespace Nebula
         }
         else if (key == "imagery" && e.meshRenderer) ok = ReadQuoted(in, e.meshRenderer->material.imagery);
         else if (key == "nightimagery" && e.meshRenderer) ok = ReadQuoted(in, e.meshRenderer->material.nightImagery);
+        else if (key == "surfacedetail" && e.meshRenderer)
+        {
+            SurfaceMaterial& m = e.meshRenderer->material;
+            ok = ReadQuoted(in, m.detailMap) && static_cast<bool>(in >> m.detailTile >> m.detailStrength) && m.detailTile > 0.0f;
+        }
+        else if (key == "rockfield")
+        {
+            RockFieldComponent r;
+            ok = static_cast<bool>(in >> r.seed >> r.coverage >> r.minDiameter >> r.maxDiameter) && r.coverage >= 0.0 && r.coverage < 1.0 &&
+                r.minDiameter > 0.0 && r.maxDiameter > r.minDiameter;
+            if (ok) e.rockField = r;
+        }
+        else if (key == "rockmesh" && e.rockField)
+        {
+            std::string mesh;
+            ok = ReadQuoted(in, mesh);
+            if (ok) e.rockField->meshes.push_back(mesh);
+        }
+        else if (key == "rockclear" && e.rockField)
+        {
+            RockFieldComponent::Clearing c;
+            ok = static_cast<bool>(in >> c.direction[0] >> c.direction[1] >> c.direction[2] >> c.radius);
+            const double l = std::sqrt(c.direction[0] * c.direction[0] + c.direction[1] * c.direction[1] + c.direction[2] * c.direction[2]);
+            ok = ok && l > 0.0 && c.radius >= 0.0;
+            if (ok) { for (double& v : c.direction) v /= l; e.rockField->clearings.push_back(c); }
+        }
         else if (key == "modelMaterials" && e.meshRenderer) ok = static_cast<bool>(in >> e.meshRenderer->useModelMaterials);
         else if (key == "shadows" && e.meshRenderer) ok = static_cast<bool>(in >> e.meshRenderer->castShadows >> e.meshRenderer->receiveShadows);
         else if (key == "emissivescale" && e.meshRenderer) ok = static_cast<bool>(in >> e.meshRenderer->emissiveScale);

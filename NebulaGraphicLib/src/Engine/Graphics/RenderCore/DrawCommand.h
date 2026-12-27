@@ -63,9 +63,14 @@ namespace Nebula
         DrawConstants constants{};
         RenderState state{};
         std::array<std::shared_ptr<Texture>, MaxMaterialTextures> textures{};
+        std::shared_ptr<Texture> detail;   // yüzey ayrıntısı: HLSL t14 (s1), GLSL u_Detail (birim 14)
         // Dizin aralığı (alt mesh). indexCount == 0: mesh'in tamamı.
         uint32_t firstIndex = 0;
         uint32_t indexCount = 0;
+        // Örnekleme (instancing): instanceCount > 0 ise mesh bu kadar kez çizilir; köşe gölgelendiricisi örnek verisini tampondan
+        // SV_InstanceID / gl_InstanceID ile okur (HLSL: VS StructuredBuffer t0, GLSL: SSBO binding 0). SupportsCompute gerekir.
+        std::shared_ptr<GpuBuffer> instances;
+        uint32_t instanceCount = 0;
     };
 
     // Kare (geçiş) sabitleri: kamera, ışıklar, gölge matrisi — çizim başına değil geçiş başına bir kez gönderilir.
@@ -97,6 +102,7 @@ namespace Nebula
     constexpr uint32_t CloudSlot = 11;
     constexpr uint32_t EnvironmentSlot = 12;
     constexpr uint32_t EnvironmentSpecularSlot = 13;
+    constexpr uint32_t DetailSlot = 14;
 
     // Buffer bağlama düzeni (her iki API'de aynı):
     //   HLSL: okunan buffer'lar StructuredBuffer t0..t3, yazılanlar RWStructuredBuffer u0..u3, sabitler cbuffer b0.
