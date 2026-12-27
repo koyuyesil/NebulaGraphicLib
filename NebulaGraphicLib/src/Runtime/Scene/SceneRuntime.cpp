@@ -50,6 +50,8 @@ namespace NebulaApp
         m_aimYield = false;
         m_aimTarget = Nebula::InvalidEntity;
         feedback.Reset();
+        m_heldGuidance = m_heldHuman = Nebula::VehicleCommand{};
+        m_heldBurnEnd = -1.0;
         flightAssist = true;
         uiCommand = Nebula::VehicleCommand{};
         clock = 0.0;
@@ -104,33 +106,13 @@ namespace NebulaApp
         if (vehicle)
         {
             const double t = physics.GetDiagnostics().time;
-            if (vehicle->vehicle->ascent && !m_ascentStarted)
+            // Güdüm fizik adımlarında çalışır (GuidanceStep); ray kademesinde fizik adımı yoktur, kare başına bir kez çalışır.
+            if (timeWarp.OnRails())
             {
-                ascent.Start(*vehicle->vehicle->ascent, t);
-                control.SetController(Nebula::ControlSource::Autonomy);
-                m_ascentStarted = true;
+                StartGuidance(*vehicle->vehicle, t);
+                SubmitGuidance(scene, *vehicle, t);
             }
-            if (vehicle->vehicle->maneuvers && !m_maneuverStarted && !ascent.Active())
-            {
-                maneuver.Start(*vehicle->vehicle->maneuvers, t);
-                control.SetController(Nebula::ControlSource::Autonomy);
-                m_maneuverStarted = true;
-            }
-            if (vehicle->vehicle->entry && !m_entryStarted && !ascent.Active() && !maneuver.Active())
-            {
-                entry.Start(*vehicle->vehicle->entry);
-                control.SetController(Nebula::ControlSource::Autonomy);
-                m_entryStarted = true;
-            }
-            if (ascent.Active() || maneuver.Active() || entry.Active())
-            {
-                Nebula::VehicleObservation o = Nebula::VehicleController::Observe(scene, *vehicle, &pilot, t);
-                o.timeWarp = timeWarp.Rate();
-                Nebula::AscentGuidance* a = ascent.Active() ? &ascent : nullptr;
-                const Nebula::VehicleCommand ac = a ? a->Update(o) : maneuver.Active() ? maneuver.Update(o) : entry.Update(o);
-                control.Submit(Nebula::ControlSource::Autonomy, ac);
-                if (!ascent.Active() && !maneuver.Active() && !entry.Active()) control.SetController(Nebula::ControlSource::Human);
-            }
+            else SubmitHeldGuidance(t);
             const bool armed = vehicle->combat && !vehicle->combat->weapons.empty();
             // Takip kamerası ekseni verilmiş araçta tuşlar kameranın gördüğü yönlere göredir.
             VehicleInputMap::Frame view;
@@ -148,6 +130,7 @@ namespace NebulaApp
             if (uiCommand.flightAssist >= 0) human.flightAssist = uiCommand.flightAssist;
             uiCommand = Nebula::VehicleCommand{};
             control.Submit(Nebula::ControlSource::Human, human);
+            m_heldHuman = Nebula::HeldCommand(human);
             Nebula::VehicleCommand command = control.Resolve();
             if (vehicle->cabin)
             {
@@ -280,6 +263,7 @@ namespace NebulaApp
         if (hasCombat) UpdateCombatVehicles(scene, physics.GetDiagnostics().time);
         if (anyVehicle || hasCombat)
             physics.preStep = [this, infiniteFuel, anyVehicle, hasCombat](Nebula::Scene& s, double t, double h) {
+                if (anyVehicle) GuidanceStep(s, t, h);
                 if (anyVehicle) Nebula::VehicleController::StepPhysics(s, &pilot, t, h, infiniteFuel);
                 if (hasCombat) combat.PreStep(s, physics, t, h);
             };
@@ -328,6 +312,73 @@ namespace NebulaApp
         }
         m_lastCollected = g.collected;
         m_lastEnded = gameplay.Ended();
+    }
+
+    void SceneRuntime::StartGuidance(const Nebula::VehicleComponent& vehicle, double t)
+    {
+        if (vehicle.ascent && !m_ascentStarted)
+        {
+            ascent.Start(*vehicle.ascent, t);
+            control.SetController(Nebula::ControlSource::Autonomy);
+            m_ascentStarted = true;
+        }
+        if (vehicle.maneuvers && !m_maneuverStarted && !ascent.Active())
+        {
+            maneuver.Start(*vehicle.maneuvers, t);
+            control.SetController(Nebula::ControlSource::Autonomy);
+            m_maneuverStarted = true;
+        }
+        if (vehicle.entry && !m_entryStarted && !ascent.Active() && !maneuver.Active())
+        {
+            entry.Start(*vehicle.entry);
+            control.SetController(Nebula::ControlSource::Autonomy);
+            m_entryStarted = true;
+        }
+    }
+
+    void SceneRuntime::SubmitGuidance(const Nebula::Scene& scene, const Nebula::Entity& vehicle, double t)
+    {
+        m_heldGuidance = Nebula::VehicleCommand{};
+        m_heldBurnEnd = -1.0;
+        if (!GuidanceActive()) return;
+        Nebula::VehicleObservation o = Nebula::VehicleController::Observe(scene, vehicle, &pilot, t);
+        o.timeWarp = timeWarp.Rate();
+        const Nebula::VehicleCommand c = ascent.Active() ? ascent.Update(o) : maneuver.Active() ? maneuver.Update(o) : entry.Update(o);
+        control.Submit(Nebula::ControlSource::Autonomy, c);
+        if (!GuidanceActive()) { control.SetController(Nebula::ControlSource::Human); return; }
+        m_heldGuidance = Nebula::HeldCommand(c);
+        if (c.burnTime >= 0.0) m_heldBurnEnd = t + c.burnTime;
+    }
+
+    void SceneRuntime::SubmitHeldGuidance(double t)
+    {
+        if (!GuidanceActive()) return;
+        Nebula::VehicleCommand c = m_heldGuidance;
+        if (m_heldBurnEnd >= 0.0) c.burnTime = std::max(0.0, m_heldBurnEnd - t);
+        control.Submit(Nebula::ControlSource::Autonomy, c);
+    }
+
+    void SceneRuntime::GuidanceStep(Nebula::Scene& scene, double t, double h)
+    {
+        Nebula::Entity* vehicle = scene.Find(pilot.vehicle);
+        if (!vehicle || !vehicle->active || !vehicle->vehicle) return;
+        // Yönelim referansları (yörünge yönleri, hedef yönü) ve otonom yaklaşma: her fizik adımının başındaki durumdan.
+        pilot.Update(scene, t, false);
+        const long long every = std::max(1LL, std::llround(GuidancePeriod / h));
+        if (std::llround(t / h) % every != 0) return;
+        StartGuidance(*vehicle->vehicle, t);
+        if (!GuidanceActive()) return;
+        SubmitGuidance(scene, *vehicle, t);
+        control.Submit(Nebula::ControlSource::Human, m_heldHuman);
+        Nebula::VehicleCommand command = control.Resolve();
+        if (vehicle->combat && vehicle->combat->stunnedFor > 0.0)
+        {
+            command.throttle = 0.0f;
+            for (int k = 0; k < 3; ++k) command.translate[k] = command.rotate[k] = 0.0f;
+        }
+        else if (vehicle->combat && flightAssist && vehicle->combat->energyMax > 0.0) ApplyFlightAssist(scene, *vehicle, command);
+        if (command.timeWarpStep < 0) timeWarp.Decrease();
+        Nebula::VehicleController::BeginFrame(scene, *vehicle, command, &pilot, t);
     }
 
     void SceneRuntime::ApplyFlightAssist(const Nebula::Scene& scene, const Nebula::Entity& vehicle, Nebula::VehicleCommand& command) const

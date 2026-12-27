@@ -390,7 +390,7 @@ namespace Nebula
         return self && self->active && CelestialFrame::LocalState(scene, *self, jd, r, v);
     }
 
-    void PilotAssist::Update(const Scene& scene, double time)
+    void PilotAssist::Update(const Scene& scene, double time, bool plans)
     {
         const double jd = CelestialFrame::JulianDate(scene.environment, time);
         m_stateValid = VehicleState(scene, jd, m_r, m_vSurface);
@@ -529,11 +529,14 @@ namespace Nebula
             }
         }
         else target = InvalidEntity;
-        UpdatePlan(scene, time);
-        UpdateTunnelsAndScore(scene, time);
+        if (plans)
+        {
+            UpdatePlan(scene, time);
+            UpdateTunnelsAndScore(scene, time);
+        }
         // Dinamik manevra yardımı: plan yoksa ya da kalkıştan sonra araç giriş tünelinden çıktıysa, aracın şimdiki durumundan
         // ve sınırlarından yeni manevra üretilir (en sık 5 s'de bir; hedefe yakınken yanaşma evresi sürer).
-        if (assist && target != InvalidEntity && time >= m_nextAssist)
+        if (plans && assist && target != InvalidEntity && time >= m_nextAssist)
         {
             bool need = false;
             if (m_plan.phase == PlanPhase::None)

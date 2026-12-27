@@ -60,6 +60,17 @@ namespace Nebula
         bool HasDiscrete() const;
     };
 
+    // Komutun sürekli kısmı (gaz, öteleme, dönme, yön, itki süresi): ayrık istekler olmadan, bir sonraki komuta dek tutulur.
+    inline VehicleCommand HeldCommand(const VehicleCommand& c)
+    {
+        VehicleCommand r;
+        r.throttle = c.throttle;
+        r.burnTime = c.burnTime;
+        r.hasDirection = c.hasDirection;
+        for (int k = 0; k < 3; ++k) { r.translate[k] = c.translate[k]; r.rotate[k] = c.rotate[k]; r.direction[k] = c.direction[k]; }
+        return r;
+    }
+
     struct VehicleObservation
     {
         double time = 0.0;                     // fizik saati (s)

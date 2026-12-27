@@ -232,7 +232,7 @@ namespace Nebula
         bool AttitudeError(const double bodyToWorld[9], double phi[3]) const;
 
         // Her kare (fizikten sonra): göreli durum, yörünge özeti, plan güdümü.
-        void Update(const Scene& scene, double time);
+        void Update(const Scene& scene, double time, bool plans = true);   // plans = false: yalnız durum (yörünge, göreli hareket, yaklaşma); her fizik adımında
 
         const RelativeState& Relative() const { return m_relative; }
         const RendezvousGeometry& Geometry() const { return m_geometry; }

@@ -97,5 +97,16 @@ namespace NebulaApp
         Nebula::EntityId m_aimTarget = Nebula::InvalidEntity;
         void ApplyFlightAssist(const Nebula::Scene& scene, const Nebula::Entity& vehicle, Nebula::VehicleCommand& command) const;
         void UpdateCombatVehicles(Nebula::Scene& scene, double t);
+
+        // Güdüm çevrimi: uçuş bilgisayarı gibi sabit aralıkla, fizik saatinin ızgarasında çalışır (PhysicsWorld::preStep); kat ayırma,
+        // yanma başlangıcı ve yön komutları kare hızından bağımsızdır. Komutun sürekli kısmı çevrimler arasında tutulur.
+        static constexpr double GuidancePeriod = 1.0 / 30.0;   // s (fizik adımının tam katına yuvarlanır)
+        bool GuidanceActive() const { return ascent.Active() || maneuver.Active() || entry.Active(); }
+        void StartGuidance(const Nebula::VehicleComponent& vehicle, double t);
+        void SubmitGuidance(const Nebula::Scene& scene, const Nebula::Entity& vehicle, double t);
+        void SubmitHeldGuidance(double t);
+        void GuidanceStep(Nebula::Scene& scene, double t, double h);
+        Nebula::VehicleCommand m_heldGuidance, m_heldHuman;
+        double m_heldBurnEnd = -1.0;         // fizik saati (s): tutulan komutun kesme anı; −1 yok
     };
 }

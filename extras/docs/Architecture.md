@@ -708,6 +708,10 @@ Engine/Orbital
 - `Engine/Control/VehicleControl.h`: `ControlSource` (insan, betik, otonomi, dış), `VehicleCommand` (gaz, öteleme ve dönme
   [−1,1]³ gövde ekseninde; `burnTime` itki süresi: motor fizik adımının içinde kesilir, kare hızından bağımsız; ayrık istekler: yönelim kipi, hedef, kat ayırma, plan, otonom yaklaşma, zaman hızlandırma),
   `VehicleObservation` (durum, yakıt ve Δv, pilot yardımcısının hedef/yörünge/plan/yaklaşma özetleri).
+- **Komut, fizik ve FPS:** fizik sabit adımla ilerler; FPS yalnız kare başına adım sayısını değiştirir. Güdüm (tırmanış, apsis,
+  giriş) `SceneRuntime::GuidanceStep` ile fizik saatinin 1/30 s ızgarasında çalışır: kat ayırma, yanma ve yön komutları kare
+  hızından bağımsızdır. Kare başına kalanlar: insan girdisi, plan yönü (`PilotAssist::UpdatePlan`), düşman yapay zekâsı (`CombatAI`),
+  çizim; ray kademesinde (fizik adımı yok) güdüm.
 - `Engine/Control/ControlChannel`: kaynakların bu adımdaki komutlarını birleştirir. Etkin denetleyici tabanı verir; insanın
   ölü bölgeyi aşan ekseni ve sıfırdan büyük gazı o ekseni ezer; ayrık istekler birleşir (çakışmada insan). İsteğe bağlı
   kayıt: kaynaklar arası eşdeğerlik testi.

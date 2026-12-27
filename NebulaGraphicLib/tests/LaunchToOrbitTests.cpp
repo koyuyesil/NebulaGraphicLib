@@ -5,8 +5,8 @@
 //  [3] Konuk atmosfere girmez; yerberi yükseltmeden sonra Orion'un yanındadır.
 //  [4] Sonraki bölüme (TLI) kesintisiz devir yeni varlık eklemez; varılan yörüngenin yerberisinden Ay'a gidilebilir.
 // "--dt <s>": başka kare süresiyle (oyundaki kare hızı). Varsayılan 1/60 s. Güdüm motoru zamanlı keser (Vehicle/BurnCutoff.h):
-// varılan yörünge kare hızından bağımsızdır. Kat ayırma ve yön komutu kare başına verildiği için konuğun uzaklığı kilometre
-// düzeyinde oynar; sınır bütün kare hızlarında aynıdır.
+// kat ayırma ve yön komutları fizik saatinin sabit çevrimindedir (SceneRuntime::GuidanceStep): yörünge ve konuğun uzaklığı bütün
+// kare hızlarında aynıdır. Kısa karşılaştırma: framerate testi.
 #include "TestRegistry.h"
 #include "../../example/AyGorevi/Tools/SceneBuilder/MissionScenes.h"
 #include "Engine/Orbital/NBodyPropagator.h"
@@ -120,7 +120,7 @@ namespace
 
         std::printf("[3] Konuk araç\n");
         Check(guestLowest > 150e3, "en alçak yüksekliği (km)", guestLowest / 1e3, 150);
-        Check(beside > 100.0 && beside < 3000.0, "yerberi yükseltme bitince Orion'a uzaklığı (m)", beside, 250);
+        Check(std::fabs(beside - 250.0) < 25.0, "yerberi yükseltme bitince Orion'a uzaklığı (m)", beside, 250);
         std::printf("    en yakın %.0f m, T+%.0f s\n", nearest, nearestTime);
 
         std::printf("[4] Sonraki bölüme devir\n");
