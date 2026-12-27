@@ -1,7 +1,7 @@
 """Ay sahnelerine bölgesel yükseklik haritasını ekler ve üssü yeni zemine oturtur.
 
   - "relief" satırının altına "reliefpatch" yazar (Tools/prepare_moon_region.py çıktısı).
-  - Çapı haritanın iki pikselinden (237 m) büyük elle konmuş kraterleri çıkarır: o boydaki kraterler artık ölçülmüş veridedir.
+  - Elle konmuş bütün kraterleri çıkarır: arazi şekli yalnız ölçülmüş veriden gelir.
   - Yüzeydeki her nesnenin zemine göre yüksekliğini ve tesviye bölgesinin zemine göre farkını korur (yalnız düşey taşır).
   - Üssün ortasındaki zemini sahnenin sıfır yüksekliğinde tutar.
 Yeniden çalıştırılabilir: eski zemin sahnenin o anki satırlarından hesaplanır. Yükseklik, motorun CraterTerrain::Height hesabının
@@ -17,7 +17,6 @@ Image.MAX_IMAGE_PIXELS = None
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 SCENES = ["Scenes/Test/OrionBulusma.nscene", "Scenes/Test/KenetlenmeTesti.nscene"]
 PATCH = "  reliefpatch Assets/Moon/ay_yukseklik_us_256ppd.png -50.75 -69.5 -38.25 -64.5 0.4"
-RESOLVED_RADIUS = 118.45   # m: çap = iki piksel
 _maps = {}
 
 
@@ -101,7 +100,7 @@ def process(path):
     center = np.array([float(v) for v in next(l for l in body if l.startswith("  transform ")).split()[1:4]])
     new_body = []
     for l in body:
-        if l.startswith("  reliefpatch ") or (l.startswith("  crater ") and float(l.split()[4]) >= RESOLVED_RADIUS):
+        if l.startswith(("  reliefpatch ", "  crater ")):
             continue
         new_body.append(l)
         if l.startswith("  relief "):

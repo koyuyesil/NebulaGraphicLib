@@ -42,6 +42,7 @@ namespace
         for (const Entity& e : scene.Entities()) if (e.name == "Ay") moon = &e;
         if (!moon || !moon->collider) { Check(false, "Ay çarpıştırıcısı var"); return; }
         const ColliderComponent& c = *moon->collider;
+        Check(c.craters.empty(), "elle konmuş krater yok: arazi yalnız ölçülmüş veriden", static_cast<double>(c.craters.size()), 0.0);
         const double R = c.radius;
         const CraterTerrain::Shape shape = CraterTerrain::MakeShape(c, R, &error);
         if (!shape.relief || !shape.patch) { std::printf("  %s\n", error.c_str()); Check(false, "küresel ve bölgesel harita yüklenir"); return; }
