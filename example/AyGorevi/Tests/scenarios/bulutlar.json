@@ -1,0 +1,49 @@
+{
+ "name": "bulutlar",
+ "scene": "Scenes/ArtemisII/Kalkis.nscene",
+ "output": "../../extras/captures/bulutlar",
+ "width": 1280,
+ "height": 720,
+ "profile": true,
+ "toneMapper": "agx",
+ "sensor": "camera",
+ "clouds": "volumetric",
+ "shots": [
+  {
+   "name": "t45",
+   "time": 45,
+   "settleFrames": 60,
+   "camera": {
+    "target": "Çekirdek kat",
+    "yaw": 200,
+    "pitch": 12,
+    "distance": 300,
+    "fov": 60
+   }
+  },
+  {
+   "name": "t70",
+   "time": 70,
+   "settleFrames": 60,
+   "camera": {
+    "target": "Çekirdek kat",
+    "yaw": 200,
+    "pitch": 25,
+    "distance": 300,
+    "fov": 60
+   }
+  },
+  {
+   "name": "t120",
+   "time": 120,
+   "settleFrames": 60,
+   "camera": {
+    "target": "Çekirdek kat",
+    "yaw": 200,
+    "pitch": 30,
+    "distance": 300,
+    "fov": 60
+   }
+  }
+ ]
+}

@@ -21,6 +21,7 @@
 //          βR, kutup ekseni
 //   45     x = ön pozlama açık (t10 / u_Exposure: r = log2 E)
 //   46     bulut katmanı: x = yüzeyden yükseklik (m), y = açık (t11 / u_Clouds), z = albedo
+//   50..54 kalınlığı olan bulutların görüntüsü ve gölge haritası (t15 / u_CloudLayer; CloudShaders.h CloudReadSource CK)
 //   47..49 dünya (çizim uzayı) yönü → gövde çerçevesi (x asal meridyen, z kuzey) satırları; bulut haritası boylam/enlemi
 
 #include "../Renderer/Renderer.h"
@@ -31,6 +32,7 @@
 #include "EnvironmentProbe.h"
 
 #include <cmath>
+#include <future>
 #include <array>
 #include <memory>
 #include <string>
@@ -159,6 +161,10 @@ namespace Nebula::Pbr
         bool environmentProbe = true;
     };
 
+    // Bulut çizimi (oyuncu ayarı; Pbr/CloudShaders.h).
+    enum class CloudMode { Shell, Layered, Volumetric };   // ince örtü | katmanlı (yaklaşık yöntem) | hacimsel
+    CloudMode ParseCloudMode(const std::string& id);       // shell | layered | volumetric (bilinmeyen: shell)
+
     // Gök cisminin atmosferi (Scene AtmosphereComponent'ten; AtmosphereShaders.h).
     struct AtmosphereSettings
     {
@@ -195,6 +201,8 @@ namespace Nebula::Pbr
         const EnergyEffects* energyEffects = nullptr;   // kurgu kalkan, ışın ve patlamalar (EnergyEffectRenderer)
         float luminanceScale = 1.0f;                    // cd/m² → sahne birimi (SceneEnvironment::LuminanceScale)
         std::vector<PlumeInstance> plumes;           // roket egzoz jetleri (PlumeRenderer; dumandan önce çizilir)
+        CloudMode cloudMode = CloudMode::Shell;
+        float viewportWidth = 1920.0f;
         float viewportHeight = 1080.0f;   // piksel (piksel altı parçacıklar, kare sabiti 45.z)   // duman ve parlama (opak yüzeylerden sonra, ParticleRenderer.h)
         bool orthographic = false;                   // dik izdüşüm: kırpma w'si derinlik değildir
     };
@@ -237,6 +245,9 @@ namespace Nebula::Pbr
         void RenderShadows(Renderer& renderer);
         // Ortam ışığı yoklaması (atmosferli sahne): odak noktasında SH9 ışınım. RenderShadows'tan sonra, sahne geçişinden önce.
         void RenderEnvironment(Renderer& renderer);
+        // Kalınlığı olan bulutlar: yarım çözünürlüklü görüntü ve bulut gölge haritası (CloudShaders.h). Sahne geçişinden önce.
+        void RenderClouds(Renderer& renderer);
+        bool CloudsPending() const { return m_cloudNoiseJob.valid(); }   // gürültü hacmi üretiliyor (o sırada ince örtü çizilir)
         const EnvironmentProbe& Probe() const { return m_probe; }
         void DrawScene(Renderer& renderer);
         const FrameStats& Stats() const { return m_stats; }
@@ -264,6 +275,11 @@ namespace Nebula::Pbr
         std::shared_ptr<Material> m_chunkShadowMaterial;  // gölge geçişi, geomorph
         std::shared_ptr<Material> m_instancedMaterial, m_instancedShadowMaterial;   // örnekleme (GL 4.3 yoksa boş)
         std::shared_ptr<Shader> m_skyShader;              // atmosfer gökyüzü geçişi (tam ekran)
+        std::shared_ptr<Shader> m_cloudShader;
+        std::shared_ptr<Texture> m_cloudNoise;            // 3B gürültü atlası (CloudNoise.h); ilk gerektiğinde arka planda üretilir
+        std::future<TextureDescription> m_cloudNoiseJob;
+        std::shared_ptr<RenderTarget> m_cloudTarget;
+        float m_cloudRead[5][4] = {};                     // CloudReadSource sabitleri; [0][3] > 0: bu karede bulut görüntüsü var
         std::shared_ptr<Texture> m_atmosphereTable;       // güneş geçirgenliği tablosu (parametreler değişince yeniden)
         std::array<double, 12> m_atmosphereTableKey{};
         std::shared_ptr<RenderTarget> m_shadowMap;

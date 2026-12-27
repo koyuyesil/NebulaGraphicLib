@@ -611,6 +611,12 @@ namespace Nebula
         glActiveTexture(GL_TEXTURE0 + static_cast<GLenum>(FullscreenPass::MaxInputs));   // u_Tex3
         glBindTexture(GL_TEXTURE_2D, pass.texture
             ? std::static_pointer_cast<OpenGLTextureResource>(pass.texture->GetNativeResource())->texture : 0);
+        for (size_t i = 0; i < pass.extraTextures.size(); ++i)   // u_Tex4, u_Tex5
+        {
+            glActiveTexture(GL_TEXTURE0 + static_cast<GLenum>(FullscreenPass::MaxInputs + 1 + i));
+            glBindTexture(GL_TEXTURE_2D, pass.extraTextures[i]
+                ? std::static_pointer_cast<OpenGLTextureResource>(pass.extraTextures[i]->GetNativeResource())->texture : 0);
+        }
         glActiveTexture(GL_TEXTURE0);
 
         glBindVertexArray(m_emptyVertexArray);
@@ -918,6 +924,14 @@ namespace Nebula
             }
             glActiveTexture(GL_TEXTURE0 + EnvironmentSpecularSlot);
             glBindTexture(GL_TEXTURE_2D, specularTexture);
+            GLuint layerTexture = 0;
+            if (m_frame.cloudLayer)
+            {
+                const auto rt = std::static_pointer_cast<OpenGLRenderTargetResource>(m_frame.cloudLayer->GetNativeResource());
+                if (rt->framebuffer != m_currentFramebuffer) layerTexture = rt->colorTexture;
+            }
+            glActiveTexture(GL_TEXTURE0 + CloudLayerSlot);
+            glBindTexture(GL_TEXTURE_2D, layerTexture);
             glActiveTexture(GL_TEXTURE0);
         }
 #endif
@@ -1214,6 +1228,8 @@ namespace Nebula
         if (environmentLocation >= 0) glUniform1i(environmentLocation, static_cast<GLint>(EnvironmentSlot));
         const GLint specularLocation = glGetUniformLocation(resource->program, "u_EnvSpecular");
         if (specularLocation >= 0) glUniform1i(specularLocation, static_cast<GLint>(EnvironmentSpecularSlot));
+        const GLint layerLocation = glGetUniformLocation(resource->program, "u_CloudLayer");
+        if (layerLocation >= 0) glUniform1i(layerLocation, static_cast<GLint>(CloudLayerSlot));
         const GLint detailLocation = glGetUniformLocation(resource->program, "u_Detail");
         if (detailLocation >= 0) glUniform1i(detailLocation, static_cast<GLint>(DetailSlot));
         resource->frameLocation = glGetUniformLocation(resource->program, "u_Frame");

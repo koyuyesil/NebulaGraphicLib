@@ -85,6 +85,7 @@ namespace NebulaApp
         m_realistic = p.fx->renderMode == RenderMode::Realistic && m_pbr.IsReady();
         if (!m_realistic) return;
         m_pbr.SetAssetRoot(Paths::ContentRoot()); // doku ve model yolları içerik köküne göreli
+        m_pbr.SetCloudMode(p.clouds);
         m_pbr.Prepare(*p.scene, *p.primitives, p.frame, ToFloat(p.camera->target - p.frame.origin));
         m_pbr.RenderShadows(renderer);
     }

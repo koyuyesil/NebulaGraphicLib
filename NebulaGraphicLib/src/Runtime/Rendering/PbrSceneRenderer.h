@@ -37,7 +37,10 @@ namespace NebulaApp
         void Prepare(const Nebula::Scene& scene, PrimitiveCache& primitives, const FrameContext& frame, const Vec3& focus);
         // Ön pozlama değeri (PostProcessChain::Exposure): sonraki Prepare'lerde kare girdisine konur; boşsa E = 1.
         void SetExposure(std::shared_ptr<Nebula::RenderTarget> exposure) { m_exposure = std::move(exposure); }
-        void RenderShadows(Nebula::Renderer& renderer) { m_pbr.RenderShadows(renderer); m_pbr.RenderEnvironment(renderer); }
+        void RenderShadows(Nebula::Renderer& renderer) { m_pbr.RenderShadows(renderer); m_pbr.RenderEnvironment(renderer); m_pbr.RenderClouds(renderer); }
+        // Bulut çizimi (oyuncu ayarı): sonraki Prepare'lerde kare girdisine konur.
+        void SetCloudMode(Nebula::Pbr::CloudMode mode) { m_cloudMode = mode; }
+        bool CloudsPending() const { return m_pbr.CloudsPending(); }
         void Draw(Nebula::Renderer& renderer) { m_pbr.DrawScene(renderer); }
 
         const Nebula::Pbr::FrameStats& Stats() const { return m_pbr.Stats(); }
@@ -59,6 +62,7 @@ namespace NebulaApp
         size_t WarmUpTotal() const { return m_warm.size(); }
 
     private:
+        Nebula::Pbr::CloudMode m_cloudMode = Nebula::Pbr::CloudMode::Shell;
         std::shared_ptr<Nebula::RenderTarget> m_exposure;   // ön pozlama (SetExposure)
         Nebula::Pbr::MaterialParams ToParams(const Nebula::SurfaceMaterial& material, bool hasUVs);
         void AddFarSlices(const FrameContext& frame, double farthest);

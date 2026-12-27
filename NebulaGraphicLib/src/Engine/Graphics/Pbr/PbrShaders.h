@@ -68,6 +68,7 @@
 
 #include "../RenderCore/Resources.h"
 #include "AtmosphereShaders.h"
+#include "CloudShaders.h"
 
 #include <string>
 
@@ -165,6 +166,11 @@ float3 ShIrradiance(float3 n)
     return max(e, 0.0f);
 }
 Texture2D TexClouds : register(t11);
+Texture2D CloudLayerTex : register(t15);
+#define CLOUD_LOAD(x, y) CloudLayerTex.Load(int3(int(x), int(y), 0))
+#define CK(i) f[50 + (i)]
+#define LOOP [loop]
+//CLOUDREAD
 SamplerState MaterialSampler : register(s1);
 SamplerComparisonState ShadowSampler : register(s2);
 SamplerState MaterialClampSampler : register(s3);
@@ -479,13 +485,15 @@ float4 PSMain(VSOutput input) : SV_TARGET
         float Rc = AtmoSurfaceRadius(atmo, pc / max(rp, 1.0f)) + f[46].x;
         if (rp < Rc)
         {
-            float t0, t1;
-            if (AtmoRaySphere(pc, L, Rc, t0, t1) && t1 > 0.0f) sunLight *= 1.0f - CloudCoverage(input.World + L * t1, dWx, dWy);
+            float t0, t1, lit = 1.0f;
+            if (AtmoRaySphere(pc, L, Rc, t0, t1) && t1 > 0.0f) lit = 1.0f - CloudCoverage(input.World + L * t1, dWx, dWy);
+            if (f[50].w > 0.5f) lit = CloudShadowAt(atmo, input.World, lit);   // bulut gölge haritası (CloudShaders.h)
+            sunLight *= lit;
             float3 oc = f[8].xyz - atmo.c;
             float3 toP = input.World - f[8].xyz;
             float dist = length(toP);
             float3 dv = toP / max(dist, 1e-6f);
-            if (length(oc) > Rc && AtmoRaySphere(oc, dv, Rc, t0, t1) && t0 > 0.0f && t0 < dist)
+            if (f[50].w < 0.5f && length(oc) > Rc && AtmoRaySphere(oc, dv, Rc, t0, t1) && t0 > 0.0f && t0 < dist)
             {
                 float3 q = f[8].xyz + dv * t0;
                 cloudAlpha = CloudCoverage(q, dWx * (t0 / dist), dWy * (t0 / dist));
@@ -549,6 +557,11 @@ float4 PSMain(VSOutput input) : SV_TARGET
         float3 atmoT;
         float3 atmoIn = AtmoScatter(atmo, f[8].xyz, toP / max(dist, 1e-6f), dist, atmoT);
         color = color * atmoT + atmoIn * (d[14].x > 0.5f ? base.a : 1.0f);
+        if (f[50].w > 0.5f)
+        {
+            float4 cloud = CloudInFront(input.Position.xy, dist);
+            color = color * cloud.a + cloud.rgb * (d[14].x > 0.5f ? base.a : 1.0f);
+        }
     }
     if (f[45].x > 0.5f) color *= exp2(ExposureTex.Load(int3(0, 0, 0)).r);
     color = min(color, 6.0e4f);   // RGBA16F hedefin üst sınırı (65 504): taşma sonsuz/NaN üretmesin (Güneş diski)
@@ -560,7 +573,7 @@ float4 PSMain(VSOutput input) : SV_TARGET
 
         const std::string define = std::string(lodChunk ? "#define OBJECT_NORMALS 1\n#define GEOMORPH 1\n" : "#define OBJECT_NORMALS 0\n#define GEOMORPH 0\n")
             + (instanced ? "#define INSTANCED 1\n" : "#define INSTANCED 0\n") + "#define DETAIL 1\n";
-        return { ShaderLanguage::HLSL, define + vertex, define + AtmosphereHlslLut() + AtmosphereLibrarySource() + pixel,
+        return { ShaderLanguage::HLSL, define + vertex, define + AtmosphereHlslLut() + AtmosphereLibrarySource() + WithCloudRead(pixel),
             instanced ? "PBR Surface Shader, instanced (HLSL)" : lodChunk ? "PBR Surface Shader, LOD chunk (HLSL)" : "PBR Surface Shader (HLSL)" };
     }
 
@@ -641,6 +654,10 @@ uniform sampler2D u_Detail; // yüzey ayrıntısı
 uniform sampler2DShadow u_ShadowMap;
 uniform sampler2D u_Exposure;
 uniform sampler2D u_Clouds;
+uniform sampler2D u_CloudLayer;
+#define CLOUD_LOAD(x, y) texelFetch(u_CloudLayer, ivec2(int(x), int(y)), 0)
+#define CK(i) u_Frame[50 + (i)]
+//CLOUDREAD
 uniform sampler2D u_EnvSH;
 uniform sampler2D u_EnvSpecular;
 // Önceden süzülmüş aynasal ortam (EnvironmentProbe.h, Karis 2013): 128×64 eşdikdörtgen, 6 pürüzlülük katmanı, 1024 ölçekli.
@@ -944,13 +961,15 @@ void main()
         float Rc = AtmoSurfaceRadius(atmo, pc / max(rp, 1.0)) + u_Frame[46].x;
         if (rp < Rc)
         {
-            float t0, t1;
-            if (AtmoRaySphere(pc, L, Rc, t0, t1) && t1 > 0.0) sunLight *= 1.0 - CloudCoverage(v_World + L * t1, dWx, dWy);
+            float t0, t1, lit = 1.0;
+            if (AtmoRaySphere(pc, L, Rc, t0, t1) && t1 > 0.0) lit = 1.0 - CloudCoverage(v_World + L * t1, dWx, dWy);
+            if (u_Frame[50].w > 0.5) lit = CloudShadowAt(atmo, v_World, lit);
+            sunLight *= lit;
             vec3 oc = u_Frame[8].xyz - atmo.c;
             vec3 toP = v_World - u_Frame[8].xyz;
             float dist = length(toP);
             vec3 dv = toP / max(dist, 1e-6);
-            if (length(oc) > Rc && AtmoRaySphere(oc, dv, Rc, t0, t1) && t0 > 0.0 && t0 < dist)
+            if (u_Frame[50].w < 0.5 && length(oc) > Rc && AtmoRaySphere(oc, dv, Rc, t0, t1) && t0 > 0.0 && t0 < dist)
             {
                 vec3 q = u_Frame[8].xyz + dv * t0;
                 cloudAlpha = CloudCoverage(q, dWx * (t0 / dist), dWy * (t0 / dist));
@@ -1009,6 +1028,11 @@ void main()
         vec3 atmoT;
         vec3 atmoIn = AtmoScatter(atmo, u_Frame[8].xyz, toP / max(dist, 1e-6), dist, atmoT);
         color = color * atmoT + atmoIn * (u_Data[14].x > 0.5 ? base.a : 1.0);
+        if (u_Frame[50].w > 0.5)
+        {
+            vec4 cloud = CloudInFront(gl_FragCoord.xy, dist);
+            color = color * cloud.a + cloud.rgb * (u_Data[14].x > 0.5 ? base.a : 1.0);
+        }
     }
     if (u_Frame[45].x > 0.5) color *= exp2(texelFetch(u_Exposure, ivec2(0, 0), 0).r);
     color = min(color, vec3(6.0e4));   // RGBA16F üst sınırı
@@ -1028,8 +1052,8 @@ void main()
             return s;
         };
         // Parça shader'ı: atmosfer kütüphanesi #version'dan sonra (HLSL tür adları makroyla).
-        std::string fragmentSource = fragment;
-        fragmentSource.insert(fragmentSource.find('\n') + 1, std::string(AtmosphereGlslPrelude()) + AtmosphereGlslLut() + AtmosphereLibrarySource());
+        std::string fragmentSource = WithCloudRead(fragment);
+        fragmentSource.insert(fragmentSource.find('\n') + 1, std::string(AtmosphereGlslPrelude()) + CloudGlslPrelude() + AtmosphereGlslLut() + AtmosphereLibrarySource());
         return { ShaderLanguage::GLSL, withDefine(vertex), withDefine(fragmentSource.c_str()),
             instanced ? "PBR Surface Shader, instanced (GLSL)" : lodChunk ? "PBR Surface Shader, LOD chunk (GLSL)" : "PBR Surface Shader (GLSL)" };
     }

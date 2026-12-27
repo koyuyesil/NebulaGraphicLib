@@ -392,6 +392,15 @@ namespace NebulaApp
         ImGui::Checkbox("##msaa", &s.antialiasing);
         row("Parlama (bloom)");
         ImGui::Checkbox("##bloom", &s.bloom);
+        row("Bulutlar");
+        {
+            const char* ids[] = { "shell", "layered", "volumetric" };
+            int cloud = 0;
+            for (int i = 0; i < 3; ++i) if (s.clouds == ids[i]) cloud = i;
+            if (ImGui::Combo("##clouds", &cloud, "İnce örtü (en hızlı)\0Katmanlı (yaklaşık yöntem)\0Hacimsel (en ayrıntılı)\0")) s.clouds = ids[cloud];
+            if (ImGui::IsItemHovered())
+                ImGui::SetTooltip("Hacimsel: ışık bulutun içinde adım adım hesaplanır. Katmanlı: aynı bulut 12 saydam katmanda.\nİkisi de kalınlıklıdır, içinden geçilir ve yere gölge düşürür.");
+        }
         row("Algılayıcı");
         {
             // Sahne bir kameraya ya da insan gözüne göre pozlanır (Graphics/PostProcess SensorModel).

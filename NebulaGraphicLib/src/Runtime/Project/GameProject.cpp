@@ -35,6 +35,7 @@ namespace NebulaApp
         j.Set("bloom", bloom);
         j.Set("exposure", exposure);
         j.Set("sensor", sensor);
+        j.Set("clouds", clouds);
         j.Set("orbitDisplay", orbitDisplay);
         j.Set("displayRange", displayRange);
         j.Set("toneMapper", toneMapper);
@@ -70,6 +71,8 @@ namespace NebulaApp
         sensor = Str(j, "sensor", sensor);
         if (sensor != "camera" && sensor != "eye") sensor = "camera";
         toneMapper = Str(j, "toneMapper", toneMapper);
+        clouds = Str(j, "clouds", clouds);
+        if (clouds != "shell" && clouds != "layered" && clouds != "volumetric") clouds = "shell";
         orbitDisplay = Str(j, "orbitDisplay", orbitDisplay);
         if (orbitDisplay != "off" && orbitDisplay != "selected" && orbitDisplay != "all") orbitDisplay = "selected";
         displayRange = Nebula::OrbitSelection::RangeSettingName(Nebula::OrbitSelection::ParseRangeSetting(Str(j, "displayRange", displayRange)));

@@ -1,12 +1,14 @@
 #include "PbrRenderer.h"
 
 #include "PbrShaders.h"
+#include "CloudNoise.h"
 #include "../../Assets/ImageLoader.h"
 #include "../../Math/Half.h"
 #include "../../Assets/ProceduralTextures.h"
 #include "../Mesh/LitMesh.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstring>
 
@@ -186,7 +188,9 @@ namespace Nebula::Pbr
             instancedShadow.inputLayout = { { VertexAttributeSemantic::Position, 0, 0, 3 } };
             m_instancedShadowMaterial = renderer.CreateMaterial(renderer.CreateShader(instancedShadow));
         }
-        m_skyShader = renderer.CreateShader(CreateAtmosphereSkyShader(d3d));
+        m_skyShader = renderer.CreateShader(CreateAtmosphereSkyShader(d3d, (d3d ? std::string() : std::string(CloudGlslPrelude())) + CloudReadSource()));
+        m_cloudShader = renderer.CreateShader(CreateCloudShader(d3d));
+        m_cloudTarget.reset();
         m_shadowMap.reset();
         m_shadowMapSize = 0;
         m_stars.Initialize(renderer);
@@ -214,6 +218,10 @@ namespace Nebula::Pbr
         m_instancedMaterial.reset();
         m_instancedShadowMaterial.reset();
         m_skyShader.reset();
+        m_cloudShader.reset();
+        m_cloudNoise.reset();
+        m_cloudTarget.reset();
+        m_cloudNoiseJob = {};   // süren üretim biterken beklenir
         m_atmosphereTable.reset();
         m_shadowMapSize = 0;
     }
@@ -503,6 +511,114 @@ namespace Nebula::Pbr
         m_probeValid = true;
     }
 
+    CloudMode ParseCloudMode(const std::string& id)
+    {
+        return id == "volumetric" ? CloudMode::Volumetric : id == "layered" ? CloudMode::Layered : CloudMode::Shell;
+    }
+
+    void PbrRenderer::RenderClouds(Renderer& renderer)
+    {
+        m_cloudRead[0][3] = 0.0f;
+        const AtmosphereSettings& atmo = m_frame.atmosphere;
+        if (!IsReady() || !m_cloudShader || m_frame.cloudMode == CloudMode::Shell || !atmo.enabled || !atmo.clouds || m_frame.orthographic) return;
+        if (!m_cloudNoise)
+        {
+            if (!m_cloudNoiseJob.valid())
+                m_cloudNoiseJob = std::async(std::launch::async, [] {
+                    TextureDescription t;
+                    int w = 0, h = 0;
+                    const std::vector<uint8_t> atlas = PackCloudNoiseAtlas(GenerateCloudNoise(CloudNoiseSize), CloudNoiseColumns, w, h);
+                    t.width = uint32_t(w);
+                    t.height = uint32_t(h);
+                    t.format = TextureFormat::RGBA8;
+                    t.generateMips = false;
+                    t.clampToEdge = true;
+                    t.debugName = "Cloud Noise Atlas";
+                    t.pixels.resize(atlas.size());
+                    std::memcpy(t.pixels.data(), atlas.data(), atlas.size());
+                    return t;
+                });
+            if (m_cloudNoiseJob.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return;
+            m_cloudNoise = renderer.CreateTexture(m_cloudNoiseJob.get());
+        }
+        float atmoVec[5][4] = {};
+        double inv[16];
+        if (!PrepareAtmosphere(renderer, atmoVec) || !InvertMatrix(m_frame.viewProjection, inv)) return;
+
+        // Yarım çözünürlük (Schneider & Vos 2015 bulutu düşük çözünürlükte yürütür); sağda gölge haritası.
+        constexpr uint32_t ShadowSize = 384;
+        const uint32_t cw = std::max(1u, uint32_t(m_frame.viewportWidth * 0.5f + 0.5f)), ch = std::max(1u, uint32_t(m_frame.viewportHeight * 0.5f + 0.5f));
+        const uint32_t tw = cw + ShadowSize, th = std::max(ch, ShadowSize);
+        if (!m_cloudTarget || m_cloudTarget->GetDescription().width != tw || m_cloudTarget->GetDescription().height != th)
+        {
+            RenderTargetDescription d;
+            d.width = tw;
+            d.height = th;
+            d.format = TextureFormat::RGBA32F;   // geçirgenlik ve uzaklık alfada paketli
+            d.debugName = "Cloud Layer";
+            m_cloudTarget = renderer.CreateRenderTarget(d);
+        }
+
+        const LightingSettings& L = m_frame.lighting;
+        float dir[3];
+        SunDirection(L, dir);
+        FullscreenPass pass;
+        pass.shader = m_cloudShader;
+        pass.texture = m_atmosphereTable;
+        pass.extraTextures = { m_cloudNoise, atmo.clouds };
+        auto& k = pass.constants.data;
+        const float* B = atmo.bodyFrame;
+        // Gövde çerçevesinin sağ/sol el oluşu: r1 = ±(kutup × r0).
+        const float* q = atmo.pole;
+        const float side = B[3] * (q[1] * B[2] - q[2] * B[1]) + B[4] * (q[2] * B[0] - q[0] * B[2]) + B[5] * (q[0] * B[1] - q[1] * B[0]);
+        const float extra[4] = { B[0], B[1], B[2], side < 0.0f ? -1.0f : 1.0f };
+        const double ndc[4][2] = { { -1, -1 }, { 1, -1 }, { -1, 1 }, { 1, 1 } };
+        double corner[4][3];
+        for (int c = 0; c < 4; ++c)
+        {
+            double p[4];
+            for (int r = 0; r < 4; ++r) p[r] = inv[r] * ndc[c][0] + inv[4 + r] * ndc[c][1] + inv[12 + r];
+            for (int i = 0; i < 3; ++i) corner[c][i] = p[i] / p[3] - m_frame.cameraPosition[i];
+            SetVec4(k, c, float(corner[c][0]), float(corner[c][1]), float(corner[c][2]), extra[c]);
+        }
+        // Bir bulut pikselinin görüş açısı (radyan): düşey görüş açısı / satır sayısı.
+        double dot = 0.0, la = 0.0, lb = 0.0;
+        for (int i = 0; i < 3; ++i) { dot += corner[0][i] * corner[2][i]; la += corner[0][i] * corner[0][i]; lb += corner[2][i] * corner[2][i]; }
+        const float pixelAngle = float(std::acos(std::clamp(dot / std::sqrt(std::max(la * lb, 1e-30)), -1.0, 1.0)) / ch);
+        SetVec4(k, 4, m_frame.cameraPosition[0], m_frame.cameraPosition[1], m_frame.cameraPosition[2], pixelAngle);
+        for (int i = 0; i < 5; ++i) SetVec4(k, 5 + i, atmoVec[i][0], atmoVec[i][1], atmoVec[i][2], atmoVec[i][3]);
+
+        // Gölge haritasının ekseni: kameranın altındaki nokta (kutup boyunca a/b ölçekli uzayda). Yarı kenar yükseklikle büyür.
+        double up[3], along = 0.0, length = 0.0;
+        for (int i = 0; i < 3; ++i) { up[i] = double(m_frame.cameraPosition[i]) - atmoVec[0][i]; along += up[i] * atmo.pole[i]; }
+        for (int i = 0; i < 3; ++i) { up[i] += (atmo.equatorialRadius / atmo.polarRadius - 1.0) * along * atmo.pole[i]; length += up[i] * up[i]; }
+        length = std::sqrt(std::max(length, 1.0));
+        for (double& u : up) u /= length;
+        const int axis = std::fabs(up[1]) < 0.9 ? 1 : 0;
+        double e1[3], e2[3], e1Length = 0.0;
+        for (int i = 0; i < 3; ++i) e1[i] = (i == axis ? 1.0 : 0.0) - up[axis] * up[i];
+        for (double e : e1) e1Length += e * e;
+        for (double& e : e1) e /= std::sqrt(e1Length);
+        for (int i = 0; i < 3; ++i) e2[i] = up[(i + 1) % 3] * e1[(i + 2) % 3] - up[(i + 2) % 3] * e1[(i + 1) % 3];
+        const float half = float(std::clamp(1.5 * (length - atmo.equatorialRadius), 60.0e3, 1500.0e3));
+        const float bottom = 0.3f * atmo.cloudAltitude, top = atmo.cloudAltitude;
+        constexpr float Extinction = 0.03f;   // 1/m: kümülüsün görünür ışıkta sönümü 0,01–0,1 1/m
+
+        SetVec4(k, 10, dir[0], dir[1], dir[2], Extinction);
+        SetVec4(k, 11, SrgbToLinear(L.sunColor[0]) * L.sunIntensity, SrgbToLinear(L.sunColor[1]) * L.sunIntensity, SrgbToLinear(L.sunColor[2]) * L.sunIntensity, half);
+        SetVec4(k, 12, float(cw), float(ch), float(ShadowSize), m_frame.cloudMode == CloudMode::Volumetric ? 2.0f : 1.0f);
+        SetVec4(k, 13, float(up[0]), float(up[1]), float(up[2]), bottom);
+        SetVec4(k, 14, float(e1[0]), float(e1[1]), float(e1[2]), top);
+        SetVec4(k, 15, float(e2[0]), float(e2[1]), float(e2[2]), 0.0f);
+        renderer.BeginRenderPass(m_cloudTarget, nullptr, false);
+        renderer.DrawFullscreen(pass);
+
+        const float read[5][4] = { { float(cw), float(ch), float(ShadowSize), 1.0f }, { float(up[0]), float(up[1]), float(up[2]), half },
+            { float(e1[0]), float(e1[1]), float(e1[2]), bottom }, { float(e2[0]), float(e2[1]), float(e2[2]), top },
+            { float(cw) / m_frame.viewportWidth, float(ch) / m_frame.viewportHeight, 0.0f, 0.0f } };
+        std::memcpy(m_cloudRead, read, sizeof(read));
+    }
+
     void PbrRenderer::DrawScene(Renderer& renderer)
     {
         if (!IsReady()) return;
@@ -564,6 +680,10 @@ namespace Nebula::Pbr
         for (int r = 0; r < 3; ++r)
             SetVec4(frame.data, 47 + r, atmo.bodyFrame[r * 3 + 0], atmo.bodyFrame[r * 3 + 1], atmo.bodyFrame[r * 3 + 2], 0.0f);
 
+        const bool cloudLayer = clouds && m_cloudRead[0][3] > 0.5f;
+        frame.cloudLayer = cloudLayer ? m_cloudTarget : nullptr;
+        if (cloudLayer) for (int i = 0; i < 5; ++i) SetVec4(frame.data, 50 + i, m_cloudRead[i][0], m_cloudRead[i][1], m_cloudRead[i][2], m_cloudRead[i][3]);
+
         // Ön pozlama (otomatik pozlama açıkken): ışık veren bütün çizimler E ile çarpar (45.x bayrağı, t10).
         frame.exposure = m_frame.exposure;
         SetVec4(frame.data, 45, m_frame.exposure ? 1.0f : 0.0f, m_probeValid ? 1.0f : 0.0f, m_frame.viewportHeight, 0.0f);
@@ -610,6 +730,12 @@ namespace Nebula::Pbr
                 SetVec4(pass.constants.data, 11, frame.data[40], frame.data[41], frame.data[42], 0.0f);
                 SetVec4(pass.constants.data, 12, m_frame.exposure ? 1.0f : 0.0f, 0.0f, 0.0f, 0.0f);
                 SetVec4(pass.constants.data, 4, m_frame.cameraPosition[0], m_frame.cameraPosition[1], m_frame.cameraPosition[2], 0.0f);
+                if (cloudLayer)
+                {
+                    pass.inputs[1] = m_cloudTarget;
+                    SetVec4(pass.constants.data, 13, m_cloudRead[0][0], m_cloudRead[0][1], m_cloudRead[0][2], 1.0f);
+                    SetVec4(pass.constants.data, 14, m_cloudRead[4][0], m_cloudRead[4][1], 0.0f, 0.0f);
+                }
                 pass.blend = BlendMode::DualSource;
                 pass.uncoveredOnly = true;
                 renderer.DrawFullscreen(pass);

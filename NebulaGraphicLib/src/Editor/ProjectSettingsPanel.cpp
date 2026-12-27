@@ -331,6 +331,11 @@ namespace NebulaApp
         m_dirty |= ImGui::Checkbox("Dikey eşitleme", &s.vsync);
         m_dirty |= ImGui::Checkbox("MSAA", &s.antialiasing);
         m_dirty |= ImGui::Checkbox("Bloom", &s.bloom);
+        {
+            const char* ids[] = { "shell", "layered", "volumetric" };
+            int cloud = s.clouds == "volumetric" ? 2 : s.clouds == "layered" ? 1 : 0;
+            if (ImGui::Combo("Bulutlar", &cloud, "İnce örtü\0Katmanlı (yaklaşık yöntem)\0Hacimsel\0")) { s.clouds = ids[cloud]; m_dirty = true; }
+        }
         m_dirty |= ImGui::SliderFloat("Pozlama", &s.exposure, 0.25f, 4.0f, "%.2f", ImGuiSliderFlags_Logarithmic);
     }
 

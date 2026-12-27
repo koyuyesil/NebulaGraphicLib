@@ -136,6 +136,7 @@ namespace Nebula
         std::shared_ptr<Texture> g_frameAtmosphere;                       // t9
         std::shared_ptr<RenderTarget> g_frameExposure;                    // t10
         std::shared_ptr<Texture> g_frameClouds;                           // t11
+        std::shared_ptr<RenderTarget> g_frameCloudLayer;                  // t15
         std::shared_ptr<RenderTarget> g_frameEnvironment;                 // t12
         std::shared_ptr<RenderTarget> g_frameEnvironmentSpecular;         // t13
 
@@ -306,8 +307,8 @@ namespace Nebula
         // Piksel shader'ın tüm doku yuvaları (malzeme t0..t5, gölge t8, atmosfer t9) çözülür: bir doku aynı anda okunup yazılamaz.
         void UnbindShaderResources()
         {
-            ID3D11ShaderResourceView* nullViews[DetailSlot + 1] = {};
-            g_context->PSSetShaderResources(0, DetailSlot + 1, nullViews);
+            ID3D11ShaderResourceView* nullViews[CloudLayerSlot + 1] = {};
+            g_context->PSSetShaderResources(0, CloudLayerSlot + 1, nullViews);
         }
 
         void BindCurrentTarget()
@@ -749,6 +750,10 @@ namespace Nebula
         ID3D11ShaderResourceView* extraView = pass.texture
             ? std::static_pointer_cast<DirectX11TextureResource>(pass.texture->GetNativeResource())->shaderResourceView.Get() : nullptr;
         g_context->PSSetShaderResources(FullscreenPass::MaxInputs, 1, &extraView);   // t3
+        ID3D11ShaderResourceView* moreViews[2] = {};   // t4, t5
+        for (size_t i = 0; i < pass.extraTextures.size(); ++i)
+            if (pass.extraTextures[i]) moreViews[i] = std::static_pointer_cast<DirectX11TextureResource>(pass.extraTextures[i]->GetNativeResource())->shaderResourceView.Get();
+        g_context->PSSetShaderResources(FullscreenPass::MaxInputs + 1, 2, moreViews);
         g_context->PSSetSamplers(0, 1, g_linearClampSampler.GetAddressOf());
         g_context->Draw(3, 0);
 
@@ -1133,6 +1138,13 @@ namespace Nebula
             if (rt->rtv.Get() != g_currentRtv) specularView = rt->srv.Get();
         }
         g_context->PSSetShaderResources(EnvironmentSpecularSlot, 1, &specularView);
+        ID3D11ShaderResourceView* layerView = nullptr;
+        if (g_frameCloudLayer)
+        {
+            const auto rt = std::static_pointer_cast<DirectX11RenderTargetResource>(g_frameCloudLayer->GetNativeResource());
+            if (rt->rtv.Get() != g_currentRtv) layerView = rt->srv.Get();
+        }
+        g_context->PSSetShaderResources(CloudLayerSlot, 1, &layerView);
 #endif
         for (const DrawCommand& command : commandBuffer.GetCommands())
         {
@@ -1213,6 +1225,7 @@ namespace Nebula
         g_frameClouds = frame.clouds;
         g_frameEnvironment = frame.environment;
         g_frameEnvironmentSpecular = frame.environmentSpecular;
+        g_frameCloudLayer = frame.cloudLayer;
 #else
         (void)frame;
 #endif
@@ -1287,6 +1300,7 @@ namespace Nebula
         g_frameClouds.reset();
         g_frameEnvironment.reset();
         g_frameEnvironmentSpecular.reset();
+        g_frameCloudLayer.reset();
         g_frameConstantBuffer.Reset();
         g_materialSampler.Reset();
         g_shadowSampler.Reset();

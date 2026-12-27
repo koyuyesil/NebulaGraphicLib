@@ -433,16 +433,13 @@ kapatıyor, her basışta yeni bir oyun açılıyor.
 5. Editör kapanırsa oyun açık kalır.
 6. Testler: art arda iki basışta tek pencere, oyun kapanınca editörün normale dönmesi, kaydedilmemiş değişikliklerin korunması.
 
-## Bulut katmanı ve bulut gölgeleri — istek (2026-12-27; yöntem kararı bekliyor)
-Örnek: Battlefield 3 uçak bölümü. **Bugünkü durum:** Dünya'da bulut katmanı ve yere düşen gölgesi var (NASA örtü haritası, 5 km'de ince küresel
-kabuk; `PbrShaders.h` CloudCoverage). Eksik olan kalınlık: yandan ve içinden bakınca düzdür, bulut buluta gölge düşürmez, yakında bulanıktır.
-Seçenekler:
-1. **Hacimsel bulut** (ışın yürütme; Schneider & Vos, SIGGRAPH 2015): örtü haritası nerede bulut olduğunu, 3B gürültü biçimini verir; bulut içinden
-   geçilir, kendine ve yere (bulut gölge haritası) gölge düşürür. Ders kitabı yöntemi. Düşük çözünürlükte çizilip kareler arasında biriktirilir.
-   Yörüngeden bakışta ucuz olan bugünkü kabuğa yumuşak geçiş yapar.
-2. **Katmanlı bulut** (oyundaki gibi: birkaç yarı saydam katman + kameraya dönük bulut kümeleri): daha ucuz, yaklaşık yöntemdir (onay ister).
-Kısıt: GTX 950M'de kalkış sahnesi şimdiden 18–21 ms (hedef 16,7); en pahalı kalem Dünya arazisi (12–15 ms). Önce arazi hafifletilmeli ya da bulut
-ayarı kademeli olmalı.
+## Bulut katmanı ve bulut gölgeleri — yapıldı (2026-12-27)
+Oyun ayarlarında (Ayarlar > Görüntü > Bulutlar) üç seçenek: **ince örtü** (varsayılan, eski görünüm), **katmanlı** (yaklaşık yöntem, onaylı) ve
+**hacimsel** (ışın yürütme; Schneider & Vos 2015). Kalınlıklı iki kip bulut içinden geçmeyi ve yere düşen bulut gölge haritasını içerir.
+GTX 950M, 1280×720: katmanlı +4–5 ms, hacimsel +6–14 ms (kalkış sahnesi). Kalan işler:
+- Dünya arazisi 13–16 ms: ince örtüde bile 16,7 ms hedefi aşılıyor; önce o hafifletilmeli.
+- Motor alevi, duman ve parçacıklar bulutun arkasında kalınca örtülmez (bulut görüntüsünü okumazlar).
+- Bulutlar durağandır; rüzgârla taşınma ve kareler arası biriktirme yok.
 
 ## Bekleyen / sonraki işler
 - **Bekleyen karar: simülasyon modunda gerçek astronomik birimler (2026-12-13).** AU, gün, Güneş kütlesi gibi birimler

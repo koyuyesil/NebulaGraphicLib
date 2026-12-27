@@ -100,6 +100,8 @@ namespace Nebula
         std::shared_ptr<RenderTarget> environment;
         // Önceden süzülmüş aynasal ortam atlası (EnvironmentProbe): HLSL Texture2D t13, GLSL u_EnvSpecular (birim 13).
         std::shared_ptr<RenderTarget> environmentSpecular;
+        // Kalınlığı olan bulutlar (Pbr/CloudShaders.h; görüntü + gölge haritası): HLSL Texture2D t15, GLSL u_CloudLayer (birim 15).
+        std::shared_ptr<RenderTarget> cloudLayer;
     };
     constexpr uint32_t ShadowMapSlot = 8;
     constexpr uint32_t AtmosphereSlot = 9;
@@ -108,6 +110,7 @@ namespace Nebula
     constexpr uint32_t EnvironmentSlot = 12;
     constexpr uint32_t EnvironmentSpecularSlot = 13;
     constexpr uint32_t DetailSlot = 14;
+    constexpr uint32_t CloudLayerSlot = 15;
 
     // Buffer bağlama düzeni (her iki API'de aynı):
     //   HLSL: okunan buffer'lar StructuredBuffer t0..t3, yazılanlar RWStructuredBuffer u0..u3, sabitler cbuffer b0.
@@ -146,6 +149,7 @@ namespace Nebula
         std::shared_ptr<Shader> shader;
         std::array<std::shared_ptr<RenderTarget>, MaxInputs> inputs{};
         std::shared_ptr<Texture> texture;   // isteğe bağlı doku (ör. arama tablosu): HLSL t3, GLSL u_Tex3
+        std::array<std::shared_ptr<Texture>, 2> extraTextures{};   // HLSL t4, t5; GLSL u_Tex4, u_Tex5
         DrawConstants constants{};
         BlendMode blend = BlendMode::Opaque;
         // Yalnız hiçbir RenderState::markCovered çiziminin örtmediği örneklere yazar (şablon testi, donanımda erken elenir).

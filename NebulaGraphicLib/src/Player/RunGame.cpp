@@ -1005,7 +1005,7 @@ int Nebula::RunGame(int argc, char** argv, const GameLaunch& launch)
                 };
                 captureHost.streamingIdle = [&]() {
                     ++g_settleFrames;
-                    const bool idle = view.Pbr().PlanetStats().pending == 0 && view.Pbr().RockStats().pending == 0;
+                    const bool idle = view.Pbr().PlanetStats().pending == 0 && view.Pbr().RockStats().pending == 0 && !view.Pbr().CloudsPending();
                     if (!profiling) return idle;
                     if (!idle) profileIdleFrames = 0;
                     else if (++profileIdleFrames == ProfileWarmFrames)
@@ -1409,6 +1409,7 @@ int Nebula::RunGame(int argc, char** argv, const GameLaunch& launch)
                     SceneViewParams vp;
                     vp.scene = &scene;
                     vp.primitives = &primitives;
+                    vp.clouds = Nebula::Pbr::ParseCloudMode(!cl.capture.empty() && !captureScenario.clouds.empty() ? captureScenario.clouds : settings.clouds);
                     vp.fx = &fx;
                     vp.camera = &drawCamera;
                     vp.frame = SceneView::MakeFrame(drawCamera, aspect, radius, time, scene.environment.background,

@@ -2653,6 +2653,7 @@ int main(int argc, char** argv)
 					SceneViewParams viewParams;
 					viewParams.scene = &editorScene;
 					viewParams.primitives = &primitives;
+					viewParams.clouds = Nebula::Pbr::ParseCloudMode(projectPanel.Project().defaults.clouds);
 					viewParams.fx = &fx;
 					viewParams.camera = &camera;
 					viewParams.frame = frame;

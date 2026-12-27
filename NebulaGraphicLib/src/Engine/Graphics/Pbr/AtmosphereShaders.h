@@ -200,8 +200,9 @@ Atmo AtmoLoad(float4 a0, float4 a1, float4 a2, float4 a3, float4 a4, float3 sunD
     // Gökyüzü geçişi (tam ekran). Çizim sabitleri:
     //   0..3 köşe ışınları (çizim uzayı, birim olmayan; NDC (−1,−1), (1,−1), (−1,1), (1,1)), 4 = kamera, w = kip
     //   (0: geçirgenlik, Multiply ile; 1: içe saçılma, Additive ile), 5..9 atmosfer (A0..A4), 10 güneş yönü, 11 ışınım,
-    //   12.x = ön pozlama var (girdi 0: pozlama değeri, r = log2 E; içe saçılma E ile çarpılır, geçirgenlik çarpılmaz).
-    inline ShaderDescription CreateAtmosphereSkyShader(bool hlsl)
+    //   12.x = ön pozlama var (girdi 0: pozlama değeri, r = log2 E; içe saçılma E ile çarpılır, geçirgenlik çarpılmaz),
+    //   13, 14 = bulut görüntüsü (girdi 1; CloudShaders.h CloudReadSource CK(0), CK(4)).
+    inline ShaderDescription CreateAtmosphereSkyShader(bool hlsl, const std::string& cloudRead)
     {
         ShaderDescription d;
         d.usesVertexInput = false;
@@ -212,6 +213,7 @@ Atmo AtmoLoad(float4 a0, float4 a1, float4 a2, float4 a3, float4 a4, float3 sunD
             const std::string common = R"hlsl(
 cbuffer DrawData : register(b0) { float4 d[16]; };
 Texture2D t0 : register(t0);
+Texture2D CloudLayerTex : register(t1);
 struct VSOutput { float4 Position : SV_POSITION; float2 UV : TEXCOORD0; };
 VSOutput VSMain(uint id : SV_VertexID)
 {
@@ -224,7 +226,8 @@ VSOutput VSMain(uint id : SV_VertexID)
 )hlsl";
             d.vertexSource = common;
             d.fragmentOrPixelSource = common + "Texture2D AtmoLutTex : register(t3);\nSamplerState AtmoLutSampler : register(s0);\n"
-                "#define ATMO_LUT(uv) AtmoLutTex.SampleLevel(AtmoLutSampler, uv, 0).rgb\n" + AtmosphereLibrarySource() + R"hlsl(
+                "#define ATMO_LUT(uv) AtmoLutTex.SampleLevel(AtmoLutSampler, uv, 0).rgb\n"
+                "#define LOOP [loop]\n#define CLOUD_LOAD(x, y) CloudLayerTex.Load(int3(int(x), int(y), 0))\n#define CK(i) d[13 + (i) / 4]\n" + AtmosphereLibrarySource() + cloudRead + R"hlsl(
 // Tek geçiş, çift kaynaklı karışım: içe saçılan ışık + hedef × geçirgenlik.
 struct SkyOutput { float4 Light : SV_Target0; float4 Transmittance : SV_Target1; };
 SkyOutput PSMain(VSOutput input)
@@ -237,6 +240,12 @@ SkyOutput PSMain(VSOutput input)
     Atmo A = AtmoLoad(d[5], d[6], d[7], d[8], d[9], normalize(d[10].xyz), d[11].rgb);
     float3 T;
     float3 L = AtmoScatter(A, d[4].xyz, dir, AtmoGroundDistance(A, d[4].xyz, dir), T);
+    if (d[13].w > 0.5f)
+    {
+        float4 cloud = CloudInFront(input.Position.xy, 1.0e30f);
+        L = L * cloud.a + cloud.rgb;
+        T *= cloud.a;
+    }
     if (d[12].x > 0.5f) L *= exp2(t0.Load(int3(0, 0, 0)).r);
     SkyOutput o;
     o.Light = float4(L, 1.0f);
@@ -264,8 +273,11 @@ layout(location = 0, index = 1) out vec4 FragTransmittance;
 uniform vec4 u_Data[16];
 uniform sampler2D u_Tex3;
 uniform sampler2D u_Tex0;
+uniform sampler2D u_Tex1;
+#define CLOUD_LOAD(x, y) texelFetch(u_Tex1, ivec2(int(x), int(y)), 0)
+#define CK(i) u_Data[13 + (i) / 4]
 #define ATMO_LUT(uv) textureLod(u_Tex3, uv, 0.0).rgb
-)glsl" + AtmosphereLibrarySource() + R"glsl(
+)glsl" + AtmosphereLibrarySource() + cloudRead + R"glsl(
 void main()
 {
     // GLSL tam ekran üçgeni: UV (0,0) = NDC (−1, −1).
@@ -275,6 +287,12 @@ void main()
     Atmo A = AtmoLoad(u_Data[5], u_Data[6], u_Data[7], u_Data[8], u_Data[9], normalize(u_Data[10].xyz), u_Data[11].rgb);
     vec3 T;
     vec3 L = AtmoScatter(A, u_Data[4].xyz, dir, AtmoGroundDistance(A, u_Data[4].xyz, dir), T);
+    if (u_Data[13].w > 0.5)
+    {
+        vec4 cloud = CloudInFront(gl_FragCoord.xy, 1.0e30);
+        L = L * cloud.a + cloud.rgb;
+        T *= cloud.a;
+    }
     if (u_Data[12].x > 0.5) L *= exp2(texelFetch(u_Tex0, ivec2(0, 0), 0).r);
     FragLight = vec4(L, 1.0);
     FragTransmittance = vec4(T, 1.0);

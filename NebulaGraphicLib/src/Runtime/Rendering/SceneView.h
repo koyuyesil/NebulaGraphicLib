@@ -27,6 +27,7 @@ namespace NebulaApp
         const OrbitCamera* camera = nullptr;
         FrameContext frame;
         float dpiScale = 1.0f;
+        Nebula::Pbr::CloudMode clouds = Nebula::Pbr::CloudMode::Shell;   // bulut çizimi (oyuncu ayarı)
         bool showGrid = true;                 // düzenleme ızgarası (oyuncu programında kapalı)
         double simulationTime = 0.0;          // s: benzetim zamanı (gök çerçevesinde jd = epochJd + t/86400; yörünge çizgileri)
         const Nebula::PilotAssist* pilot = nullptr;

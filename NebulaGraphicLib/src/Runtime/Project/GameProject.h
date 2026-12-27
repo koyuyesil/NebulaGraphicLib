@@ -79,6 +79,7 @@ namespace NebulaApp
         std::string sensor = "camera";  // camera | eye (Graphics/PostProcess SensorModel)
         std::string toneMapper = "agx"; // agx | pbrneutral | aces | reinhard
         bool glare = true;              // göz parlaması (Spencer ve ark. 1995; PostProcessChain)
+        std::string clouds = "shell";   // bulutlar: shell (ince örtü) | layered (katmanlı, yaklaşık yöntem) | volumetric (hacimsel)
         // Yörünge gösterimi (Orbital/OrbitSelection.h OrbitDisplay): off | selected (yalnız seçili hedef, Tab) | all (tüm
         // gök cisimleri ve işaretli nesneler). Oyuncunun kendi aracının yörüngesi ve tüneller normal görünümde çizilmez.
         std::string orbitDisplay = "selected";

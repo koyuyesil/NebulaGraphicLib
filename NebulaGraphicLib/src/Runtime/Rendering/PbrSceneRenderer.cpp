@@ -253,6 +253,8 @@ namespace NebulaApp
             input.plumes.push_back(p);
         }
         input.viewportHeight = frame.viewportHeight;
+        input.viewportWidth = std::max(1.0f, std::round(frame.viewportHeight * frame.aspect));
+        input.cloudMode = m_cloudMode;
         input.orthographic = frame.orthographic;
 
         // Atmosfer (AtmosphereComponent): kameraya en yakın atmosferli cisim; kutup cismin +Y ekseni.

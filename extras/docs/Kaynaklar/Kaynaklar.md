@@ -92,3 +92,5 @@ hangi değer için kullanıldığı yazılır. Yeni kaynak eklendikçe bu tablo 
 |---|---|---|
 | (veri, PDF yok) | NASA GSFC / USGS Astrogeology, *Moon LRO LOLA DEM 118m v1* (Mart 2014) — https://astrogeology.usgs.gov/search/map/moon_lro_lola_dem_118m | Ay üssünün çevresindeki yükseklik haritası (`Assets/Moon/ay_yukseklik_us_256ppd.png`) |
 | (web, PDF yok) | D. E. Smith vd., "Initial observations from the Lunar Orbiter Laser Altimeter (LOLA)", *Geophysical Research Letters* 37, L18204, 2010 — doi:10.1029/2010GL043751 | LOLA verisinin tanıtım yayını |
+| (web, PDF yok) | A. Schneider, N. Vos, "The Real-time Volumetric Cloudscapes of Horizon Zero Dawn", SIGGRAPH 2015, *Advances in Real-Time Rendering* | Hacimsel bulut: yoğunluk alanı ve ışın yürütme (`Pbr/CloudShaders.h`) |
+| (web, PDF yok) | S. Hillaire, "Physically Based Sky, Atmosphere and Cloud Rendering in Frostbite", SIGGRAPH 2016, *Physically Based Shading* | Çoklu saçılma oktavları, enerji korunumlu tümlev, bulut gölgesi |
