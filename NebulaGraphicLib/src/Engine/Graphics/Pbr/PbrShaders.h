@@ -52,7 +52,10 @@
 // Yüzey ayrıntısı (d[4].w = 1 / döşeme > 0; t14, "regolith" biçimi: RG eğim, B albedo sapması): yüzey gradyanı yöntemi (Blinn 1978,
 // "Simulation of Wrinkled Surfaces"; Mikkelsen 2020, "Surface Gradient–Based Bump Mapping Framework", JCGT 9:3):
 //  N' = normalize(N − (g − N (N·g))), g = Σ w_i g_i, üç düzlemli izdüşümün yükseklik gradyanları (GPU Gems 3 böl. 1).
-//  Üç ölçek (1, 13, 169 döşeme): regolit kraterlerinin denge dağılımı ölçekten bağımsızdır. Tekrar, döşemenin üçgen kafes
+//  Dört ölçek (1, 13, 169, 2197 döşeme): regolit kraterlerinin denge dağılımı ölçekten bağımsızdır; eğim uzunlukla azalır
+//  (s ∝ L^(H−1), Hurst üssü H; Rosenburg ve ark. 2011, JGR 116, E02001). Son iki ölçek yükseklik haritasının (Ay'da ~1,9 km/piksel)
+//  altındaki aralığı doldurur: uzak tepeler. Döşeme hücresi tam sayı blokla (d[7].xyz, 169 döşeme) adreslenir: float duyarlığı
+//  bozulmadan desen 2197 blokta (3 m döşemede ~1100 km) bir yinelenir. Tekrar, döşemenin üçgen kafes
 //  köşelerinde rastgele kaydırılıp ağırlıkla karıştırılmasıyla kırılır (Heitz & Neyret 2018, "High-Performance By-Example Noise
 //  using a Histogram-Preserving Blending Operator"; Mikkelsen 2022, "Practical Real-Time Hex-Tiling"; eğimler doğrusal karışır).
 //  Mip zinciri uzakta eğimi sıfıra ortalar; piksel döşemenin yarısını aşınca ölçek hiç örneklenmez. Geometriyi değiştirmez: siluet
@@ -278,13 +281,8 @@ uint DetailHash(int2 c, int period, uint salt)
     h = (h ^ (h >> 13)) * 1274126177u;
     return h ^ (h >> 16);
 }
-float3 DetailTile(float2 uv, float2 gx, float2 gy, int period, uint salt)
+float3 DetailTile(float2 uv, int2 block, float2 gx, float2 gy, int period, uint salt)
 {
-    if (period == 1)   // en büyük ölçek: desenin tamamı tek döşeme, karıştırma gerekmez
-    {
-        float3 one = TexDetail.SampleGrad(MaterialSampler, uv, gx, gy).rgb;
-        return float3((one.xy * 255.0f - 128.0f) / 127.0f, one.z * 2.0f - 1.0f);
-    }
     float2 cell = floor(uv), q = uv - cell;
     bool lower = q.x + q.y < 1.0f;
     float3 w = lower ? float3(1.0f - q.x - q.y, q.x, q.y) : float3(q.x + q.y - 1.0f, 1.0f - q.y, 1.0f - q.x);
@@ -294,7 +292,7 @@ float3 DetailTile(float2 uv, float2 gx, float2 gy, int period, uint salt)
     [loop] for (int k = 0; k < 3; ++k)
     {
         if (w[k] < 0.02f) continue;
-        uint h = DetailHash(int2(cell) + corner[k], period, salt);
+        uint h = DetailHash(int2(cell) + block + corner[k], period, salt);
         float2 offset = float2(float(h & 1023u), float((h >> 10) & 1023u)) / 1024.0f;
         sum += w[k] * TexDetail.SampleGrad(MaterialSampler, q + offset, gx, gy).rgb;
     }
@@ -307,21 +305,27 @@ float4 SurfaceDetail(float3 p, float3 n, float3 px, float3 py)
     w /= w.x + w.y + w.z;
     float lx = length(px), ly = length(py), footprint = max(min(lx, ly), max(lx, ly) / 8.0f);
     float3 g = float3(0.0f, 0.0f, 0.0f);
-    float albedo = 1.0f, rate = d[4].w, amount = 1.0f;
-    int period = 169;
-    [loop] for (int layer = 0; layer < 3; ++layer)
+    const float slopeOf[4] = { 1.0f, 0.5f, 0.35f, 0.25f }, albedoOf[4] = { 0.5f, 0.25f, 0.9f, 1.2f };
+    const int periodOf[4] = { 169, 13, 2197, 169 };
+    int3 block = (int3)(d[7].xyz + 0.5f);
+    float albedo = 1.0f, rate = d[4].w;
+    [loop] for (int layer = 0; layer < 4; ++layer)
     {
         if (footprint * rate < 0.5f)
         {
             float3 sx = float3(0.0f, 0.0f, 0.0f), sy = sx, sz = sx;
+            int period = periodOf[layer];
+            // Kaba ölçekler: blok = 169 döşeme. Üçüncü ölçekte döşemenin kendisi, dördüncüde 13'te biri (kalan kesire eklenir).
+            int3 b = layer < 2 ? int3(0, 0, 0) : (layer == 2 ? block : block / 13);
+            float3 q = p * rate + (layer == 3 ? (float3)(block - b * 13) / 13.0f : float3(0.0f, 0.0f, 0.0f));
             uint salt = (uint)(layer * 3);
-            if (w.x > 0.02f) sx = DetailTile(p.zy * rate, px.zy * rate, py.zy * rate, period, salt) * w.x;
-            if (w.y > 0.02f) sy = DetailTile(p.xz * rate, px.xz * rate, py.xz * rate, period, salt + 1u) * w.y;
-            if (w.z > 0.02f) sz = DetailTile(p.xy * rate, px.xy * rate, py.xy * rate, period, salt + 2u) * w.z;
-            g += amount * (float3(0.0f, sx.y, sx.x) + float3(sy.x, 0.0f, sy.y) + float3(sz.x, sz.y, 0.0f));
-            albedo *= 1.0f + 0.5f * amount * (sx.z + sy.z + sz.z);
+            if (w.x > 0.02f) sx = DetailTile(q.zy, b.zy, px.zy * rate, py.zy * rate, period, salt) * w.x;
+            if (w.y > 0.02f) sy = DetailTile(q.xz, b.xz, px.xz * rate, py.xz * rate, period, salt + 1u) * w.y;
+            if (w.z > 0.02f) sz = DetailTile(q.xy, b.xy, px.xy * rate, py.xy * rate, period, salt + 2u) * w.z;
+            g += slopeOf[layer] * (float3(0.0f, sx.y, sx.x) + float3(sy.x, 0.0f, sy.y) + float3(sz.x, sz.y, 0.0f));
+            albedo *= 1.0f + albedoOf[layer] * (sx.z + sy.z + sz.z);
         }
-        rate /= 13.0f; amount *= 0.5f; period = max(period / 13, 1);
+        rate /= 13.0f;
     }
     return float4(g * d[6].w, max(albedo, 0.0f));
 }
@@ -753,13 +757,8 @@ uint DetailHash(ivec2 c, int period, uint salt)
     h = (h ^ (h >> 13)) * 1274126177u;
     return h ^ (h >> 16);
 }
-vec3 DetailTile(vec2 uv, vec2 gx, vec2 gy, int period, uint salt)
+vec3 DetailTile(vec2 uv, ivec2 block, vec2 gx, vec2 gy, int period, uint salt)
 {
-    if (period == 1)
-    {
-        vec3 one = textureGrad(u_Detail, uv, gx, gy).rgb;
-        return vec3((one.xy * 255.0 - 128.0) / 127.0, one.z * 2.0 - 1.0);
-    }
     vec2 cell = floor(uv), q = uv - cell;
     bool lower = q.x + q.y < 1.0;
     vec3 w = lower ? vec3(1.0 - q.x - q.y, q.x, q.y) : vec3(q.x + q.y - 1.0, 1.0 - q.y, 1.0 - q.x);
@@ -769,7 +768,7 @@ vec3 DetailTile(vec2 uv, vec2 gx, vec2 gy, int period, uint salt)
     for (int k = 0; k < 3; ++k)
     {
         if (w[k] < 0.02) continue;
-        uint h = DetailHash(ivec2(cell) + corner[k], period, salt);
+        uint h = DetailHash(ivec2(cell) + block + corner[k], period, salt);
         vec2 offset = vec2(float(h & 1023u), float((h >> 10) & 1023u)) / 1024.0;
         sum += w[k] * textureGrad(u_Detail, q + offset, gx, gy).rgb;
     }
@@ -782,21 +781,26 @@ vec4 SurfaceDetail(vec3 p, vec3 n, vec3 px, vec3 py)
     w /= w.x + w.y + w.z;
     float lx = length(px), ly = length(py), footprint = max(min(lx, ly), max(lx, ly) / 8.0);
     vec3 g = vec3(0.0, 0.0, 0.0);
-    float albedo = 1.0, rate = u_Data[4].w, amount = 1.0;
-    int period = 169;
-    for (int layer = 0; layer < 3; ++layer)
+    const float slopeOf[4] = float[4](1.0, 0.5, 0.35, 0.25), albedoOf[4] = float[4](0.5, 0.25, 0.9, 1.2);
+    const int periodOf[4] = int[4](169, 13, 2197, 169);
+    ivec3 block = ivec3(u_Data[7].xyz + 0.5);
+    float albedo = 1.0, rate = u_Data[4].w;
+    for (int layer = 0; layer < 4; ++layer)
     {
         if (footprint * rate < 0.5)
         {
             vec3 sx = vec3(0.0, 0.0, 0.0), sy = sx, sz = sx;
+            int period = periodOf[layer];
+            ivec3 b = layer < 2 ? ivec3(0) : (layer == 2 ? block : block / 13);
+            vec3 q = p * rate + (layer == 3 ? vec3(block - b * 13) / 13.0 : vec3(0.0));
             uint salt = uint(layer * 3);
-            if (w.x > 0.02) sx = DetailTile(p.zy * rate, px.zy * rate, py.zy * rate, period, salt) * w.x;
-            if (w.y > 0.02) sy = DetailTile(p.xz * rate, px.xz * rate, py.xz * rate, period, salt + 1u) * w.y;
-            if (w.z > 0.02) sz = DetailTile(p.xy * rate, px.xy * rate, py.xy * rate, period, salt + 2u) * w.z;
-            g += amount * (vec3(0.0, sx.y, sx.x) + vec3(sy.x, 0.0, sy.y) + vec3(sz.x, sz.y, 0.0));
-            albedo *= 1.0 + 0.5 * amount * (sx.z + sy.z + sz.z);
+            if (w.x > 0.02) sx = DetailTile(q.zy, b.zy, px.zy * rate, py.zy * rate, period, salt) * w.x;
+            if (w.y > 0.02) sy = DetailTile(q.xz, b.xz, px.xz * rate, py.xz * rate, period, salt + 1u) * w.y;
+            if (w.z > 0.02) sz = DetailTile(q.xy, b.xy, px.xy * rate, py.xy * rate, period, salt + 2u) * w.z;
+            g += slopeOf[layer] * (vec3(0.0, sx.y, sx.x) + vec3(sy.x, 0.0, sy.y) + vec3(sz.x, sz.y, 0.0));
+            albedo *= 1.0 + albedoOf[layer] * (sx.z + sy.z + sz.z);
         }
-        rate /= 13.0; amount *= 0.5; period = max(period / 13, 1);
+        rate /= 13.0;
     }
     return vec4(g * u_Data[6].w, max(albedo, 0.0));
 }

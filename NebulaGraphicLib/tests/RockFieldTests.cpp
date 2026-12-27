@@ -3,6 +3,7 @@
 // daireyi boşluksuz kaplar; serileştirme korunur.
 #include "TestRegistry.h"
 #include "Engine/Assets/ProceduralTextures.h"
+#include "Engine/Graphics/Pbr/PbrRenderer.h"
 #include "Engine/Physics/RockField.h"
 #include "Engine/Scene/SceneSerializer.h"
 
@@ -168,6 +169,23 @@ namespace
             Check(std::fabs(mean[2]) < 0.01, "ortalama albedo sapması", std::fabs(mean[2]), 0.01);
             Check(std::sqrt(rms) > 0.08 && std::sqrt(rms) < 0.35, "eğimin karekök ortalaması", std::sqrt(rms), 0.35);
             Check(seam < 2.0 * inside, "döşeme kenarında sıçrama yok", seam, 2.0 * inside);
+        }
+        std::printf("[6] Ayrıntı ölçeklerinin adreslenmesi: öbek sınırında süreklilik, bütün yarıçapta duyarlık\n");
+        {
+            constexpr double tile = 3.0, period = Pbr::DetailPeriod(tile), wrap = Pbr::DetailBlocks * period;
+            double worst = 0.0;
+            bool range = true;
+            for (double at : { -1737400.0, -period, -0.001, 0.0, 0.001, period * 0.999999, 812345.678, 1737400.0 })
+            {
+                float origin = 0.0f, block = 0.0f;
+                Pbr::SplitDetailOrigin(at, tile, origin, block);
+                range = range && origin >= 0.0f && origin <= float(period) && block >= 0.0f && block < Pbr::DetailBlocks && block == std::floor(block);
+                double d = double(origin) + period * double(block) - at;   // yalnız tam yineleme kadar fark olabilir
+                d -= wrap * std::round(d / wrap);
+                worst = std::max(worst, std::fabs(d));
+            }
+            Check(range, "başlangıç [0, 169 döşeme], blok tam sayı ve [0, 2197)");
+            Check(worst < 1e-4, "konum geri kurulur (m)", worst, 1e-4);
         }
         std::printf(failures ? "Sonuç: %d BAŞARISIZ\n" : "Sonuç: hepsi geçti\n", failures);
         return failures;

@@ -277,7 +277,7 @@ namespace NebulaApp
             TextureSlot(c, "Normal", m.normalMap, "Teğet uzayı normal haritası (+Y yeşil yukarı, glTF/OpenGL kuralı).");
             TextureSlot(c, "Örtme (AO)", m.occlusionMap, "Ortam ışığı örtmesi (R kanalı).");
             TextureSlot(c, "Yayılım", m.emissiveMap, "sRGB; yayılım rengiyle çarpılır.");
-            TextureSlot(c, "Yüzey ayrıntısı", m.detailMap, "Yakın plan eğim + albedo dokusu (builtin:regolith); üç ölçekte, nesne uzayında eklenir.");
+            TextureSlot(c, "Yüzey ayrıntısı", m.detailMap, "Yakın plan eğim + albedo dokusu (builtin:regolith); dört ölçekte, nesne uzayında eklenir.");
             if (!m.detailMap.empty())
             {
                 ImGui::DragFloat("Ayrıntı döşemesi", &m.detailTile, 0.01f, 0.05f, 100.0f, "%.2f m");

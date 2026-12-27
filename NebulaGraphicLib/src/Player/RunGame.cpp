@@ -258,6 +258,7 @@ namespace
     // saati 20 s ilerlemezse ana iş parçacığının yığını örneklenir (yavaşlıkta 3 örnek), sonra süreç çıkar.
     std::atomic<uint64_t> g_heartbeat{ 0 };
     std::atomic<int64_t> g_simMs{ 0 };
+    std::atomic<uint64_t> g_settleFrames{ 0 };   // yakalamada donmuş anın yerleşme kareleri (benzetim saati bilerek durur)
     HANDLE g_mainThread = nullptr;
     void WatchdogLoop()
     {
@@ -268,13 +269,16 @@ namespace
 #endif
         uint64_t last = g_heartbeat.load();
         int64_t lastSim = g_simMs.load();
+        uint64_t lastSettle = g_settleFrames.load();
         int still = 0, simStill = 0, samples = 0;
         for (;;)
         {
             Sleep(1000);
             const uint64_t now = g_heartbeat.load();
             const int64_t sim = g_simMs.load();
-            if (sim != lastSim) { lastSim = sim; simStill = 0; } else ++simStill;
+            const uint64_t settle = g_settleFrames.load();
+            // Yerleşme kareleri de ilerlemedir (CaptureSession en çok settleFrames + 600 kare bekler, sonsuz sürmez).
+            if (sim != lastSim || settle != lastSettle) { lastSim = sim; lastSettle = settle; simStill = 0; } else ++simStill;
             const bool beat = now != last;
             if (beat) { last = now; still = 0; } else ++still;
             const bool frozen = still >= 15 * Slowdown, slow = simStill >= 20 * Slowdown && simStill % 5 == 0;
@@ -926,7 +930,7 @@ int Nebula::RunGame(int argc, char** argv, const GameLaunch& launch)
                         for (const Nebula::Entity& e : scene.Entities())
                             if (e.name == shot.camera.target) { captureTarget = e.id; break; }
                 };
-                captureHost.streamingIdle = [&]() { return view.Pbr().PlanetStats().pending == 0 && view.Pbr().RockStats().pending == 0; };
+                captureHost.streamingIdle = [&]() { ++g_settleFrames; return view.Pbr().PlanetStats().pending == 0 && view.Pbr().RockStats().pending == 0; };
                 captureHost.grab = [&](const CaptureShot& shot, bool wantHdr, std::vector<float>& ldr, std::vector<float>& hdr, uint32_t& w,
                                        uint32_t& h, Json& t) {
                     if (!renderer.ReadRenderTarget(nullptr, ldr, w, h)) return false;

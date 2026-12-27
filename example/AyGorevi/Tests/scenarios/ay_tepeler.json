@@ -1,0 +1,55 @@
+{
+ "name": "ay_tepeler",
+ "scene": "Scenes/Test/OrionBulusma.nscene",
+ "output": "captures/ay_tepeler",
+ "width": 1280,
+ "height": 720,
+ "toneMapper": "agx",
+ "sensor": "camera",
+ "shots": [
+  {
+   "name": "01_ufuk",
+   "time": 1,
+   "settleFrames": 40,
+   "camera": {
+    "yaw": 30,
+    "pitch": 4,
+    "distance": 25,
+    "fov": 55
+   }
+  },
+  {
+   "name": "02_tepeler",
+   "time": 1.1,
+   "settleFrames": 40,
+   "camera": {
+    "yaw": 200,
+    "pitch": 4,
+    "distance": 25,
+    "fov": 35
+   }
+  },
+  {
+   "name": "03_yuksek",
+   "time": 1.2,
+   "settleFrames": 40,
+   "camera": {
+    "yaw": 150,
+    "pitch": 35,
+    "distance": 6000,
+    "fov": 55
+   }
+  },
+  {
+   "name": "04_yorunge",
+   "time": 1.3,
+   "settleFrames": 40,
+   "camera": {
+    "yaw": 150,
+    "pitch": 50,
+    "distance": 150000,
+    "fov": 55
+   }
+  }
+ ]
+}

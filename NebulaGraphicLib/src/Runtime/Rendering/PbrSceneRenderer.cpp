@@ -414,9 +414,9 @@ namespace NebulaApp
                     item.parentQuadrant[0] = float(c.quadrant & 1);
                     item.parentQuadrant[1] = float(c.quadrant >> 1);
                     {
-                        const double period = Nebula::Pbr::DetailPeriod(std::max(item.material.detailTile, 1e-3f));
                         const double at[3] = { c.local.x, c.local.y, c.local.z };
-                        for (int k = 0; k < 3; ++k) item.detailOrigin[k] = float(at[k] - period * std::floor(at[k] / period));
+                        for (int k = 0; k < 3; ++k) 
+                            Nebula::Pbr::SplitDetailOrigin(at[k], std::max(item.material.detailTile, 1e-3f), item.detailOrigin[k], item.detailBlock[k]);
                     }
                     // Model: öteleme × cismin dönüşü (c.rotation satır düzeninde gövde → dünya)
                     Mat4 model = Mat4::Translation(t);

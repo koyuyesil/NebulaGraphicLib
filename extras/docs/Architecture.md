@@ -852,7 +852,8 @@ Engine/Orbital
 - **Normal haritası** (Aşama 1): öbek başına nesne uzayı normal dokusu ve mip zinciri; Toksvig pürüzlülük düzeltmesi.
 - **Geomorphing** (Aşama 2): köşeler ebeveyn konumuna doğru morph farkı taşır; t ekran hatasından hesaplanır.
 - **Yüzey ayrıntısı:** malzemenin `surfacedetail "doku" döşeme eğim` satırı (`SurfaceMaterial::detailMap`; yerleşik doku `builtin:regolith`).
-  Gölgelendirici eğim ve albedoyu üç ölçekte (1, 13, 169 döşeme) ekler. Her PBR malzemesinde çalışır, yalnız gölgelenmeyi değiştirir:
+  Gölgelendirici eğim ve albedoyu dört ölçekte (1, 13, 169, 2197 döşeme) ekler; son ikisi yükseklik haritasının çözemediği
+  aralığı (uzak tepeler) doldurur ve cismin bütün yüzeyinde ~1100 km'de bir yinelenir (`SplitDetailOrigin`). Her PBR malzemesinde çalışır, yalnız gölgelenmeyi değiştirir:
   siluet, düşen gölge ve çarpışma yüzeyi aynı kalır.
 - **Kaya alanı:** `RockFieldComponent` (sahne satırları `rockfield tohum k enküçük enbüyük`, `rockmesh`, `rockclear yön yarıçap`).
   `Engine/Physics/RockField` hücre hücre belirlenimci üretir, `Runtime/Rendering/RockFieldRenderer` eler ve (model, düzey) başına tek

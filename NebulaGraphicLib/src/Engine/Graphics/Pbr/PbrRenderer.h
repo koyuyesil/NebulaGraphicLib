@@ -30,6 +30,7 @@
 #include "EnergyEffectRenderer.h"
 #include "EnvironmentProbe.h"
 
+#include <cmath>
 #include <array>
 #include <memory>
 #include <string>
@@ -91,13 +92,23 @@ namespace Nebula::Pbr
         float parentQuadrant[2] = { 0.0f, 0.0f };
         // Ayrıntı dokusunun nesne uzayındaki başlangıcı (m; DetailPeriod(tile) ile sarılmış): aynı yüzeyin öbekleri arasında süreklidir.
         float detailOrigin[3] = { 0.0f, 0.0f, 0.0f };
+        float detailBlock[3] = { 0.0f, 0.0f, 0.0f }; // başlangıcın blok dizini: ⌊konum / DetailPeriod⌋ mod DetailBlocks
         float detailScale = 1.0f;                    // nesne birimi → m
         std::shared_ptr<GpuBuffer> instances;        // örnekleme: [firstInstance, firstInstance + instanceCount)
         uint32_t firstInstance = 0, instanceCount = 0;
     };
 
-    // Ayrıntı dokusunun üç ölçeği tile, 13 tile, 169 tile; desen bu uzaklıkta kendini yineler.
+    // Ayrıntı dokusunun dört ölçeği tile, 13 tile, 169 tile, 2197 tile. İlk ikisi DetailPeriod uzaklığında, son ikisi
+    // DetailBlocks × DetailPeriod uzaklığında kendini yineler.
     constexpr double DetailPeriod(double tile) { return 169.0 * tile; }
+    constexpr double DetailBlocks = 2197.0;
+    // Nesne uzayı konumunu (m) blok içi kalana ve blok dizinine ayırır.
+    inline void SplitDetailOrigin(double at, double tile, float& origin, float& block)
+    {
+        const double period = DetailPeriod(tile), index = std::floor(at / period);
+        origin = static_cast<float>(at - period * index);
+        block = static_cast<float>(index - DetailBlocks * std::floor(index / DetailBlocks));
+    }
 
     // Çoklu izdüşüm hacmi kesiti (Cozzi & Ring, "3D Engine Design for Virtual Globes" §6.4): aynı görüş, farklı
     // yakın/uzak düzlem. Uzak/yakın oranı ~1000 tutulur: 24 bitlik derinlikte göreli duyarlık ~10⁻⁴.

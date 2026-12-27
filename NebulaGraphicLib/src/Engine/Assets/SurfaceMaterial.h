@@ -37,7 +37,7 @@ namespace Nebula
         // emissiveMap'ten (küresel gece dokusu), parlaklık bu piramitten (pan-sharpening, Brovey dönüşümü).
         std::string nightImagery;
         // Yakın plan yüzey ayrıntısı: eğim + albedo dokusu ("builtin:regolith" biçimi, Assets/ProceduralTextures.h) nesne uzayında
-        // üç düzlemle, üç ölçekte (detailTile, 13×, 169× m) eklenir. Gölgelenmeyi değiştirir, geometriyi değil.
+        // üç düzlemle, dört ölçekte (detailTile, 13×, 169×, 2197× m) eklenir. Gölgelenmeyi değiştirir, geometriyi değil.
         std::string detailMap;
         float detailTile = 3.0f;          // m: en ince ölçekte bir döşemenin kenarı
         float detailStrength = 1.0f;      // eğim çarpanı

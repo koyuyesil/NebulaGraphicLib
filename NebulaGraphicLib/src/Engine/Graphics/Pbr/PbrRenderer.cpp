@@ -397,6 +397,8 @@ namespace Nebula::Pbr
             d[4 * 4 + 3] = 1.0f / m.detailTile;
             d[5 * 4 + 3] = item.detailScale;
             d[6 * 4 + 3] = m.detailStrength;
+            // Matrisin yönlere uygulanmayan ötelemesi (4. sütun): kaba ölçeklerin blok dizini.
+            for (int k = 0; k < 3; ++k) d[7 * 4 + k] = item.detailBlock[k];
             command.detail = m.detail;
         }
         else d[4 * 4 + 3] = 0.0f;
