@@ -15,8 +15,8 @@
 //   ArtemisTli    Yüksek Dünya yörüngesinde (185 × 70 000 km) Orion; yerberide ~388 m/s ileri yanma (TLI), otonom (ApsisManeuver,
 //                 yakın geçiş yanması; oyuncu elle kumandaya geçebilir). Ay'ın etki alanına
 //                 girildiğinde öngörülen yakın geçiş 2 000–20 000 km ise başarı. TLI'dan sonra zaman hızlandırılabilir.
-//   ArtemisFlyby  Ay'a 10 saat kala, TLI eksik yanmış yörüngede. Düzeltme yanmasıyla yakın geçişi Artemis II'nin 6 544 km'sine
-//                 (6 000–7 100 km) getir; en yakın noktada değerlendirilir.
+//   ArtemisFlyby  Ay'a 10 saat kala, TLI eksik yanmış yörüngede. Uçuş bilgisayarı 10. dakikada düzeltme yanması yapar (ApsisManeuver, yol düzeltmesi):
+//                 Ay yüzeyinden 6 544 km irtifada geçiş ve Dünya'ya dönüş. En yakın noktada değerlendirilir; ölçüt dönüş yoludur.
 #include "NebulaScript.h"
 
 #include <cmath>
@@ -90,7 +90,7 @@ public:
         if (o.valid && m_earth && o.body == m_earth.Id())
             Hud("Yörünge", "yerberi %s · yeröte %s", Kilometre(o.periapsisAltitude).c_str(),
                 std::isfinite(o.apoapsisAltitude) ? Kilometre(o.apoapsisAltitude).c_str() : "kaçış");
-        Hud("Ay", "%s", Kilometre(MoonDistance()).c_str());
+        Hud("Ay'a uzaklık", "%s", Kilometre(MoonDistance()).c_str());
         if (!m_done && o.valid && m_moon && o.body == m_moon.Id())
         {
             char message[200];
@@ -98,13 +98,13 @@ public:
             if (alt > 2000e3 && alt < 20000e3)
             {
                 AddScore(1000);
-                std::snprintf(message, sizeof(message), "Ay'ın etki alanındasınız; öngörülen yakın geçiş %s (Artemis II: 6 544 km).",
+                std::snprintf(message, sizeof(message), "Ay'ın etki alanındasınız; geçişte Ay yüzeyinden irtifa %s olacak (Artemis II: 6 544 km).",
                     Kilometre(alt).c_str());
                 Finish(true, message);
             }
             else
             {
-                std::snprintf(message, sizeof(message), "Öngörülen yakın geçiş %s: hedef 2 000–20 000 km.", Kilometre(alt).c_str());
+                std::snprintf(message, sizeof(message), "Geçişte Ay yüzeyinden irtifa %s olacak: hedef 2 000–20 000 km.", Kilometre(alt).c_str());
                 Finish(false, message);
             }
         }
@@ -118,41 +118,58 @@ public:
     void OnCreate() override
     {
         Setup();
-        Log("Artemis II · Ay yakın geçişi (6 Nisan 2026): TLI biraz eksik yanmış. Ay'a ~10 saat; yakın geçişi 6 000–7 100 km'ye "
-            "getir (Artemis II: 6 544 km). HUD'daki öngörüye bakarak 5/6 radyal ya da 1/2 ileri-geri yönelimiyle kısa yanmalar "
-            "yap (Caps Lock: hassas). Zaman hızlandırılabilir.");
+        Log("Artemis II · Ay yakın geçişi (6 Nisan 2026): ayrılış yanması biraz eksik kaldı; bu yol Dünya'nın yanından geçer ama atmosfere "
+            "girmez. Uçuş bilgisayarı 10. dakikada düzeltir: Ay yüzeyinden 6 544 km irtifada geçiş, sonra motorsuz Dünya'ya dönüş. Elle de "
+            "yapabilirsin: 5/6 radyal ya da 1/2 ileri-geri yönelimiyle kısa yanmalar (Caps Lock: hassas). F6: hızlandır, F3: harita.");
     }
     void OnUpdate(float) override
     {
-        const NebulaOrbitState o = OrbitState();
-        if (Hazards(o)) return;
+        if (Hazards(OrbitState())) return;
         const double d = MoonDistance();
-        if (o.valid && m_moon && o.body == m_moon.Id())
-            Hud("Yakın geçiş", "öngörü %s  (hedef 6 000–7 100 km)", Kilometre(o.periapsisAltitude).c_str());
-        Hud("Ay", "%s", Kilometre(d).c_str());
+        const NebulaFlybyState f = FlybyState();
+        if (d > 0.0)
+        {
+            Hud("Ay yüzeyinden irtifa", "%s", Kilometre(d - MoonRadius).c_str());
+            if (m_earth) Hud("Dünya'ya uzaklık", "%s", Kilometre(EarthDistance()).c_str());
+        }
+        if (f.valid && f.timeToClosest > 0.0) Hud("Geçişte Ay yüzeyinden irtifa", "%s  (Artemis II: 6 544 km)", Kilometre(f.closestAltitude).c_str());
+        if (f.valid) Hud("Dünya'ya dönüş", "%s", ReturnText(f).c_str());
         // En yakın an: uzaklık azalmayı bırakıp artmaya başladığında.
         if (!m_done && m_previous > 0.0 && d > m_previous && m_closing)
         {
             const double alt = m_previous - MoonRadius;
-            char message[200];
-            if (alt > 6000e3 && alt < 7100e3)
+            char message[260];
+            const bool home = f.valid && f.returns && f.returnPeriapsisAltitude > ReturnMin && f.returnPeriapsisAltitude < ReturnMax;
+            if (home)
             {
-                AddScore(1000 + static_cast<int>(1000.0 - std::fabs(alt - 6544e3) / 1000.0));
-                std::snprintf(message, sizeof(message), "Ay'ın uzak yüzünden %s geçtiniz (Artemis II: 6 544 km). Serbest dönüş yolundasınız.",
+                AddScore(1000 + static_cast<int>(std::fmax(0.0, 1000.0 - std::fabs(alt - 6544e3) / 1000.0)));
+                std::snprintf(message, sizeof(message), "Ay'ın uzak yüzünden, yüzeyden %s irtifada geçtiniz (Artemis II: 6 544 km). Dünya'ya dönüş yolundasınız.",
                     Kilometre(alt).c_str());
-                Finish(true, message);
             }
-            else
-            {
-                std::snprintf(message, sizeof(message), "Yakın geçiş %s oldu: hedef 6 000–7 100 km.", Kilometre(alt).c_str());
-                Finish(false, message);
-            }
+            else std::snprintf(message, sizeof(message), "Ay yüzeyinden %s irtifada geçtiniz ama yol Dünya'ya girişe uygun değil: %s.", Kilometre(alt).c_str(), ReturnText(f).c_str());
+            Finish(home, message);
         }
         m_closing = m_previous > 0.0 ? d < m_previous : true;
         m_previous = d;
     }
 
 private:
+    // Dönüş yerberisi (atmosfersiz yolun Dünya'ya en yakın noktası, yüzeye göre). Giriş koridorunun ortası +46 km (giriş açısı −6°).
+    // Aralık: geçişten bir gün sonra en çok 5 m/s'lik dönüş düzeltmesiyle koridora getirilebilen yollar (`flyby` testi: 69 km / (m/s)).
+    static constexpr double ReturnMin = -250e3, ReturnMax = 350e3;
+    static std::string ReturnText(const NebulaFlybyState& f)
+    {
+        if (!f.valid || !f.returns) return "dönmüyor";
+        const double h = f.returnPeriapsisAltitude;
+        if (h > ReturnMax) return "ıska: yüzeyden " + Kilometre(h) + " irtifada geçer";
+        if (h < ReturnMin) return "çok dik giriş";
+        return "atmosfere giriş yolunda";
+    }
+    double EarthDistance() const
+    {
+        const NebulaDVec3 a = m_earth.PositionD(), p = PositionD();
+        return std::sqrt((a.x - p.x) * (a.x - p.x) + (a.y - p.y) * (a.y - p.y) + (a.z - p.z) * (a.z - p.z));
+    }
     double m_previous = 0.0;
     bool m_closing = true;
 };
@@ -185,7 +202,7 @@ namespace
             if (!o.valid) return;
             Hud("Yörünge", "yerberi %s · yeröte %s", Kilometre(o.periapsisAltitude).c_str(),
                 std::isfinite(o.apoapsisAltitude) ? Kilometre(o.apoapsisAltitude).c_str() : "kaçış");
-            Hud("Yükseklik", "%s", Kilometre(o.altitude).c_str());
+            Hud("Dünya yüzeyinden irtifa", "%s", Kilometre(o.altitude).c_str());
             // Yanmaların sonu: yerberi ya da yeröte hedefi geçince bir kez duyurulur.
             if (!m_perigeeRaised && o.periapsisAltitude > 150e3)
             {
@@ -258,7 +275,7 @@ public:
         else Hud("Görev zamanı", "T+%02d:%02d", minutes, seconds);
         if (o.valid && !m_orbit)
         {
-            Hud("Yükseklik", "%s · yer hızı %.0f m/s", Kilometre(o.altitude).c_str(), std::sqrt(v.x * v.x + v.y * v.y + v.z * v.z));
+            Hud("Dünya yüzeyinden irtifa", "%s · yer hızı %.0f m/s", Kilometre(o.altitude).c_str(), std::sqrt(v.x * v.x + v.y * v.y + v.z * v.z));
             Hud("Yörünge", "yerberi %s · yeröte %s", Kilometre(o.periapsisAltitude).c_str(),
                 std::isfinite(o.apoapsisAltitude) ? Kilometre(o.apoapsisAltitude).c_str() : "kaçış");
         }
@@ -336,7 +353,7 @@ public:
         const double c = vEI > 0.0 ? h / (InterfaceRadius * vEI) : 2.0;
         if (c < 1.0) Hud("Öngörülen giriş açısı", "%.2f° (hedef −6,00°)", -std::acos(c) * 57.29577951308232);
         else Hud("Öngörülen giriş açısı", "giriş yok: atmosferi sıyırıp geçer");
-        Hud("Yükseklik", "%s · hız %.0f m/s", Kilometre(rn - InterfaceRadius + 121920.0).c_str(), vn);
+        Hud("Dünya yüzeyinden irtifa", "%s · hız %.0f m/s", Kilometre(rn - InterfaceRadius + 121920.0).c_str(), vn);
         // Servis modülü ayrılması: bağlı katın uzaklığı sabittir (ilk saniyeden sonra ölçülür).
         if (m_sm)
         {

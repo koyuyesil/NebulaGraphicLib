@@ -153,7 +153,7 @@ namespace NebulaApp
                 const double u = (f.closestTime - prev->time) / std::max(next->time - prev->time, 1e-9);
                 double r[3];
                 for (int k = 0; k < 3; ++k) r[k] = at(*prev)[k] + u * (at(*next)[k] - at(*prev)[k]);
-                dot(r, Flyby, bodyName + " yakın geçişi " + Kilometres(f.closestDistance - f.bodyRadius) + " · " + Duration(f.closestTime - now) + " sonra", ImVec2(14.0f, -30.0f));
+                dot(r, Flyby, bodyName + " yakın geçişi: yüzeyden irtifa " + Kilometres(f.closestDistance - f.bodyRadius) + " · " + Duration(f.closestTime - now) + " sonra", ImVec2(14.0f, -30.0f));
             }
             if (!aroundBody)
             {
@@ -176,7 +176,7 @@ namespace NebulaApp
             const bool impactBody = f.end == Nebula::TrajectoryForecast::End::Impact && f.exit + 1 >= f.samples.size();
             const std::string text = impactBody ? bodyName + " yüzeyine çarpma · " + Duration(f.endTime - now) + " sonra"
                 : h < 120e3 ? "Dönüş: " + centerName + " atmosferine giriş · " + Duration(f.endTime - now) + " sonra"
-                : "Dönüş: " + centerName + " " + Kilometres(h) + " · " + Duration(f.endTime - now) + " sonra";
+                : "Dönüş: " + centerName + " yüzeyinden irtifa " + Kilometres(h) + " · " + Duration(f.endTime - now) + " sonra";
             dot(f.samples.back().r, Return, text, ImVec2(-20.0f, 10.0f));
         }
         list->PopClipRect();

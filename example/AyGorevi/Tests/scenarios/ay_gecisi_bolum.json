@@ -1,0 +1,18 @@
+{
+ "name": "ay_gecisi_bolum",
+ "scene": "Scenes/ArtemisII/AyYakinGecisi.nscene",
+ "output": "../../extras/captures/ay_gecisi_bolum",
+ "width": 1600,
+ "height": 900,
+ "toneMapper": "pbrneutral",
+ "sensor": "camera",
+ "hud": true,
+ "shots": [
+  { "name": "a_basla", "time": 5, "settleFrames": 8 },
+  { "name": "b_plan_harita", "time": 6, "settleFrames": 8, "mapView": true },
+  { "name": "c_yanma", "time": 595, "settleFrames": 8, "mapFocus": "Ay" },
+  { "name": "d_yanma_sonrasi", "time": 700, "settleFrames": 8, "mapFocus": "Ay" },
+  { "name": "e_ay_yaklasiyor", "time": 32000, "settleFrames": 8, "mapFocus": "Ay" },
+  { "name": "f_gecis_sonuc", "time": 37500, "settleFrames": 8, "mapView": true }
+ ]
+}

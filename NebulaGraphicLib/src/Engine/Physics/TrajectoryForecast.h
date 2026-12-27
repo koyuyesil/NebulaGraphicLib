@@ -45,6 +45,8 @@ namespace Nebula
         std::vector<Sample> bodyTrack;    // cismin şimdiden en yakın ana dek yolu (r)
         End end = End::Horizon;
         double endTime = 0.0, endRadius = 0.0;             // Periapsis: dönüşteki yerberi; Impact: varış
+        double returnPeriapsis = 0.0;     // m: merkeze dönüşte oskülatör yerberi yarıçapı (çarpmada da: yüzeyin altında); yalnız dönüyorsa
+        bool returns = false;             // geçişten sonra yol merkeze dönüyor (yerberi ya da çarpma)
         double extent = 0.0;              // m: yolun merkeze en uzak noktası (kadraj için)
     };
 

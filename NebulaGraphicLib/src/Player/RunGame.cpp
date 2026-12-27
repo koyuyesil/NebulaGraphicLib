@@ -1498,6 +1498,8 @@ int Nebula::RunGame(int argc, char** argv, const GameLaunch& launch)
                         markerRange.from = vp.rangeFrom;
                         markerRange.keep[0] = runtime.pilot.target;
                         markerRange.keep[1] = camera.followId;
+                        markerRange.vehicle = runtime.pilot.vehicle;
+                        markerRange.altitudeBody = runtime.pilot.Orbit().valid ? runtime.pilot.Orbit().bodyEntity : Nebula::InvalidEntity;
                         if (arcade)
                         {
                             // Kenar okları savaş panellerinin arasındaki açık bantta; görünmeyen dost dronlar ve Dünya yalnız radarda.

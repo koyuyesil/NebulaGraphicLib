@@ -177,6 +177,7 @@ namespace Nebula
         m_host.getManeuverAssist = &HGetManeuverAssist;
         m_host.tunnelScore = &HTunnelScore;
         m_host.pwpfModulate = &HPwpfModulate;
+        m_host.flybyState = &HFlybyState;
     }
 
     bool ScriptSystem::LoadModule(const std::string& dllPath, std::string* error)
@@ -262,6 +263,7 @@ namespace Nebula
 
     void ScriptSystem::StopAll(Scene* scene)
     {
+        m_forecaster.Reset();
         Scene* previous = m_scene;
         m_scene = scene;
         for (Instance& i : m_instances) DestroyInstance(i);
@@ -587,6 +589,24 @@ namespace Nebula
         out->surfaceFrame = o.surfaceFrame ? 1 : 0;
         out->body = o.bodyEntity;
         out->inclinationDeg = o.inclinationDeg;
+        return 1;
+    }
+
+    int ScriptSystem::HFlybyState(void* c, NebulaFlybyState* out)
+    {
+        if (!out) return 0;
+        *out = NebulaFlybyState{};
+        ScriptSystem* s = Self(c);
+        if (!s->m_pilot || !s->m_scene) return 0;
+        const TrajectoryForecast& f = s->m_forecaster.Update(*s->m_scene, s->m_scene->Find(s->m_pilot->vehicle), s->m_physicsTime);
+        if (!f.valid) return 0;
+        out->valid = 1;
+        out->body = f.body;
+        out->closestAltitude = f.closestDistance - f.bodyRadius;
+        out->timeToClosest = f.closestTime - s->m_physicsTime;
+        out->returns = f.returns ? 1 : 0;
+        out->returnPeriapsisAltitude = f.returnPeriapsis - f.centerRadius;
+        out->timeToReturn = f.endTime - s->m_physicsTime;
         return 1;
     }
 

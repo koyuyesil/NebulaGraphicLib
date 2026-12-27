@@ -414,7 +414,12 @@ sonra menü o chapter'ın sahnesini (yer ve tarih) gösterir.
   8. günde motorsuz Dünya'ya dönüş; 1000×, 10 000×, 100 000× ve 24 / 60 kare/s'de aynı (`transfer` testi).
 - Harita (F3): `TrajectoryForecast` ile ayrılış, geçiş ve dönüş çizgisi, Ay'ın geçiş anındaki yeri; odak çubuğu, Page Up / Page Down ya da tıklama
   ile her gök cismi ve araç (`maproute` testi; görüntü `Tests/scenarios/ay_rotasi.json`).
-- Açık: "Ay yakın geçişi" bölümündeki küçük düzeltme yanması elledir.
+- "Ay yakın geçişi" bölümü: başarı ölçütü geçiş yüksekliği değil Dünya'ya dönüş yoludur (dönüş yerberisi −250…+350 km: geçişten bir gün
+  sonra en çok 5 m/s ile giriş koridoruna getirilebilir). Eski 6 000–7 100 km ölçütü, Dünya'ya çok dik giren yolları da başarılı sayıyordu.
+  Başlangıçtaki 5 500 km kurgudur (ayrılış yanması 0,6 m/s eksik); gerçek uçuşta düzeltme çok küçüktü. Uçuş bilgisayarı 10. dakikada iki
+  hedefli düzeltme yapar: 6 544 km ve giriş açısı −6° (`flybycorrection`, test `flyby`).
+- Ekran sözcükleri: "irtifa" aracın etki küresinde bulunduğu cismin yüzeyinden yüksekliktir ve cismin adıyla yazılır; başka her şey için
+  "uzaklık" kullanılır. Etiketlerdeki uzunluklar kameradan değil araçtan ölçülür.
 
 ## Editörden oyun başlatınca iki oyun açılması — plan (henüz yapılmadı)
 Neden: `game.playProject` komutu editörde oynayan oyunu durdurmuyor (fizik, ses ve çizim sürüyor); `GameExporter::Launch` süreç tutamacını hemen

@@ -889,13 +889,14 @@ namespace NebulaApp
             rateBar(ImVec2(cx, nb.center.y + R + 12.0f * dpi), 1.6f * R, true, 2, "SAP");
             // Bantlar: solda hız (yörünge hızı, yüzey çerçevesinde yüzey hızı), sağda irtifa; irtifa hızı bandın altında.
             const double vertical = Dot(vOrb, up);
+            const std::string altitudeLabel = orbit.body.empty() ? std::string("İRTİFA") : "İRTİFA · " + orbit.body;   // hangi cismin yüzeyinden
             {
                 const float th = 2.0f * R;
                 const double speed = orbit.surfaceFrame ? orbit.surfaceSpeed : orbit.orbitalSpeed;
                 Tape(list, ImVec2(cx - R - tg - tw, nb.center.y - 0.5f * th), ImVec2(cx - R - tg, nb.center.y + 0.5f * th),
                     speed, orbit.surfaceFrame ? "HIZ m/s (yüzey)" : "HIZ m/s", "%.0f", dpi, false);
                 Tape(list, ImVec2(cx + R + tg, nb.center.y - 0.5f * th), ImVec2(cx + R + tg + tw, nb.center.y + 0.5f * th),
-                    orbit.altitude, "İRTİFA", orbit.altitude >= 10000.0 ? "%.1f km" : "%.0f m", dpi, true);
+                    orbit.altitude, altitudeLabel.c_str(), orbit.altitude >= 10000.0 ? "%.1f km" : "%.0f m", dpi, true);
             }
             // Sayısal satırlar: gövde dönme hızları, irtifa hızı, eksenel ivme (Orion: 10 g sarı, 12 g kırmızı sınır)
             {
@@ -929,12 +930,11 @@ namespace NebulaApp
         auto gaugeOrbit = [&](HudSide side) {
             std::vector<std::pair<std::string, ImU32>> lines;
             char b[200];
-            std::snprintf(b, sizeof b, "%s   Pe %s   Ap %s", orbit.body.c_str(), Distance(orbit.periapsisAltitude).c_str(),
+            std::snprintf(b, sizeof b, "%s yörüngesi   Pe %s   Ap %s", orbit.body.c_str(), Distance(orbit.periapsisAltitude).c_str(),
                 orbit.apoapsisAltitude == HUGE_VAL ? "kaçış" : Distance(orbit.apoapsisAltitude).c_str());
             lines.emplace_back(b, Text);
             // Referanslar: Pe/Ap yörünge yarıçapı eksi ekvator yarıçapı (basık cisim) ya da ortalama yarıçap; irtifa jeodezik.
-            std::snprintf(b, sizeof b, "Pe/Ap = r − %s  ·  irtifa %s", orbit.ellipsoid ? "a (ekvator)" : "R (ortalama)",
-                orbit.ellipsoid ? "jeodezik" : "R üstü");
+            std::snprintf(b, sizeof b, "Pe / Ap: %s yüzeyinden irtifa (%s yarıçapına göre)", orbit.body.c_str(), orbit.ellipsoid ? "ekvator" : "ortalama");
             lines.emplace_back(b, Fade(Muted, 0.8f));
             std::snprintf(b, sizeof b, "i %.2f°   e %.4f   v %.1f m/s   yüzey %.1f m/s", orbit.inclinationDeg, orbit.eccentricity, orbit.orbitalSpeed, orbit.surfaceSpeed);
             lines.emplace_back(b, Muted);
@@ -945,11 +945,11 @@ namespace NebulaApp
                 const RelativeState& r = pilot.Relative();
                 if (r.valid)
                 {
-                    std::snprintf(b, sizeof b, "menzil %s   göreli %.2f m/s   kapanma %+.2f m/s", Distance(r.distance).c_str(), r.speed, r.closingSpeed);
+                    std::snprintf(b, sizeof b, "uzaklık %s   göreli %.2f m/s   kapanma %+.2f m/s", Distance(r.distance).c_str(), r.speed, r.closingSpeed);
                     lines.emplace_back(b, Text);
                     if (r.closingSpeed > 0.0 && r.distance < 50000.0)
                     {
-                        std::snprintf(b, sizeof b, "en yakın geçiş %s, %s sonra", Distance(r.closestDistance).c_str(), Clock(r.closestTime).c_str());
+                        std::snprintf(b, sizeof b, "en yakın uzaklık %s, %s sonra", Distance(r.closestDistance).c_str(), Clock(r.closestTime).c_str());
                         lines.emplace_back(b, Muted);
                     }
                 }
@@ -1182,7 +1182,7 @@ namespace NebulaApp
             SmallText(list, ImVec2(at.x + 0.80f * iw, at.y), Muted, "sapma");
             at.y += lh;
             char x1[48], x2[48];
-            MatchRow(list, at, iw, "Yeriberi", Distance(orbit.periapsisAltitude), Distance(geo.targetPeriapsisAltitude), c.deltaPeriapsis, 1000.0, dpi);
+            MatchRow(list, at, iw, "Yerberi", Distance(orbit.periapsisAltitude), Distance(geo.targetPeriapsisAltitude), c.deltaPeriapsis, 1000.0, dpi);
             MatchRow(list, at, iw, "Yeröte", orbit.apoapsisAltitude == HUGE_VAL ? "kaçış" : Distance(orbit.apoapsisAltitude),
                 geo.targetApoapsisAltitude == HUGE_VAL ? "kaçış" : Distance(geo.targetApoapsisAltitude), c.deltaApoapsis, 1000.0, dpi);
             std::snprintf(x1, sizeof x1, "%+.0f m", c.deltaSemiMajorAxis);
@@ -1234,7 +1234,7 @@ namespace NebulaApp
             const double closing = -(d[0] * geo.lvlh.v[0] + d[1] * geo.lvlh.v[1] + d[2] * geo.lvlh.v[2]) / std::max(range, 1e-6);
             const double aSlope = (cfg.glideslopeStartRate - cfg.glideslopeEndRate) / std::max(1.0, cfg.holdDistance - cfg.contactDistance);
             const double allowed = aSlope * std::max(0.0, range - cfg.contactDistance) + cfg.glideslopeEndRate;
-            std::snprintf(b, sizeof b, "menzil %s  kapanma %.2f m/s (≤ %.2f)", Distance(range).c_str(), closing, allowed);
+            std::snprintf(b, sizeof b, "uzaklık %s  kapanma %.2f m/s (≤ %.2f)", Distance(range).c_str(), closing, allowed);
             SmallText(list, ImVec2(a.x + 8.0f * dpi, a.y + 18.0f * dpi), closing <= allowed ? Good : Bad, b);
             // yönelim hatası: gövde +Y ile hedef yönü arası
             if (pilot.Relative().valid)

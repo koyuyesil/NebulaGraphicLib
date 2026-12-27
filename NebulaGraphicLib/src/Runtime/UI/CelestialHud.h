@@ -2,7 +2,9 @@
 
 // HUD işaretleri ve gök haritası (oyuncu programı ve düzenleyicide Oynat).
 //
-// İŞARETLER: MarkerComponent'li her nesnenin ekrandaki yerine ters üçgen (▼), etiket ve kameraya uzaklık çizilir.
+// İŞARETLER: MarkerComponent'li her nesnenin ekrandaki yerine ters üçgen (▼), etiket ve araca (yoksa kameraya) göre
+// uzunluk çizilir. Sözcükler: "irtifa" yalnız aracın etki küresinde bulunduğu cismin yüzeyinden yüksekliktir; başka her şey için
+// "uzaklık" (gök cisminde merkezine) yazılır.
 // Gök cisimleri sahnede gerçek boyut ve uzaklıktadır (tek ortak ölçek): Jüpiter Ay'dan ~40″, piksel altında kalır; işaret
 // nerede olduğunu gösterir. Yön, kameraya göre doğrudan (pos − göz) vektöründen izdüşürülür (uzak cisimde float taşmaz).
 // Görüş dışındaki işaretler ekran kenarında yönünü gösteren okla çizilir.
@@ -43,6 +45,8 @@ namespace NebulaApp
         double range = 0.0;
         Nebula::Math::DVec3 from;
         Nebula::EntityId keep[2] = { Nebula::InvalidEntity, Nebula::InvalidEntity };
+        Nebula::EntityId vehicle = Nebula::InvalidEntity;   // uzunlukların ölçüldüğü araç; yoksa kamera
+        Nebula::EntityId altitudeBody = Nebula::InvalidEntity;   // aracın etki küresinde bulunduğu cisim: yalnız onda irtifa yazılır
         bool horizon = true;                        // ufuk eğrisi (kabinde kapalı: gerçek ufuk camdan görünür, çizgi panelin önüne düşerdi)
         bool combat = false;                        // savaş ekranı: ekran dışındaki dost dronlara ve gök cismine kenar oku yok
         float insetTop = 0.0f, insetBottom = 0.0f;  // px, işaretlere kapalı üst ve alt bant (savaş panelleri)

@@ -331,7 +331,8 @@ namespace Nebula
                   << Number(m->referenceRadius) << "\n";
                 for (const ApsisBurn& b : m->burns)
                 {
-                    if (b.flybyBody >= 0) o << "  flybyburn " << (b.atApoapsis ? "apo" : "peri") << " " << b.flybyBody << " " << Number(b.targetAltitude) << " " << (b.freeReturn ? 1 : 0) << "\n";
+                    if (b.atTime >= 0.0) o << "  flybycorrection " << Number(b.atTime) << " " << b.flybyBody << " " << Number(b.targetAltitude) << " " << Number(b.returnPeriapsisAltitude) << "\n";
+                    else if (b.flybyBody >= 0) o << "  flybyburn " << (b.atApoapsis ? "apo" : "peri") << " " << b.flybyBody << " " << Number(b.targetAltitude) << " " << (b.freeReturn ? 1 : 0) << "\n";
                     else o << "  apsisburn " << (b.atApoapsis ? "apo" : "peri") << " " << Number(b.targetAltitude) << "\n";
                 }
             }
@@ -927,6 +928,17 @@ namespace Nebula
             ApsisBurn b;
             ok = static_cast<bool>(in >> where >> b.targetAltitude) && (where == "apo" || where == "peri");
             b.atApoapsis = where == "apo";
+            if (ok)
+            {
+                if (!e.vehicle->maneuvers) e.vehicle->maneuvers = ManeuverProgram{};
+                e.vehicle->maneuvers->burns.push_back(b);
+            }
+        }
+        else if (key == "flybycorrection" && e.vehicle)
+        {
+            ApsisBurn b;
+            ok = static_cast<bool>(in >> b.atTime >> b.flybyBody >> b.targetAltitude >> b.returnPeriapsisAltitude) && b.atTime >= 0.0
+                && b.flybyBody >= 0 && b.flybyBody < VehicleObservation::BodyCount;
             if (ok)
             {
                 if (!e.vehicle->maneuvers) e.vehicle->maneuvers = ManeuverProgram{};

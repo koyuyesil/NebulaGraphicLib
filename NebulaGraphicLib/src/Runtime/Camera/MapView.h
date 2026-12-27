@@ -29,6 +29,7 @@ namespace NebulaApp
         Nebula::Math::DVec3 routeCenter;                   // o kürenin merkezi, ana cisme göre (sahne eksenleri)
         bool routeFrame = false;                          // kamera rotanın ortasına bakıyor
         double flybyDistance = 0.0;                       // m: rotanın yanından geçtiği cismin (flybyBody) merkezine en yakın uzaklığı
+        Nebula::EntityId routeBody = Nebula::InvalidEntity;   // rotanın eksen merkezi (sahnenin merkez cismi; araç Ay'ın etki küresinde de olsa Dünya)
         Nebula::EntityId flybyBody = Nebula::InvalidEntity;
         float minDistance = 1.0f;                         // m: tekerleğin alt sınırı (cismin yarıçapının 1,5 katı)
         // Açılmadan önceki kamera (kapatınca geri yüklenir)

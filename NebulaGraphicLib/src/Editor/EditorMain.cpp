@@ -849,6 +849,8 @@ int main(int argc, char** argv)
 					const bool inCabin = own && own->cabin && gameplay.State().cockpitView;
 					const bool cabinAway = inCabin && !Nebula::CabinWalk::Piloting(*own);
 					MarkerRange markerRange;
+					markerRange.vehicle = sceneRuntime.pilot.vehicle;
+					markerRange.altitudeBody = sceneRuntime.pilot.Orbit().valid ? sceneRuntime.pilot.Orbit().bodyEntity : Nebula::InvalidEntity;
 					if (arcade)
 					{
 						markerRange.hide = own->id;
@@ -867,7 +869,7 @@ int main(int argc, char** argv)
 						if (!skyMap.open)
 							DrawOrbitOverlay(list, origin, size, editorScene, hudFrame, oq, sceneRuntime.physics.GetDiagnostics().time, dpiScale);
 					}
-					if (!cabinAway) DrawSceneMarkers(list, origin, size, editorScene, hudFrame, dpiScale, &hudBounds, -1.0f, arcade ? &markerRange : nullptr);
+					if (!cabinAway) DrawSceneMarkers(list, origin, size, editorScene, hudFrame, dpiScale, &hudBounds, -1.0f, &markerRange);
 					separationCallouts.Update(editorScene, ImGui::GetIO().DeltaTime, sceneRuntime.physics.GetDiagnostics().time);
 					if (!skyMap.open) separationCallouts.Draw(list, origin, size, editorScene, hudFrame, dpiScale, fonts.light);
 					DrawSkyMap(list, origin, size, editorScene, skyMap, dpiScale);

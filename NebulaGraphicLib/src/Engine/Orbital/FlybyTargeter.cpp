@@ -197,6 +197,74 @@ namespace Nebula
             return false;
         }
 
+        double PeriapsisRadius(const CartesianState& s, double gm)
+        {
+            double h[3];
+            Cross(s.r, s.v, h);
+            const double h2 = Dot(h, h), energy = 0.5 * Dot(s.v, s.v) - gm / std::sqrt(Dot(s.r, s.r));
+            return h2 / gm / (1.0 + std::sqrt(std::max(0.0, 1.0 + 2.0 * energy * h2 / (gm * gm))));
+        }
+
+        FlybyReturn SolveFlybyReturn(const NBodyPropagator& p, double jd, const CartesianState& state, Ephemeris::Body body, double centerGm,
+            double closestDistance, double returnPeriapsis, const double* guess)
+        {
+            constexpr double FlybyDays = 8.0, ReturnDays = 14.0, DistanceTolerance = 1000.0, PeriapsisTolerance = 1000.0;   // gün; m
+            FlybyReturn out;
+            CartesianState b;
+            p.BodyState(body, jd, b);
+            const double far = std::sqrt(Dot(b.r, b.r));
+            double normal[3], rel[3], w[3], h[3], along[3], across[3];
+            Cross(b.r, b.v, normal);
+            for (int k = 0; k < 3; ++k) { rel[k] = state.r[k] - b.r[k]; w[k] = state.v[k] - b.v[k]; }
+            Cross(rel, w, h);
+            if (Dot(h, h) <= 0.0) return out;
+            std::copy(w, w + 3, along);
+            Normalize(along);
+            Cross(along, h, across);
+            Normalize(across);
+            const auto evaluate = [&](const double u[2], double f[2]) {
+                CartesianState s = state;
+                for (int k = 0; k < 3; ++k) { out.dv[k] = u[0] * across[k] + u[1] * along[k]; s.v[k] += out.dv[k]; }
+                double signedDistance = 0.0;
+                if (!FlybyDistance(p, jd, s, body, FlybyDays, out.approach, signedDistance)) return false;
+                CartesianState c = out.approach.state, last = c;
+                out.returnJd = 0.0;
+                p.Propagate(out.approach.jd, c, out.approach.jd + ReturnDays, [&](double t, const CartesianState& x) {
+                    last = x;
+                    const double r = std::sqrt(Dot(x.r, x.r));
+                    if (Dot(x.r, x.v) < 0.0 && r < 0.15 * far) { out.returnJd = t; return false; }
+                    return r < 3.0 * far;
+                });
+                if (out.returnJd <= 0.0) return false;
+                out.returnPeriapsis = PeriapsisRadius(last, centerGm);
+                double l[3];
+                Cross(last.r, last.v, l);
+                f[0] = out.approach.distance - closestDistance;
+                f[1] = (Dot(l, normal) >= 0.0 ? 1.0 : -1.0) * std::sqrt(out.returnPeriapsis) - std::sqrt(returnPeriapsis);
+                return true;
+            };
+            double u[2] = { 0, 0 }, f[2];
+            if (guess) { u[0] = Dot(guess, across); u[1] = Dot(guess, along); }
+            const double periapsisTolerance = PeriapsisTolerance / (2.0 * std::sqrt(returnPeriapsis));   // √r ölçeğinde
+            for (int i = 0; i < 20; ++i)
+            {
+                if (!evaluate(u, f)) return out;
+                if (std::fabs(f[0]) < DistanceTolerance && std::fabs(f[1]) < periapsisTolerance) { out.ok = true; return out; }
+                constexpr double Step = 0.02;   // m/s
+                const double ua[2] = { u[0] + Step, u[1] }, ub[2] = { u[0], u[1] + Step };
+                double fa[2], fb[2];
+                if (!evaluate(ua, fa) || !evaluate(ub, fb)) return out;
+                const double a = (fa[0] - f[0]) / Step, c = (fa[1] - f[1]) / Step, d = (fb[0] - f[0]) / Step, e = (fb[1] - f[1]) / Step;
+                const double det = a * e - d * c;
+                if (std::fabs(det) < 1e-12) return out;
+                const double x = -(e * f[0] - d * f[1]) / det, y = -(-c * f[0] + a * f[1]) / det;
+                const double scale = std::min(1.0, 20.0 / std::max(std::hypot(x, y), 1e-9));   // adım sınırı: 20 m/s
+                u[0] += x * scale;
+                u[1] += y * scale;
+            }
+            return out;
+        }
+
         FlybyImpulse SolveFlybyImpulse(const NBodyPropagator& p, double jd, const CartesianState& state, const double dir[3],
             Ephemeris::Body body, double centerGm, double target, double guess)
         {

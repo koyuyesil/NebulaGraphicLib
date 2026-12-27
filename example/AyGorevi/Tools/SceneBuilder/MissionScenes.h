@@ -29,7 +29,8 @@ namespace NebulaApp
     ArtemisTrajectory SolveArtemisTrajectory(const std::string& missionPath = "Missions/ArtemisII/mission.json");
 
     // Ay geçişi bölümünün başlangıç sapması: TLI hızında bu kadar eksik yanma (m/s, yerberide ileri yönde). Bölüm, Ay'a 10 saat
-    // kala bu sapmalı yörüngede başlar; oyuncu düzeltme yanmasıyla yakın geçişi 6 000–7 100 km bandına getirir.
+    // kala bu sapmalı yörüngede başlar; uçuş bilgisayarı (ya da oyuncu) düzeltme yanmasıyla Ay yüzeyinden
+    // 6 544 km irtifada geçen ve Dünya'ya dönen yola girer. Sapma kurgudur: gerçek uçuşta ayrılış yanması çok isabetliydi.
     constexpr double ArtemisFlybyDispersion = 0.6;
     constexpr double ArtemisFlybyLeadHours = 10.0;
 

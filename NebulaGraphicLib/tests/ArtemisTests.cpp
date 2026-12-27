@@ -398,7 +398,7 @@ namespace
             const double jd = s.environment.epochJd;
             const Orbital::Approach a = prop.ClosestApproach(jd, x, jd + 2.0, Body::Moon);
             const double alt = (a.distance - moonRadius) / 1e3;
-            std::printf("  bölüm başında öngörülen yakın geçiş %.0f km (hedef 6 000–7 100), %.1f saat sonra\n", alt, (a.jd - jd) * 24.0);
+            std::printf("  bölüm başında öngörülen yakın geçiş %.0f km (düzeltmeden önce), %.1f saat sonra\n", alt, (a.jd - jd) * 24.0);
             Check(a.found && (alt < 6000.0 || alt > 7100.0) && alt > 1000.0, "başlangıçta düzeltme gerekir, çarpma yok (km)", alt, 6544);
         }
 

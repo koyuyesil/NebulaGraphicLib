@@ -71,6 +71,18 @@ extern "C"
         double inclinationDeg;                                    // cismin ekvatoruna göre eğim (IAU kutbu)
     };
 
+    // Yakın geçiş öngörüsü: aracın itkisiz yolu (bütün çekici cisimlerle, N-cisim) bir gök cisminin yanından geçiyorsa.
+    struct NebulaFlybyState
+    {
+        int valid;
+        NebulaEntity body;                                        // yanından geçilen cisim
+        double closestAltitude;                                   // m (cismin ortalama yarıçapının üstünde)
+        double timeToClosest;                                     // s; geçiş geride kaldıysa ≤ 0
+        int returns;                                              // geçişten sonra merkez cisme dönüyor (yanından geçer ya da yüzeyine iner)
+        double returnPeriapsisAltitude;                           // m: dönüş yerberisi (atmosfersiz; negatif: yüzeyin altında, dik giriş)
+        double timeToReturn;                                      // s
+    };
+
     // Transfer planı: phase 0 yok, 1 aktarım (Lambert güdümü), 2 yanaşma (göreli hızı sıfırla).
     struct NebulaPlanState
     {
@@ -235,6 +247,8 @@ extern "C"
         void (*tunnelScore)(void* context, NebulaTunnelScore* out);
         // RCS darbe modülasyonu (sürüm 5 eki; PWPF, Wie §7.3): sürekli komut u (−1…1) → itici açık/kapalı (−1, 0, +1).
         void (*pwpfModulate)(void* context, NebulaPwpfState* state, const double u[3], double dt, int out[3]);
+        // Yakın geçiş öngörüsü (sürüm 5 eki; Engine/Physics/TrajectoryForecast). 0: araç bir cismin yanından geçmiyor.
+        int (*flybyState)(void* context, NebulaFlybyState* out);
     };
 }
 
@@ -406,6 +420,7 @@ namespace Nebula::Scripting
         bool AttitudeControl(const NebulaAttitudeInput& input, double u[3]) const { return m_host->attitudeControl(m_host->context, &input, u) != 0; }
         NebulaTargetState TargetState() const { NebulaTargetState s{}; m_host->targetState(m_host->context, &s); return s; }
         NebulaOrbitState OrbitState() const { NebulaOrbitState s{}; m_host->orbitState(m_host->context, &s); return s; }
+        NebulaFlybyState FlybyState() const { NebulaFlybyState s{}; m_host->flybyState(m_host->context, &s); return s; }
         NebulaPlanState PlanState() const { NebulaPlanState s{}; m_host->planState(m_host->context, &s); return s; }
         bool StartRendezvous() const { return m_host->rendezvousStart(m_host->context) != 0; }
         void StopRendezvous() const { m_host->rendezvousStop(m_host->context); }

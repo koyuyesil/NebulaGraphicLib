@@ -136,9 +136,9 @@ namespace NebulaApp
         if (!maneuver.Active()) return {};
         const Nebula::ManeuverStatus& s = maneuver.Status();
         if (s.phase == Nebula::ManeuverPhase::Separation) return "Otonom · kat ayırma bekleniyor";
-        const std::string what = s.flybyBody >= 0 ? std::string(Nebula::Ephemeris::Info(static_cast<Nebula::Ephemeris::Body>(s.flybyBody)).name) + " geçişi yanması" : "yörünge yanması";
-        char pass[64] = "", text[192];
-        if (s.flybyBody >= 0 && s.impulseTime >= 0.0) std::snprintf(pass, sizeof(pass), " · öngörülen geçiş %.0f km", s.flybyAltitude / 1000.0);
+        const std::string what = s.correction ? "yol düzeltme yanması" : s.flybyBody >= 0 ? std::string(Nebula::Ephemeris::Info(static_cast<Nebula::Ephemeris::Body>(s.flybyBody)).name) + " geçişi yanması" : "yörünge yanması";
+        char pass[96] = "", text[256];
+        if (s.flybyBody >= 0 && s.impulseTime >= 0.0) std::snprintf(pass, sizeof(pass), " · %s yüzeyinden %.0f km irtifada geçiş", Nebula::Ephemeris::Info(static_cast<Nebula::Ephemeris::Body>(s.flybyBody)).name, s.flybyAltitude / 1000.0);
         if (s.phase == Nebula::ManeuverPhase::Burn)
         {
             if (s.burnRemaining >= 0.0) std::snprintf(text, sizeof(text), "Otonom · %s sürüyor · %.0f s kaldı%s", what.c_str(), s.burnRemaining, pass);

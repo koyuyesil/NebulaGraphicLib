@@ -6,6 +6,7 @@
 // boşaltılır, yenisi yüklenir; örnekler bir sonraki karede yeniden oluşturulur (betiğin iç durumu sıfırlanır).
 // Betikteki çökme (erişim ihlali, işlenmemiş istisna) yakalanır: o betik durdurulur, düzenleyici çalışmaya devam eder.
 
+#include "../Physics/TrajectoryForecast.h"
 #include "../Scene/Scene.h"
 #include "NebulaScript.h"
 
@@ -164,6 +165,7 @@ namespace Nebula
         static int HAttitudeControl(void*, const NebulaAttitudeInput*, double*);
         static int HTargetState(void*, NebulaTargetState*);
         static int HOrbitState(void*, NebulaOrbitState*);
+        static int HFlybyState(void*, NebulaFlybyState*);
         static int HPlanState(void*, NebulaPlanState*);
         static int HMakePlan(void*);
         static void HClearPlan(void*);
@@ -207,5 +209,6 @@ namespace Nebula
         bool m_developerMode = false;
         PilotAssist* m_pilot = nullptr;
         double m_physicsTime = 0.0;
+        TrajectoryForecaster m_forecaster;        // yakın geçiş öngörüsü (yalnız betik isteyince hesaplanır)
     };
 }

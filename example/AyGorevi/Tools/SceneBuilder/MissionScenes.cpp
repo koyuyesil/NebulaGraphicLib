@@ -1247,6 +1247,18 @@ namespace NebulaApp
             m.leadTime = 420.0;
             for (Nebula::Entity& e : scene.Entities()) if (e.vehicle && e.name == "Orion") e.vehicle->maneuvers = m;
         }
+        else
+        {
+            Nebula::ManeuverProgram m;
+            Nebula::ApsisBurn b;
+            b.atTime = 600.0;
+            b.flybyBody = static_cast<int>(Body::Moon);
+            b.targetAltitude = 6544e3;
+            b.returnPeriapsisAltitude = 46e3;   // giriş arayüzünde −6° (ArtemisEntryFpaDeg)
+            m.burns.push_back(b);
+            m.leadTime = 420.0;
+            for (Nebula::Entity& e : scene.Entities()) if (e.vehicle && e.name == "Orion") e.vehicle->maneuvers = m;
+        }
         CF::Update(scene, epoch);
     }
 

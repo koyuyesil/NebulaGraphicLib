@@ -6,18 +6,18 @@
 
 | Harita | Bakış | GPU ms | CPU ms | Çizim | Bin üçgen | Kesit | Elenen/öğe | En pahalı üç kalem | Durum |
 |---|---|---|---|---|---|---|---|---|---|
-| ArtemisII/AyYakinGecisi | T+60 s | 2.8 | 0.6 | 24 | 87 | 1 | 23/31 | model/orion_artemis.glb 1.6, ekran/Composite + Tonemap 0.4, ekran/Bloom Downsample (13-tap) 0.2 | iyi |
-| ArtemisII/AyYakinGecisi | açılış | 4.0 | 0.7 | 64 | 88 | 5 | 23/31 | model/orion_artemis.glb 1.6, çizim/Rocket Plume 0.9, ekran/Composite + Tonemap 0.4 | iyi |
-| ArtemisII/AyYakinGecisi | aşağı | 2.6 | 0.4 | 24 | 87 | 5 | 23/31 | model/orion_artemis.glb 1.4, ekran/Composite + Tonemap 0.4, ekran/Atmosphere Sky (HLSL) 0.2 | iyi |
-| ArtemisII/AyYakinGecisi | ufuk | 2.8 | 0.4 | 24 | 87 | 5 | 23/31 | model/orion_artemis.glb 1.6, ekran/Composite + Tonemap 0.4, ekran/Bloom Downsample (13-tap) 0.2 | iyi |
-| ArtemisII/AyYakinGecisi | yakın Ay | 12.0 | 0.7 | 171 | 375 | 3 | 31/186 | arazi/Ay 10.8, ekran/Composite + Tonemap 0.4, ekran/Bloom Downsample (13-tap) 0.2 | iyi |
-| ArtemisII/AyYakinGecisi | yakın Dünya | 15.5 | 0.9 | 140 | 302 | 3 | 31/154 | arazi/Dünya 14.3, ekran/Composite + Tonemap 0.4, ekran/Bloom Downsample (13-tap) 0.2 | iyi |
-| ArtemisII/AyaGecis | açılış | 9.5 | 1.0 | 117 | 299 | 5 | 23/123 | arazi/Dünya 6.6, model/orion_artemis.glb 1.7, ekran/Composite + Tonemap 0.4 | iyi |
+| ArtemisII/AyYakinGecisi | açılış | 4.0 | 0.9 | 64 | 88 | 5 | 23/31 | model/orion_artemis.glb 1.6, çizim/Rocket Plume 0.9, ekran/Composite + Tonemap 0.4 | iyi |
+| ArtemisII/AyYakinGecisi | T+60 s | 2.8 | 0.5 | 24 | 87 | 1 | 23/31 | model/orion_artemis.glb 1.6, ekran/Composite + Tonemap 0.4, ekran/Bloom Downsample (13-tap) 0.2 | iyi |
+| ArtemisII/AyYakinGecisi | ufuk | 2.8 | 0.3 | 24 | 87 | 5 | 23/31 | model/orion_artemis.glb 1.6, ekran/Composite + Tonemap 0.4, ekran/Bloom Downsample (13-tap) 0.2 | iyi |
+| ArtemisII/AyYakinGecisi | aşağı | 2.7 | 0.3 | 24 | 87 | 5 | 23/31 | model/orion_artemis.glb 1.4, ekran/Composite + Tonemap 0.4, ekran/Atmosphere Sky (HLSL) 0.2 | iyi |
+| ArtemisII/AyYakinGecisi | yakın Dünya | 15.5 | 0.8 | 140 | 302 | 3 | 31/154 | arazi/Dünya 14.3, ekran/Composite + Tonemap 0.4, ekran/Bloom Downsample (13-tap) 0.2 | iyi |
+| ArtemisII/AyYakinGecisi | yakın Ay | 11.9 | 1.1 | 171 | 375 | 3 | 31/186 | arazi/Ay 10.8, ekran/Composite + Tonemap 0.4, ekran/Bloom Downsample (13-tap) 0.2 | iyi |
 | ArtemisII/AyaGecis | T+60 s | 15.4 | 1.2 | 169 | 419 | 5 | 23/175 | arazi/Dünya 12.5, model/orion_artemis.glb 1.8, ekran/Composite + Tonemap 0.4 | iyi |
-| ArtemisII/AyaGecis | ufuk | 3.0 | 0.3 | 24 | 87 | 5 | 23/31 | model/orion_artemis.glb 1.8, ekran/Composite + Tonemap 0.4, ekran/Atmosphere Sky (HLSL) 0.2 | iyi |
+| ArtemisII/AyaGecis | açılış | 9.5 | 1.0 | 117 | 299 | 5 | 23/123 | arazi/Dünya 6.6, model/orion_artemis.glb 1.7, ekran/Composite + Tonemap 0.4 | iyi |
 | ArtemisII/AyaGecis | aşağı | 2.7 | 0.3 | 24 | 87 | 4 | 23/31 | model/orion_artemis.glb 1.5, ekran/Composite + Tonemap 0.4, ekran/Atmosphere Sky (HLSL) 0.2 | iyi |
-| ArtemisII/AyaGecis | yakın Dünya | 13.6 | 0.9 | 148 | 370 | 3 | 23/154 | arazi/Dünya 12.4, ekran/Composite + Tonemap 0.4, ekran/Bloom Downsample (13-tap) 0.2 | iyi |
+| ArtemisII/AyaGecis | ufuk | 3.0 | 0.3 | 24 | 87 | 5 | 23/31 | model/orion_artemis.glb 1.8, ekran/Composite + Tonemap 0.4, ekran/Atmosphere Sky (HLSL) 0.2 | iyi |
 | ArtemisII/AyaGecis | yakın Ay | 13.0 | 0.9 | 166 | 364 | 3 | 31/181 | arazi/Ay 11.9, ekran/Composite + Tonemap 0.4, ekran/Bloom Downsample (13-tap) 0.2 | iyi |
+| ArtemisII/AyaGecis | yakın Dünya | 13.6 | 0.9 | 148 | 370 | 3 | 23/154 | arazi/Dünya 12.4, ekran/Composite + Tonemap 0.4, ekran/Bloom Downsample (13-tap) 0.2 | iyi |
 | ArtemisII/Donus | T+60 s | 1.5 | 0.6 | 22 | 30 | 5 | 24/34 | ekran/Composite + Tonemap 0.4, ekran/Atmosphere Sky (HLSL) 0.3, ekran/Bloom Downsample (13-tap) 0.2 | iyi |
 | ArtemisII/Donus | açılış | 1.5 | 0.8 | 22 | 30 | 5 | 24/34 | ekran/Composite + Tonemap 0.4, ekran/Atmosphere Sky (HLSL) 0.3, ekran/Bloom Downsample (13-tap) 0.2 | iyi |
 | ArtemisII/Donus | aşağı | 1.5 | 0.4 | 17 | 18 | 1 | 24/29 | ekran/Composite + Tonemap 0.4, ekran/Atmosphere Sky (HLSL) 0.2, model/Cone 0.2 | iyi |

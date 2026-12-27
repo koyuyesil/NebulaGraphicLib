@@ -57,6 +57,24 @@ namespace Nebula
         bool FlybyDistance(const NBodyPropagator& propagator, double jd, const CartesianState& state, Ephemeris::Body body, double days,
             Approach& approach, double& signedDistance);
 
+        // Yol düzeltmesi (iki hedef): itkiden sonra body'ye en yakın uzaklık closestDistance, ardından merkeze dönüşte yerberi yarıçapı
+        // returnPeriapsis olur. Bilinmeyenler itkinin body'ye göre hareket düzlemindeki iki bileşenidir (hıza dik ve hız yönünde);
+        // diferansiyel düzeltme: Newton + sonlu fark Jacobi (Vallado §12.4; Betts 2010 §1.2). Yerberi, dönüşte merkeze yeterince
+        // yaklaşınca (body'nin uzaklığının 0,15'i) oskülatör konikten; bilinmeyeni düzgün tutmak için açısal momentum işaretiyle ölçülür
+        // (dönüş body'nin dolanım yönünde). guess: önceki çözüm (3 bileşen) ya da boş.
+        struct FlybyReturn
+        {
+            bool ok = false;
+            double dv[3] = { 0, 0, 0 };   // eylemsiz, m/s
+            Approach approach;
+            double returnPeriapsis = 0.0; // m, merkeze
+            double returnJd = 0.0;        // yerberiden önceki son örnek (yaklaşık dönüş anı)
+        };
+        FlybyReturn SolveFlybyReturn(const NBodyPropagator& propagator, double jd, const CartesianState& state, Ephemeris::Body body, double centerGm,
+            double closestDistance, double returnPeriapsis, const double* guess = nullptr);
+        // Oskülatör koniğin yerberi yarıçapı (Curtis §2.6).
+        double PeriapsisRadius(const CartesianState& state, double gm);
+
         // Verilen α, v için itki sonrası durum (yukarıdaki geometriyle).
         CartesianState FreeReturnState(const NBodyPropagator& propagator, const FreeReturnTarget& target, double alphaRad, double speed);
     }

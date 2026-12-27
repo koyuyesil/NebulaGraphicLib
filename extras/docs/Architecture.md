@@ -784,6 +784,8 @@ Engine/Orbital
   güdümü sahne başında açar ve `Autonomy` kaynağından kanala verir; bitince denetim insana döner.
 - `ApsisManeuver` yakın geçiş yanması (`flybyburn peri|apo <cisim> <yükseklik m> <serbest dönüş 0/1>`): bir gök cisminin yanından geçen yola
   sokar (ör. Ay'a geçiş); Δv cismin varış anındaki konumuna göre çözülür, yanma içinde yenilenir. Gözlem `julianDate` ve `attractorGm` taşır.
+- `ApsisManeuver` yol düzeltmesi (`flybycorrection <s> <cisim> <yükseklik m> <dönüş yerberisi m>`): verilen anda yakar, geçiş yüksekliğini ve
+  merkeze dönüşü birlikte tutturur; oyuncu araya girerse kalanı yeniden hesaplar. Betikler öngörüyü `FlybyState()` ile okur.
 - `Engine/Vehicle/ApsisManeuver`: otonom apsis yanmaları (yerötede/yerberide karşı apsisi hedefe getir, sonra isteğe bağlı
   kat ayır). Yalnız gözlemden komut üretir; zaman hızlandırmayı yanmaya yaklaşınca düşürür (`VehicleObservation::timeWarp`).
   Sahne satırları `apsisprogram ayır gecikme öncelik refR` ve sıralı `apsisburn apo|peri yükseklik`. `SceneRuntime` pilotlu

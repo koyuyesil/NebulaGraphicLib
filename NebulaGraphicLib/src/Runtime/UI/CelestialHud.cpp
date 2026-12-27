@@ -222,7 +222,7 @@ namespace NebulaApp
             for (int r = 0; r < 3; ++r) c[r] = frame.view.At(r, 0) * d[0] + frame.view.At(r, 1) * d[1] + frame.view.At(r, 2) * d[2];
             const float* col = e.marker->color;
             std::string text = LabelOf(e);
-            // Gök cisminde (yarıçapı bilinen) yakındayken yüzeyden irtifa, uzakta merkez uzaklığı.
+            // Aracın etki küresinde bulunduğu cisimde yüzeyden irtifa, diğerlerinde uzaklık (araçtan, cismin merkezine).
             const double bodyRadius = e.marker->bodyRadius;
             // Basık cisim (atmosfer bileşeninde elipsoit): irtifa jeodezik, ufuk elipsoide göre. Kutup cismin +Y ekseni.
             const bool oblate = e.atmosphere && e.atmosphere->equatorialRadius > 0.0 && e.atmosphere->polarRadius > 0.0;
@@ -236,13 +236,18 @@ namespace NebulaApp
             }
             if (e.marker->showDistance)
             {
-                if (bodyRadius > 0.0 && distance < 200.0 * bodyRadius)
+                const Nebula::Entity* vehicle = range ? scene.Find(range->vehicle) : nullptr;
+                double from[3] = { eye[0], eye[1], eye[2] };
+                if (vehicle) Position(*vehicle, from);
+                const double eyeRel[3] = { from[0] - p[0], from[1] - p[1], from[2] - p[2] };
+                const double length = std::sqrt(eyeRel[0] * eyeRel[0] + eyeRel[1] * eyeRel[1] + eyeRel[2] * eyeRel[2]);
+                if (vehicle && vehicle->id == e.id) {}   // aracın kendisi: yalnız adı
+                else if (bodyRadius > 0.0 && (vehicle ? e.id == range->altitudeBody : length < 200.0 * bodyRadius))
                 {
-                    const double eyeRel[3] = { -d[0], -d[1], -d[2] };
-                    const double h = oblate ? Nebula::Geodesy::FromCartesian(eyeRel, pole, ea, eb).height : distance - bodyRadius;
-                    text += "  irtifa " + FormatDistance(std::max(0.0, h));
+                    const double h = oblate ? Nebula::Geodesy::FromCartesian(eyeRel, pole, ea, eb).height : length - bodyRadius;
+                    text += " yüzeyinden irtifa " + FormatDistance(std::max(0.0, h));
                 }
-                else text += "  " + FormatDistance(distance);
+                else text += std::string(range && range->combat ? "  " : "  uzaklık ") + FormatDistance(length);
             }
             // Ufuk eğrisi (geometrik): gözden cisme teğet koninin değme eğrisi. Küre: merkez C + (R²/d²)(E − C), yarıçap
             // ρ = R √(1 − R²/d²), düzlemi (E − C)'ye dik. Basık cisim: kutup ekseni boyunca a/b ile ölçeklenince a yarıçaplı küre
@@ -485,7 +490,7 @@ namespace NebulaApp
                     half[i] = ImVec2(p.x + r * std::cos(t), p.y + r * std::sin(t));
                 }
                 list->AddConvexPolyFilled(half, 33, Color(col));
-                const std::string label = LabelOf(*it.e) + "  " + FormatDistance(distance);
+                const std::string label = LabelOf(*it.e) + "  Güneş'e uzaklık " + FormatDistance(distance);
                 const ImVec2 ts = ImGui::CalcTextSize(label.c_str());
                 const ImVec2 t = labels.Place(ImVec2(p.x + r + 4.0f * dpi, p.y - 0.5f * ts.y), ts, ImVec2(0.0f, step));
                 if (std::fabs(t.y + 0.5f * ts.y - p.y) > 0.6f * ts.y)   // kaydırıldı: diske ince çizgiyle bağla
@@ -501,7 +506,7 @@ namespace NebulaApp
                 const double k = std::min(half / std::max(std::fabs(ex), 1e-9), half / std::max(std::fabs(ey), 1e-9));
                 const ImVec2 at(center.x + float(ex * k), center.y - float(ey * k));
                 list->AddCircleFilled(at, 3.0f * dpi, Color(col, 0.7f), 12);
-                const std::string label = LabelOf(*it.e) + "  " + FormatDistance(distance) + " (dışarıda)";
+                const std::string label = LabelOf(*it.e) + "  Güneş'e uzaklık " + FormatDistance(distance) + " (dışarıda)";
                 const ImVec2 ts = ImGui::CalcTextSize(label.c_str());
                 const ImVec2 t = labels.Place(ImVec2(at.x - (ex > 0 ? ts.x + 6.0f * dpi : -6.0f * dpi), at.y - 0.5f * ts.y), ts, ImVec2(0.0f, ey > 0 ? step : -step));
                 ShadowText(list, t, Color(col, 0.6f), label.c_str());

@@ -85,6 +85,7 @@ namespace NebulaApp
             state.focus = f.id;
             state.manual = false;
             state.routeFrame = f.id == own && state.routeExtent > 0.0;
+            if (state.routeFrame) state.body = state.routeBody;
             state.minDistance = float(1.5 * f.bodyRadius);
             // Kadraj: yörüngenin en uzak noktası (yarıçap extent) dikey görüş açısının %80'ine sığar.
             const double halfFov = std::clamp(double(camera.fovDeg), 5.0, 120.0) * 0.5 * Pi / 180.0;
@@ -152,6 +153,7 @@ namespace NebulaApp
 
     void SetMapRoute(MapViewState& state, const Nebula::TrajectoryForecast& f, const Nebula::Scene& scene, double simulationTime)
     {
+        state.routeBody = f.valid ? f.center : Nebula::InvalidEntity;
         state.flybyBody = f.valid ? f.body : Nebula::InvalidEntity;
         state.flybyDistance = f.valid ? f.closestDistance : 0.0;
         if (!f.valid || f.samples.empty()) { state.routeExtent = 0.0; state.routeFrame = false; return; }

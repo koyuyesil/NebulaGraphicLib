@@ -30,7 +30,7 @@
     {
       "id": "artemis2-ay-yakin-gecisi",
       "title": "Ay yakın geçişi",
-      "description": "Ay'a 10 saat kala düzeltme yanmasıyla uzak yüzden 6 000–7 100 km'de geç (Artemis II: 6 544 km). Elle ya da otonom.",
+      "description": "Ay'a 10 saat kala yolu düzelt: Ay yüzeyinden 6 544 km irtifada geç ve Dünya'ya dönüş yoluna gir. Uçuş bilgisayarı yapar; istersen elle.",
       "scene": "Scenes/ArtemisII/AyYakinGecisi.nscene",
       "lockedUntilPrevious": false,
       "chapter": "Artemis II (2026)",

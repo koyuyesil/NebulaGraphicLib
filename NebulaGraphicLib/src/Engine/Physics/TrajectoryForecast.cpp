@@ -1,5 +1,6 @@
 #include "TrajectoryForecast.h"
 
+#include "../Orbital/FlybyTargeter.h"
 #include "../Orbital/NBodyPropagator.h"
 #include "CelestialFrame.h"
 #include "Ephemeris.h"
@@ -195,6 +196,10 @@ namespace Nebula
         if (out.end == TrajectoryForecast::End::Periapsis)   // dönüşteki yerberi: son örneklerin en yakını
             for (size_t i = out.exit; i < samples.size(); ++i)
                 if (Len(samples[i].r) < out.endRadius) { out.endRadius = Len(samples[i].r); out.endTime = samples[i].time; }
+        // Dönüşteki yerberi: yolun son durumundan (merkezin yakınında, bozucular önemsiz).
+        out.returns = out.endTime > out.closestTime && (out.end == TrajectoryForecast::End::Periapsis
+            || (out.end == TrajectoryForecast::End::Impact && Len(samples.back().r) < 2.0 * centerRadius));
+        if (out.returns) out.returnPeriapsis = Orbital::PeriapsisRadius(steps.back(), list[0].gm);
         out.planned = planned;
         out.impulseTime = planned ? impulse.time : -1.0;
         out.valid = true;

@@ -12,6 +12,9 @@
 //    yükseklikten geçmektir. Δv N-cisim atış yöntemiyle bulunur (Orbital/FlybyTargeter::SolveFlybyImpulse): cismin konumu varış
 //    anındaki efemeristendir. Yanma sürerken kalan Δv eldeki durumdan yeniden çözülür (kapalı çevrim; aralık kalan sürenin
 //    ~üçte biri), kesme anı t_go = m (1 − e^(−Δv/v_e)) / ṁ. Sonlu yanma kaybı böylece kendiliğinden karşılanır.
+//  - Yol düzeltmesi (atTime ≥ 0): apsiste değil verilen anda (yanmanın ortası) yakılır; iki hedef birden: cismin yanından geçiş
+//    yüksekliği ve sonrasında merkeze dönüşteki yerberi (Orbital::SolveFlybyReturn). Çözüm süzülüşte dakikada bir, yanma içinde sık
+//    sık yenilenir; oyuncu araya girip kendisi yakarsa kalan düzeltme ona göre hesaplanır, gerekmiyorsa yanma yapılmaz.
 //  - Yönelim: yanmadan leadTime önce apsisteki hızın yönüne (ileri ya da geri), eylemsiz uzayda sabit (ĥ × ê, apsiste
 //    yörüngeye teğet). Apsis çevresinde ortalanmış sabit yönlü yanmada radyal bileşenler birbirini götürür; hız vektörünü
 //    izleyen yanma uzun yanmada karşı apsisi de kaydırır (Curtis §6.11 sonlu yanma).
@@ -32,6 +35,8 @@ namespace Nebula
         double targetAltitude = 0.0;      // m: karşı apsisin hedef yüksekliği (referans yarıçapa göre); yakın geçişte cismin ortalama yarıçapına göre
         int flybyBody = -1;               // Ephemeris::Body: ≥ 0 ise yanından geçilecek cisim
         bool freeReturn = true;           // yakın geçişte cismin önünden (merkeze dönen "8" yolu); false: arkasından
+        double atTime = -1.0;             // s (fizik saati): ≥ 0 ise yol düzeltmesi, yanmanın ortası bu anda
+        double returnPeriapsisAltitude = 0.0;   // m: düzeltmede merkeze dönüş yerberisinin hedefi (referans yarıçapa göre; atmosfere giriş için ≤ 0 olabilir)
     };
 
     struct ManeuverProgram
@@ -58,6 +63,8 @@ namespace Nebula
         int completedBurns = 0;
         int flybyBody = -1;               // sıradaki yanma yakın geçiş yanmasıysa cisim (Ephemeris::Body)
         double flybyAltitude = 0.0;       // m: çözümün öngördüğü yakın geçiş yüksekliği
+        bool correction = false;          // sıradaki yanma yol düzeltmesi
+        double returnPeriapsisAltitude = 0.0;   // m: düzeltmeden sonra öngörülen dönüş yerberisi
         double flybyJd = 0.0;             // öngörülen en yakın an (Jülyen günü)
         // Kalan itkinin dürtüsel eşdeğeri (rota öngörüsü için): fizik saatinde an ve eylemsiz Δv (m/s). Yoksa impulseTime < 0.
         double impulseTime = -1.0;
@@ -81,6 +88,7 @@ namespace Nebula
         double m_separateAt = 0.0;
         double m_burnSign = 1.0;
         VehicleCommand UpdateFlyby(const VehicleObservation& o, const ApsisBurn& burn, double toApsis, double period);
+        VehicleCommand UpdateCorrection(const VehicleObservation& o, const ApsisBurn& burn);
         void FinishBurn(const VehicleObservation& o, VehicleCommand& c);
         double m_flybyDv = -1.0;          // m/s: çözülmüş Δv (−1: çözülmedi)
         double m_nextSolve = 0.0;         // fizik saati (s): yanma içinde bir sonraki çözüm

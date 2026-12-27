@@ -196,7 +196,7 @@ namespace NebulaApp
                 if (e.marker && e.celestial && e.celestial->body == in.scene->environment.frameBody && e.marker->bodyRadius > 0.0)
                 {
                     const double d[3] = { e.transform.position.x - me.transform.position.x, e.transform.position.y - me.transform.position.y, e.transform.position.z - me.transform.position.z };
-                    row(226, "Yükseklik", Format("%.1f km", (std::sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]) - e.marker->bodyRadius) / 1000.0), White);
+                    row(226, "İrtifa", Format("%.1f km", (std::sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]) - e.marker->bodyRadius) / 1000.0), White);
                     break;
                 }
             row(256, "Uçuş yardımı", in.flightAssist ? "AÇIK" : "KAPALI", in.flightAssist ? Green : Amber);
