@@ -75,6 +75,28 @@ namespace Nebula
             return true;
         }
 
+        Entity* AddTerrainSurface(Scene& scene, const std::string& name, const ColliderComponent& collider, const std::string& colorMap,
+            float roughness)
+        {
+            Entity* body = nullptr;
+            for (Entity& e : scene.Entities()) if (e.name == name) { body = &e; break; }
+            if (!body) return nullptr;
+            body->transform.scale = { 1.0f, 1.0f, 1.0f };
+            body->meshRenderer.reset();
+            body->collider = collider;
+            Entity& surface = scene.CreateEntity(name + " yüzeyi");   // body bundan sonra geçersiz
+            surface.meshRenderer = MeshRendererComponent{};
+            surface.meshRenderer->mesh = "planet:" + name;
+            SurfaceMaterial& m = surface.meshRenderer->material;
+            m.baseColor[0] = m.baseColor[1] = m.baseColor[2] = 1.0f;
+            m.roughness = roughness;
+            m.metallic = 0.0f;
+            m.baseColorMap = colorMap;
+            m.uvScale = 1.0f;
+            surface.meshRenderer->castShadows = true;
+            return &surface;
+        }
+
         size_t AddCenterBody(Scene& scene, Ephemeris::Body body, const ColliderComponent& collider, const Geometry::DVec3& position,
             const std::string& colorMap, float roughness, bool orientFromDate, bool marker)
         {
@@ -104,16 +126,7 @@ namespace Nebula
                 }
             }
             const size_t index = scene.Entities().size() - 1;
-            Entity& surface = scene.CreateEntity(std::string(info.name) + " yüzeyi");
-            surface.meshRenderer = MeshRendererComponent{};
-            surface.meshRenderer->mesh = std::string("planet:") + info.name;
-            surface.meshRenderer->material.baseColor[0] = surface.meshRenderer->material.baseColor[1] =
-                surface.meshRenderer->material.baseColor[2] = 1.0f;
-            surface.meshRenderer->material.roughness = roughness;
-            surface.meshRenderer->material.metallic = 0.0f;
-            surface.meshRenderer->material.baseColorMap = colorMap;
-            surface.meshRenderer->material.uvScale = 1.0f;
-            surface.meshRenderer->castShadows = true;
+            AddTerrainSurface(scene, info.name, collider, colorMap, roughness);
             return index;
         }
     }

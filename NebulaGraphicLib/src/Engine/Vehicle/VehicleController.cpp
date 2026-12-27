@@ -103,6 +103,25 @@ namespace Nebula::VehicleController
 
         // Ayrılan katlar kendi kütlesiyle serbest kalır. Ayırma yayları/motorları: alttaki kat 0,5 m/s geri (gövde −Y),
         // yan kat ayrıca yanal 0,5 m/s dışa (gövde X–Z'deki konumu yönünde).
+        void ApplyConfiguration(VehicleComponent& v, const VehicleConfiguration& c)
+        {
+            v.spec.radius = c.radius;
+            v.spec.height = c.height;
+            v.spec.maxRate = c.maxRate;
+            v.spec.coastSunTail = c.coastSunTail;
+            v.spec.holdRateDeadband = c.holdRateDeadband;
+            for (int k = 0; k < 3; ++k)
+            {
+                v.spec.holdDeadband[k] = c.holdDeadband[k];
+                v.chaseForward[k] = static_cast<float>(c.chaseForward[k]);
+                v.chaseUp[k] = static_cast<float>(c.chaseUp[k]);
+            }
+            v.chaseAxes = true;
+            v.chasePitchDeg = static_cast<float>(c.chasePitchDeg);
+            v.chaseSideDeg = static_cast<float>(c.chaseSideDeg);
+            ++v.configuration;
+        }
+
         void ReleaseStages(Scene& scene, Entity& e, int first, int count)
         {
             VehicleComponent& v = *e.vehicle;
@@ -127,6 +146,8 @@ namespace Nebula::VehicleController
                 for (int k = 0; k < 3; ++k)
                     s->rigidBody->velocity[k] = e.rigidBody->velocity[k] - R[k * 3 + 1] * 0.5 + (R[k * 3] * ox + R[k * 3 + 2] * oz) * 0.5;
             }
+            for (int index = std::max(first, 0); index < first + count && index < static_cast<int>(v.spec.stages.size()); ++index)
+                if (v.spec.stages[static_cast<size_t>(index)].after) ApplyConfiguration(v, *v.spec.stages[static_cast<size_t>(index)].after);
         }
 
         // ---- Ayrılmış katların çarpışması (Physics/CapsuleContact.h) ----------------------------------------------------

@@ -1,6 +1,6 @@
 {
  "name": "kanat",
- "scene": "Scenes/ArtemisII/Yorunge.nscene",
+ "scene": "Scenes/Test/Yorunge.nscene",
  "output": "captures/kanat",
  "width": 960,
  "height": 540,

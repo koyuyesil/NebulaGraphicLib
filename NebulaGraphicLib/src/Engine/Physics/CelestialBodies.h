@@ -36,6 +36,13 @@ namespace Nebula
         // Merkez dışındaki bütün cisimler. withCollider: küre çarpıştırıcısı alacak cisimler (yarıçap = ölçek).
         void AddSkyBodies(Scene& scene, Ephemeris::Body center, std::initializer_list<Ephemeris::Body> withCollider = {});
 
+        // Var olan cisme arazi verir (AddSkyBodies'in düz küre modeli yerine): ölçek 1, küre modeli kalkar, topoğrafyalı çarpıştırıcı
+        // konur ve "<ad> yüzeyi" nesnesi eklenir ("planet:<ad>": öbekli LOD, çizilen yüzey = çarpışılan yüzey). Uzak cisimde
+        // yalnız altı kök öbek çizilir; yaklaştıkça bölünür. Konum ve yönelim CelestialFrame'den gelmeye devam eder. Dönüş:
+        // yüzey nesnesi (kaya alanı ve zemin ayrıntısı çağırıcıda), cisim bulunamazsa nullptr. İşaretçi sonraki CreateEntity'ye dek geçerli.
+        Entity* AddTerrainSurface(Scene& scene, const std::string& name, const ColliderComponent& collider, const std::string& colorMap,
+            float roughness);
+
         // Merkez cisim için topoğrafyalı yüzey. collider: yükseklik haritalı küre (radius, reliefMap, reliefBase,
         // reliefScale, reliefFrame); colorMap: eşdikdörtgen renk haritası. Ad Ephemeris adıdır (ör. "Dünya"); yüzey
         // nesnesi "<ad> yüzeyi". Dönüş: cisim nesnesinin dizini (CreateEntity başvuruları geçersiz kılabilir).

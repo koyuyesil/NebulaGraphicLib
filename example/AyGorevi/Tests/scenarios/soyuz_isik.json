@@ -1,6 +1,6 @@
 {
  "name": "soyuz_isik",
- "scene": "Scenes/ArtemisII/Yorunge.nscene",
+ "scene": "Scenes/Test/Yorunge.nscene",
  "output": "captures/soyuz_isik",
  "width": 1600,
  "height": 900,

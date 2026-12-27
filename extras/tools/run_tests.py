@@ -22,7 +22,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2] / "NebulaGraphicLib"   # motor klasörü
 BUILD = Path(os.environ.get("NebulaBuildRoot") or ROOT)   # derleme çıktısının kökü (NebulaBuild.props ile aynı değişken)
 # En uzun sürenler önce başlar: toplam süreyi en uzun test belirler, sona kalırsa çekirdekler boş bekler.
-LONG_FIRST = ["dock", "rendezvous", "cw", "artemis", "handoff", "issdefense", "gravity", "coast", "projectbuild", "export", "exportgame"]
+LONG_FIRST = ["launchtoorbit", "dock", "rendezvous", "cw", "artemis", "handoff", "issdefense", "gravity", "coast", "projectbuild", "export", "exportgame"]
 
 
 def list_tests(exe):

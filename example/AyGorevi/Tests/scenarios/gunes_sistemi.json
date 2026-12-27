@@ -1,6 +1,6 @@
 {
  "name": "gunes_sistemi",
- "scene": "Scenes/ArtemisII/Yorunge.nscene",
+ "scene": "Scenes/Test/Yorunge.nscene",
  "output": "captures/gunes_sistemi",
  "width": 1600,
  "height": 900,

@@ -226,7 +226,7 @@ namespace
         {
             Scene s;
             std::string err;
-            if (!SceneSerializer::Load(s, "Scenes/ArtemisII/Yorunge.nscene", &err)) { std::printf("yük: %s\n", err.c_str()); return 1; }
+            if (!SceneSerializer::Load(s, "Scenes/Test/Yorunge.nscene", &err)) { std::printf("yük: %s\n", err.c_str()); return 1; }
             const EntityId orion = FindNamed(s, "Orion");
             Check(orion && s.Find(orion)->vehicle && s.Find(orion)->vehicle->maneuvers, "yörünge sahnesi: araç ve manevra programı", orion ? 1 : 0, 1);
             if (!orion) return 1;

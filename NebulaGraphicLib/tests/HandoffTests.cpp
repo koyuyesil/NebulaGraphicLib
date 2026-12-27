@@ -1,5 +1,6 @@
 // NebulaTests (handoff): bölüm devri (Runtime/Scene/SceneHandoff). Kalkış bölümü oyun fiziğiyle çekirdek ayrılmasına dek
-// koşulur, sonra Yörünge bölümünün sahnesine kesintisiz geçilir:
+// koşulur, sonra Yörünge sahnesine (Scenes/Test) kesintisiz geçilir. Oyunda bu iki aşama tek sahnedir; burada kanatlar ve konuk
+// canlı sahneden çıkarılır ki devrin eksik içeriği (zamanlı eklenti, konuk araç) eklemesi sınansın:
 //  [1] Orion'un eylemsiz (J2000, Dünya merkezli) konumu ve hızı devirde korunur.
 //  [2] Yeni sahnenin çağı canlı ana çekilir; kanatların açılma anı görev saatinde T+18 dk'da kalır.
 //  [3] Konuk Soyuz, Kepler ile ilerletildiğinde buluşma anında (T+21 dk) Orion'a 150–400 m (hazır sahne 250 m).
@@ -57,6 +58,11 @@ namespace
         failures = 0;
         Scene live;
         if (!SceneSerializer::Load(live, "Scenes/ArtemisII/Kalkis.nscene", nullptr)) { std::printf("  Kalkis.nscene yok\n"); return 1; }
+        {
+            auto& list = live.Entities();
+            list.erase(std::remove_if(list.begin(), list.end(), [](const Entity& e) {
+                return e.name.rfind("Kanat", 0) == 0 || e.name.rfind("PITIPITIPIW", 0) == 0; }), list.end());
+        }
         Entity* o = Named(live, "Orion");
         if (!o) return 1;
         NebulaApp::SceneRuntime rt;
@@ -78,7 +84,7 @@ namespace
         Inertial(live, *o, jdLive, r0, v0);
 
         Scene next;
-        if (!SceneSerializer::Load(next, "Scenes/ArtemisII/Yorunge.nscene", nullptr)) { std::printf("  Yorunge.nscene yok\n"); return 1; }
+        if (!SceneSerializer::Load(next, "Scenes/Test/Yorunge.nscene", nullptr)) { std::printf("  Yorunge.nscene yok\n"); return 1; }
         const NebulaApp::HandoffResult h = NebulaApp::HandoffScene(live, t, next);
         Check(h.ok, "devir yapıldı", h.ok ? 1 : 0, 1);
         if (!h.ok) return 1;

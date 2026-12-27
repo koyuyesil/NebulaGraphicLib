@@ -1,6 +1,6 @@
 {
  "name": "yorunge_tumu",
- "scene": "Scenes/ArtemisII/Yorunge.nscene",
+ "scene": "Scenes/Test/Yorunge.nscene",
  "output": "captures/yorunge_tumu",
  "width": 1600,
  "height": 900,

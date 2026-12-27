@@ -1,0 +1,60 @@
+{
+ "name": "tek_sahne_yorunge",
+ "scene": "Scenes/ArtemisII/Kalkis.nscene",
+ "output": "captures/tek_sahne_yorunge",
+ "width": 1280,
+ "height": 720,
+ "toneMapper": "agx",
+ "sensor": "camera",
+ "step": 0.0166667,
+ "shots": [
+  {
+   "name": "05_kanat_acilirken",
+   "time": 1180,
+   "settleFrames": 20,
+   "camera": {
+    "target": "Orion",
+    "yaw": 140,
+    "pitch": 15,
+    "distance": 40,
+    "fov": 50
+   }
+  },
+  {
+   "name": "06_kanat_acik",
+   "time": 1500,
+   "settleFrames": 20,
+   "camera": {
+    "target": "Orion",
+    "yaw": 140,
+    "pitch": 15,
+    "distance": 40,
+    "fov": 50
+   }
+  },
+  {
+   "name": "07_konuk_yaninda",
+   "time": 3400,
+   "settleFrames": 20,
+   "camera": {
+    "target": "Orion",
+    "yaw": 140,
+    "pitch": 15,
+    "distance": 60,
+    "fov": 50
+   }
+  },
+  {
+   "name": "08_konuk",
+   "time": 3401,
+   "settleFrames": 20,
+   "camera": {
+    "target": "PITIPITIPIW PIW PIW",
+    "yaw": 30,
+    "pitch": 20,
+    "distance": 25,
+    "fov": 50
+   }
+  }
+ ]
+}

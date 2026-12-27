@@ -574,6 +574,7 @@ Engine/Physics
   CelestialBodies         gök cisimleri kurulumu (Ay ve Dünya merkezli sahneler ortak): AddSkyBodies (merkez dışı efemeris
                           cisimleri: model, gök bileşeni, kinematik kütle, işaret), AddCenterBody (yükseklik haritalı küre
                           çarpıştırıcısı + "planet:<ad>" öbekli LOD yüzeyi; dönmeyen çerçevede yönelim tarihten),
+                          AddTerrainSurface (var olan cisme aynı arazi; Artemis II sahnelerinde Ay),
                           ModelToBodyFrame. Arazi ve PlanetRenderer cismin dönüşünü kullanır (CraterTerrain::SetOrientation)
   EphemerisKernel         JPL DE440 kesiti (Assets/Ephemerides/*.neph; env.ephemeris, varsayılan boş). Ephemeris::Use etkin
                           kesiti seçer (CelestialFrame::Update uygular); aralık dışında düşük duyarlıklı formüller
@@ -732,12 +733,17 @@ Engine/Orbital
   "Uzaklık ve yükseklik referansları").
 - Kat ayırma: `StageSpec::jettisonTime` her itkisiz kata ayrı atılma anı verir (kaplamalar T+3:13, LAS T+3:30);
   `StageSpec::inertia` asal eksenleri gövdeyle çakışmayan serbest parçalar için tam tensör. Sahne anahtarları
-  `stagejettison`, `stageinertia`. Kalkış Orion'u `SLS_Orion_ESM.glb` (kanatlar katlı), kaplamalar `SLS_SAJ_1..3.glb`
+  `stagejettison`, `stageinertia`. Kalkış Orion'u `SLS_Orion_ESM.glb` (kanatsız gövde), kaplamalar `SLS_SAJ_1..3.glb`
   (`example/AyGorevi/Tools/orion_launch_parts.py`).
+- `StageSpec::after` (dosyada `stageafter`): kat ayrılınca kalan aracın eylemsizlik silindiri, dönme sınırı, süzülüş tutuşu ve
+  takip kamerası. Böylece fırlatma yığını ile üstündeki uzay aracı tek sahnede, tek araçla uçar. Artemis II'nin ilk bölümü
+  (`Scenes/ArtemisII/Kalkis.nscene`) kalkış ve yörüngedir: tırmanış programı bitince `SceneRuntime` apsis manevralarını başlatır.
+  Yalnız yörünge aşaması `Scenes/Test/Yorunge.nscene`'dedir (senaryolar ve devir testi). `launchtoorbit` testi bütün uçuşu denetler.
 - `Engine/Vehicle/Appendages`: menteşeli eklentiler (`AppendageComponent`, sahne anahtarları `appendage`, `appendagetrack`):
   ebeveyne bağlı kinematik zincir, açılma programı, Güneş izleme (SADM). Orion'un dört kanadı (kök + iki Z katlı panel,
-  `orion_kanat_kok.glb`, `orion_kanat_panel.glb`) Yörünge bölümünde T+18 dk'da açılır. Şaka konuğu: kırık panelli Soyuz
-  "PITIPITIPIW PIW PIW" (`example/AyGorevi/Tools/soyuz_pitipiw.py`), 250 m yanda, 0,15 m/s yavaş. Kütleli eklentiler (`appendagemass`
+  `orion_kanat_kok.glb`, `orion_kanat_panel.glb`) kalkıştan beri katlı durur, T+18 dk'da açılır. Şaka konuğu: kırık panelli Soyuz
+  "PITIPITIPIW PIW PIW" (`example/AyGorevi/Tools/soyuz_pitipiw.py`), kalkışta kendi yörüngesindedir; yerberi
+  yükseltmeden sonra Orion'un 250 m yanında, 0,15 m/s yavaş. Kütleli eklentiler (`appendagemass`
   m cx cy cz Ixx Iyy Izz) araç dinamiğine katılır: `Appendages::BodyProperties` her fizik adımında eylemsizlik tensörünü,
   türevini ve göreli açısal momentumu verir; `VehicleDynamics` tam tensörle çözer (açılırken gövde tepki torku alır).
 - Ay ışığı: `SceneEnvironment::moonAzimuthDeg/moonElevationDeg/moonIlluminanceRatio` (`CelestialFrame` doldurur),

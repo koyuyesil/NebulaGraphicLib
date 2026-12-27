@@ -265,6 +265,7 @@ namespace Nebula
         // Çalışma durumu (dosyaya yazılmaz)
         VehicleState state;
         bool initialized = false;
+        uint32_t configuration = 0;             // uygulanan StageSpec::after sayısı (takip kamerası yeniden kurulur)
         double appliedForce[3] = { 0, 0, 0 };   // son adımda externalForce'a eklenen itki (N)
         VehicleCommand command;                  // bu karenin etkin komutu (fizik adımlarında sabit)
         // Yönelim tutma (pilotsuz araç, ör. kenetlenme hedefi): LVLH çerçevesine göre ilk yönelimi korur (dosyada

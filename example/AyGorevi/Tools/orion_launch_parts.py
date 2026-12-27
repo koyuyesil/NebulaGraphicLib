@@ -1,8 +1,8 @@
 """Artemis II kalkış yığınının Orion parçaları (SLS kalkış sahnesi, Tools/SceneBuilder/MissionScenes.cpp BuildArtemisLaunch).
 
 Üretilenler (Assets/Models/Araclar/SLS/):
-  SLS_Orion_ESM.glb  Kaplamaların altındaki Orion: mürettebat modülü (CM), modül adaptörü, Avrupa servis modülü (ESM) ve
-                     katlı (Z katlama) dört güneş paneli kanadı. Köken sahnedeki "Orion" varlığının merkezi (yığında 80,3 m);
+  SLS_Orion_ESM.glb  Kaplamaların altındaki Orion: mürettebat modülü (CM), modül adaptörü, Avrupa servis modülü (ESM). Dört
+                     kanat sahnede baştan katlı duran ayrı nesnelerdir (orion_kanat_*.glb), T+18 dk'da açılır. Köken sahnedeki "Orion" varlığının merkezi (yığında 80,3 m);
                      ısı kalkanı düzlemi +2,0 m'de (yığında 82,3 m).
   ../orion_govde.glb, ../orion_kanat_kok.glb, ../orion_kanat_panel.glb: yörüngedeki Orion gövdesi ve kanat parçaları
                      (Vehicle/Appendages ile açılır); ../orion_artemis.glb: kanatları açık tek parça (diğer bölümler).
@@ -271,12 +271,10 @@ def orion_body():
     return m
 
 
-def orion_stowed():
-    """Kalkış yığınındaki Orion: gövde + katlı kanatlar; köken yığındaki varlık merkezi (ısı kalkanı +2,0 m)."""
-    body = orion_body()
-    add_wings(body, STOWED)
+def orion_stacked():
+    """Kalkış yığınındaki Orion gövdesi; köken yığındaki varlık merkezi (ısı kalkanı +2,0 m). Kanatlar sahnede ayrı nesnedir."""
     out = g.Model()
-    out.merge(body, g.IDENTITY, (0.0, HEAT_SHIELD_Y, 0.0))
+    out.merge(orion_body(), g.IDENTITY, (0.0, HEAT_SHIELD_Y, 0.0))
     return out
 
 
@@ -317,7 +315,7 @@ def fairing_panel(center_deg, segments=24):
 def main():
     root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
     out = os.path.join(root, "Assets", "Models", "Araclar", "SLS")
-    g.write_glb(orion_stowed(), os.path.join(out, "SLS_Orion_ESM.glb"), "Orion (kalkış, kanatlar katlı)")
+    g.write_glb(orion_stacked(), os.path.join(out, "SLS_Orion_ESM.glb"), "Orion (kalkış yığını, kanatsız)")
     craft = os.path.join(root, "Assets", "Models", "Araclar")
     g.write_glb(orion_body(), os.path.join(craft, "orion_govde.glb"), "Orion gövdesi (kanatsız)")
     g.write_glb(wing_root(), os.path.join(craft, "orion_kanat_kok.glb"), "Orion kanadı: kök ve 1. panel")

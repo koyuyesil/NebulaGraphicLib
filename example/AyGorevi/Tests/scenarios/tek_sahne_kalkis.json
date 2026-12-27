@@ -1,0 +1,60 @@
+{
+ "name": "tek_sahne_kalkis",
+ "scene": "Scenes/ArtemisII/Kalkis.nscene",
+ "output": "captures/tek_sahne_kalkis",
+ "width": 1280,
+ "height": 720,
+ "toneMapper": "agx",
+ "sensor": "camera",
+ "step": 0.05,
+ "shots": [
+  {
+   "name": "01_rampa",
+   "time": 1,
+   "settleFrames": 20,
+   "camera": {
+    "target": "Orion",
+    "yaw": 140,
+    "pitch": 5,
+    "distance": 150,
+    "fov": 50
+   }
+  },
+  {
+   "name": "02_konuk_t0",
+   "time": 2,
+   "settleFrames": 20,
+   "camera": {
+    "target": "PITIPITIPIW PIW PIW",
+    "yaw": 30,
+    "pitch": 20,
+    "distance": 25,
+    "fov": 50
+   }
+  },
+  {
+   "name": "03_kaplama_sonrasi",
+   "time": 220,
+   "settleFrames": 20,
+   "camera": {
+    "target": "Orion",
+    "yaw": 140,
+    "pitch": 15,
+    "distance": 40,
+    "fov": 50
+   }
+  },
+  {
+   "name": "04_yorunge",
+   "time": 485,
+   "settleFrames": 20,
+   "camera": {
+    "target": "Orion",
+    "yaw": 140,
+    "pitch": 15,
+    "distance": 40,
+    "fov": 50
+   }
+  }
+ ]
+}

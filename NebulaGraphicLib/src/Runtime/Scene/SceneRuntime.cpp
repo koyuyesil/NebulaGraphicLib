@@ -235,15 +235,16 @@ namespace NebulaApp
 
             // Takip kamerası (Ay Görevi betiğindekiyle aynı): araç seçilince arkasına geçer; fareyle döndürmek serbest
             // bırakır, C takibe döndürür. Takipte yön aracın ön ekseninin (gövde −Z) yatay izdüşümünden.
-            if (chaseVehicle != vehicle->id)
+            if (chaseVehicle != vehicle->id || m_chaseConfiguration != vehicle->vehicle->configuration)
             {
                 chaseVehicle = vehicle->id;
+                m_chaseConfiguration = vehicle->vehicle->configuration;   // kat ayrılınca kadraj kalan araca göre (StageSpec::after)
                 gameplay.SetCameraTarget(vehicle->id);
                 gameplay.SetCameraFree(false);
                 // Uzaklık aracın boyutuna göre: çap ya da bağlı katlarla toplam boy (fırlatma aracı yığını).
                 const Nebula::VehicleSpec& spec = vehicle->vehicle->spec;
                 double length = spec.height;
-                for (const Nebula::StageSpec& st : spec.stages) length += st.length;
+                for (size_t i = static_cast<size_t>(std::max(vehicle->vehicle->state.firstAttached, 0)); i < spec.stages.size(); ++i) length += spec.stages[i].length;
                 // Savaş aracında isabet kutularını kapsayan küre de (radyatör, panel kanatları silindirin dışında kalır).
                 const double span = vehicle->combat ? 6.0 * Nebula::CombatSystem::BoundingRadius(*vehicle) : 0.0;
                 gameplay.RequestCameraView(float(std::max({ 4.0, 8.5 * spec.radius, 2.0 * length, span })), std::numeric_limits<float>::quiet_NaN(), 4.0f);

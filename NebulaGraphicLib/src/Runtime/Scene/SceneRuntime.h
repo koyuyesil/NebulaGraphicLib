@@ -58,6 +58,7 @@ namespace NebulaApp
         Nebula::ControlChannel control;
         VehicleInputMap humanInput;
         Nebula::EntityId chaseVehicle = Nebula::InvalidEntity;   // takip kamerası kurulmuş motor aracı
+        uint32_t m_chaseConfiguration = 0;                        // kadrajın kurulduğu araç yapılandırması (VehicleComponent::configuration)
         // Otonom tırmanma (Engine/Vehicle/AscentGuidance): pilotlu araç "ascent" programı taşıyorsa sahne başında açılır;
         // komutları Autonomy kaynağından ControlChannel'a girer (insan girdisi eksen eksen önceliklidir). Bitince denetim insana.
         Nebula::AscentGuidance ascent;

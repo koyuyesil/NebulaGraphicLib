@@ -14,7 +14,7 @@ Dönüşüm (tools: stl_to_glb, köşe kümeleme ile seyreltme, Rossignac & Borr
   (taban çapı 5,02 m, yükseklik 3,3 m; NASA Orion Reference Guide).
 
 Ek parçalar (Tools/orion_launch_parts.py, 2026-12-20):
-- SLS_Orion_ESM.glb: kaplamaların altındaki Orion (CM, adaptör, ESM, Z katlı dört kanat); baskı modelindeki SLS_Orion.glb'nin
+- SLS_Orion_ESM.glb: kaplamaların altındaki Orion (CM, adaptör, ESM; katlı kanatlar sahnede ayrı nesne); baskı modelindeki SLS_Orion.glb'nin
   yerini alır (kalkış sahnesi). Ölçüler NASA Orion Reference Guide (2022).
 - SLS_SAJ_1..3.glb: servis modülü kaplamaları, üç 120° silindir kabuk; dış yarıçap 2,80 m, boy 4,58 m (baskı modelinin
   kaplama bölgesinden ölçüldü). Köken panelin kütle merkezi.

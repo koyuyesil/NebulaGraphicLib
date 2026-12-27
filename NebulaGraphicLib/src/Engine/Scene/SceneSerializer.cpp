@@ -294,6 +294,16 @@ namespace Nebula
                 if (st.sepSpring) o << "  stagesepspring 1\n";
                 if (!st.label.empty()) o << "  stagelabel " << Quote(st.label) << "\n";
                 if (!st.stackLabel.empty()) o << "  stagestacklabel " << Quote(st.stackLabel) << "\n";
+                if (st.after)
+                {
+                    const VehicleConfiguration& c = *st.after;
+                    o << "  stageafter " << Number(c.radius) << " " << Number(c.height) << " " << Number(c.maxRate) << " " << (c.coastSunTail ? 1 : 0);
+                    for (double x : c.holdDeadband) o << " " << Number(x);
+                    o << " " << Number(c.holdRateDeadband);
+                    for (double x : c.chaseForward) o << " " << Number(x);
+                    for (double x : c.chaseUp) o << " " << Number(x);
+                    o << " " << Number(c.chasePitchDeg) << " " << Number(c.chaseSideDeg) << "\n";
+                }
                 for (const HullCapsule& c : st.hull)
                     o << "  stagehull " << Number(c.y0) << " " << Number(c.y1) << " " << Number(c.radius) << " " << Number(c.x) << " "
                       << Number(c.z) << "\n";
@@ -841,6 +851,19 @@ namespace Nebula
             ok = ReadQuoted(in, e.vehicle->spec.stages.back().label);
         else if (key == "stagestacklabel" && e.vehicle && !e.vehicle->spec.stages.empty())
             ok = ReadQuoted(in, e.vehicle->spec.stages.back().stackLabel);
+        else if (key == "stageafter" && e.vehicle && !e.vehicle->spec.stages.empty())
+        {
+            VehicleConfiguration c;
+            int sunTail = 0;
+            in >> c.radius >> c.height >> c.maxRate >> sunTail;
+            for (double& x : c.holdDeadband) in >> x;
+            in >> c.holdRateDeadband;
+            for (double& x : c.chaseForward) in >> x;
+            for (double& x : c.chaseUp) in >> x;
+            ok = static_cast<bool>(in >> c.chasePitchDeg >> c.chaseSideDeg) && c.radius > 0.0 && c.height > 0.0 && c.maxRate > 0.0;
+            c.coastSunTail = sunTail != 0;
+            if (ok) e.vehicle->spec.stages.back().after = c;
+        }
         else if (key == "stagesepspring" && e.vehicle && !e.vehicle->spec.stages.empty())
         {
             int v = 0;

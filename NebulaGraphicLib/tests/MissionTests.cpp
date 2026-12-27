@@ -55,8 +55,8 @@ namespace
             };
             using Section = NebulaApp::ArtemisSection;
             struct Item { Section section; const char* file; const char* name; };
-            for (const Item& it : { Item{ Section::Launch, "Scenes/ArtemisII/Kalkis.nscene", "Artemis II · Kalkış ve kademe ayrılmaları" },
-                     Item{ Section::Orbit, "Scenes/ArtemisII/Yorunge.nscene", "Artemis II · Yörünge ve sistem kontrolleri" },
+            for (const Item& it : { Item{ Section::Launch, "Scenes/ArtemisII/Kalkis.nscene", "Artemis II · Kalkış ve yörünge" },
+                     Item{ Section::Orbit, "Scenes/Test/Yorunge.nscene", "Artemis II · Yörünge ve sistem kontrolleri" },
                      Item{ Section::Return, "Scenes/ArtemisII/Donus.nscene", "Artemis II · Dönüş ve servis modülü ayrılması" },
                      Item{ Section::Tli, "Scenes/ArtemisII/AyaGecis.nscene", "Artemis II · Ay'a geçiş (TLI)" },
                      Item{ Section::Flyby, "Scenes/ArtemisII/AyYakinGecisi.nscene", "Artemis II · Ay yakın geçişi" } })

@@ -1,6 +1,6 @@
 {
  "name": "orion_alev",
- "scene": "Scenes/ArtemisII/Yorunge.nscene",
+ "scene": "Scenes/Test/Yorunge.nscene",
  "output": "captures/orion_alev",
  "width": 1600,
  "height": 900,

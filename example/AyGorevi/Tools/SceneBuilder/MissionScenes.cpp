@@ -293,6 +293,181 @@ namespace NebulaApp
             orion.vehicle->chaseSideDeg = 35.0f;
             AddOrionThrusters(scene, orion.transform.position, 0.0f);
         }
+
+        // ICPS motorunun (RL10B-2) alevi. mountY, radius: lüle ağzı, kat merkezine göre (m).
+        void AddIcpsFlame(Nebula::Scene& scene, float mountY, float radius)
+        {
+            Nebula::Entity& e = MeshEntity(scene, "ICPS/alev", "Cone", 1.0);
+            e.meshRenderer->useColor = true;
+            e.meshRenderer->color[0] = 0.75f; e.meshRenderer->color[1] = 0.8f; e.meshRenderer->color[2] = 1.0f;
+            e.meshRenderer->material.emissive[0] = 0.6f;
+            e.meshRenderer->material.emissive[1] = 0.7f;
+            e.meshRenderer->material.emissive[2] = 1.0f;
+            e.meshRenderer->material.emissiveStrength = 0.05f;   // LH₂–LOX egzozu boşlukta neredeyse görünmez (temsili)
+            e.meshRenderer->visible = false;
+            e.thruster = Nebula::ThrusterComponent{};
+            e.thruster->vehicle = "ICPS";
+            e.thruster->mount[1] = mountY;
+            e.thruster->radius = radius;
+            e.thruster->length = 9.0f;
+            e.thruster->minLength = 3.0f;
+            e.thruster->group = 1;
+        }
+
+        // Güneş paneli kanatlarının açılmaya başladığı görev saati (s): NASA kalkış günü akışı, T+18 dk.
+        constexpr double ArtemisWingDeployTime = 18.0 * 60.0;
+
+        // yOffset: Orion modelinin eksen kayması (AddOrionThrusters ile aynı: kalkış yığınında +2 m). deployStart: sahne saati.
+        void AddOrionWings(Nebula::Scene& scene, float yOffset, double deployStart)
+        {
+        // Güneş paneli kanatları (Vehicle/Appendages; parçalar Tools/orion_launch_parts.py). NASA Artemis II kalkış günü
+        // akışı: açılma T+18 dk'da başlar, dört kanat T+24 dk'da tamamen açık (18:59 EDT, kalkış 18:35 EDT). Kök menteşesi
+        // 180 s'de katlıdan (−90°) açığa, ardından paneller 180 s'de Z katlamadan açılır (toplam 6 dk NASA penceresine
+        // eşit; iki adımın payı varsayım). Açılınca her kanat uzun ekseni çevresinde Güneş'i izler (döndürme hızı yayımlanmamış: 0,5°/s varsayım).
+        constexpr double RootSwing = 180.0, Unfold = 180.0;
+        constexpr double Rad = 3.14159265358979323846 / 180.0;
+        constexpr double WingRootR = 2.10, WingRootY = -1.0, Link1Hinge = 0.7 + 2.2 + 0.025, Link2Hinge = 0.025 + 2.2 + 0.025, Fold = 0.025;
+        for (int k = 0; k < 4; ++k)
+        {
+            const double az = 45.0 + 90.0 * k;
+            const std::string root = "Kanat " + std::to_string(k + 1) + " kök";
+            const std::string p2 = "Kanat " + std::to_string(k + 1) + " panel 2";
+            const std::string p3 = "Kanat " + std::to_string(k + 1) + " panel 3";
+            auto wing = [&](const std::string& name, const char* mesh, const std::string& parent, float px, float py, float pz,
+                            float mountYaw, float stowed, double start, double duration) -> Nebula::AppendageComponent& {
+                Nebula::Entity& e = MeshEntity(scene, name, mesh, 1.0);
+                e.appendage = Nebula::AppendageComponent{};
+                Nebula::AppendageComponent& a = *e.appendage;
+                a.parent = parent;
+                a.pivot[0] = px; a.pivot[1] = py; a.pivot[2] = pz;
+                a.mountDeg[1] = mountYaw;
+                a.stowedDeg = stowed; a.deployedDeg = 0.0f;
+                a.deployStart = start; a.deployDuration = duration;
+                return a;
+            };
+            Nebula::AppendageComponent& a = wing(root, "model:Assets/Models/Araclar/orion_kanat_kok.glb", "Orion",
+                float(WingRootR * std::cos(az * Rad)), float(WingRootY) + yOffset, float(WingRootR * std::sin(az * Rad)), float(-az), -90.0f,
+                deployStart, RootSwing);
+            a.trackSun = true;
+            a.trackAxis[0] = 1.0f; a.trackAxis[1] = 0.0f; a.trackAxis[2] = 0.0f;
+            a.normal[0] = 0.0f; a.normal[1] = 1.0f; a.normal[2] = 0.0f;
+            a.trackRateDeg = 0.5f;
+            // Kütle (varsayım; kanat başına 100 kg, Dönüş bölümüyle aynı): kök kolu 10 kg (0,7 m çubuk) + panel 30 kg,
+            // paneller 30'ar kg. Panel ince levha 2,2 × 0,03 × 2,0 m: I = m/12 (t² + W², L² + W², L² + t²); kökte çubuk ve
+            // panel ortak kütle merkezine paralel eksen teoremiyle taşınır (x_c = 1,4375 m).
+            a.mass = 40.0; a.com[0] = 1.4375f;
+            a.inertia[0] = 10.0f; a.inertia[1] = 38.3f; a.inertia[2] = 28.3f;
+            for (int i = 0; i < 2; ++i)
+            {
+                Nebula::AppendageComponent& pa = i == 0
+                    ? wing(p2, "model:Assets/Models/Araclar/orion_kanat_panel.glb", root, float(Link1Hinge), float(Fold), 0.0f, 0.0f, 180.0f,
+                        deployStart + RootSwing, Unfold)
+                    : wing(p3, "model:Assets/Models/Araclar/orion_kanat_panel.glb", p2, float(Link2Hinge), float(-Fold), 0.0f, 0.0f, -180.0f,
+                        deployStart + RootSwing, Unfold);
+                pa.mass = 30.0; pa.com[0] = 1.125f;
+                pa.inertia[0] = 10.0f; pa.inertia[1] = 22.1f; pa.inertia[2] = 12.1f;
+            }
+        }
+        }
+
+        // Şaka konuğu: kırık panelli Soyuz "PITIPITIPIW PIW PIW" (Tools/soyuz_pitipiw.py). Verilen durumdaki aracın 250 m yanında
+        // (yörünge düzlemine dik), 40 m üstünde, 0,15 m/s yavaş: aynı yörüngeye çok yakın, yavaşça geride kalır.
+        void GuestBeside(const double r[3], const double v[3], double rg[3], double vg[3])
+        {
+            double h[3], rh[3], nh[3], th[3];
+            Cross(r, v, h);
+            const double hn = Norm(h), rn = Norm(r);
+            for (int k = 0; k < 3; ++k) { nh[k] = h[k] / hn; rh[k] = r[k] / rn; }
+            Cross(nh, rh, th);
+            for (int k = 0; k < 3; ++k)
+            {
+                rg[k] = r[k] + 250.0 * nh[k] + 40.0 * rh[k];
+                vg[k] = v[k] - 0.15 * th[k];
+            }
+        }
+
+        // Konuğu sahnenin başlangıç anındaki eylemsiz durumla ekler (dönen çerçevede hız yer eksenine çevrilir).
+        void AddGuest(Nebula::Scene& scene, const EarthFrame& f, const double r[3], const double v[3])
+        {
+            double rl[3], vl[3];
+            CF::InertialToLocal(CF::FrameAt(scene.environment, scene.environment.epochJd), r, v, rl, vl);
+            Nebula::Entity& g = MeshEntity(scene, "PITIPITIPIW PIW PIW", "model:Assets/Models/Araclar/soyuz_kirik.glb", 1.0);
+            g.transform.position = Nebula::Geometry::DVec3{ f.center.x + rl[0], f.center.y + rl[1], f.center.z + rl[2] };
+            g.transform.rotationDeg = { 24.0f, 61.0f, -78.0f };   // başıboş, yan yatmış
+            g.rigidBody = Nebula::RigidBodyComponent{};
+            g.rigidBody->mass = 7080.0;   // Soyuz MS (RSC Energia)
+            for (int k = 0; k < 3; ++k) g.rigidBody->velocity[k] = vl[k];
+            g.rigidBody->useGravity = false;
+            g.rigidBody->mutualGravity = true;
+            g.marker = Nebula::MarkerComponent{};
+            g.marker->label = "PITIPITIPIW PIW PIW";
+            g.marker->color[0] = 0.55f; g.marker->color[1] = 1.0f; g.marker->color[2] = 0.45f;
+            // Yanıp sönen ışıklar (Effects/BlinkingLights; motor yok, serbest dolanır): sağlam kanat ucunda kırmızı,
+            // kırık kanadın kökünde yeşil (1 s'de bir 0,15 s), yörünge modülü tepesinde beyaz çift flaş (2 s'de bir).
+            // Model ekseninde konumlar (Tools/soyuz_pitipiw.py): kanat düzlemi y = −0,7 m, tepe y ≈ 4,84 m.
+            // Işık şiddeti (cd): küçük araç seyir fenerleri, COLREG 1972 Ek I §8: 1 deniz mili görünürlük 0,9 cd
+            // (kırmızı/yeşil borda), 2 deniz mili 4,3 cd (beyaz). Uzay aracı fenerlerinin yayımlanmış değeri yok
+            // (yakın değer); uçak flaşı (400 cd) karanlığa uyumlu gözde bütün gökyüzünü parlatıyordu.
+            // Sahne birimi: cd / LuminanceScale (lx başına sahne birimi).
+            struct Lamp { const char* name; float x, y, z, r, gr, b, period, on, phase, candela; };
+            const Lamp lamps[] = {
+                { "PITIPITIPIW ışık kırmızı", 5.75f, -0.7f, 0.0f, 1.0f, 0.12f, 0.08f, 1.0f, 0.15f, 0.0f, 0.9f },
+                { "PITIPITIPIW ışık yeşil", -1.55f, -0.7f, 0.0f, 0.1f, 1.0f, 0.25f, 1.0f, 0.15f, 0.5f, 0.9f },
+                { "PITIPITIPIW flaş 1", 0.0f, 4.9f, 0.0f, 1.0f, 1.0f, 1.0f, 2.0f, 0.06f, 0.0f, 4.3f },
+                { "PITIPITIPIW flaş 2", 0.0f, 4.9f, 0.0f, 1.0f, 1.0f, 1.0f, 2.0f, 0.06f, -0.25f, 4.3f },
+            };
+            const double sceneUnit = 1.0 / scene.environment.LuminanceScale();   // sahne birimi / (cd/m² ya da lx)
+            for (const Lamp& L : lamps)
+            {
+                Nebula::Entity& lamp = MeshEntity(scene, L.name, "Sphere", 1.0);
+                lamp.transform.scale = { 0.06f, 0.06f, 0.06f };
+                lamp.meshRenderer->useColor = true;
+                lamp.meshRenderer->color[0] = L.r; lamp.meshRenderer->color[1] = L.gr; lamp.meshRenderer->color[2] = L.b;
+                lamp.meshRenderer->material.emissive[0] = L.r;
+                lamp.meshRenderer->material.emissive[1] = L.gr;
+                lamp.meshRenderer->material.emissive[2] = L.b;
+                // Lamba küresinin ışıklılığı L = I / (π r²) (r = 0,06 m, kürenin görünen diski): kırmızı/yeşil
+                // ~80, beyaz ~380 cd/m². Işık şiddeti aynı: nokta ışık E = I / d² (PbrShaders).
+                constexpr double LampRadius = 0.06;
+                lamp.meshRenderer->material.emissiveStrength =
+                    float(L.candela / (3.14159265358979323846 * LampRadius * LampRadius) * sceneUnit);
+                lamp.meshRenderer->castShadows = false;
+                lamp.light = Nebula::LightComponent{};
+                lamp.light->color[0] = L.r; lamp.light->color[1] = L.gr; lamp.light->color[2] = L.b;
+                lamp.light->intensity = float(L.candela * sceneUnit);
+                lamp.light->range = 2.0f;
+                lamp.light->blinkPeriod = L.period; lamp.light->blinkOn = L.on; lamp.light->blinkPhase = L.phase;
+                lamp.appendage = Nebula::AppendageComponent{};   // Soyuz'a bağlı, kütlesiz, açılmaz
+                lamp.appendage->parent = "PITIPITIPIW PIW PIW";
+                lamp.appendage->pivot[0] = L.x; lamp.appendage->pivot[1] = L.y; lamp.appendage->pivot[2] = L.z;
+            }
+        }
+
+        // Ay: üs sahneleriyle (Scenes/Test/OrionBulusma) aynı yüzey. LRO LOLA küresel topoğrafyası + üssün çevresinde 118 m/piksel bölge,
+        // aynı renk haritası, regolit ayrıntısı ve kaya alanı. Uzakta altı öbek; yakın geçişte LOD ile ayrıntılanır.
+        void AddLunarTerrain(Nebula::Scene& scene)
+        {
+            Nebula::ColliderComponent c;
+            c.radius = float(Nebula::Ephemeris::Info(Body::Moon).radius);
+            c.reliefMap = "Assets/Moon/ay_yukseklik_16ppd.png";
+            c.reliefBase = 1727400.0;
+            c.reliefScale = 0.5;
+            Nebula::CelestialBodies::ModelToBodyFrame(c.reliefFrame);
+            c.reliefPatch = "Assets/Moon/ay_yukseklik_us_256ppd.png";
+            const double window[4] = { -50.75, -69.5, -38.25, -64.5 };
+            std::copy(window, window + 4, c.reliefPatchWindow);
+            c.reliefPatchBlend = 0.4;
+            Nebula::Entity* s = Nebula::CelestialBodies::AddTerrainSurface(scene, "Ay", c, "Assets/Moon/ay_renk_8k.jpg", 0.97f);
+            if (!s) return;
+            s->meshRenderer->material.detailMap = "builtin:regolith";
+            s->meshRenderer->material.detailTile = 3.0f;
+            s->meshRenderer->material.detailStrength = 1.0f;
+            Nebula::RockFieldComponent rocks;
+            rocks.seed = 17;
+            rocks.coverage = 0.02; rocks.minDiameter = 0.05; rocks.maxDiameter = 0.5;
+            for (int i = 1; i <= 6; ++i) rocks.meshes.push_back("model:Assets/Models/AyGorevi/tas_" + std::to_string(i) + ".glb");
+            s->rockField = rocks;
+        }
     }
 
     Nebula::Orbital::NBodyPropagator ArtemisPropagator()
@@ -335,6 +510,17 @@ namespace NebulaApp
 
     namespace
     {
+        Nebula::ManeuverProgram ArtemisOrbitProgram()
+        {
+            Nebula::ManeuverProgram m;
+            m.burns.push_back({ true, ArtemisHeoPerigee });    // yerötede: yerberiyi 185 km'ye
+            m.burns.push_back({ false, ArtemisHeoApogee });    // yerberide: yeröteyi 70 000 km'ye
+            m.separateAtEnd = true;
+            m.separationDelay = 300.0;                         // tasarım değeri (Orion–ICPS ayrılma anı kaynakta yok)
+            m.leadTime = 420.0;                                // 0,5°/s ile 180° dönüş 360 s + hızlanma payı
+            return m;
+        }
+
         // SLS Block 1 + Orion (Artemis II), LC-39B rampasında. Değerler: NASA SLS Reference Guide (2022/2025) ve Orion
         // Reference Guide; kesin değeri yayımlanmamış kütleler "yaklaşık" işaretli.
         //  - SRB (5 segmentli RSRMV, her biri): itici 631 t, kuru ~98 t, yanma ~126 s, Isp_vak 269 s. Kalkış itkisi: SLS
@@ -354,7 +540,8 @@ namespace NebulaApp
         //    (NASA TM, NTRS 19810002597; NAS-04-015): RS-25 ±10,5° yunuslama (SRB'lerden geçen X ekseni çevresinde),
         //    ±8,5° sapma; SRB lülesi ±5° her eksende, 5°/s. RS-25 yalpa hızı kaynakta okunamadı: sınırsız. Kaynaklar:
         //    extras/docs/Kaynaklar/Kaynaklar.md.
-        void BuildArtemisLaunch(Nebula::Scene& scene, double epoch)
+        // Kalkış ve yörünge tek sahnedir: kanatlar katlı hâlde ve konuk araç kendi yörüngesinde baştan sahnededir.
+        void BuildArtemisLaunch(Nebula::Scene& scene, double epoch, const Nebula::Orbital::CartesianState* guest = nullptr)
         {
             ApplyArtemisModel(scene);
             constexpr double PadLatitude = 28.6272, PadLongitude = -80.6208;   // LC-39B
@@ -363,6 +550,7 @@ namespace NebulaApp
             constexpr double WgsA = Nebula::Geodesy::Wgs84A, WgsB = Nebula::Geodesy::Wgs84B, Rad = 3.14159265358979323846 / 180.0;
             const double padGeocentric = Nebula::Geodesy::GeocentricFromGeodetic(PadLatitude * Rad, WgsA, WgsB) / Rad;
             const EarthFrame f = BuildEarthFrame(scene, epoch, true, padGeocentric, PadLongitude);
+            AddLunarTerrain(scene);
             scene.environment.fixedTimeStep = 1.0 / 120.0;
             // Rampa: WGS 84 elipsoidinin jeosentrik enlemdeki yarıçapı + 15 m (jeodezik yükseklik ≈ 15 m: yarıçap ile normal
             // arasındaki açının yüksekliğe etkisi h·δ²/2 ≈ 0,1 mm).
@@ -665,8 +853,26 @@ namespace NebulaApp
             a.jettisonTime = 193.0;
             a.separationDelay = 6.0;
             vehicleSpec().ascent = a;
-            scene.name = "Artemis II · Kalkış ve kademe ayrılmaları";
+            vehicleSpec().maneuvers = ArtemisOrbitProgram();   // tırmanış bitince ICPS yanmaları (SceneRuntime sırayla açar)
+            // Çekirdek kat ayrılınca kalan araç Orion + ICPS: Orion'un kendi eylemsizlik silindiri, dönme sınırı, süzülüş tutuşu ve
+            // takip kamerası (AddOrion değerleri).
+            for (Nebula::StageSpec& st : vehicleSpec().spec.stages)
+                if (st.entity == "Çekirdek kat")
+                {
+                    Nebula::VehicleConfiguration c;
+                    c.radius = 2.5; c.height = 8.7; c.maxRate = 0.5 * DegRad;
+                    c.coastSunTail = true;
+                    c.holdDeadband[0] = 2.0 * DegRad; c.holdDeadband[1] = 6.0 * DegRad; c.holdDeadband[2] = 4.0 * DegRad;
+                    c.holdRateDeadband = 0.01 * DegRad;
+                    c.chasePitchDeg = 20.0; c.chaseSideDeg = 35.0;
+                    st.after = c;
+                }
+            AddIcpsFlame(scene, -6.75f, 1.075f);   // SLS_ICPS.glb uzatılmış lülesinin ağzı
+            AddOrionWings(scene, 2.0f, ArtemisWingDeployTime);
+            if (guest) AddGuest(scene, f, guest->r, guest->v);
+            scene.name = "Artemis II · Kalkış ve yörünge";
             CF::Update(scene, epoch);
+            Nebula::Appendages::Update(scene, 0.0, 0.0);
         }
     }
 
@@ -778,6 +984,40 @@ namespace NebulaApp
         return out;
     }
 
+    namespace
+    {
+        // Konuğun kalkış anındaki durumu. Kalkış sahnesi oyun fiziğiyle (tırmanış + yerberi yükseltme) uçurulur; yanma bitince
+        // konuk Orion'un yanına konur ve sahnenin kuvvet modeliyle (N-cisim + J2) T+0'a geri yayılır. Yerberi yükseltmeden önceki
+        // yörünge kullanılamaz: yerberisi 28 km'dir, geriye yayılınca atmosferin içinden geçer.
+        bool SolveGuestAtLaunch(double epoch, Nebula::Orbital::CartesianState& out)
+        {
+            Nebula::Scene s;
+            BuildArtemisLaunch(s, epoch);
+            Nebula::EntityId orion = Nebula::InvalidEntity;
+            for (const Nebula::Entity& e : s.Entities()) if (e.name == "Orion") orion = e.id;
+            if (orion == Nebula::InvalidEntity) return false;
+            SceneRuntime rt;
+            rt.Reset();
+            rt.pilot.vehicle = orion;
+            FrameInput input;
+            constexpr float Dt = 1.0f / 60.0f;
+            for (int frame = 0; frame < 60 * 3600 && rt.maneuver.Status().completedBurns < 1; ++frame)
+            {
+                const Nebula::ManeuverStatus& st = rt.maneuver.Status();
+                if (st.phase == Nebula::ManeuverPhase::Failed || rt.ascent.Status().phase == Nebula::AscentPhase::Failed) return false;
+                if (st.phase == Nebula::ManeuverPhase::Coast && rt.timeWarp.Rate() < 10.0 && st.timeToBurn > 600.0) rt.timeWarp.Increase(s, rt.physics);
+                rt.Update(s, input, Dt, nullptr);
+            }
+            if (rt.maneuver.Status().completedBurns < 1) return false;
+            const double t = rt.physics.GetDiagnostics().time, jd = CF::JulianDate(s.environment, t);
+            double r[3], v[3], ri[3], vi[3];
+            if (!CF::LocalState(s, *s.Find(orion), jd, r, v)) return false;
+            CF::LocalToInertial(CF::FrameAt(s.environment, jd), r, v, ri, vi);
+            GuestBeside(ri, vi, out.r, out.v);
+            return ArtemisPropagator().PropagateSeconds(jd, out, -t);
+        }
+    }
+
     void BuildSkyValidationScene(Nebula::Scene& scene)
     {
         constexpr double Epoch = 2461395.25;                 // 2026-12-20 18:00 UTC (Meeus böl. 7)
@@ -797,6 +1037,7 @@ namespace NebulaApp
             if (!ret.ok) return;
             scene.name = "Artemis II · Dönüş ve servis modülü ayrılması";
             const EarthFrame f = BuildEarthFrame(scene, ret.jdStart);
+            AddLunarTerrain(scene);
             double rl[3], vl[3];
             Nebula::CelestialMath::Apply(f.site.toLocal, ret.start.r, rl);
             Nebula::CelestialMath::Apply(f.site.toLocal, ret.start.v, vl);
@@ -902,7 +1143,9 @@ namespace NebulaApp
             if (!package.Load("Missions/ArtemisII/mission.json")) return;
             const MissionEvent* liftoff = package.FindEvent("kalkışı");
             if (!liftoff) return;
-            BuildArtemisLaunch(scene, liftoff->jd);
+            Nebula::Orbital::CartesianState guest;
+            if (!SolveGuestAtLaunch(liftoff->jd, guest)) return;
+            BuildArtemisLaunch(scene, liftoff->jd, &guest);
             return;
         }
         if (section == ArtemisSection::Orbit)
@@ -911,6 +1154,7 @@ namespace NebulaApp
             if (!ins.ok) return;
             scene.name = "Artemis II · Yörünge ve sistem kontrolleri";
             const EarthFrame f = BuildEarthFrame(scene, ins.jd);
+            AddLunarTerrain(scene);
             AddOrion(scene, f, ins.state.r, ins.state.v, "ArtemisOrbit", ins.orionFuel);
             Nebula::EntityId orionId = Nebula::InvalidEntity;
             for (const Nebula::Entity& e : scene.Entities()) if (e.name == "Orion") orionId = e.id;
@@ -927,23 +1171,7 @@ namespace NebulaApp
                 icps.rigidBody->useGravity = false;
                 icps.rigidBody->mutualGravity = true;
             }
-            {
-                Nebula::Entity& e = MeshEntity(scene, "ICPS/alev", "Cone", 1.0);
-                e.meshRenderer->useColor = true;
-                e.meshRenderer->color[0] = 0.75f; e.meshRenderer->color[1] = 0.8f; e.meshRenderer->color[2] = 1.0f;
-                e.meshRenderer->material.emissive[0] = 0.6f;
-                e.meshRenderer->material.emissive[1] = 0.7f;
-                e.meshRenderer->material.emissive[2] = 1.0f;
-                e.meshRenderer->material.emissiveStrength = 0.05f;   // LH₂–LOX egzozu boşlukta neredeyse görünmez (temsili)
-                e.meshRenderer->visible = false;
-                e.thruster = Nebula::ThrusterComponent{};
-                e.thruster->vehicle = "ICPS";
-                e.thruster->mount[1] = -7.2f;
-                e.thruster->radius = 0.9f;
-                e.thruster->length = 9.0f;
-                e.thruster->minLength = 3.0f;
-                e.thruster->group = 1;
-            }
+            AddIcpsFlame(scene, -7.2f, 0.9f);
             Nebula::VehicleComponent& v = *scene.Find(orionId)->vehicle;
             // ICPS: RL10B-2 110,1 kN, Isp 465,5 s, kuru 3,49 t (yaklaşık); denetim torku RCS + RL10 yönlendirmesi ≈ 5·10⁴ N·m.
             Nebula::StageSpec st;
@@ -951,141 +1179,20 @@ namespace NebulaApp
             st.offset = IcpsOffset; st.length = 13.7; st.controlTorque = 5.0e4;
             st.stackLabel = "Orion + ICPS";
             v.spec.stages.push_back(st);
-            Nebula::ManeuverProgram m;
-            m.burns.push_back({ true, ArtemisHeoPerigee });    // yerötede: yerberiyi 185 km'ye
-            m.burns.push_back({ false, ArtemisHeoApogee });    // yerberide: yeröteyi 70 000 km'ye
-            m.separateAtEnd = true;
-            m.separationDelay = 300.0;                         // tasarım değeri (Orion–ICPS ayrılma anı kaynakta yok)
-            m.leadTime = 420.0;                                // 0,5°/s ile 180° dönüş 360 s + hızlanma payı
-            v.maneuvers = m;
+            v.maneuvers = ArtemisOrbitProgram();
 
-            // Güneş paneli kanatları (Vehicle/Appendages; parçalar Tools/orion_launch_parts.py). NASA Artemis II kalkış günü
-            // akışı: açılma T+18 dk'da başlar, dört kanat T+24 dk'da tamamen açık (18:59 EDT, kalkış 18:35 EDT). Kök menteşesi
-            // 180 s'de katlıdan (−90°) açığa, ardından paneller 180 s'de Z katlamadan açılır (toplam 6 dk NASA penceresine
-            // eşit; iki adımın payı varsayım). Açılınca her kanat uzun ekseni çevresinde Güneş'i izler (döndürme hızı yayımlanmamış: 0,5°/s varsayım).
             scene.Find(orionId)->meshRenderer->mesh = "model:Assets/Models/Araclar/orion_govde.glb";
-            const double deployStart = 18.0 * 60.0 - ins.missionTime;
-            constexpr double RootSwing = 180.0, Unfold = 180.0;
-            constexpr double Rad = 3.14159265358979323846 / 180.0;
-            constexpr double WingRootR = 2.10, WingRootY = -1.0, Link1Hinge = 0.7 + 2.2 + 0.025, Link2Hinge = 0.025 + 2.2 + 0.025, Fold = 0.025;
-            for (int k = 0; k < 4; ++k)
+            const double deployStart = ArtemisWingDeployTime - ins.missionTime;
+            AddOrionWings(scene, 0.0f, deployStart);
+            // Konuk: kanatların kök menteşesi açılınca Orion'un yanında; iki cisimle (Kepler, Curtis Alg. 3.4) bölüm başına geri yayılır.
             {
-                const double az = 45.0 + 90.0 * k;
-                const std::string root = "Kanat " + std::to_string(k + 1) + " kök";
-                const std::string p2 = "Kanat " + std::to_string(k + 1) + " panel 2";
-                const std::string p3 = "Kanat " + std::to_string(k + 1) + " panel 3";
-                auto wing = [&](const std::string& name, const char* mesh, const std::string& parent, float px, float py, float pz,
-                                float mountYaw, float stowed, double start, double duration) -> Nebula::AppendageComponent& {
-                    Nebula::Entity& e = MeshEntity(scene, name, mesh, 1.0);
-                    e.appendage = Nebula::AppendageComponent{};
-                    Nebula::AppendageComponent& a = *e.appendage;
-                    a.parent = parent;
-                    a.pivot[0] = px; a.pivot[1] = py; a.pivot[2] = pz;
-                    a.mountDeg[1] = mountYaw;
-                    a.stowedDeg = stowed; a.deployedDeg = 0.0f;
-                    a.deployStart = start; a.deployDuration = duration;
-                    return a;
-                };
-                Nebula::AppendageComponent& a = wing(root, "model:Assets/Models/Araclar/orion_kanat_kok.glb", "Orion",
-                    float(WingRootR * std::cos(az * Rad)), float(WingRootY), float(WingRootR * std::sin(az * Rad)), float(-az), -90.0f,
-                    deployStart, RootSwing);
-                a.trackSun = true;
-                a.trackAxis[0] = 1.0f; a.trackAxis[1] = 0.0f; a.trackAxis[2] = 0.0f;
-                a.normal[0] = 0.0f; a.normal[1] = 1.0f; a.normal[2] = 0.0f;
-                a.trackRateDeg = 0.5f;
-                // Kütle (varsayım; kanat başına 100 kg, Dönüş bölümüyle aynı): kök kolu 10 kg (0,7 m çubuk) + panel 30 kg,
-                // paneller 30'ar kg. Panel ince levha 2,2 × 0,03 × 2,0 m: I = m/12 (t² + W², L² + W², L² + t²); kökte çubuk ve
-                // panel ortak kütle merkezine paralel eksen teoremiyle taşınır (x_c = 1,4375 m).
-                a.mass = 40.0; a.com[0] = 1.4375f;
-                a.inertia[0] = 10.0f; a.inertia[1] = 38.3f; a.inertia[2] = 28.3f;
-                for (int i = 0; i < 2; ++i)
-                {
-                    Nebula::AppendageComponent& pa = i == 0
-                        ? wing(p2, "model:Assets/Models/Araclar/orion_kanat_panel.glb", root, float(Link1Hinge), float(Fold), 0.0f, 0.0f, 180.0f,
-                            deployStart + RootSwing, Unfold)
-                        : wing(p3, "model:Assets/Models/Araclar/orion_kanat_panel.glb", p2, float(Link2Hinge), float(-Fold), 0.0f, 0.0f, -180.0f,
-                            deployStart + RootSwing, Unfold);
-                    pa.mass = 30.0; pa.com[0] = 1.125f;
-                    pa.inertia[0] = 10.0f; pa.inertia[1] = 22.1f; pa.inertia[2] = 12.1f;
-                }
-            }
-
-            // Şaka konuğu: kırık panelli Soyuz "PITIPITIPIW PIW PIW" (Tools/soyuz_pitipiw.py). Kanatlar açılırken (kök menteşesi
-            // bitince) Orion'un 250 m yanında (yörünge düzlemine dik), 0,15 m/s yavaş: aynı yörüngeye çok yakın, yavaşça
-            // geride kalır. Durumu o an için kurulur, iki cisim (Kepler, Curtis Alg. 3.4) ile bölüm başına geri yayılır.
-            {
-                const double mu = Nebula::Ephemeris::Info(Body::Earth).gm;
-                const double tMeet = deployStart + RootSwing;
+                const double mu = Nebula::Ephemeris::Info(Body::Earth).gm, tMeet = deployStart + 180.0;
                 Nebula::Kepler::State s0, sd, guest, back;
                 for (int k = 0; k < 3; ++k) { s0.r[k] = ins.state.r[k]; s0.v[k] = ins.state.v[k]; }
                 if (Nebula::Kepler::Propagate(mu, s0, tMeet, sd))
                 {
-                    double h[3], rh[3], nh[3], th[3];
-                    Cross(sd.r, sd.v, h);
-                    const double hn = Norm(h), rn = Norm(sd.r);
-                    for (int k = 0; k < 3; ++k) { nh[k] = h[k] / hn; rh[k] = sd.r[k] / rn; }
-                    Cross(nh, rh, th);
-                    for (int k = 0; k < 3; ++k)
-                    {
-                        guest.r[k] = sd.r[k] + 250.0 * nh[k] + 40.0 * rh[k];
-                        guest.v[k] = sd.v[k] - 0.15 * th[k];
-                    }
-                    if (Nebula::Kepler::Propagate(mu, guest, -tMeet, back))
-                    {
-                        double rl[3], vl[3];
-                        Nebula::CelestialMath::Apply(f.site.toLocal, back.r, rl);
-                        Nebula::CelestialMath::Apply(f.site.toLocal, back.v, vl);
-                        Nebula::Entity& g = MeshEntity(scene, "PITIPITIPIW PIW PIW", "model:Assets/Models/Araclar/soyuz_kirik.glb", 1.0);
-                        g.transform.position = Nebula::Geometry::DVec3{ f.center.x + rl[0], f.center.y + rl[1], f.center.z + rl[2] };
-                        g.transform.rotationDeg = { 24.0f, 61.0f, -78.0f };   // başıboş, yan yatmış
-                        g.rigidBody = Nebula::RigidBodyComponent{};
-                        g.rigidBody->mass = 7080.0;   // Soyuz MS (RSC Energia)
-                        for (int k = 0; k < 3; ++k) g.rigidBody->velocity[k] = vl[k];
-                        g.rigidBody->useGravity = false;
-                        g.rigidBody->mutualGravity = true;
-                        g.marker = Nebula::MarkerComponent{};
-                        g.marker->label = "PITIPITIPIW PIW PIW";
-                        g.marker->color[0] = 0.55f; g.marker->color[1] = 1.0f; g.marker->color[2] = 0.45f;
-                        // Yanıp sönen ışıklar (Effects/BlinkingLights; motor yok, serbest dolanır): sağlam kanat ucunda kırmızı,
-                        // kırık kanadın kökünde yeşil (1 s'de bir 0,15 s), yörünge modülü tepesinde beyaz çift flaş (2 s'de bir).
-                        // Model ekseninde konumlar (Tools/soyuz_pitipiw.py): kanat düzlemi y = −0,7 m, tepe y ≈ 4,84 m.
-                        // Işık şiddeti (cd): küçük araç seyir fenerleri, COLREG 1972 Ek I §8: 1 deniz mili görünürlük 0,9 cd
-                        // (kırmızı/yeşil borda), 2 deniz mili 4,3 cd (beyaz). Uzay aracı fenerlerinin yayımlanmış değeri yok
-                        // (yakın değer); uçak flaşı (400 cd) karanlığa uyumlu gözde bütün gökyüzünü parlatıyordu.
-                        // Sahne birimi: cd / LuminanceScale (lx başına sahne birimi).
-                        struct Lamp { const char* name; float x, y, z, r, gr, b, period, on, phase, candela; };
-                        const Lamp lamps[] = {
-                            { "PITIPITIPIW ışık kırmızı", 5.75f, -0.7f, 0.0f, 1.0f, 0.12f, 0.08f, 1.0f, 0.15f, 0.0f, 0.9f },
-                            { "PITIPITIPIW ışık yeşil", -1.55f, -0.7f, 0.0f, 0.1f, 1.0f, 0.25f, 1.0f, 0.15f, 0.5f, 0.9f },
-                            { "PITIPITIPIW flaş 1", 0.0f, 4.9f, 0.0f, 1.0f, 1.0f, 1.0f, 2.0f, 0.06f, 0.0f, 4.3f },
-                            { "PITIPITIPIW flaş 2", 0.0f, 4.9f, 0.0f, 1.0f, 1.0f, 1.0f, 2.0f, 0.06f, -0.25f, 4.3f },
-                        };
-                        const double sceneUnit = 1.0 / scene.environment.LuminanceScale();   // sahne birimi / (cd/m² ya da lx)
-                        for (const Lamp& L : lamps)
-                        {
-                            Nebula::Entity& lamp = MeshEntity(scene, L.name, "Sphere", 1.0);
-                            lamp.transform.scale = { 0.06f, 0.06f, 0.06f };
-                            lamp.meshRenderer->useColor = true;
-                            lamp.meshRenderer->color[0] = L.r; lamp.meshRenderer->color[1] = L.gr; lamp.meshRenderer->color[2] = L.b;
-                            lamp.meshRenderer->material.emissive[0] = L.r;
-                            lamp.meshRenderer->material.emissive[1] = L.gr;
-                            lamp.meshRenderer->material.emissive[2] = L.b;
-                            // Lamba küresinin ışıklılığı L = I / (π r²) (r = 0,06 m, kürenin görünen diski): kırmızı/yeşil
-                            // ~80, beyaz ~380 cd/m². Işık şiddeti aynı: nokta ışık E = I / d² (PbrShaders).
-                            constexpr double LampRadius = 0.06;
-                            lamp.meshRenderer->material.emissiveStrength =
-                                float(L.candela / (3.14159265358979323846 * LampRadius * LampRadius) * sceneUnit);
-                            lamp.meshRenderer->castShadows = false;
-                            lamp.light = Nebula::LightComponent{};
-                            lamp.light->color[0] = L.r; lamp.light->color[1] = L.gr; lamp.light->color[2] = L.b;
-                            lamp.light->intensity = float(L.candela * sceneUnit);
-                            lamp.light->range = 2.0f;
-                            lamp.light->blinkPeriod = L.period; lamp.light->blinkOn = L.on; lamp.light->blinkPhase = L.phase;
-                            lamp.appendage = Nebula::AppendageComponent{};   // Soyuz'a bağlı, kütlesiz, açılmaz
-                            lamp.appendage->parent = "PITIPITIPIW PIW PIW";
-                            lamp.appendage->pivot[0] = L.x; lamp.appendage->pivot[1] = L.y; lamp.appendage->pivot[2] = L.z;
-                        }
-                    }
+                    GuestBeside(sd.r, sd.v, guest.r, guest.v);
+                    if (Nebula::Kepler::Propagate(mu, guest, -tMeet, back)) AddGuest(scene, f, back.r, back.v);
                 }
             }
             CF::Update(scene, ins.jd);
@@ -1126,6 +1233,7 @@ namespace NebulaApp
         }
         scene.name = section == ArtemisSection::Tli ? "Artemis II · Ay'a geçiş (TLI)" : "Artemis II · Ay yakın geçişi";
         const EarthFrame f = BuildEarthFrame(scene, epoch);
+        AddLunarTerrain(scene);
         AddOrion(scene, f, start.r, start.v, script, fuel);
         CF::Update(scene, epoch);
     }

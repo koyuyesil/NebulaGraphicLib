@@ -3,8 +3,9 @@
 //
 //   ArtemisLaunch LC-39B'den SLS kalkışı (1 Nisan 2026, 22:35 UTC). Tırmanma motorun otonom güdümüyle (AscentGuidance): SRB'ler,
 //                 kaçış kulesi ve çekirdek kat ayrılır. Çekirdek ayrıldığında yörünge NASA'nın ilk yörüngesine (27,9 × 2 220,9 km)
-//                 yakınsa başarı. Oyuncu istediği eksende elle kumandaya geçebilir (insan girdisi önceliklidir).
-//   ArtemisOrbit  Çekirdek kat ayrılmasından (kalkış bölümünün oyun fiziğiyle vardığı durum) sonra ICPS iki yanma yapar: yerötede
+//                 yakınsa aynı sahnede yörünge aşaması başlar (ArtemisOrbit'in kuralları); Orion ICPS'ten ayrılınca başarı.
+//                 Kanatlar, kademeler ve konuk araç baştan sahnededir. Oyuncu istediği eksende elle kumandaya geçebilir.
+//   ArtemisOrbit  Yalnız yörünge aşaması (Scenes/Test/Yorunge.nscene): çekirdek kat ayrıldıktan sonra ICPS iki yanma yapar: yerötede
 //                 yerberiyi 185 km'ye, yerberide yeröteyi 70 000 km'ye (otonom, ApsisManeuver). Ardından Orion ICPS'ten ayrılır.
 //                 Yüksek Dünya yörüngesi 185 × 70 000 km'ye yakınsa başarı. Süzülüşte zaman hızlandırılabilir.
 //   ArtemisReturn Dönüş yolunda, giriş arayüzüne (EI, 121,9 km) 5 sa 10 dk kala; öngörülen giriş açısı −6,9° (çok dik).
@@ -156,8 +157,79 @@ private:
 };
 NEBULA_SCRIPT(ArtemisFlyby)
 
-// ---- Kalkış ve kademe ayrılmaları ----
-class ArtemisLaunch : public Script
+// ---- Yörünge aşaması: ICPS yanmaları ve Orion'un ayrılması ----
+namespace
+{
+    double Distance(const NebulaDVec3& a, const NebulaDVec3& b)
+    {
+        return std::sqrt((a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y) + (a.z - b.z) * (a.z - b.z));
+    }
+
+    class YorungeAsamasi : public Script
+    {
+    protected:
+        void StartOrbit()
+        {
+            m_icps = Find("ICPS");
+            m_icpsDistance = -1.0;
+            m_orbitStart = Time();
+            Log("Artemis II · Yörünge (çekirdek kat ayrıldı). Uçuş bilgisayarı ICPS ile iki yanma yapacak: yerötede yerberi "
+                "yükseltme (185 km), yerberide yeröte yükseltme (70 000 km). Süzülüşte zamanı hızlandırabilirsin; yanmaya yaklaşınca "
+                "hızlandırma kendiliğinden azalır.");
+        }
+        void UpdateOrbit()
+        {
+            if (m_done) return;
+            const NebulaOrbitState o = OrbitState();
+            if (!o.valid) return;
+            Hud("Yörünge", "yerberi %s · yeröte %s", Kilometre(o.periapsisAltitude).c_str(),
+                std::isfinite(o.apoapsisAltitude) ? Kilometre(o.apoapsisAltitude).c_str() : "kaçış");
+            Hud("Yükseklik", "%s", Kilometre(o.altitude).c_str());
+            // Yanmaların sonu: yerberi ya da yeröte hedefi geçince bir kez duyurulur.
+            if (!m_perigeeRaised && o.periapsisAltitude > 150e3)
+            {
+                m_perigeeRaised = true;
+                Log("Yerberi yükseltme yanması tamamlandı (NASA: T+49 dk).");
+            }
+            if (!m_apogeeRaised && o.apoapsisAltitude > 60000e3)
+            {
+                m_apogeeRaised = true;
+                Log("Yeröte yükseltme yanması tamamlandı (NASA: T+1 sa 48 dk). Orion ICPS'ten ayrılmaya hazırlanıyor.");
+            }
+            const double t = Time() - m_orbitStart;
+            if (o.altitude < 80e3 && t > 5.0) { m_done = true; Lose("Orion atmosfere girdi: yerberi çok alçak."); return; }
+            // Bağlı katın uzaklığı sabittir; kat ilk fizik adımında yerleştiği için ilk saniyeden sonra ölçülür.
+            if (!m_icps) return;
+            const double d = Distance(m_icps.PositionD(), PositionD());
+            if (m_icpsDistance < 0.0) { if (t > 1.0) m_icpsDistance = d; return; }
+            if (std::fabs(d - m_icpsDistance) <= 3.0) return;
+            m_done = true;
+            char b[200];
+            // Ortalama yarıçapa göre (NASA'nın ekvator yarıçapına göre 185 × 70 000 km'si ≈ 192 × 70 007 km).
+            std::snprintf(b, sizeof(b), "Orion ICPS'ten ayrıldı. Yüksek Dünya yörüngesi: %s × %s (NASA: 185 × 70 000 km). Sırada TLI var.",
+                Kilometre(o.periapsisAltitude).c_str(), Kilometre(o.apoapsisAltitude).c_str());
+            if (o.periapsisAltitude > 150e3 && o.periapsisAltitude < 260e3 && o.apoapsisAltitude > 65000e3 && o.apoapsisAltitude < 75000e3) Win(b);
+            else Lose(b);
+        }
+        bool m_done = false;
+
+    private:
+        EntityRef m_icps;
+        double m_icpsDistance = -1.0, m_orbitStart = 0.0;
+        bool m_perigeeRaised = false, m_apogeeRaised = false;
+    };
+}
+
+class ArtemisOrbit : public YorungeAsamasi
+{
+public:
+    void OnCreate() override { StartOrbit(); }
+    void OnUpdate(float) override { UpdateOrbit(); }
+};
+NEBULA_SCRIPT(ArtemisOrbit)
+
+// ---- Kalkış ve yörünge (tek sahne) ----
+class ArtemisLaunch : public YorungeAsamasi
 {
 public:
     void OnCreate() override
@@ -180,9 +252,10 @@ public:
         const NebulaOrbitState o = OrbitState();
         const NebulaDVec3 p = PositionD();
         const Vec3 v = Velocity();
-        const int minutes = int(t / 60.0), seconds = int(t) % 60;
-        Hud("Görev zamanı", "T+%02d:%02d", minutes, seconds);
-        if (o.valid)
+        const int hours = int(t / 3600.0), minutes = int(t / 60.0) % 60, seconds = int(t) % 60;
+        if (hours > 0) Hud("Görev zamanı", "T+%d:%02d:%02d", hours, minutes, seconds);
+        else Hud("Görev zamanı", "T+%02d:%02d", minutes, seconds);
+        if (o.valid && !m_orbit)
         {
             Hud("Yükseklik", "%s · yer hızı %.0f m/s", Kilometre(o.altitude).c_str(), std::sqrt(v.x * v.x + v.y * v.y + v.z * v.z));
             Hud("Yörünge", "yerberi %s · yeröte %s", Kilometre(o.periapsisAltitude).c_str(),
@@ -200,17 +273,22 @@ public:
             // Ayrılan kat yere inince sahneden kalkar.
             if (e.separated && m_earth && Distance(e.stage.PositionD(), m_earth.PositionD()) < EarthMeanRadius) e.stage.SetActive(false);
         }
+        if (m_orbit) { UpdateOrbit(); return; }
         if (o.valid && o.altitude < -50.0) { m_done = true; Lose("Araç yere düştü."); return; }
         const Event& core = m_events[3];
         if (core.separated)
         {
-            m_done = true;
             char b[160];
-            std::snprintf(b, sizeof(b), "Yörüngeye girildi: %s × %s (NASA: 28 × 2 221 km). Sırada ICPS'in yerberi yükseltme yanması var.",
-                Kilometre(o.periapsisAltitude).c_str(), Kilometre(o.apoapsisAltitude).c_str());
+            std::snprintf(b, sizeof(b), "Yörüngeye girildi: %s × %s (NASA: 28 × 2 221 km).", Kilometre(o.periapsisAltitude).c_str(),
+                Kilometre(o.apoapsisAltitude).c_str());
             // Ortalama yarıçapa göre: NASA'nın ekvator yarıçapına göre 27,9 × 2 220,9 km'si ≈ 35 × 2 228 km.
-            if (o.valid && o.apoapsisAltitude > 2000e3 && o.apoapsisAltitude < 2450e3 && o.periapsisAltitude > -100e3 && o.periapsisAltitude < 200e3) Win(b);
-            else Lose(b);
+            if (o.valid && o.apoapsisAltitude > 2000e3 && o.apoapsisAltitude < 2450e3 && o.periapsisAltitude > -100e3 && o.periapsisAltitude < 200e3)
+            {
+                Log(b);
+                m_orbit = true;
+                StartOrbit();
+            }
+            else { m_done = true; Lose(b); }
             return;
         }
         if (t > 720.0) { m_done = true; Lose("Yörüngeye çıkılamadı (12 dakika)."); }
@@ -219,10 +297,6 @@ public:
 private:
     static constexpr double EarthMeanRadius = 6371000.0;
     struct Event { const char* name; const char* message; EntityRef stage; double distance = 0.0; bool separated = false; };
-    static double Distance(const NebulaDVec3& a, const NebulaDVec3& b)
-    {
-        return std::sqrt((a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y) + (a.z - b.z) * (a.z - b.z));
-    }
     Event m_events[4] = {
         { "SRB sol", "SRB'ler ayrıldı (NASA: T+2:09)." },
         { "SRB sağ", "" },
@@ -230,67 +304,10 @@ private:
         { "Çekirdek kat", "MECO ve çekirdek kat ayrılması (NASA: T+8:01)." },
     };
     EntityRef m_earth;
-    bool m_done = false;
+    bool m_orbit = false;   // çekirdek kat ayrıldı: yörünge aşaması
 };
 
 NEBULA_SCRIPT(ArtemisLaunch)
-
-// ---- Yörünge ve sistem kontrolleri ----
-class ArtemisOrbit : public Script
-{
-public:
-    void OnCreate() override
-    {
-        m_icps = Find("ICPS");
-        Log("Artemis II · Yörünge (çekirdek kat ayrıldı). Uçuş bilgisayarı ICPS ile iki yanma yapacak: yerötede yerberi "
-            "yükseltme (185 km), yerberide yeröte yükseltme (70 000 km). Süzülüşte zamanı hızlandırabilirsin; yanmaya yaklaşınca "
-            "hızlandırma kendiliğinden azalır.");
-    }
-    void OnUpdate(float) override
-    {
-        if (m_done) return;
-        const NebulaOrbitState o = OrbitState();
-        if (!o.valid) return;
-        Hud("Yörünge", "yerberi %s · yeröte %s", Kilometre(o.periapsisAltitude).c_str(),
-            std::isfinite(o.apoapsisAltitude) ? Kilometre(o.apoapsisAltitude).c_str() : "kaçış");
-        Hud("Yükseklik", "%s", Kilometre(o.altitude).c_str());
-        // Yanmaların sonu: yerberi ya da yeröte hedefi geçince bir kez duyurulur.
-        if (!m_perigeeRaised && o.periapsisAltitude > 150e3)
-        {
-            m_perigeeRaised = true;
-            Log("Yerberi yükseltme yanması tamamlandı (NASA: T+49 dk).");
-        }
-        if (!m_apogeeRaised && o.apoapsisAltitude > 60000e3)
-        {
-            m_apogeeRaised = true;
-            Log("Yeröte yükseltme yanması tamamlandı (NASA: T+1 sa 48 dk). Orion ICPS'ten ayrılmaya hazırlanıyor.");
-        }
-        if (o.altitude < 80e3 && Time() > 5.0) { m_done = true; Lose("Orion atmosfere girdi: yerberi çok alçak."); return; }
-        // Bağlı katın uzaklığı sabittir; kat ilk fizik adımında yerleştiği için ilk saniyeden sonra ölçülür.
-        if (m_icps && m_icpsDistance < 0.0 && Time() > 1.0) m_icpsDistance = Distance(m_icps.PositionD(), PositionD());
-        if (m_icps && m_icpsDistance >= 0.0 && std::fabs(Distance(m_icps.PositionD(), PositionD()) - m_icpsDistance) > 3.0)
-        {
-            m_done = true;
-            char b[200];
-            // Ortalama yarıçapa göre (NASA'nın ekvator yarıçapına göre 185 × 70 000 km'si ≈ 192 × 70 007 km).
-            std::snprintf(b, sizeof(b), "Orion ICPS'ten ayrıldı. Yüksek Dünya yörüngesi: %s × %s (NASA: 185 × 70 000 km). Sırada TLI var.",
-                Kilometre(o.periapsisAltitude).c_str(), Kilometre(o.apoapsisAltitude).c_str());
-            if (o.periapsisAltitude > 150e3 && o.periapsisAltitude < 260e3 && o.apoapsisAltitude > 65000e3 && o.apoapsisAltitude < 75000e3) Win(b);
-            else Lose(b);
-        }
-    }
-
-private:
-    static double Distance(const NebulaDVec3& a, const NebulaDVec3& b)
-    {
-        return std::sqrt((a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y) + (a.z - b.z) * (a.z - b.z));
-    }
-    EntityRef m_icps;
-    double m_icpsDistance = -1.0;
-    bool m_perigeeRaised = false, m_apogeeRaised = false, m_done = false;
-};
-
-NEBULA_SCRIPT(ArtemisOrbit)
 
 // ---- Dönüş ve servis modülü ayrılması ----
 class ArtemisReturn : public Script
@@ -346,10 +363,6 @@ public:
 private:
     static constexpr double Mu = 3.986004418e14, InterfaceRadius = 6378137.0 + 121920.0;
     static double Dot(const double a[3], const double b[3]) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
-    static double Distance(const NebulaDVec3& a, const NebulaDVec3& b)
-    {
-        return std::sqrt((a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y) + (a.z - b.z) * (a.z - b.z));
-    }
     EntityRef m_earth, m_sm;
     double m_smDistance = -1.0;
     bool m_separated = false, m_done = false;

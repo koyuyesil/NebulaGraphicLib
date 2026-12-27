@@ -1,0 +1,83 @@
+{
+ "name": "ay_yakin_gecis",
+ "scene": "Scenes/ArtemisII/AyYakinGecisi.nscene",
+ "output": "captures/ay_yakin_gecis",
+ "width": 1280,
+ "height": 720,
+ "toneMapper": "agx",
+ "sensor": "camera",
+ "shots": [
+  {
+   "name": "01_orion",
+   "time": 1,
+   "settleFrames": 20,
+   "camera": {
+    "target": "Orion",
+    "yaw": 30,
+    "pitch": 15,
+    "distance": 40,
+    "fov": 50
+   }
+  },
+  {
+   "name": "02_6544km",
+   "time": 1.2,
+   "settleFrames": 20,
+   "camera": {
+    "target": "Ay",
+    "yaw": 30,
+    "pitch": 5,
+    "distance": 8281400.0,
+    "fov": 50
+   }
+  },
+  {
+   "name": "03_6544km_diger",
+   "time": 1.4,
+   "settleFrames": 20,
+   "camera": {
+    "target": "Ay",
+    "yaw": 210,
+    "pitch": 5,
+    "distance": 8281400.0,
+    "fov": 50
+   }
+  },
+  {
+   "name": "04_1000km",
+   "time": 1.6,
+   "settleFrames": 20,
+   "camera": {
+    "target": "Ay",
+    "yaw": 30,
+    "pitch": 5,
+    "distance": 2737400.0,
+    "fov": 50
+   }
+  },
+  {
+   "name": "05_100km",
+   "time": 1.8,
+   "settleFrames": 20,
+   "camera": {
+    "target": "Ay",
+    "yaw": 30,
+    "pitch": 5,
+    "distance": 1837400.0,
+    "fov": 50
+   }
+  },
+  {
+   "name": "06_100km_diger",
+   "time": 2.0,
+   "settleFrames": 20,
+   "camera": {
+    "target": "Ay",
+    "yaw": 210,
+    "pitch": 5,
+    "distance": 1837400.0,
+    "fov": 50
+   }
+  }
+ ]
+}

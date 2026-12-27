@@ -26,6 +26,7 @@
 #include "Pwpf.h"
 
 #include <algorithm>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -48,6 +49,19 @@ namespace Nebula
         double maxAngle[2] = { 0, 0 };
         double maxRate = 0.0;
         double exitDistance = 0.0;
+    };
+
+    // Kat ayrıldıktan sonra aracın kalan değerleri (dosyada "stageafter"): fırlatma aracı yığını ile üstündeki uzay aracının
+    // eylemsizlik silindiri, dönme sınırı, süzülüş tutuşu ve takip kamerası farklıdır. Ayrılma anında VehicleSpec ve
+    // VehicleComponent'e yazılır (VehicleController); böylece kalkış ve yörünge tek sahnede, tek araçla sürer.
+    struct VehicleConfiguration
+    {
+        double radius = 1.0, height = 2.0;      // m: eylemsizlik silindiri
+        double maxRate = 0.35;                  // rad/s
+        bool coastSunTail = false;              // AttitudeMode::Coast tanımı
+        double holdDeadband[3] = { 0.0, 0.0, 0.0 }, holdRateDeadband = 0.0;
+        double chaseForward[3] = { 0.0, 1.0, 0.0 }, chaseUp[3] = { 0.0, 0.0, -1.0 };   // takip kamerası (VehicleComponent::chaseAxes)
+        double chasePitchDeg = 0.0, chaseSideDeg = 0.0;
     };
 
     struct StageSpec
@@ -94,6 +108,7 @@ namespace Nebula
         std::vector<HullCapsule> hull;
         // Yönlendirilebilir motorlar (dosyada "stageengine x y z a b hız çıkış"). Boşsa controlTorque soyut modeli.
         std::vector<EngineMount> engines;
+        std::optional<VehicleConfiguration> after;   // bu kat ayrılınca geçerli olur
     };
 
     // Ayrılmış katın dönme durumu (öteleme rijit cisimde, PhysicsWorld). Gövde ekseni: ayrılma anındaki araç gövdesi.

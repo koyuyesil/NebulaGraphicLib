@@ -177,9 +177,11 @@ namespace NebulaApp
         {
             // Son 'lead' saniye çizerek, gerçek süreli adımlarla (pozlama ve takip kamerası doğal geçmişle gelir).
             const double remaining = shot->time - host.simulationTime();
-            if (remaining > 1e-9)
+            // Fizik saati sabit adımların toplamıdır: uzun koşuda ~1e-8 s yuvarlama birikir. O kadar küçük kalan kapatılmaya
+            // çalışılırsa fizik adımı hiç dolmaz; bu yüzden pay 1e-6 s, en küçük güncelleme 1e-4 s.
+            if (remaining > 1e-6)
             {
-                const double dt = std::min(m_scenario.liveStep, remaining);
+                const double dt = std::max(std::min(m_scenario.liveStep, remaining), 1e-4);
                 host.step(dt);
                 d.exposureDt = static_cast<float>(dt);
                 return d;

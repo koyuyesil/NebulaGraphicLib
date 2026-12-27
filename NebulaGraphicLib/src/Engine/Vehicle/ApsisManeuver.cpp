@@ -91,12 +91,15 @@ namespace Nebula
         m_holdValid = false;
         m_status.phase = program.burns.empty() ? (program.separateAtEnd ? ManeuverPhase::Separation : ManeuverPhase::Done) : ManeuverPhase::Coast;
         m_separateAt = time + program.separationDelay;
+        m_announceCoast = m_status.phase == ManeuverPhase::Coast;
     }
 
     VehicleCommand ApsisManeuver::Update(const VehicleObservation& o)
     {
         VehicleCommand c;
         if (!Active() || !o.hasInertial || o.centerGm <= 0.0) return c;
+        // Program tırmanışın ardından başlayabilir: önceki güdümün yön komutu bırakılır, süzülüş yönelimine geçilir.
+        if (m_announceCoast) { c.attitudeMode = static_cast<int>(AttitudeMode::Coast); m_announceCoast = false; }
         const double mu = o.centerGm;
         const Orbit orb = Elements(o.inertialPosition, o.inertialVelocity, mu);
         if (orb.bound)

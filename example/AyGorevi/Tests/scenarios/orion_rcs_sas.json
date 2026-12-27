@@ -1,6 +1,6 @@
 {
  "name": "orion_rcs_sas",
- "scene": "Scenes/ArtemisII/Yorunge.nscene",
+ "scene": "Scenes/Test/Yorunge.nscene",
  "output": "captures/orion_rcs_sas2",
  "width": 640,
  "height": 360,

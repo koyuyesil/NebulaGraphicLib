@@ -1,6 +1,6 @@
 {
  "name": "kokpit",
- "scene": "Scenes/ArtemisII/Yorunge.nscene",
+ "scene": "Scenes/Test/Yorunge.nscene",
  "output": "captures/kokpit",
  "width": 1600,
  "height": 900,

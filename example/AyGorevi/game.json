@@ -9,19 +9,9 @@
   "levels": [
     {
       "id": "artemis2-kalkis-ve-kademe-ayrilmalari",
-      "title": "Kalkış ve kademe ayrılmaları",
-      "description": "SLS ile fırlat: yerçekimi dönüşü, güçlendiricilerin ve çekirdek kademenin ayrılması.",
+      "title": "Kalkış ve yörünge",
+      "description": "SLS ile fırlat, kademeleri ayır; ardından ICPS iki yanmayla yerberiyi 185 km'ye, yeröteyi 70 000 km'ye yükseltir ve Orion ayrılır (otonom). Süzülüşte zaman hızlandırılabilir.",
       "scene": "Scenes/ArtemisII/Kalkis.nscene",
-      "lockedUntilPrevious": false,
-      "chapter": "Artemis II (2026)",
-      "mission": "Missions/ArtemisII/mission.json",
-      "missionChapter": "artemis2-01"
-    },
-    {
-      "id": "artemis2-yorunge-ve-sistem-kontrolleri",
-      "title": "Yörünge ve sistem kontrolleri",
-      "description": "ICPS iki yanmayla yerberiyi 185 km'ye, yeröteyi 70 000 km'ye yükseltir (otonom); ardından Orion ayrılır. Süzülüşte zaman hızlandırılabilir.",
-      "scene": "Scenes/ArtemisII/Yorunge.nscene",
       "lockedUntilPrevious": false,
       "chapter": "Artemis II (2026)",
       "mission": "Missions/ArtemisII/mission.json",
