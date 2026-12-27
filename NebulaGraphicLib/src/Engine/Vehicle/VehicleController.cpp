@@ -992,6 +992,12 @@ namespace Nebula::VehicleController
                     for (int k = 0; k < 9; ++k) o.sceneFromInertial[k] = f.toLocal[k];
                     o.centerGm = Scene::GravitationalConstant * center->rigidBody->mass;
                     o.centerBody = scene.environment.celestialFrame ? scene.environment.frameBody : -1;
+                    o.julianDate = jd;
+                    static_assert(VehicleObservation::BodyCount == static_cast<int>(Ephemeris::Body::Count));
+                    if (o.centerBody >= 0 && o.centerBody < VehicleObservation::BodyCount) o.attractorGm[o.centerBody] = o.centerGm;
+                    for (const Entity& a : scene.Entities())
+                        if (a.active && a.celestial && a.rigidBody && a.rigidBody->mass > 0.0 && a.id != center->id && a.celestial->body >= 0 && a.celestial->body < VehicleObservation::BodyCount)
+                            o.attractorGm[a.celestial->body] = Scene::GravitationalConstant * a.rigidBody->mass;
                     o.centerOblate = false;
                     for (const SceneEnvironment::OblateBody& b : scene.environment.oblateBodies) o.centerOblate = o.centerOblate || b.entity == center->id;
                     double ra = 0.0, dec = 0.0, w = 0.0;

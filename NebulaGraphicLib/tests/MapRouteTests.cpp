@@ -1,0 +1,159 @@
+// NebulaTests (maproute): harita görünümünün rota öngörüsü ve odak seçimi, Scenes/ArtemisII/AyaGecis.nscene üzerinde.
+//   - Yanmadan önce planlanan yol: ayrılış, Ay'ın yanından geçiş (hedef 6 544 km), Dünya'ya dönüş; Ay geçiş anındaki yerinde.
+//   - Yanmadan sonra itkisiz yolun öngörüsü aynı geçişi verir; öngörü yalnız gerektiğinde yeniden çözülür.
+//   - Alçak yörüngede (Test/Yorunge) öngörü yoktur (konik yeter).
+//   - Odak: PageDown bütün gök cisimlerini ve aracı dolaşır, kamera seçilen cismi izler; Tab hedefi/yörünge seçeneği geri döner.
+#include "TestRegistry.h"
+#include "Engine/Control/KeyLayout.h"
+#include "Engine/Physics/CelestialFrame.h"
+#include "Engine/Physics/Ephemeris.h"
+#include "Engine/Physics/TrajectoryForecast.h"
+#include "Engine/Scene/SceneSerializer.h"
+#include "Runtime/Camera/MapView.h"
+#include "Runtime/Scene/SceneRuntime.h"
+
+#include <chrono>
+#include <cmath>
+#include <cstdio>
+#include <set>
+#include <string>
+
+namespace
+{
+    using namespace Nebula;
+    int fails = 0;
+    void Check(bool ok, const char* what, double m, double e)
+    {
+        std::printf("  %s: %s  (ölçülen %.6g, sınır %.6g)\n", ok ? "tamam" : "HATA", what, m, e);
+        if (!ok) ++fails;
+    }
+    EntityId Named(const Scene& s, const char* name)
+    {
+        for (const Entity& e : s.Entities()) if (e.name == name) return e.id;
+        return InvalidEntity;
+    }
+    double Len(const double a[3]) { return std::sqrt(a[0] * a[0] + a[1] * a[1] + a[2] * a[2]); }
+
+    ForecastImpulse Plan(const NebulaApp::SceneRuntime& rt)
+    {
+        ForecastImpulse i;
+        const ManeuverStatus& m = rt.maneuver.Status();
+        if (!rt.maneuver.Active() || m.impulseTime < 0.0) return i;
+        i.time = std::max(m.impulseTime, rt.physics.GetDiagnostics().time);
+        for (int k = 0; k < 3; ++k) i.dv[k] = m.impulse[k];
+        return i;
+    }
+
+    int Run(int, char**)
+    {
+        fails = 0;
+        const double moonRadius = Ephemeris::Info(Ephemeris::Body::Moon).radius;
+        Scene s;
+        std::string error;
+        if (!SceneSerializer::Load(s, "Scenes/ArtemisII/AyaGecis.nscene", &error)) { std::printf("  %s\n", error.c_str()); return 1; }
+        const EntityId orion = Named(s, "Orion"), moon = Named(s, "Ay");
+        NebulaApp::SceneRuntime rt;
+        rt.Reset();
+        rt.pilot.vehicle = orion;
+        const float dt = 1.0f / 60.0f;
+        for (int i = 0; i < 10; ++i) rt.Update(s, {}, dt, nullptr);
+
+        // ---- Planlanan yol ----
+        TrajectoryForecaster forecaster;
+        double now = rt.physics.GetDiagnostics().time;
+        const auto t0 = std::chrono::steady_clock::now();
+        TrajectoryForecast f = forecaster.Update(s, s.Find(orion), now, Plan(rt));
+        const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+        std::printf("  planlanan yol: %zu örnek, %.1f ms; en yakın %.0f km, %.2f gün; bitiş %d, %.0f km, %.2f gün\n", f.samples.size(), ms, (f.closestDistance - moonRadius) / 1e3,
+            f.closestTime / 86400.0, int(f.end), f.endRadius / 1e3, f.endTime / 86400.0);
+        Check(f.valid && f.planned && f.body == moon, "yanmadan önce planlanan yol Ay'dan geçer", f.valid, 1);
+        if (!f.valid) return 1;
+        Check(std::fabs(f.closestDistance - moonRadius - 6544e3) < 150e3, "planlanan yakın geçiş (km)", (f.closestDistance - moonRadius) / 1e3, 6544);
+        double current[3];
+        const double jd = CelestialFrame::JulianDate(s.environment, now);
+        Ephemeris::Centric(Ephemeris::Body::Earth, Ephemeris::Body::Moon, jd, current);
+        const double moved[3] = { f.bodyAtClosest[0] - current[0], f.bodyAtClosest[1] - current[1], f.bodyAtClosest[2] - current[2] };
+        Check(Len(moved) > 2e8, "Ay geçiş anında bugünkünden uzakta: yol gelecekteki yerine göre (km)", Len(moved) / 1e3, 2e5);
+        Check(f.enter > 0 && f.exit > f.enter && f.exit + 1 < f.samples.size(), "ayrılış, geçiş ve dönüş parçaları var", double(f.exit - f.enter), 1);
+        double kink = 0.0;   // komşu parçalar arasındaki en büyük dönüş: çizgi köşeli görünmemeli
+        for (size_t i = 2; i < f.samples.size(); ++i)
+        {
+            if (std::fabs(f.samples[i - 1].time - f.impulseTime) < 1.0) continue;
+            double a[3], b[3];
+            for (int k = 0; k < 3; ++k) { a[k] = f.samples[i - 1].r[k] - f.samples[i - 2].r[k]; b[k] = f.samples[i].r[k] - f.samples[i - 1].r[k]; }
+            if (Len(a) < 1.0 || Len(b) < 1.0) continue;
+            kink = std::max(kink, std::acos(std::clamp((a[0] * b[0] + a[1] * b[1] + a[2] * b[2]) / (Len(a) * Len(b)), -1.0, 1.0)) * 57.29577951308232);
+        }
+        Check(kink < 5.0, "çizgi pürüzsüz: komşu parçalar arası dönüş (°)", kink, 5);
+        for (int i = 0; i < 120; ++i) { rt.Update(s, {}, dt, nullptr); forecaster.Update(s, s.Find(orion), rt.physics.GetDiagnostics().time, Plan(rt)); }
+        Check(forecaster.Solves() == 1, "süzülüşte öngörü yeniden çözülmez", forecaster.Solves(), 1);
+
+        // ---- Odak seçimi ----
+        {
+            NebulaApp::OrbitCamera camera;
+            NebulaApp::MapViewState map;
+            now = rt.physics.GetDiagnostics().time;
+            NebulaApp::SetMapRoute(map, f, s, now);
+            const auto press = [&](GameAction a) {
+                ScriptInputState keys{};
+                KeyLayout::Press(keys, a);
+                NebulaApp::UpdateMapView(map, keys, s, rt.pilot, camera, false, now);
+                NebulaApp::ApplyMapView(map, s, camera);
+            };
+            press(GameAction::Map);
+            Check(map.open && !map.manual, "harita açıldı", map.open, 1);
+            {
+                // Rotanın her noktası dikey görüş açısının içinde (kamera hedefi rotanın ortası).
+                const double reach = camera.distance * std::sin(camera.fovDeg * 0.5 / 57.29577951308232);
+                Check(map.routeFrame && reach > map.routeExtent, "kadraj rotanın tamamını kapsar (km)", reach / 1e3, map.routeExtent / 1e3);
+            }
+            const std::vector<EntityId> options = NebulaApp::MapFocusOptions(s, rt.pilot);
+            std::set<EntityId> seen;
+            bool follows = true;
+            for (size_t i = 1; i < options.size(); ++i)
+            {
+                press(GameAction::MapFocusNext);
+                const Entity* b = s.Find(map.body);
+                follows = follows && map.manual && b && std::fabs(camera.target.x - b->transform.position.x) < 1.0 && camera.distance >= map.minDistance;
+                seen.insert(map.body);
+            }
+            Check(seen.size() == options.size() - 1 && options.size() >= 11, "PageDown bütün cisimleri ve aracı dolaştı", double(seen.size()), double(options.size() - 1));
+            Check(follows, "kamera seçilen cismi izler", follows, 1);
+            press(GameAction::MapFocusNext);
+            Check(!map.manual, "tur sonunda yörünge kadrajına döner", !map.manual, 1);
+            press(GameAction::MapFocusPrevious);
+            Check(map.manual && map.body == options.back(), "PageUp geriye gider", double(map.body), double(options.back()));
+            NebulaApp::SelectMapFocus(map, moon, s, rt.pilot, camera, now);
+            Check(map.body == moon && camera.distance > f.closestDistance, "Ay odağında geçiş eğrisi kadraja sığar (km)", camera.distance / 1e3, f.closestDistance / 1e3);
+            press(GameAction::Map);
+            Check(!map.open, "harita kapandı", !map.open, 1);
+        }
+
+        // ---- Yanma ve sonrası ----
+        while (rt.maneuver.Active() && rt.physics.GetDiagnostics().time < 2000.0)
+        {
+            if (rt.maneuver.Status().phase == ManeuverPhase::Coast && rt.timeWarp.Level() < 4) rt.timeWarp.Increase(s, rt.physics);
+            rt.Update(s, {}, dt, nullptr);
+        }
+        now = rt.physics.GetDiagnostics().time;
+        f = forecaster.Update(s, s.Find(orion), now, Plan(rt));
+        Check(rt.maneuver.Status().phase == ManeuverPhase::Done, "yanma tamamlandı", int(rt.maneuver.Status().phase), int(ManeuverPhase::Done));
+        Check(f.valid && !f.planned && std::fabs(f.closestDistance - moonRadius - 6544e3) < 20e3, "yanmadan sonra öngörülen geçiş (km)", (f.closestDistance - moonRadius) / 1e3, 6544);
+
+        // ---- Alçak yörünge: öngörü gerekmez ----
+        {
+            Scene low;
+            if (!SceneSerializer::Load(low, "Scenes/Test/Yorunge.nscene", &error)) { std::printf("  %s\n", error.c_str()); return 1; }
+            const EntityId id = Named(low, "Orion");
+            NebulaApp::SceneRuntime r;
+            r.Reset();
+            r.pilot.vehicle = id;
+            r.Update(low, {}, dt, nullptr);
+            Check(!ForecastTrajectory(low, *low.Find(id), 0.0).valid, "Dünya yörüngesinde rota öngörüsü yok", 0, 0);
+        }
+        std::printf("\nSonuç: %s (%d hata)\n", fails ? "BAŞARISIZ" : "TAMAM", fails);
+        return fails ? 1 : 0;
+    }
+}
+
+NEBULA_TEST(maproute, "Harita: Dünya'dan ayrılış, Ay geçişi ve dönüş rotası (N-cisim), odak cismi seçimi", Run, false)

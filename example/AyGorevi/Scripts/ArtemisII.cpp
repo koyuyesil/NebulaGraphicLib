@@ -12,7 +12,8 @@
 //                 Uçuş bilgisayarı (EntryTargeting) RTC-3 ile açıyı −6,0°'ye getirir, EI'den 20 dk önce servis modülünü
 //                 ayırır, gerekirse kapsül iticileriyle son ince ayarı yapar. EI'yi −6,0° ± 0,4° ile ve servis modülü
 //                 ayrılmış olarak geçersen başarı.
-//   ArtemisTli    Yüksek Dünya yörüngesinde (185 × 70 000 km) Orion; yerberide ~388 m/s ileri yanma (TLI). Ay'ın etki alanına
+//   ArtemisTli    Yüksek Dünya yörüngesinde (185 × 70 000 km) Orion; yerberide ~388 m/s ileri yanma (TLI), otonom (ApsisManeuver,
+//                 yakın geçiş yanması; oyuncu elle kumandaya geçebilir). Ay'ın etki alanına
 //                 girildiğinde öngörülen yakın geçiş 2 000–20 000 km ise başarı. TLI'dan sonra zaman hızlandırılabilir.
 //   ArtemisFlyby  Ay'a 10 saat kala, TLI eksik yanmış yörüngede. Düzeltme yanmasıyla yakın geçişi Artemis II'nin 6 544 km'sine
 //                 (6 000–7 100 km) getir; en yakın noktada değerlendirilir.
@@ -78,9 +79,9 @@ public:
     void OnCreate() override
     {
         Setup();
-        Log("Artemis II · TLI (2 Nisan 2026, 23:49 UTC): Orion yüksek Dünya yörüngesinde, yerberiye ~18 dakika. 1 ile ileri "
-            "yönelime dön; yerberiye ~3 dakika kala Boşluk ile tam itki ver, ~388 m/s (≈ 6 dakika) yak. Sonra ',' '.' ile zamanı "
-            "hızlandır: Ay'ın etki alanında öngörülen yakın geçiş 2 000–20 000 km olmalı.");
+        Log("Artemis II · Ay'a geçiş yanması (TLI, 2 Nisan 2026, 23:49 UTC): Orion yüksek Dünya yörüngesinde, yerberiye ~18 dakika. "
+            "Uçuş bilgisayarı yanmayı kendisi yapar: yerberide ~388 m/s, Ay'ın 4 gün sonraki konumuna göre. Zamanı F6 ile hızlandırabilirsin; "
+            "yanmaya yaklaşınca hızlandırma kendiliğinden düşer. F3: harita, rotayı ve Ay'ın geçiş anındaki yerini gösterir.");
     }
     void OnUpdate(float) override
     {

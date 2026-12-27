@@ -584,7 +584,7 @@ Engine/Physics
                           1000–100 000× (tek çekicide kesin Kepler; birden çok çekici ya da J2'de uyarlamalı N-cisim, aynı
                           kuvvet modeli; araçların birbirini çekmesi yok). Çıkış: itki, düzgün alan,
                           direnç, baskın cismin yüzeyine yakın yeriberi.
-                          SceneRuntime sahiplenir; ',' '.' tuşları (klavye düzenindeki karakter), HUD: DrawTimeWarpHud
+                          SceneRuntime sahiplenir; F5 / F6 (KeyLayout). Yüzeye inen yolda ray ancak varışa minTimeToSurface kala bırakılır, HUD: DrawTimeWarpHud
 Engine/Vehicle
   PilotAssist             hedef seçimi (Tab, işaretli nesneler uzaklık sırasıyla), otomatik yönelim kipleri (SAS, ileri/geri,
                           normal, radyal, hedef, göreli hızı sıfırla, manevra; özeksenli hız sınırlı denetim, Wie §7.3),
@@ -592,6 +592,8 @@ Engine/Vehicle
                           planı (uçuş süresi taraması, en az Δv1+Δv2, yüzey açıklığı denetimi; her kare sabit varış noktasına
                           yeniden çözülür, yakında göreli hızı sıfırlama). Plan modeli iki cisimdir; N-cisim atışı Aşama 7.
                           SceneRuntime sahiplenir; betik API v5 (hedef, yönelim, yörünge, plan, çift duyarlık konum)
+  TrajectoryForecast      haritadaki rota: N-cisim yolu, yapılmamış manevranın dürtüsel eşdeğeriyle; yalnız yol bir cismin etki küresine girerse.
+                          TrajectoryForecaster saklar, itkisiz uçuşta yeniden çözmez. Çizim: Runtime/UI/MapOverlay
   OblatePrediction        güdüm için J2'li serbest uçuş öngörüsü (giriş açısı, karşı apsis); EntryTargeting ve ApsisManeuver kullanır
   RendezvousGuidance      otonom yaklaşma ve kenetlenme (O): CW aktarımı bekleme noktasına (kapalı döngü, sabit varış),
                           kayma eğimi (Hablani, Tapper & Dana-Bashian 2002), son yaklaşma; çıkış kazanılacak hız v_g (Battin
@@ -637,7 +639,7 @@ Engine/Orbital/OrbitSelection  yörünge çizim kuralları: her yörünge tam (k
                           OrbitDisplay): kapalı / yalnız seçili hedef (Tab) / tümü (gök cisimleri + işaretli nesneler).
                           Oyuncunun aracının yörüngesi normal görünümde çizilmez (harita görünümünde çizilir). Tüneller
                           (OrbitTunnel, RouteTube) kütüphanede durur, çizimi varsayılan kapalı (ViewParams::drawTunnels)
-Runtime/Camera/MapView    harita görünümü (H): kamera baskın çekicinin merkezine, yörünge normalinden 30° eğik; kadraj
+Runtime/Camera/MapView    harita görünümü (F3; odak seçimi: MapFocusOptions, SelectMapFocus): kamera baskın çekicinin merkezine, yörünge normalinden 30° eğik; kadraj
                           yeröte yarıçapı ve görüş açısından; aracın, seçili hedefin (ve "tümü"nde diğerlerinin) yörüngesi
 Engine/Orbital
   Kepler                  evrensel değişkenlerle yayılım (Curtis §3.7, Alg. 3.3–3.4), öğeler → durum (Alg. 4.5)
@@ -780,6 +782,8 @@ Engine/Orbital
 - `Engine/Vehicle/AscentGuidance`: yalnız gözlemden komut üreten otonom tırmanma (düşey, tekme, yerçekimi dönüşü, kat
   ayırma, kapalı döngü doğrusal açı yasası, enerji kesmesi). `SceneRuntime`, pilotlu araç `ascent` programı taşıyorsa
   güdümü sahne başında açar ve `Autonomy` kaynağından kanala verir; bitince denetim insana döner.
+- `ApsisManeuver` yakın geçiş yanması (`flybyburn peri|apo <cisim> <yükseklik m> <serbest dönüş 0/1>`): bir gök cisminin yanından geçen yola
+  sokar (ör. Ay'a geçiş); Δv cismin varış anındaki konumuna göre çözülür, yanma içinde yenilenir. Gözlem `julianDate` ve `attractorGm` taşır.
 - `Engine/Vehicle/ApsisManeuver`: otonom apsis yanmaları (yerötede/yerberide karşı apsisi hedefe getir, sonra isteğe bağlı
   kat ayır). Yalnız gözlemden komut üretir; zaman hızlandırmayı yanmaya yaklaşınca düşürür (`VehicleObservation::timeWarp`).
   Sahne satırları `apsisprogram ayır gecikme öncelik refR` ve sıralı `apsisburn apo|peri yükseklik`. `SceneRuntime` pilotlu

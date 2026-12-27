@@ -214,7 +214,7 @@ namespace Nebula
         {
             std::vector<const Entity*> out;
             if (!scene.environment.celestialFrame) return out;
-            if (q.mapView)
+            if (q.mapView && !q.hideOwn)
                 if (const Entity* own = scene.Find(q.own)) out.push_back(own);
             if (q.display == OrbitDisplay::Off) return out;
             const Entity* sel = q.selected != InvalidEntity ? scene.Find(q.selected) : nullptr;

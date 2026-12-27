@@ -35,7 +35,7 @@ namespace Nebula
         // Kamera ve görünüm
         CameraFree, Cockpit,
         CabinUse, CabinLights, CabinView,       // araç içinde kalk / otur, ışık kipi, pilotun arkasından bakış
-        KeyHelp, HideHud, Map, SkyMap, WarpSlower, WarpFaster, Pause, RangeDown, RangeUp, Menu,
+        KeyHelp, HideHud, Map, MapFocusNext, MapFocusPrevious, SkyMap, WarpSlower, WarpFaster, Pause, RangeDown, RangeUp, Menu,
         Count
     };
 

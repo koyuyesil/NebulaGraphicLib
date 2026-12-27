@@ -21,7 +21,7 @@ namespace Nebula
                 OemSemicolon = 0x27 /* Ş / ; */, OemQuote = 0x28 /* İ / ' */, LShift = 0x2A, C = 0x2E, V = 0x2F,
                 RShift = 0x36, NumMul = 0x37, Space = 0x39, Caps = 0x3A, F1 = 0x3B, F2 = 0x3C, F3 = 0x3D, F4 = 0x3E, F5 = 0x3F,
                 F6 = 0x40, F7 = 0x41, F8 = 0x42, F9 = 0x43, NumSub = 0x4A, NumAdd = 0x4E,
-                NumDiv = 0xE035, RCtrl = 0xE01D, ArrowUp = 0xE048, ArrowLeft = 0xE04B, ArrowRight = 0xE04D, ArrowDown = 0xE050, End = 0xE04F, Del = 0xE053;
+                NumDiv = 0xE035, RCtrl = 0xE01D, ArrowUp = 0xE048, ArrowLeft = 0xE04B, ArrowRight = 0xE04D, ArrowDown = 0xE050, End = 0xE04F, PageUp = 0xE049, PageDown = 0xE051, Del = 0xE053;
 
             const Binding Table[] = {
                 { A::NoseDown, { W, 0 }, "Uçuş", "Burun aşağı (yunuslama)" },
@@ -67,6 +67,8 @@ namespace Nebula
                 { A::KeyHelp, { F1, 0 }, "Görünüm", "Tuş düzeni" },
                 { A::HideHud, { F2, 0 }, "Görünüm", "Arayüzü gizle" },
                 { A::Map, { F3, 0 }, "Görünüm", "Harita" },
+                { A::MapFocusNext, { PageDown, 0 }, "Görünüm", "Haritada sonraki odak: gök cisimleri, araç, hedef" },
+                { A::MapFocusPrevious, { PageUp, 0 }, "Görünüm", "Haritada önceki odak" },
                 { A::SkyMap, { F4, 0 }, "Görünüm", "Gök haritası" },
                 { A::WarpSlower, { F5, 0 }, "Zaman", "Zamanı yavaşlat" },
                 { A::WarpFaster, { F6, 0 }, "Zaman", "Zamanı hızlandır" },
@@ -86,7 +88,7 @@ namespace Nebula
                 case LShift: return 0xA0; case RShift: return 0xA1; case LCtrl: return 0xA2; case RCtrl: return 0xA3;
                 case OemBracketL: return 0xDB; case OemBracketR: return 0xDD; case OemSemicolon: return 0xBA; case OemQuote: return 0xDE;
                 case NumMul: return 0x6A; case NumAdd: return 0x6B; case NumSub: return 0x6D; case NumDiv: return 0x6F;
-                case ArrowUp: return 0x26; case ArrowDown: return 0x28; case ArrowLeft: return 0x25; case ArrowRight: return 0x27; case End: return 0x23; case Del: return 0x2E;
+                case ArrowUp: return 0x26; case ArrowDown: return 0x28; case ArrowLeft: return 0x25; case ArrowRight: return 0x27; case End: return 0x23; case PageUp: return 0x21; case PageDown: return 0x22; case Del: return 0x2E;
                 default: break;
                 }
                 if (sc >= F1 && sc <= F1 + 9) return 0x70 + (sc - F1);

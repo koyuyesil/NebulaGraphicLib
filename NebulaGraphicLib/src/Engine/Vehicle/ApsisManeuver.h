@@ -8,6 +8,10 @@
 //  - Gereken Δv vis-viva ile, apsiste dürtüsel (Curtis §6.3): v = √(μ (2/r − 1/a)).
 //  - Yanma süresi Ciolkovski'den: t_b = m (1 − e^(−Δv/v_e)) / ṁ, v_e = F/ṁ (Sutton & Biblarz §4.1). Yanma apsisin
 //    çevresinde ortalanır (başlangıç = apsise kalan süre − t_b/2); sonlu yanma kaybını kesme ölçütü karşılar.
+//  - Yakın geçiş yanması (flybyBody ≥ 0; ör. Ay'a geçiş, TLI): hedef karşı apsis değil, bir gök cisminin yanından verilen
+//    yükseklikten geçmektir. Δv N-cisim atış yöntemiyle bulunur (Orbital/FlybyTargeter::SolveFlybyImpulse): cismin konumu varış
+//    anındaki efemeristendir. Yanma sürerken kalan Δv eldeki durumdan yeniden çözülür (kapalı çevrim; aralık kalan sürenin
+//    ~üçte biri), kesme anı t_go = m (1 − e^(−Δv/v_e)) / ṁ. Sonlu yanma kaybı böylece kendiliğinden karşılanır.
 //  - Yönelim: yanmadan leadTime önce apsisteki hızın yönüne (ileri ya da geri), eylemsiz uzayda sabit (ĥ × ê, apsiste
 //    yörüngeye teğet). Apsis çevresinde ortalanmış sabit yönlü yanmada radyal bileşenler birbirini götürür; hız vektörünü
 //    izleyen yanma uzun yanmada karşı apsisi de kaydırır (Curtis §6.11 sonlu yanma).
@@ -25,7 +29,9 @@ namespace Nebula
     struct ApsisBurn
     {
         bool atApoapsis = true;           // yeröte (true) ya da yerberide yak
-        double targetAltitude = 0.0;      // m: karşı apsisin hedef yüksekliği (referans yarıçapa göre)
+        double targetAltitude = 0.0;      // m: karşı apsisin hedef yüksekliği (referans yarıçapa göre); yakın geçişte cismin ortalama yarıçapına göre
+        int flybyBody = -1;               // Ephemeris::Body: ≥ 0 ise yanından geçilecek cisim
+        bool freeReturn = true;           // yakın geçişte cismin önünden (merkeze dönen "8" yolu); false: arkasından
     };
 
     struct ManeuverProgram
@@ -47,8 +53,15 @@ namespace Nebula
         double timeToBurn = 0.0;          // s: yanma başlangıcına
         double deltaV = 0.0;              // m/s: gereken (dürtüsel)
         double burnDuration = 0.0;        // s: kestirilen
+        double burnRemaining = -1.0;      // s: süren yanmada kesmeye kalan (−1: yok)
         double periapsisAltitude = 0.0, apoapsisAltitude = 0.0;   // m (referans yarıçapa göre)
         int completedBurns = 0;
+        int flybyBody = -1;               // sıradaki yanma yakın geçiş yanmasıysa cisim (Ephemeris::Body)
+        double flybyAltitude = 0.0;       // m: çözümün öngördüğü yakın geçiş yüksekliği
+        double flybyJd = 0.0;             // öngörülen en yakın an (Jülyen günü)
+        // Kalan itkinin dürtüsel eşdeğeri (rota öngörüsü için): fizik saatinde an ve eylemsiz Δv (m/s). Yoksa impulseTime < 0.
+        double impulseTime = -1.0;
+        double impulse[3] = { 0, 0, 0 };
     };
 
     class ApsisManeuver
@@ -67,6 +80,10 @@ namespace Nebula
         ManeuverStatus m_status;
         double m_separateAt = 0.0;
         double m_burnSign = 1.0;
+        VehicleCommand UpdateFlyby(const VehicleObservation& o, const ApsisBurn& burn, double toApsis, double period);
+        void FinishBurn(const VehicleObservation& o, VehicleCommand& c);
+        double m_flybyDv = -1.0;          // m/s: çözülmüş Δv (−1: çözülmedi)
+        double m_nextSolve = 0.0;         // fizik saati (s): yanma içinde bir sonraki çözüm
         double m_cutoffAt = -1.0;         // fizik saati (s): son verilen zamanlı kesme
         double m_hold[3] = { 0, 0, 0 };   // yanma yönü (eylemsiz, birim)
         bool m_announceCoast = false;      // ilk güncellemede süzülüş kipi istenir

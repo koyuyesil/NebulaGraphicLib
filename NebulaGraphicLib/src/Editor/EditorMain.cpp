@@ -871,7 +871,7 @@ int main(int argc, char** argv)
 					separationCallouts.Update(editorScene, ImGui::GetIO().DeltaTime, sceneRuntime.physics.GetDiagnostics().time);
 					if (!skyMap.open) separationCallouts.Draw(list, origin, size, editorScene, hudFrame, dpiScale, fonts.light);
 					DrawSkyMap(list, origin, size, editorScene, skyMap, dpiScale);
-					DrawTimeWarpHud(list, origin, size, sceneRuntime.timeWarp, dpiScale);
+					DrawTimeWarpHud(list, origin, size, sceneRuntime.timeWarp, dpiScale, ManeuverSummary(sceneRuntime.maneuver));
 					if (!skyMap.open && !arcade)
 						DrawPilotHud(list, origin, size, editorScene, hudFrame, sceneRuntime.pilot, sceneRuntime.physics.GetDiagnostics().time, dpiScale,
 							hudBounds.z >= hudBounds.x ? hudBounds.w + 8.0f * dpiScale : 0.0f);

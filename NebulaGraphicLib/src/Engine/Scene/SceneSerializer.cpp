@@ -329,7 +329,11 @@ namespace Nebula
             {
                 o << "  apsisprogram " << (m->separateAtEnd ? 1 : 0) << " " << Number(m->separationDelay) << " " << Number(m->leadTime) << " "
                   << Number(m->referenceRadius) << "\n";
-                for (const ApsisBurn& b : m->burns) o << "  apsisburn " << (b.atApoapsis ? "apo" : "peri") << " " << Number(b.targetAltitude) << "\n";
+                for (const ApsisBurn& b : m->burns)
+                {
+                    if (b.flybyBody >= 0) o << "  flybyburn " << (b.atApoapsis ? "apo" : "peri") << " " << b.flybyBody << " " << Number(b.targetAltitude) << " " << (b.freeReturn ? 1 : 0) << "\n";
+                    else o << "  apsisburn " << (b.atApoapsis ? "apo" : "peri") << " " << Number(b.targetAltitude) << "\n";
+                }
             }
             if (const auto& p = e.vehicle->entry)
                 o << "  entryprogram " << Number(p->interfaceAltitude) << " " << Number(p->referenceRadius) << " " << Number(p->targetFpaDeg) << " "
@@ -923,6 +927,21 @@ namespace Nebula
             ApsisBurn b;
             ok = static_cast<bool>(in >> where >> b.targetAltitude) && (where == "apo" || where == "peri");
             b.atApoapsis = where == "apo";
+            if (ok)
+            {
+                if (!e.vehicle->maneuvers) e.vehicle->maneuvers = ManeuverProgram{};
+                e.vehicle->maneuvers->burns.push_back(b);
+            }
+        }
+        else if (key == "flybyburn" && e.vehicle)
+        {
+            std::string where;
+            ApsisBurn b;
+            int freeReturn = 1;
+            ok = static_cast<bool>(in >> where >> b.flybyBody >> b.targetAltitude >> freeReturn) && (where == "apo" || where == "peri")
+                && b.flybyBody >= 0 && b.flybyBody < VehicleObservation::BodyCount;
+            b.atApoapsis = where == "apo";
+            b.freeReturn = freeReturn != 0;
             if (ok)
             {
                 if (!e.vehicle->maneuvers) e.vehicle->maneuvers = ManeuverProgram{};

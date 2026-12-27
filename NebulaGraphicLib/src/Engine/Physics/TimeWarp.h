@@ -12,8 +12,8 @@
 //    durum, IAU dönme modelinin tam dönüşümüyle eylemsiz eksenlere çevrilir: v_eylemsiz = v + ω × r, ilerletilir, yeni
 //    anın eksenlerine geri çevrilir.
 //  - Yüzeyde duran (kalıcı temastaki, hızı ~0) araçlar dönen çerçevede yerinde kalır (cisimle birlikte döner).
-//  - Ray kademesinden çıkış (ve girişin reddi): itki, düzgün yerçekimi alanı, hava direnci, uçuşta olup yüzeye yakın
-//    geçen yörünge (etkin cisme göre yeriberi < arazinin üst sınırı + minAltitude; uzaklaşan kaçış yolu hariç),
+//  - Ray kademesinden çıkış (ve girişin reddi): itki, düzgün yerçekimi alanı, hava direnci, uçuşta olup az sonra yüzeye yakın
+//    geçecek yörünge (etkin cisme göre yeriberi < arazinin üst sınırı + minAltitude ve oraya varışa minTimeToSurface'ten az var),
 //    hareketli kinematik cisim. Çıkışta kademe en yüksek fiziksel kademeye iner.
 
 #include "../Scene/Scene.h"
@@ -40,7 +40,8 @@ namespace Nebula
         const std::string& Notice() const { return m_notice; }
 
         void Increase(const Scene& scene, const PhysicsWorld& physics);
-        void Decrease();
+        // why: otomatik düşürmede göstergeye yazılan neden (ör. yaklaşan yanma).
+        void Decrease(const char* why = nullptr);
         void Reset();
 
         // Bir kare: fiziksel kademede PhysicsWorld::Update, ray kademesinde yörünge çözümü. Atılan fizik adımı sayısı.
@@ -53,10 +54,13 @@ namespace Nebula
         double wallBudget = 0.040;
         // Ray kademesinde yeriberinin arazinin üst sınırından en az yüksekliği (m).
         double minAltitude = 10000.0;
+        // Yüzeye inen yolda ray kademesinin bırakıldığı en geç an (s, varıştan önce).
+        double minTimeToSurface = 600.0;
 
     private:
         bool AdvanceRails(Scene& scene, PhysicsWorld& physics, double seconds);
 
+        static constexpr double MaxFrameSeconds = 0.1;   // takılan karede ilerletilen en uzun gerçek süre
         int m_level = 0;
         double m_effectiveRate = 1.0;
         std::string m_notice;

@@ -3,6 +3,7 @@
 
 #include "../../Engine/Orbital/OrbitSelection.h"
 #include "../../Engine/Physics/CelestialFrame.h"
+#include "../../Engine/Physics/TrajectoryForecast.h"
 #include "../../Engine/Vehicle/PilotAssist.h"
 
 #include <algorithm>
@@ -78,14 +79,17 @@ namespace NebulaApp
             return true;
         }
 
-        void Frame(MapViewState& state, const Focus& f, OrbitCamera& camera)
+        void Frame(MapViewState& state, const Focus& f, OrbitCamera& camera, Nebula::EntityId own)
         {
             state.body = f.body;
             state.focus = f.id;
+            state.manual = false;
+            state.routeFrame = f.id == own && state.routeExtent > 0.0;
             state.minDistance = float(1.5 * f.bodyRadius);
             // Kadraj: yörüngenin en uzak noktası (yarıçap extent) dikey görüş açısının %80'ine sığar.
             const double halfFov = std::clamp(double(camera.fovDeg), 5.0, 120.0) * 0.5 * Pi / 180.0;
-            camera.distance = float(std::min(f.extent / (0.8 * std::tan(halfFov)), double(OrbitCamera::MaxDistance)));
+            const double extent = state.routeFrame ? 1.8 * state.routeExtent : f.extent;   // pay: alttaki odak çubuğu ve görev yayı
+            camera.distance = float(std::min(extent / (0.8 * std::tan(halfFov)), double(OrbitCamera::MaxDistance)));
             // Bakış: yörünge normalinden 30° eğik (düzlem kenardan görünüp çizgiye dönmesin); eğiklik nesnenin karşı yanına.
             const double* r = f.r;
             const double* v = f.v;
@@ -107,11 +111,21 @@ namespace NebulaApp
     {
         if (Nebula::KeyLayout::Pressed(keys, Nebula::GameAction::Map)) { ToggleMapView(state, scene, pilot, camera, cockpit, simulationTime); return; }
         if (!state.open) return;
+        const int step = Nebula::KeyLayout::Pressed(keys, Nebula::GameAction::MapFocusNext) ? 1 : Nebula::KeyLayout::Pressed(keys, Nebula::GameAction::MapFocusPrevious) ? -1 : 0;
+        if (step != 0)
+        {
+            const std::vector<Nebula::EntityId> options = MapFocusOptions(scene, pilot);
+            const auto at = std::find(options.begin(), options.end(), state.manual ? state.body : Nebula::InvalidEntity);
+            const int n = int(options.size()), i = at == options.end() ? 0 : int(at - options.begin());
+            SelectMapFocus(state, options[size_t(((i + step) % n + n) % n)], scene, pilot, camera, simulationTime);
+            return;
+        }
+        if (state.manual && !scene.Find(state.body)) SelectMapFocus(state, Nebula::InvalidEntity, scene, pilot, camera, simulationTime);
         // Odak değişti (Tab): yeni yörüngeyi kadrajla. Aynı odakta oyuncunun yakınlaştırması korunur.
         const Nebula::EntityId want = pilot.target != Nebula::InvalidEntity && pilot.target != pilot.vehicle ? pilot.target : pilot.vehicle;
         if (want == state.focus) return;
         Focus f;
-        if (FocusOf(scene, pilot, simulationTime, f) && f.id != state.focus) Frame(state, f, camera);
+        if (FocusOf(scene, pilot, simulationTime, f) && f.id != state.focus) Frame(state, f, camera, pilot.vehicle);
         else state.focus = want;   // yörüngesiz hedef: odak eskisi kalır, yeniden denenmez
     }
 
@@ -133,12 +147,69 @@ namespace NebulaApp
         state.savedDistance = camera.distance;
         state.savedYawDeg = camera.yawDeg;
         state.savedPitchDeg = camera.pitchDeg;
-        Frame(state, f, camera);
+        Frame(state, f, camera, pilot.vehicle);
+    }
+
+    void SetMapRoute(MapViewState& state, const Nebula::TrajectoryForecast& f, const Nebula::Scene& scene, double simulationTime)
+    {
+        state.flybyBody = f.valid ? f.body : Nebula::InvalidEntity;
+        state.flybyDistance = f.valid ? f.closestDistance : 0.0;
+        if (!f.valid || f.samples.empty()) { state.routeExtent = 0.0; state.routeFrame = false; return; }
+        // Rotayı saran kutunun ortası ve oradan en uzak nokta (eylemsiz eksenlerde), sonra sahne eksenlerine.
+        double lo[3] = { 0, 0, 0 }, hi[3] = { 0, 0, 0 }, mid[3];
+        for (const auto& q : f.samples) for (int k = 0; k < 3; ++k) { lo[k] = std::min(lo[k], q.r[k]); hi[k] = std::max(hi[k], q.r[k]); }
+        for (int k = 0; k < 3; ++k) mid[k] = 0.5 * (lo[k] + hi[k]);
+        double far2 = 0.0;
+        for (const auto& q : f.samples)
+        {
+            const double d[3] = { q.r[0] - mid[0], q.r[1] - mid[1], q.r[2] - mid[2] };
+            far2 = std::max(far2, d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
+        }
+        state.routeExtent = std::sqrt(far2);
+        const Nebula::CelestialFrame::FrameState o = Nebula::CelestialFrame::OrientationAt(scene.environment, Nebula::CelestialFrame::JulianDate(scene.environment, simulationTime));
+        const double* R = o.toLocal;
+        state.routeCenter = { R[0] * mid[0] + R[1] * mid[1] + R[2] * mid[2], R[3] * mid[0] + R[4] * mid[1] + R[5] * mid[2], R[6] * mid[0] + R[7] * mid[1] + R[8] * mid[2] };
+    }
+
+    std::vector<Nebula::EntityId> MapFocusOptions(const Nebula::Scene& scene, const Nebula::PilotAssist& pilot)
+    {
+        std::vector<Nebula::EntityId> out{ Nebula::InvalidEntity };
+        for (const Nebula::Entity& e : scene.Entities())
+            if (e.active && e.marker && e.marker->bodyRadius > 0.0) out.push_back(e.id);
+        for (Nebula::EntityId id : { pilot.vehicle, pilot.target })
+            if (const Nebula::Entity* e = scene.Find(id); e && e->active && std::find(out.begin(), out.end(), id) == out.end()) out.push_back(id);
+        return out;
+    }
+
+    void SelectMapFocus(MapViewState& state, Nebula::EntityId id, const Nebula::Scene& scene, const Nebula::PilotAssist& pilot, OrbitCamera& camera,
+        double simulationTime)
+    {
+        if (!state.open) return;
+        const Nebula::Entity* e = scene.Find(id);
+        if (!e)
+        {
+            Focus f;
+            if (FocusOf(scene, pilot, simulationTime, f)) Frame(state, f, camera, pilot.vehicle);
+            return;
+        }
+        state.manual = true;
+        state.body = id;
+        const double halfFov = std::clamp(double(camera.fovDeg), 5.0, 120.0) * 0.5 * Pi / 180.0;
+        const double radius = e->marker ? e->marker->bodyRadius : 0.0;
+        double extent = 10.0 * radius;
+        if (id == state.flybyBody) extent = std::max(extent, 3.0 * state.flybyDistance);   // yakın geçişin eğrisi kadraja sığsın
+        if (radius <= 0.0)   // araç ya da uydu: çevresindeki yörünge parçası
+        {
+            Focus f;
+            extent = FocusOf(scene, pilot, simulationTime, f) ? 0.5 * std::max(f.bodyRadius, std::sqrt(f.r[0] * f.r[0] + f.r[1] * f.r[1] + f.r[2] * f.r[2])) : 1.0e6;
+        }
+        state.minDistance = radius > 0.0 ? float(1.5 * radius) : 20.0f;
+        camera.distance = float(std::min(extent / (0.8 * std::tan(halfFov)), double(OrbitCamera::MaxDistance)));
     }
 
     void ApplyMapView(const MapViewState& state, const Nebula::Scene& scene, OrbitCamera& camera)
     {
         if (!state.open) return;
-        if (const Nebula::Entity* b = scene.Find(state.body)) camera.target = b->transform.position;
+        if (const Nebula::Entity* b = scene.Find(state.body)) camera.target = state.routeFrame && !state.manual ? b->transform.position + state.routeCenter : b->transform.position;
     }
 }

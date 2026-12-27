@@ -333,6 +333,8 @@ namespace
             if (!SceneSerializer::Load(s, "Scenes/ArtemisII/AyaGecis.nscene", &err)) { std::printf("yük: %s\n", err.c_str()); return 1; }
             const EntityId orion = FindNamed(s, "Orion");
             Check(orion && s.Find(orion)->vehicle, "Orion motor aracı", orion ? 1 : 0, 1);
+            if (!orion) return 1;
+            s.Find(orion)->vehicle->maneuvers.reset();   // bu bölüm dış otonomiyi sınar; motorun kendi programı `transfer` testinde
             NebulaApp::SceneRuntime rt;
             rt.Reset();
             rt.pilot.vehicle = orion;

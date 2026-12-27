@@ -170,5 +170,95 @@ namespace Nebula
             }
             return best;
         }
+
+        bool FlybyDistance(const NBodyPropagator& p, double jd, const CartesianState& state, Ephemeris::Body body, double days,
+            Approach& approach, double& signedDistance)
+        {
+            CartesianState s = state, b;
+            double t = jd;
+            for (int i = 0; i < 4 && t < jd + days; ++i)
+            {
+                approach = p.ClosestApproach(t, s, jd + days, body);
+                if (!approach.found) return false;
+                p.BodyState(body, approach.jd, b);
+                if (approach.distance < 0.5 * std::sqrt(Dot(b.r, b.r)))
+                {
+                    double l[3], h[3];
+                    Cross(approach.relative.r, approach.relative.v, l);
+                    Cross(b.r, b.v, h);
+                    signedDistance = Dot(l, h) >= 0.0 ? approach.distance : -approach.distance;
+                    return true;
+                }
+                // Merkezin yakınındaki yerel en küçük: biraz ilerisinden yeniden aranır.
+                s = approach.state;
+                t = approach.jd + 600.0 / Day;
+                if (!p.Propagate(approach.jd, s, t)) return false;
+            }
+            return false;
+        }
+
+        FlybyImpulse SolveFlybyImpulse(const NBodyPropagator& p, double jd, const CartesianState& state, const double dir[3],
+            Ephemeris::Body body, double centerGm, double target, double guess)
+        {
+            constexpr double Days = 8.0, Tolerance = 100.0;   // gün; m
+            FlybyImpulse out;
+            Approach approach;
+            auto miss = [&](double dv, double& f) {
+                CartesianState s = state;
+                for (int k = 0; k < 3; ++k) s.v[k] += dv * dir[k];
+                double d = 0.0;
+                if (!FlybyDistance(p, jd, s, body, Days, approach, d)) return false;
+                f = d - target;
+                return true;
+            };
+            auto accept = [&](double dv) { out.ok = true; out.dv = dv; out.approach = approach; };
+            // Önceki çözümün çevresinden kesen yöntemi (yanma içindeki yenileme).
+            if (guess >= 0.0)
+            {
+                double x0 = guess, x1 = guess + 0.01, f0 = 0.0, f1 = 0.0;
+                if (miss(x0, f0))
+                {
+                    if (std::fabs(f0) < Tolerance) { accept(x0); return out; }
+                    if (miss(x1, f1))
+                        for (int i = 0; i < 12; ++i)
+                        {
+                            if (std::fabs(f1) < Tolerance) { accept(x1); return out; }
+                            if (f1 == f0) break;
+                            const double x2 = x1 - std::clamp(f1 * (x1 - x0) / (f1 - f0), -5.0, 5.0);   // adım sınırı: 5 m/s
+                            x0 = x1; f0 = f1; x1 = x2;
+                            if (!std::isfinite(x1) || std::fabs(x1 - guess) > 60.0 || !miss(x1, f1)) break;
+                        }
+                }
+            }
+            // Tarama: yeröte cismin uzaklığının 0,8 katı … kaçış hızının %3 üstü. İşaretli uzaklık hedefi hangi aralıkta geçiyor?
+            CartesianState b;
+            p.BodyState(body, jd, b);
+            const double rn = std::sqrt(Dot(state.r, state.r)), vd = Dot(state.v, dir), v2 = Dot(state.v, state.v), far = std::sqrt(Dot(b.r, b.r));
+            const auto needed = [&](double speed) { return -vd + std::sqrt(std::max(0.0, vd * vd + speed * speed - v2)); };   // |v + Δv·dir| = speed
+            const double lo = std::max(0.0, needed(std::sqrt(2.0 * centerGm * (1.0 / rn - 1.0 / (rn + 0.8 * far)))));
+            const double hi = needed(1.03 * std::sqrt(2.0 * centerGm / rn));
+            constexpr int Samples = 48;
+            double xa = 0.0, fa = 0.0;
+            bool have = false;
+            for (int i = 0; i <= Samples; ++i)
+            {
+                double xb = lo + (hi - lo) * i / Samples, fb = 0.0;
+                if (!miss(xb, fb)) { have = false; continue; }
+                if (have && (fa < 0.0) != (fb < 0.0))
+                {
+                    double x0 = xa, x1 = xb, f0 = fa;
+                    for (int k = 0; k < 60; ++k)
+                    {
+                        const double xm = 0.5 * (x0 + x1);
+                        double fm = 0.0;
+                        if (!miss(xm, fm)) break;
+                        if (std::fabs(fm) < Tolerance) { accept(xm); return out; }
+                        if ((fm < 0.0) == (f0 < 0.0)) { x0 = xm; f0 = fm; } else x1 = xm;
+                    }
+                }
+                xa = xb; fa = fb; have = true;
+            }
+            return out;
+        }
     }
 }

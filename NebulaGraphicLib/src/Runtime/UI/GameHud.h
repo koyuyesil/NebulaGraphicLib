@@ -5,6 +5,7 @@
 #include "../../Engine/Gameplay/GameplaySystem.h"
 #include "../../Engine/Physics/TimeWarp.h"
 #include "../../Engine/Scripting/ScriptSystem.h"
+#include "../../Engine/Vehicle/ApsisManeuver.h"
 
 #include "imgui.h"
 
@@ -21,7 +22,10 @@ namespace NebulaApp
 
     // Zaman hızlandırma göstergesi: üst ortada kademe (fiziksel / ray), gerçekleşen hız istenenden düşükse o da, kademe
     // düşürme nedeni. 1× ve bildirim yokken çizilmez. size: sahne görüntüsünün boyutu.
-    void DrawTimeWarpHud(ImDrawList* list, ImVec2 origin, ImVec2 size, const Nebula::TimeWarp& warp, float dpiScale);
+    void DrawTimeWarpHud(ImDrawList* list, ImVec2 origin, ImVec2 size, const Nebula::TimeWarp& warp, float dpiScale,
+        const std::string& autopilot = std::string());   // autopilot: süren otonom manevranın özeti (ManeuverSummary)
+    // Otonom manevranın tek satırlık özeti: sıradaki yanma, kalan süre, Δv, öngörülen yakın geçiş. Süren manevra yoksa boş.
+    std::string ManeuverSummary(const Nebula::ApsisManeuver& maneuver);
 
     // Üst ortada duraklat / devam düğmesi (K). Tıklanınca true döner.
     bool DrawPauseButton(ImDrawList* list, ImVec2 origin, ImVec2 size, bool paused, float dpiScale);

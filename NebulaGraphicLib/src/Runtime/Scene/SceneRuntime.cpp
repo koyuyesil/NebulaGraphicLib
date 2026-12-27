@@ -23,6 +23,8 @@
 
 namespace NebulaApp
 {
+    static constexpr const char* GuidanceWarpNotice = "Yanma ya da ayrılma yaklaşıyor: hızlandırma düşürüldü";
+
     void SceneRuntime::Reset()
     {
         physics.Reset();
@@ -213,7 +215,7 @@ namespace NebulaApp
                 m_aimAssistWasOn = vehicle->combat->aimAssist;
             }
             if (command.timeWarpStep > 0) timeWarp.Increase(scene, physics);
-            if (command.timeWarpStep < 0) timeWarp.Decrease();
+            if (command.timeWarpStep < 0) timeWarp.Decrease(GuidanceActive() ? GuidanceWarpNotice : nullptr);
             Nebula::VehicleController::BeginFrame(scene, *vehicle, command, &pilot, t);
 
             // Takip kamerası (Ay Görevi betiğindekiyle aynı): araç seçilince arkasına geçer; fareyle döndürmek serbest
@@ -377,7 +379,7 @@ namespace NebulaApp
             for (int k = 0; k < 3; ++k) command.translate[k] = command.rotate[k] = 0.0f;
         }
         else if (vehicle->combat && flightAssist && vehicle->combat->energyMax > 0.0) ApplyFlightAssist(scene, *vehicle, command);
-        if (command.timeWarpStep < 0) timeWarp.Decrease();
+        if (command.timeWarpStep < 0) timeWarp.Decrease(GuidanceWarpNotice);
         Nebula::VehicleController::BeginFrame(scene, *vehicle, command, &pilot, t);
     }
 

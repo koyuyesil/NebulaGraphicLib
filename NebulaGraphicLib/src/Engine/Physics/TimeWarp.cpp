@@ -30,6 +30,26 @@ namespace Nebula
             return c && c->rigidBody->mutualGravity ? c : nullptr;
         }
 
+        // Koni üzerinde merkeze yaklaşırken radius uzaklığına inişe kalan süre (s); Kepler denklemi (Curtis §3.4 elips, §3.6 hiperbol).
+        // rn > radius ve yerberi < radius olmalı. Parabole çok yakın yolda 0 (güvenli yan: ray reddedilir).
+        double TimeToRadius(double gm, double rn, double radial, double energy, double ecc, double radius)
+        {
+            constexpr double Pi = 3.14159265358979323846;
+            if (std::fabs(ecc - 1.0) < 1e-9 || energy == 0.0 || rn <= radius) return 0.0;
+            const double a = -gm / (2.0 * energy), n = std::sqrt(gm / std::fabs(a * a * a));
+            if (energy < 0.0)
+            {
+                const auto mean = [&](double r, bool inbound) {
+                    const double E = std::acos(std::clamp((1.0 - r / a) / ecc, -1.0, 1.0));
+                    const double M = E - ecc * std::sin(E);
+                    return inbound ? 2.0 * Pi - M : M;
+                };
+                return std::fmod(mean(radius, true) - mean(rn, radial < 0.0) + 2.0 * Pi, 2.0 * Pi) / n;
+            }
+            const auto mean = [&](double r) { const double F = std::acosh(std::max(1.0, (1.0 - r / a) / ecc)); return ecc * std::sinh(F) - F; };
+            return radial < 0.0 ? (mean(rn) - mean(radius)) / n : HUGE_VAL;
+        }
+
         bool Landed(const PhysicsWorld& physics, const Entity& e)
         {
             const double* v = e.rigidBody->velocity;
@@ -44,10 +64,10 @@ namespace Nebula
         m_notice.clear();
     }
 
-    void TimeWarp::Decrease()
+    void TimeWarp::Decrease(const char* why)
     {
         if (m_level > 0) --m_level;
-        m_notice.clear();
+        m_notice = why ? why : "";
     }
 
     void TimeWarp::Increase(const Scene& scene, const PhysicsWorld& physics)
@@ -107,7 +127,11 @@ namespace Nebula
             const double periapsis = h2 / (a.gm * (1.0 + ecc));
             // Yeriberi geçmişte kalmış kaçış/çıkış yolu (uzaklaşan hiperbol) yüzeye inmez.
             const bool receding = ecc >= 1.0 && Dot(rr, v) > 0.0;
-            if (!receding && periapsis < a.surfaceBound + minAltitude)
+            // Yüzeye inen yolda da oraya varışa daha uzun süre varsa ray güvenlidir (ör. Ay yolunda Ay'ın çekimi yerberiyi
+            // atmosferin içine indirir ama araç günlerce uzaktadır). Pay: en az 600 s ve kademenin iki en uzun karesi.
+            const double lowest = a.surfaceBound + minAltitude;
+            const double margin = std::max(minTimeToSurface, 2.0 * MaxFrameSeconds * std::max(Rate(), Levels[FirstRailsLevel]));
+            if (!receding && periapsis < lowest && TimeToRadius(a.gm, rn, Dot(rr, v), energy, ecc, lowest) < margin)
             {
                 char text[160];
                 std::snprintf(text, sizeof(text), ": yörünge %s yüzeyine yakın geçiyor (yeriberi %.1f km, sınır %.1f km)", a.entity->name.c_str(),
@@ -179,7 +203,7 @@ namespace Nebula
 
     int TimeWarp::Advance(Scene& scene, PhysicsWorld& physics, double frameSeconds)
     {
-        const double dt = std::clamp(frameSeconds, 0.0, 0.1);   // takılan kareden sonra ray sıçramasını sınırlar
+        const double dt = std::clamp(frameSeconds, 0.0, MaxFrameSeconds);   // takılan kareden sonra ray sıçramasını sınırlar
         const double scale = scene.environment.timeScale > 0.0 ? scene.environment.timeScale : 0.0;
         if (OnRails())
         {

@@ -20,7 +20,7 @@
     {
       "id": "artemis2-ay-a-gecis-tli",
       "title": "Ay'a geçiş (TLI)",
-      "description": "Yüksek Dünya yörüngesinde yerberide ~388 m/s yak (2 Nisan 2026, 23:49 UTC); sonra zamanı hızlandır.",
+      "description": "Uçuş bilgisayarı yerberide ~388 m/s yakar ve Ay'ın yanından geçen yola girer (2 Nisan 2026, 23:49 UTC). Zamanı F6 ile hızlandır, rotayı F3 haritasında izle.",
       "scene": "Scenes/ArtemisII/AyaGecis.nscene",
       "lockedUntilPrevious": false,
       "chapter": "Artemis II (2026)",

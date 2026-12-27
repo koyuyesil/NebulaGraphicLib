@@ -12,12 +12,12 @@
 | ArtemisII/AyYakinGecisi | ufuk | 2.8 | 0.4 | 24 | 87 | 5 | 23/31 | model/orion_artemis.glb 1.6, ekran/Composite + Tonemap 0.4, ekran/Bloom Downsample (13-tap) 0.2 | iyi |
 | ArtemisII/AyYakinGecisi | yakın Ay | 12.0 | 0.7 | 171 | 375 | 3 | 31/186 | arazi/Ay 10.8, ekran/Composite + Tonemap 0.4, ekran/Bloom Downsample (13-tap) 0.2 | iyi |
 | ArtemisII/AyYakinGecisi | yakın Dünya | 15.5 | 0.9 | 140 | 302 | 3 | 31/154 | arazi/Dünya 14.3, ekran/Composite + Tonemap 0.4, ekran/Bloom Downsample (13-tap) 0.2 | iyi |
-| ArtemisII/AyaGecis | T+60 s | 15.4 | 1.1 | 169 | 419 | 5 | 23/175 | arazi/Dünya 12.4, model/orion_artemis.glb 1.8, ekran/Composite + Tonemap 0.4 | iyi |
-| ArtemisII/AyaGecis | açılış | 9.4 | 1.1 | 117 | 299 | 5 | 23/123 | arazi/Dünya 6.6, model/orion_artemis.glb 1.7, ekran/Composite + Tonemap 0.4 | iyi |
-| ArtemisII/AyaGecis | aşağı | 2.7 | 0.4 | 24 | 87 | 4 | 23/31 | model/orion_artemis.glb 1.5, ekran/Composite + Tonemap 0.4, ekran/Atmosphere Sky (HLSL) 0.2 | iyi |
-| ArtemisII/AyaGecis | ufuk | 3.0 | 0.4 | 24 | 87 | 5 | 23/31 | model/orion_artemis.glb 1.8, ekran/Composite + Tonemap 0.4, ekran/Atmosphere Sky (HLSL) 0.2 | iyi |
-| ArtemisII/AyaGecis | yakın Ay | 13.0 | 1.3 | 166 | 364 | 3 | 31/181 | arazi/Ay 11.9, ekran/Composite + Tonemap 0.4, ekran/Bloom Downsample (13-tap) 0.2 | iyi |
-| ArtemisII/AyaGecis | yakın Dünya | 13.5 | 0.9 | 148 | 370 | 3 | 23/154 | arazi/Dünya 12.3, ekran/Composite + Tonemap 0.4, ekran/Bloom Downsample (13-tap) 0.2 | iyi |
+| ArtemisII/AyaGecis | açılış | 9.5 | 1.0 | 117 | 299 | 5 | 23/123 | arazi/Dünya 6.6, model/orion_artemis.glb 1.7, ekran/Composite + Tonemap 0.4 | iyi |
+| ArtemisII/AyaGecis | T+60 s | 15.4 | 1.2 | 169 | 419 | 5 | 23/175 | arazi/Dünya 12.5, model/orion_artemis.glb 1.8, ekran/Composite + Tonemap 0.4 | iyi |
+| ArtemisII/AyaGecis | ufuk | 3.0 | 0.3 | 24 | 87 | 5 | 23/31 | model/orion_artemis.glb 1.8, ekran/Composite + Tonemap 0.4, ekran/Atmosphere Sky (HLSL) 0.2 | iyi |
+| ArtemisII/AyaGecis | aşağı | 2.7 | 0.3 | 24 | 87 | 4 | 23/31 | model/orion_artemis.glb 1.5, ekran/Composite + Tonemap 0.4, ekran/Atmosphere Sky (HLSL) 0.2 | iyi |
+| ArtemisII/AyaGecis | yakın Dünya | 13.6 | 0.9 | 148 | 370 | 3 | 23/154 | arazi/Dünya 12.4, ekran/Composite + Tonemap 0.4, ekran/Bloom Downsample (13-tap) 0.2 | iyi |
+| ArtemisII/AyaGecis | yakın Ay | 13.0 | 0.9 | 166 | 364 | 3 | 31/181 | arazi/Ay 11.9, ekran/Composite + Tonemap 0.4, ekran/Bloom Downsample (13-tap) 0.2 | iyi |
 | ArtemisII/Donus | T+60 s | 1.5 | 0.6 | 22 | 30 | 5 | 24/34 | ekran/Composite + Tonemap 0.4, ekran/Atmosphere Sky (HLSL) 0.3, ekran/Bloom Downsample (13-tap) 0.2 | iyi |
 | ArtemisII/Donus | açılış | 1.5 | 0.8 | 22 | 30 | 5 | 24/34 | ekran/Composite + Tonemap 0.4, ekran/Atmosphere Sky (HLSL) 0.3, ekran/Bloom Downsample (13-tap) 0.2 | iyi |
 | ArtemisII/Donus | aşağı | 1.5 | 0.4 | 17 | 18 | 1 | 24/29 | ekran/Composite + Tonemap 0.4, ekran/Atmosphere Sky (HLSL) 0.2, model/Cone 0.2 | iyi |
@@ -77,9 +77,9 @@
 | Test/SavasModelleri | aşağı | 13.7 | 1.0 | 106 | 266 | 5 | 67/157 | arazi/Dünya 11.1, model/muhafiz.glb 1.5, ekran/Composite + Tonemap 0.4 | iyi |
 | Test/SavasModelleri | ufuk | 2.6 | 0.4 | 57 | 153 | 5 | 67/108 | model/muhafiz.glb 1.3, ekran/Composite + Tonemap 0.4, ekran/Atmosphere Sky (HLSL) 0.3 | iyi |
 | Test/SavasModelleri | yakın Dünya | 15.8 | 1.4 | 140 | 302 | 3 | 108/231 | arazi/Dünya 14.6, ekran/Composite + Tonemap 0.4, ekran/Bloom Downsample (13-tap) 0.2 | iyi |
-| Test/Yorunge | açılış | 18.7 | 2.0 | 484 | 1062 | 3 | 29/496 | arazi/Dünya 15.6, ekran/Atmosphere Sky (HLSL) 1.2, model/orion_govde.glb 0.6 | hedefin üstünde |
 | Test/Yorunge | T+60 s | 12.9 | 1.9 | 432 | 944 | 3 | 29/445 | arazi/Dünya 10.1, ekran/Atmosphere Sky (HLSL) 0.9, model/orion_govde.glb 0.6 | iyi |
-| Test/Yorunge | ufuk | 17.0 | 1.3 | 368 | 795 | 5 | 29/380 | arazi/Dünya 14.1, ekran/Atmosphere Sky (HLSL) 1.0, model/orion_govde.glb 0.6 | hedefin üstünde |
+| Test/Yorunge | açılış | 18.7 | 2.0 | 484 | 1062 | 3 | 29/496 | arazi/Dünya 15.6, ekran/Atmosphere Sky (HLSL) 1.2, model/orion_govde.glb 0.6 | hedefin üstünde |
 | Test/Yorunge | aşağı | 14.6 | 0.7 | 148 | 290 | 3 | 29/161 | arazi/Dünya 12.7, model/orion_govde.glb 0.5, ekran/Composite + Tonemap 0.4 | iyi |
-| Test/Yorunge | yakın Dünya | 13.8 | 0.7 | 140 | 302 | 3 | 73/196 | arazi/Dünya 12.6, ekran/Composite + Tonemap 0.4, ekran/Bloom Downsample (13-tap) 0.2 | iyi |
+| Test/Yorunge | ufuk | 17.0 | 1.3 | 368 | 795 | 5 | 29/380 | arazi/Dünya 14.1, ekran/Atmosphere Sky (HLSL) 1.0, model/orion_govde.glb 0.6 | hedefin üstünde |
 | Test/Yorunge | yakın Ay | 12.9 | 0.8 | 166 | 364 | 3 | 73/223 | arazi/Ay 11.8, ekran/Composite + Tonemap 0.4, ekran/Bloom Downsample (13-tap) 0.2 | iyi |
+| Test/Yorunge | yakın Dünya | 13.8 | 0.7 | 140 | 302 | 3 | 73/196 | arazi/Dünya 12.6, ekran/Composite + Tonemap 0.4, ekran/Bloom Downsample (13-tap) 0.2 | iyi |

@@ -1,0 +1,18 @@
+{
+ "name": "ay_rotasi",
+ "scene": "Scenes/ArtemisII/AyaGecis.nscene",
+ "output": "captures/ay_rotasi",
+ "width": 1600,
+ "height": 900,
+ "toneMapper": "pbrneutral",
+ "sensor": "camera",
+ "hud": true,
+ "orbitDisplay": "selected",
+ "shots": [
+  { "name": "a_plan_yorunge", "time": 5, "settleFrames": 8, "mapView": true },
+  { "name": "b_plan_ay", "time": 5.05, "settleFrames": 8, "mapFocus": "Ay" },
+  { "name": "c_plan_dunya", "time": 5.1, "settleFrames": 8, "mapFocus": "Dünya" },
+  { "name": "d_yanma", "time": 1100, "settleFrames": 8, "mapFocus": "-" },
+  { "name": "e_yolda", "time": 1400, "settleFrames": 8, "mapFocus": "-" }
+ ]
+}

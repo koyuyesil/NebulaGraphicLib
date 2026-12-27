@@ -2,6 +2,7 @@
 
 #include "BurnCutoff.h"
 #include "OblatePrediction.h"
+#include "../Orbital/FlybyTargeter.h"
 #include "PilotAssist.h"
 
 #include <algorithm>
@@ -90,6 +91,7 @@ namespace Nebula
         m_program = program;
         m_status = ManeuverStatus{};
         m_holdValid = false;
+        m_flybyDv = -1.0;
         m_status.phase = program.burns.empty() ? (program.separateAtEnd ? ManeuverPhase::Separation : ManeuverPhase::Done) : ManeuverPhase::Coast;
         m_separateAt = time + program.separationDelay;
         m_announceCoast = m_status.phase == ManeuverPhase::Coast;
@@ -138,6 +140,13 @@ namespace Nebula
         if (!orb.bound) { m_status.phase = ManeuverPhase::Failed; return c; }
 
         const ApsisBurn& burn = m_program.burns[static_cast<size_t>(m_status.burn)];
+        if (burn.flybyBody >= 0)
+        {
+            const double period = 2.0 * Pi / orb.n;
+            return UpdateFlyby(o, burn, std::fmod((burn.atApoapsis ? Pi : 2.0 * Pi) - orb.M + 2.0 * Pi, 2.0 * Pi) / orb.n, period);
+        }
+        m_status.flybyBody = -1;
+        m_status.impulseTime = -1.0;
         const double rb = burn.atApoapsis ? orb.a * (1.0 + orb.e) : orb.a * (1.0 - orb.e);
         const double rt = m_program.referenceRadius + burn.targetAltitude;
         const double aNew = 0.5 * (rb + rt);
@@ -168,22 +177,13 @@ namespace Nebula
                 || (sign > 0.0 ? altitude >= burn.targetAltitude : altitude <= burn.targetAltitude);
             if (reached || o.engineThrust <= 0.0)
             {
-                c.throttle = 0.0f;
-                c.attitudeMode = static_cast<int>(AttitudeMode::Coast);
-                if (!reached) { m_status.phase = ManeuverPhase::Failed; return c; }
-                ++m_status.completedBurns;
-                m_holdValid = false;
-                ++m_status.burn;
-                if (m_status.burn >= static_cast<int>(m_program.burns.size()))
-                {
-                    m_status.phase = m_program.separateAtEnd ? ManeuverPhase::Separation : ManeuverPhase::Done;
-                    m_separateAt = (m_cutoffAt >= 0.0 ? std::min(o.time, m_cutoffAt) : o.time) + m_program.separationDelay;
-                }
-                else m_status.phase = ManeuverPhase::Coast;
+                if (!reached) { c.throttle = 0.0f; c.attitudeMode = static_cast<int>(AttitudeMode::Coast); m_status.phase = ManeuverPhase::Failed; return c; }
+                FinishBurn(o, c);
                 return c;
             }
             c.throttle = 1.0f;
             c.burnTime = remaining;
+            m_status.burnRemaining = remaining;
             m_cutoffAt = remaining >= 0.0 ? o.time + remaining : -1.0;
             point(sign);
             return c;
@@ -222,6 +222,128 @@ namespace Nebula
             m_status.phase = ManeuverPhase::Coast;
             m_holdValid = false;
         }
+        return c;
+    }
+
+    void ApsisManeuver::FinishBurn(const VehicleObservation& o, VehicleCommand& c)
+    {
+        c.throttle = 0.0f;
+        c.attitudeMode = static_cast<int>(AttitudeMode::Coast);
+        ++m_status.completedBurns;
+        m_holdValid = false;
+        m_flybyDv = -1.0;
+        m_status.impulseTime = m_status.burnRemaining = -1.0;
+        ++m_status.burn;
+        if (m_status.burn >= static_cast<int>(m_program.burns.size()))
+        {
+            m_status.phase = m_program.separateAtEnd ? ManeuverPhase::Separation : ManeuverPhase::Done;
+            m_separateAt = (m_cutoffAt >= 0.0 ? std::min(o.time, m_cutoffAt) : o.time) + m_program.separationDelay;
+        }
+        else m_status.phase = ManeuverPhase::Coast;
+    }
+
+    VehicleCommand ApsisManeuver::UpdateFlyby(const VehicleObservation& o, const ApsisBurn& burn, double toApsis, double period)
+    {
+        VehicleCommand c;
+        const auto fail = [&]() {
+            c.throttle = 0.0f;
+            c.attitudeMode = static_cast<int>(AttitudeMode::Coast);
+            m_status.phase = ManeuverPhase::Failed;
+            m_status.impulseTime = -1.0;
+            return c;
+        };
+        const double flow = o.engineMassFlow, thrust = o.engineThrust;
+        if (thrust <= 0.0 || flow <= 0.0 || o.julianDate <= 0.0 || burn.flybyBody >= VehicleObservation::BodyCount || o.attractorGm[burn.flybyBody] <= 0.0
+            || o.centerBody < 0 || burn.flybyBody == o.centerBody) return fail();
+        const double ve = thrust / flow;
+        const auto body = static_cast<Ephemeris::Body>(burn.flybyBody);
+        const double radius = Ephemeris::Info(body).radius;
+        const double target = (burn.freeReturn ? -1.0 : 1.0) * (radius + burn.targetAltitude);
+        const auto propagator = [&]() {
+            std::vector<Ephemeris::Body> others;
+            for (int i = 0; i < VehicleObservation::BodyCount; ++i)
+                if (i != o.centerBody && o.attractorGm[i] > 0.0) others.push_back(static_cast<Ephemeris::Body>(i));
+            Orbital::NBodyPropagator p(static_cast<Ephemeris::Body>(o.centerBody), others, 1e-9, 0.1);
+            for (int i = 0; i < VehicleObservation::BodyCount; ++i)
+                if (o.attractorGm[i] > 0.0) p.SetGm(static_cast<Ephemeris::Body>(i), o.attractorGm[i]);
+            p.SetOblateness(o.centerOblate);
+            return p;
+        };
+        const auto solved = [&](const Orbital::FlybyImpulse& s, const double dir[3], double time) {
+            m_status.flybyAltitude = s.approach.distance - radius;
+            m_status.flybyJd = s.approach.jd;
+            m_status.impulseTime = time;
+            for (int k = 0; k < 3; ++k) m_status.impulse[k] = s.dv * dir[k];
+        };
+        const auto point = [&]() {
+            c.hasDirection = true;
+            for (int i = 0; i < 3; ++i)
+                c.direction[i] = float(o.sceneFromInertial[i * 3] * m_hold[0] + o.sceneFromInertial[i * 3 + 1] * m_hold[1] + o.sceneFromInertial[i * 3 + 2] * m_hold[2]);
+        };
+        Orbital::CartesianState now;
+        std::copy(o.inertialPosition, o.inertialPosition + 3, now.r);
+        std::copy(o.inertialVelocity, o.inertialVelocity + 3, now.v);
+        m_status.flybyBody = burn.flybyBody;
+
+        if (m_status.phase == ManeuverPhase::Burn)
+        {
+            if (o.time >= m_nextSolve)
+            {
+                double dir[3];
+                BurnCutoff::Acceleration(o, 1.0, dir);
+                const double left = std::max(0.0, m_cutoffAt - o.time);
+                const double guess = -ve * std::log(std::max(1e-6, 1.0 - flow * left / o.mass));
+                const Orbital::FlybyImpulse s = Orbital::SolveFlybyImpulse(propagator(), o.julianDate, now, dir, body, o.centerGm, target, guess);
+                if (s.ok)   // çözülemezse son kesme anı geçerli kalır
+                {
+                    m_flybyDv = s.dv;
+                    m_cutoffAt = o.time + o.mass * (1.0 - std::exp(-s.dv / ve)) / flow;
+                    solved(s, dir, o.time);
+                }
+                m_nextSolve = o.time + std::clamp(0.3 * (m_cutoffAt - o.time), 0.02, 30.0);
+            }
+            const double remaining = m_cutoffAt - o.time;
+            if (remaining < BurnCutoff::Tolerance) { FinishBurn(o, c); return c; }
+            c.throttle = 1.0f;
+            c.burnTime = remaining;
+            m_status.burnRemaining = remaining;
+            m_status.impulseTime = o.time;
+            for (int k = 0; k < 3; ++k) m_status.impulse[k] = -ve * std::log(std::max(1e-6, 1.0 - flow * remaining / o.mass)) * m_hold[k];
+            point();
+            return c;
+        }
+
+        if (m_flybyDv < 0.0)
+        {
+            // Apsisteki durum (N-cisim) ve orada hız yönünde gereken Δv.
+            Orbital::CartesianState s = now;
+            const Orbital::NBodyPropagator p = propagator();
+            if (!p.PropagateSeconds(o.julianDate, s, toApsis)) return fail();
+            const double vn = Len(s.v);
+            for (int k = 0; k < 3; ++k) m_hold[k] = s.v[k] / vn;
+            const Orbital::FlybyImpulse f = Orbital::SolveFlybyImpulse(p, o.julianDate + toApsis / 86400.0, s, m_hold, body, o.centerGm, target);
+            const double maxDv = ve * std::log(o.mass / std::max(1.0, o.mass - o.fuel));
+            if (!f.ok || f.dv > maxDv) return fail();
+            m_flybyDv = f.dv;
+            solved(f, m_hold, o.time + toApsis);
+        }
+        m_status.deltaV = m_flybyDv;
+        m_status.burnDuration = o.mass * (1.0 - std::exp(-m_flybyDv / ve)) / flow;
+        m_status.timeToBurn = toApsis - 0.5 * m_status.burnDuration;
+        if (m_status.timeToBurn <= 0.0 && toApsis < 0.5 * period)
+        {
+            m_status.phase = ManeuverPhase::Burn;
+            m_cutoffAt = o.time + m_status.burnDuration;
+            m_nextSolve = o.time + 1.0;   // motor tam itkiye ve yönelime oturduktan sonra
+            c.throttle = 1.0f;
+            c.burnTime = m_status.burnDuration;
+            point();
+            return c;
+        }
+        if (m_status.timeToBurn < 0.0) { m_status.timeToBurn += period; m_flybyDv = -1.0; }   // apsis geçildi: sonraki tur yeniden çözülür
+        if (o.timeWarp > 1.0 && m_status.timeToBurn < o.timeWarp * 2.0 + 30.0) c.timeWarpStep = -1;
+        if (m_status.timeToBurn < m_program.leadTime) { m_status.phase = ManeuverPhase::Orient; point(); }
+        else m_status.phase = ManeuverPhase::Coast;
         return c;
     }
 }

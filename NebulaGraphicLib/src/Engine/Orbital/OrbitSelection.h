@@ -98,6 +98,7 @@ namespace Nebula
             // (selected'a düşen) vurgulanmaz.
             EntityId explicitTarget = InvalidEntity;
             bool mapView = false;
+            bool hideOwn = false;        // haritada aracın koniği çizilmez (yerini rota öngörüsü alır; Physics/TrajectoryForecast)
             OrbitDisplay display = OrbitDisplay::Selected;
             double range = 0.0;          // 0: sınırsız ("tümü" kipinde)
             Math::DVec3 rangeFrom;       // uzaklığın ölçüldüğü nokta (oyuncunun aracı ya da kamera)

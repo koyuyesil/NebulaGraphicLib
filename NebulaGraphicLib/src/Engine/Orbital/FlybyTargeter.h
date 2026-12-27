@@ -39,6 +39,24 @@ namespace Nebula
         };
 
         FreeReturnSolution SolveFreeReturn(const NBodyPropagator& propagator, const FreeReturnTarget& target);
+        // Verilen yönde (dir, birim) itkiyle bir cismin yanından geçiş: araç state anındaki hızına dir·Δv ekleyince body'ye en yakın
+        // yaklaşması signedDistance olur (m, merkezine; işaret: body'ye göre açısal momentumun body'nin yörünge normali yönündeki
+        // bileşeni, SolveFreeReturn ile aynı). Cismin konumu varış anındaki efemeristen gelir (NBodyPropagator). Tek bilinmeyenli
+        // atış yöntemi: guess ≥ 0 ise onun çevresinden kesen (secant) yöntemiyle, olmazsa taramayla kuşatıp ikiye bölmeyle
+        // (Press ve ark., Numerical Recipes §9.1–9.2).
+        struct FlybyImpulse
+        {
+            bool ok = false;
+            double dv = 0.0;              // m/s
+            Approach approach;            // body'ye en yakın
+        };
+        FlybyImpulse SolveFlybyImpulse(const NBodyPropagator& propagator, double jd, const CartesianState& state, const double dir[3],
+            Ephemeris::Body body, double centerGm, double signedDistance, double guess = -1.0);
+        // İtkisiz yolun body'ye en yakın geçişi ve işaretli uzaklığı; kalkıştaki yakınlaşmalar (cismin uzaklığının yarısından
+        // uzak yerel en küçükler) atlanır.
+        bool FlybyDistance(const NBodyPropagator& propagator, double jd, const CartesianState& state, Ephemeris::Body body, double days,
+            Approach& approach, double& signedDistance);
+
         // Verilen α, v için itki sonrası durum (yukarıdaki geometriyle).
         CartesianState FreeReturnState(const NBodyPropagator& propagator, const FreeReturnTarget& target, double alphaRad, double speed);
     }

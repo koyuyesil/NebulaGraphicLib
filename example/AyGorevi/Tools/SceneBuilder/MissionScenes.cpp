@@ -1235,6 +1235,18 @@ namespace NebulaApp
         const EarthFrame f = BuildEarthFrame(scene, epoch);
         AddLunarTerrain(scene);
         AddOrion(scene, f, start.r, start.v, script, fuel);
+        if (section == ArtemisSection::Tli)
+        {
+            // Otonom Ay'a geçiş yanması: yerberide, Ay'ın önünden 6 544 km'den geçen serbest dönüş yolu (ApsisManeuver, yakın geçiş).
+            Nebula::ManeuverProgram m;
+            Nebula::ApsisBurn b;
+            b.atApoapsis = false;
+            b.flybyBody = static_cast<int>(Body::Moon);
+            b.targetAltitude = 6544e3;
+            m.burns.push_back(b);
+            m.leadTime = 420.0;
+            for (Nebula::Entity& e : scene.Entities()) if (e.vehicle && e.name == "Orion") e.vehicle->maneuvers = m;
+        }
         CF::Update(scene, epoch);
     }
 

@@ -402,6 +402,43 @@ sonra menü o chapter'ın sahnesini (yer ve tarih) gösterir.
 - Verinin gösterdiği boydaki (çap > 237 m) elle konmuş 103 krater kaldırıldı; daha küçük 59 krater kaldı (kurgu).
 - Açık: bütün Ay için 118 m veri belleğe sığmaz (8,5 GB): yükseklik paftaları (`ImageryPyramid` benzeri) gerekir.
 
+## Çizim başarımı ve harita testi — bitti (2026-12-27)
+- Gökyüzü tek geçişte ve yalnız boş piksellerde; GPU zaman damgalarıyla (`GpuProfiler`) çizim kalemi dökümü; test `rendercost`.
+- Her harita değişikliğinde `extras/tools/harita_basarim.py`; rapor `extras/analiz/harita-basarimi/`. En pahalı kalan: Dünya / Ay arazisi.
+
+## Ay'a geçiş: otonom yanma, rota çizgisi, harita odağı — bitti (2026-12-27)
+- Hata: zaman hızlandırılınca Dünya'dan ayrılış olmuyordu. Üç neden: (1) sahnede yanmayı yapacak program yoktu; 1000×'te yerberi ~1 saniyede
+  geçiliyordu; (2) yolda Ay'ın çekimi öngörülen yerberiyi atmosfere indirince 1000× reddedilip 100×'e düşüyordu, oysa araç günlerce
+  uzaktaydı; (3) haritadaki çizgi tek cisimli konikti, Ay geçişini gösteremiyordu.
+- `ApsisManeuver` yakın geçiş yanması: Δv, Ay'ın varış anındaki konumuna göre N-cisim atış yöntemiyle; yanma içinde yeniden çözülür. Geçiş 6 544 km,
+  8. günde motorsuz Dünya'ya dönüş; 1000×, 10 000×, 100 000× ve 24 / 60 kare/s'de aynı (`transfer` testi).
+- Harita (F3): `TrajectoryForecast` ile ayrılış, geçiş ve dönüş çizgisi, Ay'ın geçiş anındaki yeri; odak çubuğu, Page Up / Page Down ya da tıklama
+  ile her gök cismi ve araç (`maproute` testi; görüntü `Tests/scenarios/ay_rotasi.json`).
+- Açık: "Ay yakın geçişi" bölümündeki küçük düzeltme yanması elledir.
+
+## Editörden oyun başlatınca iki oyun açılması — plan (henüz yapılmadı)
+Neden: `game.playProject` komutu editörde oynayan oyunu durdurmuyor (fizik, ses ve çizim sürüyor); `GameExporter::Launch` süreç tutamacını hemen
+kapatıyor, her basışta yeni bir oyun açılıyor.
+1. "Başlangıç menüsüyle oyna" ve "Oyunu test et" önce editördeki oyunu normal "Durdur" yolundan durdurur (sahne Oynat öncesine döner, ses
+   kesilir), sonra pencereyi açar. "Oyunu test et" oynarken de kullanılabilir.
+2. Tek oyun penceresi: editör süreci izler; oyun açıksa yenisini açmaz, öne getirir. Süreç takibi motorda yeniden kullanılabilir parçadır.
+3. Farklı içerik istenirse eski pencere normal yoldan (WM_CLOSE) kapanır, sonra yenisi açılır; kapanmazsa zorlanmaz, uyarı gösterilir.
+4. Oyun açıkken editör sahne çizimini durdurur, "Oynat" kapanır; "Oyun ayrı pencerede çalışıyor" yazısı, "Öne getir" ve "Kapat" düğmeleri. Oyun
+   kapanınca editör normale döner.
+5. Editör kapanırsa oyun açık kalır.
+6. Testler: art arda iki basışta tek pencere, oyun kapanınca editörün normale dönmesi, kaydedilmemiş değişikliklerin korunması.
+
+## Bulut katmanı ve bulut gölgeleri — istek (2026-12-27; yöntem kararı bekliyor)
+Örnek: Battlefield 3 uçak bölümü. **Bugünkü durum:** Dünya'da bulut katmanı ve yere düşen gölgesi var (NASA örtü haritası, 5 km'de ince küresel
+kabuk; `PbrShaders.h` CloudCoverage). Eksik olan kalınlık: yandan ve içinden bakınca düzdür, bulut buluta gölge düşürmez, yakında bulanıktır.
+Seçenekler:
+1. **Hacimsel bulut** (ışın yürütme; Schneider & Vos, SIGGRAPH 2015): örtü haritası nerede bulut olduğunu, 3B gürültü biçimini verir; bulut içinden
+   geçilir, kendine ve yere (bulut gölge haritası) gölge düşürür. Ders kitabı yöntemi. Düşük çözünürlükte çizilip kareler arasında biriktirilir.
+   Yörüngeden bakışta ucuz olan bugünkü kabuğa yumuşak geçiş yapar.
+2. **Katmanlı bulut** (oyundaki gibi: birkaç yarı saydam katman + kameraya dönük bulut kümeleri): daha ucuz, yaklaşık yöntemdir (onay ister).
+Kısıt: GTX 950M'de kalkış sahnesi şimdiden 18–21 ms (hedef 16,7); en pahalı kalem Dünya arazisi (12–15 ms). Önce arazi hafifletilmeli ya da bulut
+ayarı kademeli olmalı.
+
 ## Bekleyen / sonraki işler
 - **Bekleyen karar: simülasyon modunda gerçek astronomik birimler (2026-12-13).** AU, gün, Güneş kütlesi gibi birimler
   kullanıcıyla birlikte plan modunda tasarlanacak; kullanıcı istemeden başlanmaz.
@@ -413,7 +450,7 @@ sonra menü o chapter'ın sahnesini (yer ve tarih) gösterir.
   kullanıcıya sorulur). O zamana dek öneri: Kamera algılayıcısı ya da göz parlaması kapalı.
 - Gerçek ses (miniaudio) ve 3B konumsal `AudioSource`.
 - game.json giriş eşlemesi.
-- Render performansı: sıralama anahtarı, instancing, GPU zaman damgaları.
+- Render performansı: sıralama anahtarı, arazi çiziminin maliyeti.
 - IBL, kaskatlı gölge haritaları (CSM), SSAO, TAA.
 - Dünya yüzeyi: atmosfer saçılması (Rayleigh/Mie), bulut katmanı, gece ışıkları.
 - **Jeoit (EGM96 / EGM2008):** Dünya yüksekliği şimdilik elipsoide göre; GEBCO deniz seviyesine (jeoide) göredir, aradaki

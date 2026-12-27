@@ -1,7 +1,9 @@
 #include "GameHud.h"
 #include "../../Engine/Control/KeyLayout.h"
+#include "../../Engine/Physics/Ephemeris.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <string>
 
@@ -99,20 +101,22 @@ namespace NebulaApp
         return bounds;
     }
 
-    void DrawTimeWarpHud(ImDrawList* list, ImVec2 origin, ImVec2 size, const Nebula::TimeWarp& warp, float dpiScale)
+    void DrawTimeWarpHud(ImDrawList* list, ImVec2 origin, ImVec2 size, const Nebula::TimeWarp& warp, float dpiScale, const std::string& autopilot)
     {
-        if (warp.Level() == 0 && warp.Notice().empty()) return;
+        const bool warping = warp.Level() > 0 || !warp.Notice().empty();
+        if (!warping && autopilot.empty()) return;
         std::vector<std::pair<std::string, ImU32>> lines;
+        if (!autopilot.empty()) lines.emplace_back(autopilot, IM_COL32(255, 190, 90, 255));
         char text[128];
-        std::snprintf(text, sizeof(text), "Zaman ×%.0f  %s", warp.Rate(), warp.OnRails() ? "(ray: Kepler, yaklaşık)" : "(fiziksel)");
-        lines.emplace_back(text, warp.OnRails() ? IM_COL32(120, 200, 255, 255) : IM_COL32(255, 220, 90, 255));
+        if (warping) std::snprintf(text, sizeof(text), "Zaman ×%.0f  %s", warp.Rate(), warp.OnRails() ? "(yörünge çözümü)" : "(fiziksel)");
+        if (warping) lines.emplace_back(text, warp.OnRails() ? IM_COL32(120, 200, 255, 255) : IM_COL32(255, 220, 90, 255));
         if (!warp.OnRails() && warp.Level() > 0 && warp.EffectiveRate() < 0.95 * warp.Rate())
         {
             std::snprintf(text, sizeof(text), "gerçekleşen ×%.1f (hesap süresi sınırı)", warp.EffectiveRate());
             lines.emplace_back(text, IM_COL32(200, 200, 200, 230));
         }
         if (!warp.Notice().empty()) lines.emplace_back(warp.Notice(), IM_COL32(255, 150, 110, 255));
-        lines.emplace_back(", yavaşlat   . hızlandır", IM_COL32(170, 180, 195, 220));
+        if (warping) lines.emplace_back(Nebula::KeyLayout::KeysText(Nebula::GameAction::WarpSlower) + " yavaşlat   " + Nebula::KeyLayout::KeysText(Nebula::GameAction::WarpFaster) + " hızlandır", IM_COL32(170, 180, 195, 220));
         const float pad = 8.0f * dpiScale, lineHeight = ImGui::GetTextLineHeightWithSpacing(), rounding = 6.0f * dpiScale;
         float width = 0.0f;
         for (const auto& l : lines) width = std::max(width, ImGui::CalcTextSize(l.first.c_str()).x);
@@ -125,6 +129,27 @@ namespace NebulaApp
             const float lw = ImGui::CalcTextSize(lines[i].first.c_str()).x;
             list->AddText(ImVec2(a.x + 0.5f * (w - lw), a.y + pad + i * lineHeight), lines[i].second, lines[i].first.c_str());
         }
+    }
+
+    std::string ManeuverSummary(const Nebula::ApsisManeuver& maneuver)
+    {
+        if (!maneuver.Active()) return {};
+        const Nebula::ManeuverStatus& s = maneuver.Status();
+        if (s.phase == Nebula::ManeuverPhase::Separation) return "Otonom · kat ayırma bekleniyor";
+        const std::string what = s.flybyBody >= 0 ? std::string(Nebula::Ephemeris::Info(static_cast<Nebula::Ephemeris::Body>(s.flybyBody)).name) + " geçişi yanması" : "yörünge yanması";
+        char pass[64] = "", text[192];
+        if (s.flybyBody >= 0 && s.impulseTime >= 0.0) std::snprintf(pass, sizeof(pass), " · öngörülen geçiş %.0f km", s.flybyAltitude / 1000.0);
+        if (s.phase == Nebula::ManeuverPhase::Burn)
+        {
+            if (s.burnRemaining >= 0.0) std::snprintf(text, sizeof(text), "Otonom · %s sürüyor · %.0f s kaldı%s", what.c_str(), s.burnRemaining, pass);
+            else std::snprintf(text, sizeof(text), "Otonom · %s sürüyor%s", what.c_str(), pass);
+        }
+        else
+        {
+            const int t = int(std::max(0.0, s.timeToBurn));
+            std::snprintf(text, sizeof(text), "Otonom · %s · %d:%02d:%02d sonra · Δv %.0f m/s%s", what.c_str(), t / 3600, t / 60 % 60, t % 60, std::fabs(s.deltaV), pass);
+        }
+        return text;
     }
 
     bool DrawPauseButton(ImDrawList* list, ImVec2 origin, ImVec2 size, bool paused, float dpiScale)

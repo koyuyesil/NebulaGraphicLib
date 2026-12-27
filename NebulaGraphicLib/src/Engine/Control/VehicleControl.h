@@ -108,6 +108,9 @@ namespace Nebula
         double centerGm = 0.0;                 // m³/s²
         int centerBody = -1;                   // Ephemeris::Body sırası (gök çerçevesi yoksa −1)
         bool centerOblate = false;             // merkezin J2 çekimi etkin (SceneEnvironment::oblateness)
+        double julianDate = 0.0;               // gök çerçevesinin anı (TDB ≈ UTC); 0: tarih yok
+        static constexpr int BodyCount = 10;   // Ephemeris::Body::Count
+        double attractorGm[BodyCount] = {};    // m³/s²: sahnede çeken gök cisimleri (merkez dahil), Ephemeris::Body sırasıyla; 0: çekmiyor
         double centerPole[3] = { 0, 1, 0 };    // merkez cismin kuzey kutbu (sahne ekseni)
         // Hava (Physics/StandardAtmosphere): son fizik adımı
         bool hasAir = false;
