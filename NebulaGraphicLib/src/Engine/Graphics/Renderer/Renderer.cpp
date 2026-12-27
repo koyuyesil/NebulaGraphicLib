@@ -100,6 +100,18 @@ namespace Nebula
         m_backend->SetVSyncEnabled(enabled);
     }
 
+    void Renderer::SetGpuProfiling(bool enabled) { m_backend->SetGpuProfiling(enabled); }
+    bool Renderer::IsGpuProfiling() const { return m_backend->Profiler().Active(); }
+    void Renderer::ResetGpuProfile() { m_backend->Profiler().Reset(); }
+    const GpuProfile& Renderer::GetGpuProfile() const { return m_backend->Profiler().Result(); }
+
+    void Renderer::MarkGpu(const char* group, const std::string& name)
+    {
+        if (!m_backend->Profiler().Active()) return;
+        if (!m_commandBuffer.IsEmpty()) Flush();
+        m_backend->Profiler().Mark(group, name);
+    }
+
     uint32_t Renderer::GetMaxSampleCount() const
     {
         return m_backend->GetMaxSampleCount();

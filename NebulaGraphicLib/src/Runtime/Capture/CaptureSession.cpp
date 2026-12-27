@@ -43,6 +43,7 @@ namespace NebulaApp
         sensor = j["sensor"].AsString(sensor);
         toneMapper = j["toneMapper"].AsString(toneMapper);
         hud = j["hud"].AsBool(hud);
+        profile = j["profile"].AsBool(profile);
         if (j.Has("exposureEv")) { hasExposureEv = true; exposureEv = j["exposureEv"].AsNumber(0.0); }
         if (j.Has("bloom")) bloom = j["bloom"].AsBool(true) ? 1 : 0;
         if (j.Has("glare")) glare = j["glare"].AsBool(true) ? 1 : 0;

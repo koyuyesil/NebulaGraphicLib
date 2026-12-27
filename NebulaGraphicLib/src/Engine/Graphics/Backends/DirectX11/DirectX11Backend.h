@@ -37,6 +37,8 @@ namespace Nebula
         uint32_t BeginReadback(const std::shared_ptr<GpuBuffer>& buffer, uint32_t firstElement, uint32_t elementCount) override;
         bool TryCompleteReadback(uint32_t ticket, void* destination) override;
         std::string GetDeviceDescription() const override;
+        void SetGpuProfiling(bool enabled) override;
+        GpuProfiler& Profiler() override { return m_profiler; }
         uint64_t GetRenderTargetUITexture(const std::shared_ptr<RenderTarget>& target) const override;
         bool IsRenderTargetBottomUp() const override;
         bool ReadRenderTarget(const std::shared_ptr<RenderTarget>& target, std::vector<float>& rgba, uint32_t& width, uint32_t& height) override;
@@ -63,5 +65,6 @@ namespace Nebula
         uint32_t m_backBufferWidth = 0;
         uint32_t m_backBufferHeight = 0;
         std::string m_deviceDescription;
+        GpuProfiler m_profiler;
     };
 }

@@ -24,6 +24,7 @@
 
 #include "../Renderer/Renderer.h"
 
+#include <array>
 #include <memory>
 
 namespace Nebula
@@ -48,8 +49,11 @@ namespace Nebula
         const std::shared_ptr<RenderTarget>& Specular() const { return m_specular; }
 
     private:
-        std::shared_ptr<Shader> m_radianceShader, m_projectShader, m_prefilterShader;
-        std::shared_ptr<RenderTarget> m_radiance, m_coefficients, m_specular;
+        std::shared_ptr<Shader> m_radianceShader, m_rowShader, m_sumShader, m_prefilterShader;
+        std::shared_ptr<RenderTarget> m_radiance, m_rows, m_coefficients, m_specular;
+        std::array<float, DrawConstants::VectorCount * 4> m_lastInputs{};   // son hesabın girdileri
+        std::shared_ptr<Texture> m_lastLut;
+        bool m_rendered = false;
     };
 
     // CPU başvurusu (testler): eşdikdörtgen ışınım haritasından 9 katsayı ve ışınım E(n).

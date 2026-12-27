@@ -47,6 +47,8 @@ namespace Nebula
         uint32_t BeginReadback(const std::shared_ptr<GpuBuffer>& buffer, uint32_t firstElement, uint32_t elementCount) override;
         bool TryCompleteReadback(uint32_t ticket, void* destination) override;
         std::string GetDeviceDescription() const override;
+        void SetGpuProfiling(bool enabled) override;
+        GpuProfiler& Profiler() override { return m_profiler; }
         uint64_t GetRenderTargetUITexture(const std::shared_ptr<RenderTarget>& target) const override;
         bool IsRenderTargetBottomUp() const override;
         bool ReadRenderTarget(const std::shared_ptr<RenderTarget>& target, std::vector<float>& rgba, uint32_t& width, uint32_t& height) override;
@@ -74,6 +76,7 @@ namespace Nebula
         bool m_supportsCompute = false;
         bool m_supportsDoubles = false;
         std::string m_deviceDescription;
+        GpuProfiler m_profiler;
         float m_maxAnisotropy = 1.0f;          // 1: yönsüz süzgeç desteklenmiyor
         FrameConstants m_frame;                // u_Frame[64] + gölge haritası
         uint32_t m_frameVersion = 1;           // program başına "bu sürüm yüklendi mi" takibi

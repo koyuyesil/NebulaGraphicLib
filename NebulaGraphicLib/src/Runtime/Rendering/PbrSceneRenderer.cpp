@@ -21,6 +21,7 @@ namespace NebulaApp
 
     void PbrSceneRenderer::Initialize(Nebula::Renderer& renderer)
     {
+        m_renderer = &renderer;
         m_pbr.Initialize(renderer);
         m_planets.Initialize(renderer);
         m_rocks.Initialize(renderer);
@@ -105,6 +106,13 @@ namespace NebulaApp
         {
             return -(view.m[2] * p.x + view.m[6] * p.y + view.m[10] * p.z + view.m[14]);
         }
+    }
+
+    const char* PbrSceneRenderer::ProfileLabel(const char* kind, const std::string& name)
+    {
+        if (!m_renderer || !m_renderer->IsGpuProfiling()) return nullptr;
+        const size_t slash = name.find_last_of("/\\");
+        return m_profileLabels.insert(std::string(kind) + "/" + (slash == std::string::npos ? name : name.substr(slash + 1))).first->c_str();
     }
 
     void PbrSceneRenderer::AddFarSlices(const FrameContext& frame, double farthest)
@@ -401,6 +409,7 @@ namespace NebulaApp
                 item.doubleSided = false;
                 // Gölgelenme öbeğin kendi nesne uzayı normal haritasıyla (PlanetRenderer.h); malzemenin normal dokusu yerine.
                 item.material.lodChunk = true;
+                item.profileLabel = ProfileLabel("arazi", source);
                 for (const PlanetRenderer::Chunk& c : m_chunks)
                 {
                     const Vec3 t = ToFloat(c.center - frame.origin);
@@ -448,6 +457,7 @@ namespace NebulaApp
                         const std::vector<Nebula::SurfaceMaterial>& materials = primitives.Materials(static_cast<size_t>(index));
                         Nebula::Pbr::DrawItem rocks;
                         rocks.mesh = entry.lit;
+                        rocks.profileLabel = ProfileLabel("kaya", source);
                         rocks.material = ToParams(materials.empty() ? mr.material : materials.front(), entry.litHasUVs);
                         rocks.material.detail = item.material.detail;   // aynı toz, kaya boyuna uygun ince ölçekte
                         rocks.material.detailTile = item.material.detailTile * 0.2f;
@@ -472,6 +482,7 @@ namespace NebulaApp
 
             Nebula::Pbr::DrawItem item;
             item.mesh = entry.lit;
+            item.profileLabel = ProfileLabel("model", e.meshRenderer->mesh);
             const Mat4 model = TransformMatrix(e.transform, frame.origin);
             std::memcpy(item.model, model.m, sizeof(item.model));
             // Sınır küresi: yerel orijin merkezli (Bounds::radius orijine göre en uzak köşe), yarıçap en büyük ölçekle büyür.

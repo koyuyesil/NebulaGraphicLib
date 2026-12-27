@@ -225,7 +225,9 @@ VSOutput VSMain(uint id : SV_VertexID)
             d.vertexSource = common;
             d.fragmentOrPixelSource = common + "Texture2D AtmoLutTex : register(t3);\nSamplerState AtmoLutSampler : register(s0);\n"
                 "#define ATMO_LUT(uv) AtmoLutTex.SampleLevel(AtmoLutSampler, uv, 0).rgb\n" + AtmosphereLibrarySource() + R"hlsl(
-float4 PSMain(VSOutput input) : SV_TARGET
+// Tek geçiş, çift kaynaklı karışım: içe saçılan ışık + hedef × geçirgenlik.
+struct SkyOutput { float4 Light : SV_Target0; float4 Transmittance : SV_Target1; };
+SkyOutput PSMain(VSOutput input)
 {
     // HLSL tam ekran üçgeni: UV (0,0) sol üst = NDC (−1, 1).
     float2 ndc = float2(input.UV.x * 2.0f - 1.0f, 1.0f - input.UV.y * 2.0f);
@@ -236,7 +238,10 @@ float4 PSMain(VSOutput input) : SV_TARGET
     float3 T;
     float3 L = AtmoScatter(A, d[4].xyz, dir, AtmoGroundDistance(A, d[4].xyz, dir), T);
     if (d[12].x > 0.5f) L *= exp2(t0.Load(int3(0, 0, 0)).r);
-    return d[4].w < 0.5f ? float4(T, 1.0f) : float4(L, 1.0f);
+    SkyOutput o;
+    o.Light = float4(L, 1.0f);
+    o.Transmittance = float4(T, 1.0f);
+    return o;
 }
 )hlsl";
         }
@@ -254,7 +259,8 @@ void main()
 )glsl";
             d.fragmentOrPixelSource = std::string("#version 330 core\n") + AtmosphereGlslPrelude() + R"glsl(
 in vec2 v_UV;
-out vec4 FragColor;
+layout(location = 0, index = 0) out vec4 FragLight;
+layout(location = 0, index = 1) out vec4 FragTransmittance;
 uniform vec4 u_Data[16];
 uniform sampler2D u_Tex3;
 uniform sampler2D u_Tex0;
@@ -270,7 +276,8 @@ void main()
     vec3 T;
     vec3 L = AtmoScatter(A, u_Data[4].xyz, dir, AtmoGroundDistance(A, u_Data[4].xyz, dir), T);
     if (u_Data[12].x > 0.5) L *= exp2(texelFetch(u_Tex0, ivec2(0, 0), 0).r);
-    FragColor = u_Data[4].w < 0.5 ? vec4(T, 1.0) : vec4(L, 1.0);
+    FragLight = vec4(L, 1.0);
+    FragTransmittance = vec4(T, 1.0);
 }
 )glsl";
         }

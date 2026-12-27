@@ -1,0 +1,6483 @@
+{
+ "NVIDIA GeForce GTX 950M | D3D11 FL 11_0": {
+  "ArtemisII/AyYakinGecisi": {
+   "fingerprint": "c3104a9cf3e103d1",
+   "views": {
+    "T+60 s": {
+     "cpu": {
+      "fizik ve oyun": 0.202,
+      "göstergeler": 0.12,
+      "sahne çizimi": 0.081,
+      "son işlem": 0.033,
+      "çizim hazırlığı": 0.121
+     },
+     "culled": 23,
+     "entities": 46,
+     "frames": 151,
+     "gpu": {
+      "ekran/Atmosphere Sky (HLSL)": {
+       "draws": 1,
+       "ms": 0.168,
+       "triangles": 1
+      },
+      "ekran/Bloom Downsample (13-tap)": {
+       "draws": 6,
+       "ms": 0.173,
+       "triangles": 6
+      },
+      "ekran/Bloom Upsample (tent)": {
+       "draws": 5,
+       "ms": 0.097,
+       "triangles": 5
+      },
+      "ekran/Composite + Tonemap": {
+       "draws": 1,
+       "ms": 0.381,
+       "triangles": 1
+      },
+      "ekran/Exposure Histogram": {
+       "draws": 1,
+       "ms": 0.108,
+       "triangles": 1
+      },
+      "ekran/göstergeler": {
+       "draws": 0,
+       "ms": 0.075,
+       "triangles": 0
+      },
+      "model/orion_artemis.glb": {
+       "draws": 8,
+       "ms": 1.598,
+       "triangles": 68888
+      },
+      "çizim/Sky Background (HLSL)": {
+       "draws": 1,
+       "ms": 0.151,
+       "triangles": 12
+      },
+      "çizim/Star Field (HLSL)": {
+       "draws": 1,
+       "ms": 0.001,
+       "triangles": 18192
+      }
+     },
+     "gpuMs": 2.806,
+     "items": 31,
+     "settled": true,
+     "slices": 1
+    },
+    "açılış": {
+     "cpu": {
+      "fizik ve oyun": 0.306,
+      "göstergeler": 0.069,
+      "sahne çizimi": 0.106,
+      "son işlem": 0.026,
+      "çizim hazırlığı": 0.156
+     },
+     "culled": 23,
+     "entities": 46,
+     "frames": 151,
+     "gpu": {
+      "ekran/Atmosphere Sky (HLSL)": {
+       "draws": 1,
+       "ms": 0.342,
+       "triangles": 1
+      },
+      "ekran/Bloom Downsample (13-tap)": {
+       "draws": 6,
+       "ms": 0.183,
+       "triangles": 6
+      },
+      "ekran/Bloom Upsample (tent)": {
+       "draws": 5,
+       "ms": 0.1,
+       "triangles": 5
+      },
+      "ekran/Composite + Tonemap": {
+       "draws": 1,
+       "ms": 0.384,
+       "triangles": 1
+      },
+      "ekran/Exposure Histogram": {
+       "draws": 1,
+       "ms": 0.109,
+       "triangles": 1
+      },
+      "ekran/göstergeler": {
+       "draws": 0,
+       "ms": 0.074,
+       "triangles": 0
+      },
+      "model/orion_artemis.glb": {
+       "draws": 8,
+       "ms": 1.645,
+       "triangles": 68888
+      },
+      "çizim/Rocket Plume": {
+       "draws": 40,
+       "ms": 0.911,
+       "triangles": 480
+      },
+      "çizim/Sky Background (HLSL)": {
+       "draws": 1,
+       "ms": 0.151,
+       "triangles": 12
+      },
+      "çizim/Star Field (HLSL)": {
+       "draws": 1,
+       "ms": 0.001,
+       "triangles": 18192
+      }
+     },
+     "gpuMs": 3.952,
+     "items": 31,
+     "settled": true,
+     "slices": 5
+    },
+    "aşağı": {
+     "cpu": {
+      "göstergeler": 0.133,
+      "sahne çizimi": 0.082,
+      "son işlem": 0.041,
+      "çizim hazırlığı": 0.11
+     },
+     "culled": 23,
+     "entities": 46,
+     "frames": 151,
+     "gpu": {
+      "ekran/Atmosphere Sky (HLSL)": {
+       "draws": 1,
+       "ms": 0.183,
+       "triangles": 1
+      },
+      "ekran/Bloom Downsample (13-tap)": {
+       "draws": 6,
+       "ms": 0.173,
+       "triangles": 6
+      },
+      "ekran/Bloom Upsample (tent)": {
+       "draws": 5,
+       "ms": 0.099,
+       "triangles": 5
+      },
+      "ekran/Composite + Tonemap": {
+       "draws": 1,
+       "ms": 0.382,
+       "triangles": 1
+      },
+      "ekran/Exposure Histogram": {
+       "draws": 1,
+       "ms": 0.108,
+       "triangles": 1
+      },
+      "ekran/göstergeler": {
+       "draws": 0,
+       "ms": 0.075,
+       "triangles": 0
+      },
+      "model/orion_artemis.glb": {
+       "draws": 8,
+       "ms": 1.415,
+       "triangles": 68888
+      },
+      "çizim/Sky Background (HLSL)": {
+       "draws": 1,
+       "ms": 0.151,
+       "triangles": 12
+      },
+      "çizim/Star Field (HLSL)": {
+       "draws": 1,
+       "ms": 0.001,
+       "triangles": 18192
+      }
+     },
+     "gpuMs": 2.639,
+     "items": 31,
+     "settled": true,
+     "slices": 5
+    },
+    "ufuk": {
+     "cpu": {
+      "göstergeler": 0.126,
+      "sahne çizimi": 0.087,
+      "son işlem": 0.04,
+      "çizim hazırlığı": 0.121
+     },
+     "culled": 23,
+     "entities": 46,
+     "frames": 151,
+     "gpu": {
+      "ekran/Atmosphere Sky (HLSL)": {
+       "draws": 1,
+       "ms": 0.15,
+       "triangles": 1
+      },
+      "ekran/Bloom Downsample (13-tap)": {
+       "draws": 6,
+       "ms": 0.174,
+       "triangles": 6
+      },
+      "ekran/Bloom Upsample (tent)": {
+       "draws": 5,
+       "ms": 0.097,
+       "triangles": 5
+      },
+      "ekran/Composite + Tonemap": {
+       "draws": 1,
+       "ms": 0.381,
+       "triangles": 1
+      },
+      "ekran/Exposure Histogram": {
+       "draws": 1,
+       "ms": 0.108,
+       "triangles": 1
+      },
+      "ekran/göstergeler": {
+       "draws": 0,
+       "ms": 0.075,
+       "triangles": 0
+      },
+      "model/orion_artemis.glb": {
+       "draws": 8,
+       "ms": 1.62,
+       "triangles": 68888
+      },
+      "çizim/Sky Background (HLSL)": {
+       "draws": 1,
+       "ms": 0.151,
+       "triangles": 12
+      },
+      "çizim/Star Field (HLSL)": {
+       "draws": 1,
+       "ms": 0.0,
+       "triangles": 18192
+      }
+     },
+     "gpuMs": 2.813,
+     "items": 31,
+     "settled": true,
+     "slices": 5
+    },
+    "yakın Ay": {
+     "cpu": {
+      "göstergeler": 0.08,
+      "sahne çizimi": 0.381,
+      "son işlem": 0.027,
+      "çizim hazırlığı": 0.259
+     },
+     "culled": 31,
+     "entities": 46,
+     "frames": 151,
+     "gpu": {
+      "arazi/Ay": {
+       "draws": 155,
+       "ms": 10.844,
+       "triangles": 357120
+      },
+      "ekran/Bloom Downsample (13-tap)": {
+       "draws": 6,
+       "ms": 0.199,
+       "triangles": 6
+      },
+      "ekran/Bloom Upsample (tent)": {
+       "draws": 5,
+       "ms": 0.1,
+       "triangles": 5
+      },
+      "ekran/Composite + Tonemap": {
+       "draws": 1,
+       "ms": 0.393,
+       "triangles": 1
+      },
+      "ekran/Exposure Histogram": {
+       "draws": 1,
+       "ms": 0.11,
+       "triangles": 1
+      },
+      "ekran/Exposure Log Luminance": {
+       "draws": 1,
+       "ms": 0.072,
+       "triangles": 1
+      },
+      "ekran/göstergeler": {
+       "draws": 0,
+       "ms": 0.08,
+       "triangles": 0
+      },
+      "çizim/Sky Background (HLSL)": {
+       "draws": 1,
+       "ms": 0.155,
+       "triangles": 12
+      },
+      "çizim/Star Field (HLSL)": {
+       "draws": 1,
+       "ms": 0.007,
+       "triangles": 18192
+      }
+     },
+     "gpuMs": 12.004,
+     "items": 186,
+     "settled": true,
+     "slices": 3
+    },
+    "yakın Dünya": {
+     "cpu": {
+      "göstergeler": 0.086,
+      "sahne çizimi": 0.457,
+      "son işlem": 0.034,
+      "çizim hazırlığı": 0.311
+     },
+     "culled": 31,
+     "entities": 46,
+     "frames": 151,
+     "gpu": {
+      "arazi/Dünya": {
+       "draws": 123,
+       "ms": 14.337,
+       "triangles": 283392
+      },
+      "ekran/Atmosphere Sky (HLSL)": {
+       "draws": 1,
+       "ms": 0.087,
+       "triangles": 1
+      },
+      "ekran/Bloom Downsample (13-tap)": {
+       "draws": 6,
+       "ms": 0.185,
+       "triangles": 6
+      },
+      "ekran/Bloom Upsample (tent)": {
+       "draws": 5,
+       "ms": 0.097,
+       "triangles": 5
+      },
+      "ekran/Composite + Tonemap": {
+       "draws": 1,
+       "ms": 0.382,
+       "triangles": 1
+      },
+      "ekran/Exposure Histogram": {
+       "draws": 1,
+       "ms": 0.108,
+       "triangles": 1
+      },
+      "ekran/Exposure Log Luminance": {
+       "draws": 1,
+       "ms": 0.074,
+       "triangles": 1
+      },
+      "ekran/göstergeler": {
+       "draws": 0,
+       "ms": 0.078,
+       "triangles": 0
+      },
+      "çizim/Sky Background (HLSL)": {
+       "draws": 1,
+       "ms": 0.15,
+       "triangles": 12
+      },
+      "çizim/Star Field (HLSL)": {
+       "draws": 1,
+       "ms": 0.007,
+       "triangles": 18192
+      }
+     },
+     "gpuMs": 15.527,
+     "items": 154,
+     "settled": true,
+     "slices": 3
+    }
+   }
+  },
+  "ArtemisII/AyaGecis": {
+   "fingerprint": "82c61816dd484b08",
+   "views": {
+    "T+60 s": {
+     "cpu": {
+      "fizik ve oyun": 0.276,
+      "göstergeler": 0.087,
+      "sahne çizimi": 0.413,
+      "son işlem": 0.03,
+      "çizim hazırlığı": 0.268
+     },
+     "culled": 23,
+     "entities": 46,
+     "frames": 151,
+     "gpu": {
+      "arazi/Dünya": {
+       "draws": 144,
+       "ms": 12.419,
+       "triangles": 331776
+      },
+      "ekran/Atmosphere Sky (HLSL)": {
+       "draws": 1,
+       "ms": 0.099,
+       "triangles": 1
+      },
+      "ekran/Bloom Downsample (13-tap)": {
+       "draws": 6,
+       "ms": 0.194,
+       "triangles": 6
+      },
+      "ekran/Bloom Upsample (tent)": {
+       "draws": 5,
+       "ms": 0.099,
+       "triangles": 5
+      },
+      "ekran/Composite + Tonemap": {
+       "draws": 1,
+       "ms": 0.382,
+       "triangles": 1
+      },
+      "ekran/Exposure Histogram": {
+       "draws": 1,
+       "ms": 0.108,
+       "triangles": 1
+      },
+      "ekran/Exposure Log Luminance": {
+       "draws": 1,
+       "ms": 0.064,
+       "triangles": 1
+      },
+      "ekran/göstergeler": {
+       "draws": 0,
+       "ms": 0.079,
+       "triangles": 0
+      },
+      "model/orion_artemis.glb": {
+       "draws": 8,
+       "ms": 1.776,
+       "triangles": 68888
+      },
+      "çizim/Sky Background (HLSL)": {
+       "draws": 1,
+       "ms": 0.15,
+       "triangles": 12
+      },
+      "çizim/Star Field (HLSL)": {
+       "draws": 1,
+       "ms": 0.001,
+       "triangles": 18192
+      }
+     },
+     "gpuMs": 15.391,
+     "items": 175,
+     "settled": true,
+     "slices": 5
+    },
+    "açılış": {
+     "cpu": {
+      "fizik ve oyun": 0.388,
+      "göstergeler": 0.098,
+      "sahne çizimi": 0.33,
+      "son işlem": 0.031,
+      "çizim hazırlığı": 0.233
+     },
+     "culled": 23,
+     "entities": 46,
+     "frames": 151,
+     "gpu": {
+      "arazi/Dünya": {
+       "draws": 92,
+       "ms": 6.558,
+       "triangles": 211968
+      },
+      "ekran/Atmosphere Sky (HLSL)": {
+       "draws": 1,
+       "ms": 0.146,
+       "triangles": 1
+      },
+      "ekran/Bloom Downsample (13-tap)": {
+       "draws": 6,
+       "ms": 0.18,
+       "triangles": 6
+      },
+      "ekran/Bloom Upsample (tent)": {
+       "draws": 5,
+       "ms": 0.097,
+       "triangles": 5
+      },
+      "ekran/Composite + Tonemap": {
+       "draws": 1,
+       "ms": 0.381,
+       "triangles": 1
+      },
+      "ekran/Exposure Histogram": {
+       "draws": 1,
+       "ms": 0.108,
+       "triangles": 1
+      },
+      "ekran/Exposure Log Luminance": {
+       "draws": 1,
+       "ms": 0.055,
+       "triangles": 1
+      },
+      "ekran/göstergeler": {
+       "draws": 0,
+       "ms": 0.078,
+       "triangles": 0
+      },
+      "model/orion_artemis.glb": {
+       "draws": 8,
+       "ms": 1.664,
+       "triangles": 68888
+      },
+      "çizim/Sky Background (HLSL)": {
+       "draws": 1,
+       "ms": 0.151,
+       "triangles": 12
+      },
+      "çizim/Star Field (HLSL)": {
+       "draws": 1,
+       "ms": 0.0,
+       "triangles": 18192
+      }
+     },
+     "gpuMs": 9.438,
+     "items": 123,
+     "settled": true,
+     "slices": 5
+    },
+    "aşağı": {
+     "cpu": {
+      "göstergeler": 0.144,
+      "sahne çizimi": 0.095,
+      "son işlem": 0.032,
+      "çizim hazırlığı": 0.138
+     },
+     "culled": 23,
+     "entities": 46,
+     "frames": 151,
+     "gpu": {
+      "ekran/Atmosphere Sky (HLSL)": {
+       "draws": 1,
+       "ms": 0.196,
+       "triangles": 1
+      },
+      "ekran/Bloom Downsample (13-tap)": {
+       "draws": 6,
+       "ms": 0.171,
+       "triangles": 6
+      },
+      "ekran/Bloom Upsample (tent)": {
+       "draws": 5,
+       "ms": 0.098,
+       "triangles": 5
+      },
+      "ekran/Composite + Tonemap": {
+       "draws": 1,
+       "ms": 0.38,
+       "triangles": 1
+      },
+      "ekran/Exposure Histogram": {
+       "draws": 1,
+       "ms": 0.108,
+       "triangles": 1
+      },
+      "ekran/göstergeler": {
+       "draws": 0,
+       "ms": 0.077,
+       "triangles": 0
+      },
+      "model/orion_artemis.glb": {
+       "draws": 8,
+       "ms": 1.478,
+       "triangles": 68888
+      },
+      "çizim/Sky Background (HLSL)": {
+       "draws": 1,
+       "ms": 0.151,
+       "triangles": 12
+      },
+      "çizim/Star Field (HLSL)": {
+       "draws": 1,
+       "ms": 0.001,
+       "triangles": 18192
+      }
+     },
+     "gpuMs": 2.716,
+     "items": 31,
+     "settled": true,
+     "slices": 4
+    },
+    "ufuk": {
+     "cpu": {
+      "göstergeler": 0.1,
+      "sahne çizimi": 0.088,
+      "son işlem": 0.038,
+      "çizim hazırlığı": 0.173
+     },
+     "culled": 23,
+     "entities": 46,
+     "frames": 151,
+     "gpu": {
+      "ekran/Atmosphere Sky (HLSL)": {
+       "draws": 1,
+       "ms": 0.177,
+       "triangles": 1
+      },
+      "ekran/Bloom Downsample (13-tap)": {
+       "draws": 6,
+       "ms": 0.171,
+       "triangles": 6
+      },
+      "ekran/Bloom Upsample (tent)": {
+       "draws": 5,
+       "ms": 0.097,
+       "triangles": 5
+      },
+      "ekran/Composite + Tonemap": {
+       "draws": 1,
+       "ms": 0.381,
+       "triangles": 1
+      },
+      "ekran/Exposure Histogram": {
+       "draws": 1,
+       "ms": 0.108,
+       "triangles": 1
+      },
+      "ekran/göstergeler": {
+       "draws": 0,
+       "ms": 0.077,
+       "triangles": 0
+      },
+      "model/orion_artemis.glb": {
+       "draws": 8,
+       "ms": 1.759,
+       "triangles": 68888
+      },
+      "çizim/Sky Background (HLSL)": {
+       "draws": 1,
+       "ms": 0.151,
+       "triangles": 12
+      },
+      "çizim/Star Field (HLSL)": {
+       "draws": 1,
+       "ms": 0.001,
+       "triangles": 18192
+      }
+     },
+     "gpuMs": 2.981,
+     "items": 31,
+     "settled": true,
+     "slices": 5
+    },
+    "yakın Ay": {
+     "cpu": {
+      "göstergeler": 0.109,
+      "sahne çizimi": 0.692,
+      "son işlem": 0.063,
+      "çizim hazırlığı": 0.486
+     },
+     "culled": 31,
+     "entities": 46,
+     "frames": 151,
+     "gpu": {
+      "arazi/Ay": {
+       "draws": 150,
+       "ms": 11.874,
+       "triangles": 345600
+      },
+      "ekran/Bloom Downsample (13-tap)": {
+       "draws": 6,
+       "ms": 0.191,
+       "triangles": 6
+      },
+      "ekran/Bloom Upsample (tent)": {
+       "draws": 5,
+       "ms": 0.097,
+       "triangles": 5
+      },
+      "ekran/Composite + Tonemap": {
+       "draws": 1,
+       "ms": 0.382,
+       "triangles": 1
+      },
+      "ekran/Exposure Histogram": {
+       "draws": 1,
+       "ms": 0.108,
+       "triangles": 1
+      },
+      "ekran/Exposure Log Luminance": {
+       "draws": 1,
+       "ms": 0.068,
+       "triangles": 1
+      },
+      "ekran/göstergeler": {
+       "draws": 0,
+       "ms": 0.079,
+       "triangles": 0
+      },
+      "çizim/Sky Background (HLSL)": {
+       "draws": 1,
+       "ms": 0.15,
+       "triangles": 12
+      },
+      "çizim/Star Field (HLSL)": {
+       "draws": 1,
+       "ms": 0.013,
+       "triangles": 18192
+      }
+     },
+     "gpuMs": 13.005,
+     "items": 181,
+     "settled": true,
+     "slices": 3
+    },
+    "yakın Dünya": {
+     "cpu": {
+      "göstergeler": 0.098,
+      "sahne çizimi": 0.471,
+      "son işlem": 0.035,
+      "çizim hazırlığı": 0.309
+     },
+     "culled": 23,
+     "entities": 46,
+     "frames": 151,
+     "gpu": {
+      "arazi/Dünya": {
+       "draws": 123,
+       "ms": 12.31,
+       "triangles": 283392
+      },
+      "ekran/Atmosphere Sky (HLSL)": {
+       "draws": 1,
+       "ms": 0.072,
+       "triangles": 1
+      },
+      "ekran/Bloom Downsample (13-tap)": {
+       "draws": 6,
+       "ms": 0.182,
+       "triangles": 6
+      },
+      "ekran/Bloom Upsample (tent)": {
+       "draws": 5,
+       "ms": 0.098,
+       "triangles": 5
+      },
+      "ekran/Composite + Tonemap": {
+       "draws": 1,
+       "ms": 0.382,
+       "triangles": 1
+      },
+      "ekran/Exposure Histogram": {
+       "draws": 1,
+       "ms": 0.108,
+       "triangles": 1
+      },
+      "ekran/Exposure Log Luminance": {
+       "draws": 1,
+       "ms": 0.071,
+       "triangles": 1
+      },
+      "ekran/göstergeler": {
+       "draws": 0,
+       "ms": 0.079,
+       "triangles": 0
+      },
+      "model/orion_artemis.glb": {
+       "draws": 8,
+       "ms": 0.049,
+       "triangles": 68888
+      },
+      "çizim/Sky Background (HLSL)": {
+       "draws": 1,
+       "ms": 0.164,
+       "triangles": 12
+      },
+      "çizim/Star Field (HLSL)": {
+       "draws": 1,
+       "ms": 0.013,
+       "triangles": 18192
+      }
+     },
+     "gpuMs": 13.547,
+     "items": 154,
+     "settled": true,
+     "slices": 3
+    }
+   }
+  },
+  "ArtemisII/Donus": {
+   "fingerprint": "126ea3415c12e51d",
+   "views": {
+    "T+60 s": {
+     "cpu": {
+      "fizik ve oyun": 0.233,
+      "göstergeler": 0.136,
+      "sahne çizimi": 0.102,
+      "son işlem": 0.03,
+      "çizim hazırlığı": 0.116
+     },
+     "culled": 24,
+     "entities": 19,
+     "frames": 151,
+     "gpu": {
+      "arazi/Ay": {
+       "draws": 5,
+       "ms": 0.028,
+       "triangles": 11520
+      },
+      "ekran/Atmosphere Sky (HLSL)": {
+       "draws": 1,
+       "ms": 0.257,
+       "triangles": 1
+      },
+      "ekran/Bloom Downsample (13-tap)": {
+       "draws": 6,
+       "ms": 0.169,
+       "triangles": 6
+      },
+      "ekran/Bloom Upsample (tent)": {
+       "draws": 5,
+       "ms": 0.097,
+       "triangles": 5
+      },
+      "ekran/Composite + Tonemap": {
+       "draws": 1,
+       "ms": 0.38,
+       "triangles": 1
+      },
+      "ekran/Exposure Histogram": {
+       "draws": 1,
+       "ms": 0.108,
+       "triangles": 1
+      },
+      "ekran/göstergeler": {
+       "draws": 0,
+       "ms": 0.076,
+       "triangles": 0
+      },
+      "model/Cone": {
+       "draws": 1,
+       "ms": 0.161,
+       "triangles": 64
+      },
+      "çizim/Sky Background (HLSL)": {
+       "draws": 1,
+       "ms": 0.152,
+       "triangles": 12
+      },
+      "çizim/Star Field (HLSL)": {
+       "draws": 1,
+       "ms": 0.001,
+       "triangles": 18192
+      }
+     },
+     "gpuMs": 1.512,
+     "items": 34,
+     "settled": true,
+     "slices": 5
+    },
+    "açılış": {
+     "cpu": {
+      "fizik ve oyun": 0.452,
+      "göstergeler": 0.12,
+      "sahne çizimi": 0.094,
+      "son işlem": 0.031,
+      "çizim hazırlığı": 0.099
+     },
+     "culled": 24,
+     "entities": 19,
+     "frames": 151,
+     "gpu": {
+      "arazi/Ay": {
+       "draws": 5,
+       "ms": 0.028,
+       "triangles": 11520
+      },
+      "ekran/Atmosphere Sky (HLSL)": {
+       "draws": 1,
+       "ms": 0.261,
+       "triangles": 1
+      },
+      "ekran/Bloom Downsample (13-tap)": {
+       "draws": 6,
+       "ms": 0.182,
+       "triangles": 6
+      },
+      "ekran/Bloom Upsample (tent)": {
+       "draws": 5,
+       "ms": 0.099,
+       "triangles": 5
+      },
+      "ekran/Composite + Tonemap": {
+       "draws": 1,
+       "ms": 0.384,
+       "triangles": 1
+      },
+      "ekran/Exposure Histogram": {
+       "draws": 1,
+       "ms": 0.109,
+       "triangles": 1
+      },
+      "ekran/göstergeler": {
+       "draws": 0,
+       "ms": 0.076,
+       "triangles": 0
+      },
+      "model/Cone": {
+       "draws": 1,
+       "ms": 0.163,
+       "triangles": 64
+      },
+      "çizim/Sky Background (HLSL)": {
+       "draws": 1,
+       "ms": 0.153,
+       "triangles": 12
+      },
+      "çizim/Star Field (HLSL)": {
+       "draws": 1,
+       "ms": 0.001,
+       "triangles": 18192
+      }
+     },
+     "gpuMs": 1.54,
+     "items": 34,
+     "settled": true,
+     "slices": 5
+    },
+    "aşağı": {
+     "cpu": {
+      "göstergeler": 0.134,
+      "sahne çizimi": 0.083,
+      "son işlem": 0.044,
+      "çizim hazırlığı": 0.136
+     },
+     "culled": 24,
+     "entities": 19,
+     "frames": 151,
+     "gpu": {
+      "ekran/Atmosphere Sky (HLSL)": {
+       "draws": 1,
+       "ms": 0.241,
+       "triangles": 1
+      },
+      "ekran/Bloom Downsample (13-tap)": {
+       "draws": 6,
+       "ms": 0.17,
+       "triangles": 6
+      },
+      "ekran/Bloom Upsample (tent)": {
+       "draws": 5,
+       "ms": 0.099,
+       "triangles": 5
+      },
+      "ekran/Composite + Tonemap": {
+       "draws": 1,
+       "ms": 0.382,
+       "triangles": 1
+      },
+      "ekran/Exposure Histogram": {
+       "draws": 1,
+       "ms": 0.109,
+       "triangles": 1
+      },
+      "ekran/göstergeler": {
+       "draws": 0,
+       "ms": 0.076,
+       "triangles": 0
+      },
+      "model/Cone": {
+       "draws": 1,
+       "ms": 0.171,
+       "triangles": 64
+      },
+      "çizim/Sky Background (HLSL)": {
+       "draws": 1,
+       "ms": 0.15,
+       "triangles": 12
+      },
+      "çizim/Star Field (HLSL)": {
+       "draws": 1,
+       "ms": 0.001,
+       "triangles": 18192
+      }
+     },
+     "gpuMs": 1.526,
+     "items": 29,
+     "settled": true,
+     "slices": 1
+    },
+    "ufuk": {
+     "cpu": {
+      "göstergeler": 0.128,
+      "sahne çizimi": 0.082,
+      "son işlem": 0.04,
+      "çizim hazırlığı": 0.12
+     },
+     "culled": 23,
+     "entities": 19,
+     "frames": 151,
+     "gpu": {
+      "ekran/Atmosphere Sky (HLSL)": {
+       "draws": 1,
+       "ms": 0.251,
+       "triangles": 1
+      },
+      "ekran/Bloom Downsample (13-tap)": {
+       "draws": 6,
+       "ms": 0.168,
+       "triangles": 6
+      },
+      "ekran/Bloom Upsample (tent)": {
+       "draws": 5,
+       "ms": 0.099,
+       "triangles": 5
+      },
+      "ekran/Composite + Tonemap": {
+       "draws": 1,
+       "ms": 0.38,
+       "triangles": 1
+      },
+      "ekran/Exposure Histogram": {
+       "draws": 1,
+       "ms": 0.108,
+       "triangles": 1
+      },
+      "ekran/göstergeler": {
+       "draws": 0,
+       "ms": 0.076,
+       "triangles": 0
+      },
+      "model/Cone": {
+       "draws": 1,
+       "ms": 0.162,
+       "triangles": 64
+      },
+      "çizim/Sky Background (HLSL)": {
+       "draws": 1,
+       "ms": 0.15,
+       "triangles": 12
+      },
+      "çizim/Star Field (HLSL)": {
+       "draws": 1,
+       "ms": 0.001,
+       "triangles": 18192
+      }
+     },
+     "gpuMs": 1.507,
+     "items": 29,
+     "settled": true,
+     "slices": 4
+    },
+    "yakın Ay": {
+     "cpu": {
+      "göstergeler": 0.086,
+      "sahne çizimi": 0.564,
+      "son işlem": 0.04,
+      "çizim hazırlığı": 0.362
+     },
+     "culled": 29,
+     "entities": 19,
+     "frames": 151,
+     "gpu": {
+      "arazi/Ay": {
+       "draws": 151,
+       "ms": 11.505,
+       "triangles": 347904
+      },
+      "ekran/Bloom Downsample (13-tap)": {
+       "draws": 6,
+       "ms": 0.192,
+       "triangles": 6
+      },
+      "ekran/Bloom Upsample (tent)": {
+       "draws": 5,
+       "ms": 0.098,
+       "triangles": 5
+      },
+      "ekran/Composite + Tonemap": {
+       "draws": 1,
+       "ms": 0.382,
+       "triangles": 1
+      },
+      "ekran/Exposure Histogram": {
+       "draws": 1,
+       "ms": 0.108,
+       "triangles": 1
+      },
+      "ekran/Exposure Log Luminance": {
+       "draws": 1,
+       "ms": 0.072,
+       "triangles": 1
+      },
+      "ekran/göstergeler": {
+       "draws": 0,
+       "ms": 0.08,
+       "triangles": 0
+      },
+      "çizim/Sky Background (HLSL)": {
+       "draws": 1,
+       "ms": 0.15,
+       "triangles": 12
+      },
+      "çizim/Star Field (HLSL)": {
+       "draws": 1,
+       "ms": 0.01,
+       "triangles": 18192
+      }
+     },
+     "gpuMs": 12.645,
+     "items": 180,
+     "settled": true,
+     "slices": 1
+    },
+    "yakın Dünya": {
+     "cpu": {
+      "göstergeler": 0.084,
+      "sahne çizimi": 0.467,
+      "son işlem": 0.036,
+      "çizim hazırlığı": 0.3
+     },
+     "culled": 29,
+     "entities": 19,
+     "frames": 151,
+     "gpu": {
+      "arazi/Dünya": {
+       "draws": 123,
+       "ms": 14.295,
+       "triangles": 283392
+      },
+      "ekran/Atmosphere Sky (HLSL)": {
+       "draws": 1,
+       "ms": 0.082,
+       "triangles": 1
+      },
+      "ekran/Bloom Downsample (13-tap)": {
+       "draws": 6,
+       "ms": 0.184,
+       "triangles": 6
+      },
+      "ekran/Bloom Upsample (tent)": {
+       "draws": 5,
+       "ms": 0.098,
+       "triangles": 5
+      },
+      "ekran/Composite + Tonemap": {
+       "draws": 1,
+       "ms": 0.382,
+       "triangles": 1
+      },
+      "ekran/Exposure Histogram": {
+       "draws": 1,
+       "ms": 0.108,
+       "triangles": 1
+      },
+      "ekran/Exposure Log Luminance": {
+       "draws": 1,
+       "ms": 0.073,
+       "triangles": 1
+      },
+      "ekran/göstergeler": {
+       "draws": 0,
+       "ms": 0.079,
+       "triangles": 0
+      },
+      "çizim/Sky Background (HLSL)": {
+       "draws": 1,
+       "ms": 0.151,
+       "triangles": 12
+      },
+      "çizim/Star Field (HLSL)": {
+       "draws": 1,
+       "ms": 0.01,
+       "triangles": 18192
+      }
+     },
+     "gpuMs": 15.483,
+     "items": 152,
+     "settled": true,
+     "slices": 2
+    }
+   }
+  },
+  "ArtemisII/Kalkis": {
+   "fingerprint": "55489e03321da74f",
+   "views": {
+    "T+60 s": {
+     "cpu": {
+      "fizik ve oyun": 0.528,
+      "göstergeler": 0.083,
+      "sahne çizimi": 3.64,
+      "son işlem": 0.025,
+      "çizim hazırlığı": 0.82
+     },
+     "culled": 29,
+     "entities": 83,
+     "frames": 151,
+     "gpu": {
+      "arazi/Dünya": {
+       "draws": 668,
+       "ms": 13.855,
+       "triangles": 1539072
+      },
+      "ekran/Atmosphere Sky (HLSL)": {
+       "draws": 1,
+       "ms": 3.85,
+       "triangles": 1
+      },
+      "ekran/Bloom Downsample (13-tap)": {
+       "draws": 6,
+       "ms": 0.193,
+       "triangles": 6
+      },
+      "ekran/Bloom Upsample (tent)": {
+       "draws": 5,
+       "ms": 0.099,
+       "triangles": 5
+      },
+      "ekran/Composite + Tonemap": {
+       "draws": 1,
+       "ms": 0.383,
+       "triangles": 1
+      },
+      "ekran/Exposure Histogram": {
+       "draws": 1,
+       "ms": 0.108,
+       "triangles": 1
+      },
+      "ekran/Exposure Log Luminance": {
+       "draws": 1,
+       "ms": 0.074,
+       "triangles": 1
+      },
+      "ekran/göstergeler": {
+       "draws": 0,
+       "ms": 0.081,
+       "triangles": 0
+      },
+      "model/SLS_ICPS.glb": {
+       "draws": 5,
+       "ms": 0.146,
+       "triangles": 5172
+      },
+      "model/SLS_LAS.glb": {
+       "draws": 1,
+       "ms": 0.129,
+       "triangles": 7883
+      },
+      "model/SLS_LVSA.glb": {
+       "draws": 2,
+       "ms": 0.178,
+       "triangles": 768
+      },
+      "model/SLS_Orion_ESM.glb": {
+       "draws": 7,
+       "ms": 0.279,
+       "triangles": 65256
+      },
+      "model/SLS_SAJ_1.glb": {
+       "draws": 3,
+       "ms": 0.063,
+       "triangles": 244
+      },
+      "model/SLS_SRB_sag.glb": {
+       "draws": 2,
+       "ms": 0.181,
+       "triangles": 207747
+      },
+      "model/SLS_SRB_sol.glb": {
+       "draws": 2,
+       "ms": 0.103,
+       "triangles": 84381
+      },
+      "model/SLS_cekirdek.glb": {
+       "draws": 3,
+       "ms": 0.95,
+       "triangles": 314391
+      },
+      "model/orion_kanat_kok.glb": {
+       "draws": 12,
+       "ms": 0.0,
+       "triangles": 2384
+      },
+      "model/orion_kanat_panel.glb": {
+       "draws": 24,
+       "ms": 0.0,
+       "triangles": 1248
+      },
+      "çizim/Particles Smoke": {
+       "draws": 3,
+       "ms": 0.035,
+       "triangles": 26034
+      },
+      "çizim/Sky Background (HLSL)": {
+       "draws": 1,
+       "ms": 0.15,
+       "triangles": 12
+      },
+      "çizim/Star Field (HLSL)": {
+       "draws": 1,
+       "ms": 0.001,
+       "triangles": 18192
+      }
+     },
+     "gpuMs": 20.897,
+     "items": 742,
+     "settled": true,
+     "slices": 3
+    },
+    "açılış": {
+     "cpu": {
+      "fizik ve oyun": 0.568,
+      "göstergeler": 0.097,
+      "sahne çizimi": 1.908,
+      "son işlem": 0.046,
+      "çizim hazırlığı": 2.696
+     },
+     "culled": 29,
+     "entities": 83,
+     "frames": 975,
+     "gpu": {
+      "arazi/Dünya": {
+       "draws": 242.969,
+       "ms": 12.068,
+       "triangles": 559801.108
+      },
+      "ekran/Atmosphere Sky (HLSL)": {
+       "draws": 0.986,
+       "ms": 2.979,
+       "triangles": 0.986
+      },
+      "ekran/Bloom Downsample (13-tap)": {
+       "draws": 6,
+       "ms": 0.218,
+       "triangles": 6
+      },
+      "ekran/Bloom Upsample (tent)": {
+       "draws": 5,
+       "ms": 0.098,
+       "triangles": 5
+      },
+      "ekran/Composite + Tonemap": {
+       "draws": 1,
+       "ms": 0.392,
+       "triangles": 1
+      },
+      "ekran/Exposure Histogram": {
+       "draws": 0.998,
+       "ms": 0.113,
+       "triangles": 0.998
+      },
+      "ekran/Exposure Log Luminance": {
+       "draws": 0.998,
+       "ms": 0.076,
+       "triangles": 0.998
+      },
+      "ekran/göstergeler": {
+       "draws": 0,
+       "ms": 0.085,
+       "triangles": 0
+      },
+      "model/SLS_ICPS.glb": {
+       "draws": 4.928,
+       "ms": 0.144,
+       "triangles": 5097.735
+      },
+      "model/SLS_LAS.glb": {
+       "draws": 0.986,
+       "ms": 0.119,
+       "triangles": 7769.808
+      },
+      "model/SLS_LVSA.glb": {
+       "draws": 1.971,
+       "ms": 0.171,
+       "triangles": 756.972
+      },
+      "model/SLS_Orion_ESM.glb": {
+       "draws": 6.899,
+       "ms": 0.263,
+       "triangles": 64318.991
+      },
+      "model/SLS_SAJ_1.glb": {
+       "draws": 2.957,
+       "ms": 0.062,
+       "triangles": 240.496
+      },
+      "model/SLS_SRB_sag.glb": {
+       "draws": 1.971,
+       "ms": 0.181,
+       "triangles": 204763.966
+      },
+      "model/SLS_SRB_sol.glb": {
+       "draws": 1.971,
+       "ms": 0.092,
+       "triangles": 83169.375
+      },
+      "model/SLS_cekirdek.glb": {
+       "draws": 2.957,
+       "ms": 0.874,
+       "triangles": 309876.668
+      },
+      "model/orion_kanat_kok.glb": {
+       "draws": 11.828,
+       "ms": 0.0,
+       "triangles": 2349.768
+      },
+      "model/orion_kanat_panel.glb": {
+       "draws": 23.655,
+       "ms": 0.0,
+       "triangles": 1230.08
+      },
+      "çizim/Particles Smoke": {
+       "draws": 2.938,
+       "ms": 0.037,
+       "triangles": 4395.963
+      },
+      "çizim/Sky Background (HLSL)": {
+       "draws": 0.986,
+       "ms": 0.163,
+       "triangles": 11.828
+      },
+      "çizim/Star Field (HLSL)": {
+       "draws": 0.986,
+       "ms": 0.002,
+       "triangles": 17930.782
+      }
+     },
+     "gpuMs": 18.207,
+     "items": 636,
+     "settled": false,
+     "slices": 3
+    },
+    "aşağı": {
+     "cpu": {
+      "göstergeler": 0.078,
+      "sahne çizimi": 3.214,
+      "son işlem": 0.028,
+      "çizim hazırlığı": 0.447
+     },
+     "culled": 29,
+     "entities": 83,
+     "frames": 151,
+     "gpu": {
+      "arazi/Dünya": {
+       "draws": 114,
+       "ms": 14.624,
+       "triangles": 262656
+      },
+      "ekran/Bloom Downsample (13-tap)": {
+       "draws": 6,
+       "ms": 0.182,
+       "triangles": 6
+      },
+      "ekran/Bloom Upsample (tent)": {
+       "draws": 5,
+       "ms": 0.099,
+       "triangles": 5
+      },
+      "ekran/Composite + Tonemap": {
+       "draws": 1,
+       "ms": 0.383,
+       "triangles": 1
+      },
+      "ekran/Exposure Histogram": {
+       "draws": 1,
+       "ms": 0.108,
+       "triangles": 1
+      },
+      "ekran/Exposure Log Luminance": {
+       "draws": 1,
+       "ms": 0.075,
+       "triangles": 1
+      },
+      "ekran/göstergeler": {
+       "draws": 0,
+       "ms": 0.081,
+       "triangles": 0
+      },
+      "model/SLS_ICPS.glb": {
+       "draws": 5,
+       "ms": 0.089,
+       "triangles": 5172
+      },
+      "model/SLS_LAS.glb": {
+       "draws": 1,
+       "ms": 0.123,
+       "triangles": 7883
+      },
+      "model/SLS_LVSA.glb": {
+       "draws": 2,
+       "ms": 0.153,
+       "triangles": 768
+      },
+      "model/SLS_Orion_ESM.glb": {
+       "draws": 7,
+       "ms": 0.344,
+       "triangles": 65256
+      },
+      "model/SLS_SRB_sag.glb": {
+       "draws": 2,
+       "ms": 0.423,
+       "triangles": 207747
+      },
+      "model/SLS_SRB_sol.glb": {
+       "draws": 2,
+       "ms": 0.215,
+       "triangles": 84381
+      },
+      "model/SLS_cekirdek.glb": {
+       "draws": 3,
+       "ms": 1.153,
+       "triangles": 314391
+      },
+      "model/orion_kanat_kok.glb": {
+       "draws": 12,
+       "ms": 0.0,
+       "triangles": 2384
+      },
+      "model/orion_kanat_panel.glb": {
+       "draws": 24,
+       "ms": 0.0,
+       "triangles": 1248
+      },
+      "çizim/Particles Smoke": {
+       "draws": 2,
+       "ms": 0.005,
+       "triangles": 17356
+      },
+      "çizim/Sky Background (HLSL)": {
+       "draws": 1,
+       "ms": 0.152,
+       "triangles": 12
+      },
+      "çizim/Star Field (HLSL)": {
+       "draws": 1,
+       "ms": 0.001,
+       "triangles": 18192
+      }
+     },
+     "gpuMs": 18.311,
+     "items": 210,
+     "settled": true,
+     "slices": 2
+    },
+    "ufuk": {
+     "cpu": {
+      "göstergeler": 0.096,
+      "sahne çizimi": 4.191,
+      "son işlem": 0.027,
+      "çizim hazırlığı": 0.958
+     },
+     "culled": 29,
+     "entities": 83,
+     "frames": 118,
+     "gpu": {
+      "arazi/Dünya": {
+       "draws": 701,
+       "ms": 13.611,
+       "triangles": 1615104
+      },
+      "ekran/Atmosphere Sky (HLSL)": {
+       "draws": 1,
+       "ms": 4.449,
+       "triangles": 1
+      },
+      "ekran/Bloom Downsample (13-tap)": {
+       "draws": 6,
+       "ms": 0.179,
+       "triangles": 6
+      },
+      "ekran/Bloom Upsample (tent)": {
+       "draws": 5,
+       "ms": 0.116,
+       "triangles": 5
+      },
+      "ekran/Composite + Tonemap": {
+       "draws": 1,
+       "ms": 0.383,
+       "triangles": 1
+      },
+      "ekran/Exposure Histogram": {
+       "draws": 1,
+       "ms": 0.108,
+       "triangles": 1
+      },
+      "ekran/Exposure Log Luminance": {
+       "draws": 1,
+       "ms": 0.074,
+       "triangles": 1
+      },
+      "ekran/göstergeler": {
+       "draws": 0,
+       "ms": 0.084,
+       "triangles": 0
+      },
+      "model/SLS_ICPS.glb": {
+       "draws": 5,
+       "ms": 0.132,
+       "triangles": 5172
+      },
+      "model/SLS_LAS.glb": {
+       "draws": 1,
+       "ms": 0.128,
+       "triangles": 7883
+      },
+      "model/SLS_LVSA.glb": {
+       "draws": 2,
+       "ms": 0.182,
+       "triangles": 768
+      },
+      "model/SLS_Orion_ESM.glb": {
+       "draws": 7,
+       "ms": 0.326,
+       "triangles": 65256
+      },
+      "model/SLS_SAJ_1.glb": {
+       "draws": 3,
+       "ms": 0.052,
+       "triangles": 244
+      },
+      "model/SLS_SRB_sag.glb": {
+       "draws": 2,
+       "ms": 0.186,
+       "triangles": 207747
+      },
+      "model/SLS_SRB_sol.glb": {
+       "draws": 2,
+       "ms": 0.139,
+       "triangles": 84381
+      },
+      "model/SLS_cekirdek.glb": {
+       "draws": 3,
+       "ms": 0.982,
+       "triangles": 314391
+      },
+      "model/orion_kanat_kok.glb": {
+       "draws": 12,
+       "ms": 0.0,
+       "triangles": 2384
+      },
+      "model/orion_kanat_panel.glb": {
+       "draws": 24,
+       "ms": 0.0,
+       "triangles": 1248
+      },
+      "çizim/Particles Smoke": {
+       "draws": 5,
+       "ms": 0.032,
+       "triangles": 43390
+      },
+      "çizim/Sky Background (HLSL)": {
+       "draws": 1,
+       "ms": 0.151,
+       "triangles": 12
+      },
+      "çizim/Star Field (HLSL)": {
+       "draws": 1,
+       "ms": 0.001,
+       "triangles": 18192
+      }
+     },
+     "gpuMs": 21.363,
+     "items": 772,
+     "settled": true,
+     "slices": 5
+    },
+    "yakın Ay": {
+     "cpu": {
+      "göstergeler": 0.073,
+      "sahne çizimi": 3.034,
+      "son işlem": 0.024,
+      "çizim hazırlığı": 0.418
+     },
+     "culled": 96,
+     "entities": 83,
+     "frames": 151,
+     "gpu": {
+      "arazi/Ay": {
+       "draws": 150,
+       "ms": 11.872,
+       "triangles": 345600
+      },
+      "ekran/Atmosphere Sky (HLSL)": {
+       "draws": 1,
+       "ms": 0.337,
+       "triangles": 1
+      },
+      "ekran/Bloom Downsample (13-tap)": {
+       "draws": 6,
+       "ms": 0.182,
+       "triangles": 6
+      },
+      "ekran/Bloom Upsample (tent)": {
+       "draws": 5,
+       "ms": 0.099,
+       "triangles": 5
+      },
+      "ekran/Composite + Tonemap": {
+       "draws": 1,
+       "ms": 0.384,
+       "triangles": 1
+      },
+      "ekran/Exposure Histogram": {
+       "draws": 1,
+       "ms": 0.108,
+       "triangles": 1
+      },
+      "ekran/Exposure Log Luminance": {
+       "draws": 1,
+       "ms": 0.073,
+       "triangles": 1
+      },
+      "ekran/göstergeler": {
+       "draws": 0,
+       "ms": 0.081,
+       "triangles": 0
+      },
+      "çizim/Particles Smoke": {
+       "draws": 3,
+       "ms": 0.021,
+       "triangles": 26034
+      },
+      "çizim/Sky Background (HLSL)": {
+       "draws": 1,
+       "ms": 0.169,
+       "triangles": 12
+      },
+      "çizim/Star Field (HLSL)": {
+       "draws": 1,
+       "ms": 0.013,
+       "triangles": 18192
+      }
+     },
+     "gpuMs": 13.36,
+     "items": 246,
+     "settled": true,
+     "slices": 3
+    },
+    "yakın Dünya": {
+     "cpu": {
+      "göstergeler": 0.082,
+      "sahne çizimi": 3.427,
+      "son işlem": 0.029,
+      "çizim hazırlığı": 0.479
+     },
+     "culled": 96,
+     "entities": 83,
+     "frames": 151,
+     "gpu": {
+      "arazi/Dünya": {
+       "draws": 122,
+       "ms": 12.648,
+       "triangles": 281088
+      },
+      "ekran/Atmosphere Sky (HLSL)": {
+       "draws": 1,
+       "ms": 3.662,
+       "triangles": 1
+      },
+      "ekran/Bloom Downsample (13-tap)": {
+       "draws": 6,
+       "ms": 0.192,
+       "triangles": 6
+      },
+      "ekran/Bloom Upsample (tent)": {
+       "draws": 5,
+       "ms": 0.098,
+       "triangles": 5
+      },
+      "ekran/Composite + Tonemap": {
+       "draws": 1,
+       "ms": 0.382,
+       "triangles": 1
+      },
+      "ekran/Exposure Histogram": {
+       "draws": 1,
+       "ms": 0.108,
+       "triangles": 1
+      },
+      "ekran/Exposure Log Luminance": {
+       "draws": 1,
+       "ms": 0.073,
+       "triangles": 1
+      },
+      "ekran/göstergeler": {
+       "draws": 0,
+       "ms": 0.084,
+       "triangles": 0
+      },
+      "çizim/Particles Smoke": {
+       "draws": 3,
+       "ms": 0.0,
+       "triangles": 26034
+      },
+      "çizim/Sky Background (HLSL)": {
+       "draws": 1,
+       "ms": 0.169,
+       "triangles": 12
+      },
+      "çizim/Star Field (HLSL)": {
+       "draws": 1,
+       "ms": 0.013,
+       "triangles": 18192
+      }
+     },
+     "gpuMs": 17.451,
+     "items": 218,
+     "settled": true,
+     "slices": 3
+    }
+   }
+  },
+  "GunesSistemi": {
+   "fingerprint": "3d66239da79bf674",
+   "views": {
+    "T+60 s": {
+     "cpu": {
+      "fizik ve oyun": 0.105,
+      "göstergeler": 0.018,
+      "sahne çizimi": 0.042,
+      "son işlem": 0.022,
+      "çizim hazırlığı": 0.046
+     },
+     "culled": 29,
+     "entities": 10,
+     "frames": 151,
+     "gpu": {
+      "ekran/Bloom Downsample (13-tap)": {
+       "draws": 6,
+       "ms": 0.201,
+       "triangles": 6
+      },
+      "ekran/Bloom Upsample (tent)": {
+       "draws": 5,
+       "ms": 0.097,
+       "triangles": 5
+      },
+      "ekran/Composite + Tonemap": {
+       "draws": 1,
+       "ms": 0.382,
+       "triangles": 1
+      },
+      "model/gunes.glb": {
+       "draws": 1,
+       "ms": 0.0,
+       "triangles": 5120
+      },
+      "çizim/Sky Background (HLSL)": {
+       "draws": 1,
+       "ms": 0.149,
+       "triangles": 12
+      },
+      "çizim/Star Field (HLSL)": {
+       "draws": 1,
+       "ms": 0.0,
+       "triangles": 18192
+      }
+     },
+     "gpuMs": 0.83,
+     "items": 30,
+     "settled": true,
+     "slices": 1
+    },
+    "açılış": {
+     "cpu": {
+      "fizik ve oyun": 0.123,
+      "göstergeler": 0.018,
+      "sahne çizimi": 0.042,
+      "son işlem": 0.021,
+      "çizim hazırlığı": 0.044
+     },
+     "culled": 29,
+     "entities": 10,
+     "frames": 151,
+     "gpu": {
+      "ekran/Bloom Downsample (13-tap)": {
+       "draws": 6,
+       "ms": 0.235,
+       "triangles": 6
+      },
+      "ekran/Bloom Upsample (tent)": {
+       "draws": 5,
+       "ms": 0.097,
+       "triangles": 5
+      },
+      "ekran/Composite + Tonemap": {
+       "draws": 1,
+       "ms": 0.383,
+       "triangles": 1
+      },
+      "model/gunes.glb": {
+       "draws": 1,
+       "ms": 0.0,
+       "triangles": 5120
+      },
+      "çizim/Sky Background (HLSL)": {
+       "draws": 1,
+       "ms": 0.15,
+       "triangles": 12
+      },
+      "çizim/Star Field (HLSL)": {
+       "draws": 1,
+       "ms": 0.001,
+       "triangles": 18192
+      }
+     },
+     "gpuMs": 0.907,
+     "items": 30,
+     "settled": true,
+     "slices": 1
+    },
+    "aşağı": {
+     "cpu": {
+      "göstergeler": 0.017,
+      "sahne çizimi": 0.042,
+      "son işlem": 0.021,
+      "çizim hazırlığı": 0.045
+     },
+     "culled": 29,
+     "entities": 10,
+     "frames": 151,
+     "gpu": {
+      "ekran/Bloom Downsample (13-tap)": {
+       "draws": 6,
+       "ms": 0.203,
+       "triangles": 6
+      },
+      "ekran/Bloom Upsample (tent)": {
+       "draws": 5,
+       "ms": 0.098,
+       "triangles": 5
+      },
+      "ekran/Composite + Tonemap": {
+       "draws": 1,
+       "ms": 0.383,
+       "triangles": 1
+      },
+      "model/gunes.glb": {
+       "draws": 1,
+       "ms": 0.0,
+       "triangles": 5120
+      },
+      "çizim/Sky Background (HLSL)": {
+       "draws": 1,
+       "ms": 0.15,
+       "triangles": 12
+      },
+      "çizim/Star Field (HLSL)": {
+       "draws": 1,
+       "ms": 0.002,
+       "triangles": 18192
+      }
+     },
+     "gpuMs": 0.836,
+     "items": 30,
+     "settled": true,
+     "slices": 1
+    },
+    "ufuk": {
+     "cpu": {
+      "göstergeler": 0.018,
+      "sahne çizimi": 0.039,
+      "son işlem": 0.021,
+      "çizim hazırlığı": 0.043
+     },
+     "culled": 29,
+     "entities": 10,
+     "frames": 151,
+     "gpu": {
+      "ekran/Bloom Downsample (13-tap)": {
+       "draws": 6,
+       "ms": 0.202,
+       "triangles": 6
+      },
+      "ekran/Bloom Upsample (tent)": {
+       "draws": 5,
+       "ms": 0.099,
+       "triangles": 5
+      },
+      "ekran/Composite + Tonemap": {
+       "draws": 1,
+       "ms": 0.382,
+       "triangles": 1
+      },
+      "model/gunes.glb": {
+       "draws": 1,
+       "ms": 0.0,
+       "triangles": 5120
+      },
+      "çizim/Sky Background (HLSL)": {
+       "draws": 1,
+       "ms": 0.149,
+       "triangles": 12
+      },
+      "çizim/Star Field (HLSL)": {
+       "draws": 1,
+       "ms": 0.001,
+       "triangles": 18192
+      }
+     },
+     "gpuMs": 0.834,
+     "items": 30,
+     "settled": true,
+     "slices": 1
+    }
+   }
+  },
+  "IssSavunma/Devriye": {
+   "fingerprint": "65879f53e48b41a3",
+   "views": {
+    "T+60 s": {
+     "cpu": {
+      "fizik ve oyun": 0.436,
+      "göstergeler": 0.027,
+      "sahne çizimi": 0.435,
+      "son işlem": 0.022,
+      "çizim hazırlığı": 0.562
+     },
+     "culled": 40,
+     "entities": 106,
+     "frames": 151,
+     "gpu": {
+      "arazi/Dünya": {
+       "draws": 85,
+       "ms": 4.556,
+       "triangles": 195840
+      },
+      "ekran/Atmosphere Sky (HLSL)": {
+       "draws": 1,
+       "ms": 0.528,
+       "triangles": 1
+      },
+      "ekran/Bloom Downsample (13-tap)": {
+       "draws": 6,
+       "ms": 0.17,
+       "triangles": 6
+      },
+      "ekran/Bloom Upsample (tent)": {
+       "draws": 5,
+       "ms": 0.092,
+       "triangles": 5
+      },
+      "ekran/Composite + Tonemap": {
+       "draws": 1,
+       "ms": 0.384,
+       "triangles": 1
+      },
+      "ekran/Exposure Histogram": {
+       "draws": 1,
+       "ms": 0.108,
+       "triangles": 1
+      },
+      "model/ISS.glb": {
+       "draws": 29,
+       "ms": 0.339,
+       "triangles": 247547
+      },
+      "model/ay.glb": {
+       "draws": 2,
+       "ms": 0.029,
+       "triangles": 5120
+      },
+      "model/chest.glb": {
+       "draws": 9,
+       "ms": 0.017,
+       "triangles": 16788
+      },
+      "model/foot_l.glb": {
+       "draws": 6,
+       "ms": 0.01,
+       "triangles": 8920
+      },
+      "model/foot_r.glb": {
+       "draws": 6,
+       "ms": 0.01,
+       "triangles": 8920
+      },
+      "model/forearm_l.glb": {
+       "draws": 7,
+       "ms": 0.007,
+       "triangles": 5020
+      },
+      "model/forearm_r.glb": {
+       "draws": 7,
+       "ms": 0.006,
+       "triangles": 5020
+      },
+      "model/hand_l.glb": {
+       "draws": 3,
+       "ms": 0.006,
+       "triangles": 4972
+      },
+      "model/hand_r.glb": {
+       "draws": 3,
+       "ms": 0.006,
+       "triangles": 4972
+      },
+      "model/head.glb": {
+       "draws": 8,
+       "ms": 0.015,
+       "triangles": 13114
+      },
+      "model/hips.glb": {
+       "draws": 5,
+       "ms": 0.0,
+       "triangles": 7860
+      },
+      "model/mars.glb": {
+       "draws": 3,
+       "ms": 0.0,
+       "triangles": 5120
+      },
+      "model/merkur.glb": {
+       "draws": 2,
+       "ms": 0.0,
+       "triangles": 5120
+      },
+      "model/muhafiz.glb": {
+       "draws": 41,
+       "ms": 0.224,
+       "triangles": 134604
+      },
+      "model/neptun.glb": {
+       "draws": 3,
+       "ms": 0.003,
+       "triangles": 5120
+      },
+      "model/shin_l.glb": {
+       "draws": 6,
+       "ms": 0.008,
+       "triangles": 5840
+      },
+      "model/shin_r.glb": {
+       "draws": 6,
+       "ms": 0.008,
+       "triangles": 5840
+      },
+      "model/thigh_l.glb": {
+       "draws": 7,
+       "ms": 0.007,
+       "triangles": 5864
+      },
+      "model/thigh_r.glb": {
+       "draws": 7,
+       "ms": 0.007,
+       "triangles": 5864
+      },
+      "model/tiangong.glb": {
+       "draws": 11,
+       "ms": 0.015,
+       "triangles": 8992
+      },
+      "model/upperarm_l.glb": {
+       "draws": 7,
+       "ms": 0.008,
+       "triangles": 5520
+      },
+      "model/upperarm_r.glb": {
+       "draws": 6,
+       "ms": 0.007,
+       "triangles": 5072
+      },
+      "model/uydu_iletisim.glb": {
+       "draws": 7,
+       "ms": 0.019,
+       "triangles": 2524
+      },
+      "model/venus.glb": {
+       "draws": 2,
+       "ms": 0.0,
+       "triangles": 5120
+      },
+      "çizim/Sky Background (HLSL)": {
+       "draws": 1,
+       "ms": 0.179,
+       "triangles": 12
+      },
+      "çizim/Star Field (HLSL)": {
+       "draws": 1,
+       "ms": 0.013,
+       "triangles": 18192
+      }
+     },
+     "gpuMs": 6.889,
+     "items": 329,
+     "settled": true,
+     "slices": 5
+    },
+    "açılış": {
+     "cpu": {
+      "fizik ve oyun": 0.582,
+      "göstergeler": 0.027,
+      "sahne çizimi": 0.403,
+      "son işlem": 0.02,
+      "çizim hazırlığı": 0.577
+     },
+     "culled": 35,
+     "entities": 105,
+     "frames": 151,
+     "gpu": {
+      "arazi/Dünya": {
+       "draws": 93,
+       "ms": 5.522,
+       "triangles": 214272
+      },
+      "ekran/Atmosphere Sky (HLSL)": {
+       "draws": 1,
+       "ms": 0.509,
+       "triangles": 1
+      },
+      "ekran/Bloom Downsample (13-tap)": {
+       "draws": 6,
+       "ms": 0.166,
+       "triangles": 6
+      },
+      "ekran/Bloom Upsample (tent)": {
+       "draws": 5,
+       "ms": 0.091,
+       "triangles": 5
+      },
+      "ekran/Composite + Tonemap": {
+       "draws": 1,
+       "ms": 0.383,
+       "triangles": 1
+      },
+      "ekran/Environment Probe Specular Prefilter": {
+       "draws": 0.775,
+       "ms": 0.241,
+       "triangles": 0.775
+      },
+      "ekran/Exposure Histogram": {
+       "draws": 1,
+       "ms": 0.108,
+       "triangles": 1
+      },
+      "model/ISS.glb": {
+       "draws": 29,
+       "ms": 0.335,
+       "triangles": 247547
+      },
+      "model/ay.glb": {
+       "draws": 2,
+       "ms": 0.029,
+       "triangles": 5120
+      },
+      "model/chest.glb": {
+       "draws": 9,
+       "ms": 0.017,
+       "triangles": 16788
+      },
+      "model/foot_l.glb": {
+       "draws": 6,
+       "ms": 0.01,
+       "triangles": 8920
+      },
+      "model/foot_r.glb": {
+       "draws": 6,
+       "ms": 0.01,
+       "triangles": 8920
+      },
+      "model/forearm_l.glb": {
+       "draws": 7,
+       "ms": 0.006,
+       "triangles": 5020
+      },
+      "model/forearm_r.glb": {
+       "draws": 7,
+       "ms": 0.007,
+       "triangles": 5020
+      },
+      "model/hand_l.glb": {
+       "draws": 3,
+       "ms": 0.006,
+       "triangles": 4972
+      },
+      "model/hand_r.glb": {
+       "draws": 3,
+       "ms": 0.006,
+       "triangles": 4972
+      },
+      "model/head.glb": {
+       "draws": 8,
+       "ms": 0.016,
+       "triangles": 13114
+      },
+      "model/hips.glb": {
+       "draws": 5,
+       "ms": 0.0,
+       "triangles": 7860
+      },
+      "model/mars.glb": {
+       "draws": 3,
+       "ms": 0.0,
+       "triangles": 5120
+      },
+      "model/merkur.glb": {
+       "draws": 2,
+       "ms": 0.0,
+       "triangles": 5120
+      },
+      "model/muhafiz.glb": {
+       "draws": 41,
+       "ms": 0.227,
+       "triangles": 134604
+      },
+      "model/neptun.glb": {
+       "draws": 3,
+       "ms": 0.003,
+       "triangles": 5120
+      },
+      "model/shin_l.glb": {
+       "draws": 6,
+       "ms": 0.008,
+       "triangles": 5840
+      },
+      "model/shin_r.glb": {
+       "draws": 6,
+       "ms": 0.007,
+       "triangles": 5840
+      },
+      "model/thigh_l.glb": {
+       "draws": 7,
+       "ms": 0.007,
+       "triangles": 5864
+      },
+      "model/thigh_r.glb": {
+       "draws": 7,
+       "ms": 0.007,
+       "triangles": 5864
+      },
+      "model/tiangong.glb": {
+       "draws": 11,
+       "ms": 0.028,
+       "triangles": 8992
+      },
+      "model/upperarm_l.glb": {
+       "draws": 7,
+       "ms": 0.008,
+       "triangles": 5520
+      },
+      "model/upperarm_r.glb": {
+       "draws": 6,
+       "ms": 0.007,
+       "triangles": 5072
+      },
+      "model/uydu_iletisim.glb": {
+       "draws": 7,
+       "ms": 0.003,
+       "triangles": 2524
+      },
+      "model/venus.glb": {
+       "draws": 2,
+       "ms": 0.0,
+       "triangles": 5120
+      },
+      "çizim/Sky Background (HLSL)": {
+       "draws": 1,
+       "ms": 0.161,
+       "triangles": 12
+      },
+      "çizim/Star Field (HLSL)": {
+       "draws": 1,
+       "ms": 0.012,
+       "triangles": 18192
+      }
+     },
+     "gpuMs": 8.112,
+     "items": 332,
+     "settled": true,
+     "slices": 5
+    },
+    "aşağı": {
+     "cpu": {
+      "göstergeler": 0.049,
+      "sahne çizimi": 0.692,
+      "son işlem": 0.038,
+      "çizim hazırlığı": 0.983
+     },
+     "culled": 94,
+     "entities": 106,
+     "frames": 151,
+     "gpu": {
+      "arazi/Dünya": {
+       "draws": 143,
+       "ms": 16.03,
+       "triangles": 329472
+      },
+      "ekran/Bloom Downsample (13-tap)": {
+       "draws": 6,
+       "ms": 0.185,
+       "triangles": 6
+      },
+      "ekran/Bloom Upsample (tent)": {
+       "draws": 5,
+       "ms": 0.092,
+       "triangles": 5
+      },
+      "ekran/Composite + Tonemap": {
+       "draws": 1,
+       "ms": 0.386,
+       "triangles": 1
+      },
+      "ekran/Environment Probe Specular Prefilter": {
+       "draws": 0.411,
+       "ms": 0.128,
+       "triangles": 0.411
+      },
+      "ekran/Exposure Histogram": {
+       "draws": 1,
+       "ms": 0.108,
+       "triangles": 1
+      },
+      "ekran/Exposure Log Luminance": {
+       "draws": 1,
+       "ms": 0.072,
+       "triangles": 1
+      },
+      "model/chest.glb": {
+       "draws": 9,
+       "ms": 0.021,
+       "triangles": 16788
+      },
+      "model/foot_l.glb": {
+       "draws": 6,
+       "ms": 0.01,
+       "triangles": 8920
+      },
+      "model/foot_r.glb": {
+       "draws": 6,
+       "ms": 0.015,
+       "triangles": 8920
+      },
+      "model/forearm_l.glb": {
+       "draws": 7,
+       "ms": 0.006,
+       "triangles": 5020
+      },
+      "model/forearm_r.glb": {
+       "draws": 7,
+       "ms": 0.006,
+       "triangles": 5020
+      },
+      "model/hand_l.glb": {
+       "draws": 3,
+       "ms": 0.005,
+       "triangles": 4972
+      },
+      "model/hand_r.glb": {
+       "draws": 3,
+       "ms": 0.007,
+       "triangles": 4972
+      },
+      "model/head.glb": {
+       "draws": 8,
+       "ms": 0.018,
+       "triangles": 13114
+      },
+      "model/hips.glb": {
+       "draws": 5,
+       "ms": 0.006,
+       "triangles": 7860
+      },
+      "model/muhafiz.glb": {
+       "draws": 41,
+       "ms": 0.238,
+       "triangles": 134604
+      },
+      "model/shin_l.glb": {
+       "draws": 6,
+       "ms": 0.008,
+       "triangles": 5840
+      },
+      "model/shin_r.glb": {
+       "draws": 6,
+       "ms": 0.007,
+       "triangles": 5840
+      },
+      "model/thigh_l.glb": {
+       "draws": 7,
+       "ms": 0.008,
+       "triangles": 5864
+      },
+      "model/thigh_r.glb": {
+       "draws": 7,
+       "ms": 0.007,
+       "triangles": 5864
+      },
+      "model/upperarm_l.glb": {
+       "draws": 7,
+       "ms": 0.007,
+       "triangles": 5520
+      },
+      "model/upperarm_r.glb": {
+       "draws": 6,
+       "ms": 0.007,
+       "triangles": 5072
+      },
+      "çizim/Sky Background (HLSL)": {
+       "draws": 1,
+       "ms": 0.168,
+       "triangles": 12
+      },
+      "çizim/Star Field (HLSL)": {
+       "draws": 1,
+       "ms": 0.023,
+       "triangles": 18192
+      }
+     },
+     "gpuMs": 17.695,
+     "items": 387,
+     "settled": true,
+     "slices": 5
+    },
+    "ufuk": {
+     "cpu": {
+      "göstergeler": 0.028,
+      "sahne çizimi": 0.431,
+      "son işlem": 0.022,
+      "çizim hazırlığı": 0.559
+     },
+     "culled": 34,
+     "entities": 106,
+     "frames": 151,
+     "gpu": {
+      "arazi/Dünya": {
+       "draws": 80,
+       "ms": 3.95,
+       "triangles": 184320
+      },
+      "ekran/Atmosphere Sky (HLSL)": {
+       "draws": 1,
+       "ms": 0.552,
+       "triangles": 1
+      },
+      "ekran/Bloom Downsample (13-tap)": {
+       "draws": 6,
+       "ms": 0.171,
+       "triangles": 6
+      },
+      "ekran/Bloom Upsample (tent)": {
+       "draws": 5,
+       "ms": 0.092,
+       "triangles": 5
+      },
+      "ekran/Composite + Tonemap": {
+       "draws": 1,
+       "ms": 0.383,
+       "triangles": 1
+      },
+      "ekran/Exposure Histogram": {
+       "draws": 1,
+       "ms": 0.109,
+       "triangles": 1
+      },
+      "model/ISS.glb": {
+       "draws": 29,
+       "ms": 0.39,
+       "triangles": 247547
+      },
+      "model/ay.glb": {
+       "draws": 2,
+       "ms": 0.028,
+       "triangles": 5120
+      },
+      "model/chest.glb": {
+       "draws": 9,
+       "ms": 0.016,
+       "triangles": 16788
+      },
+      "model/foot_l.glb": {
+       "draws": 6,
+       "ms": 0.01,
+       "triangles": 8920
+      },
+      "model/foot_r.glb": {
+       "draws": 6,
+       "ms": 0.01,
+       "triangles": 8920
+      },
+      "model/forearm_l.glb": {
+       "draws": 7,
+       "ms": 0.007,
+       "triangles": 5020
+      },
+      "model/forearm_r.glb": {
+       "draws": 7,
+       "ms": 0.006,
+       "triangles": 5020
+      },
+      "model/hand_l.glb": {
+       "draws": 3,
+       "ms": 0.006,
+       "triangles": 4972
+      },
+      "model/hand_r.glb": {
+       "draws": 3,
+       "ms": 0.006,
+       "triangles": 4972
+      },
+      "model/head.glb": {
+       "draws": 8,
+       "ms": 0.027,
+       "triangles": 13114
+      },
+      "model/hips.glb": {
+       "draws": 5,
+       "ms": 0.0,
+       "triangles": 7860
+      },
+      "model/muhafiz.glb": {
+       "draws": 41,
+       "ms": 0.248,
+       "triangles": 134604
+      },
+      "model/neptun.glb": {
+       "draws": 3,
+       "ms": 0.003,
+       "triangles": 5120
+      },
+      "model/saturn.glb": {
+       "draws": 6,
+       "ms": 0.0,
+       "triangles": 6656
+      },
+      "model/shin_l.glb": {
+       "draws": 6,
+       "ms": 0.007,
+       "triangles": 5840
+      },
+      "model/shin_r.glb": {
+       "draws": 6,
+       "ms": 0.008,
+       "triangles": 5840
+      },
+      "model/thigh_l.glb": {
+       "draws": 7,
+       "ms": 0.007,
+       "triangles": 5864
+      },
+      "model/thigh_r.glb": {
+       "draws": 7,
+       "ms": 0.007,
+       "triangles": 5864
+      },
+      "model/tiangong.glb": {
+       "draws": 11,
+       "ms": 0.026,
+       "triangles": 8992
+      },
+      "model/upperarm_l.glb": {
+       "draws": 7,
+       "ms": 0.0,
+       "triangles": 5520
+      },
+      "model/upperarm_r.glb": {
+       "draws": 6,
+       "ms": 0.003,
+       "triangles": 5072
+      },
+      "model/uydu_iletisim.glb": {
+       "draws": 7,
+       "ms": 0.006,
+       "triangles": 2524
+      },
+      "model/venus.glb": {
+       "draws": 2,
+       "ms": 0.0,
+       "triangles": 5120
+      },
+      "çizim/Sky Background (HLSL)": {
+       "draws": 1,
+       "ms": 0.163,
+       "triangles": 12
+      },
+      "çizim/Star Field (HLSL)": {
+       "draws": 1,
+       "ms": 0.012,
+       "triangles": 18192
+      }
+     },
+     "gpuMs": 6.376,
+     "items": 324,
+     "settled": true,
+     "slices": 5
+    },
+    "yakın Dünya": {
+     "cpu": {
+      "göstergeler": 0.041,
+      "sahne çizimi": 0.575,
+      "son işlem": 0.04,
+      "çizim hazırlığı": 1.166
+     },
+     "culled": 244,
+     "entities": 106,
+     "frames": 151,
+     "gpu": {
+      "arazi/Dünya": {
+       "draws": 128,
+       "ms": 16.603,
+       "triangles": 294912
+      },
+      "ekran/Bloom Downsample (13-tap)": {
+       "draws": 6,
+       "ms": 0.176,
+       "triangles": 6
+      },
+      "ekran/Bloom Upsample (tent)": {
+       "draws": 5,
+       "ms": 0.091,
+       "triangles": 5
+      },
+      "ekran/Composite + Tonemap": {
+       "draws": 1,
+       "ms": 0.386,
+       "triangles": 1
+      },
+      "ekran/Exposure Histogram": {
+       "draws": 1,
+       "ms": 0.108,
+       "triangles": 1
+      },
+      "ekran/Exposure Log Luminance": {
+       "draws": 1,
+       "ms": 0.074,
+       "triangles": 1
+      },
+      "çizim/Sky Background (HLSL)": {
+       "draws": 1,
+       "ms": 0.151,
+       "triangles": 12
+      },
+      "çizim/Star Field (HLSL)": {
+       "draws": 1,
+       "ms": 0.001,
+       "triangles": 18192
+      }
+     },
+     "gpuMs": 17.651,
+     "items": 372,
+     "settled": true,
+     "slices": 3
+    }
+   }
+  },
+  "IssSavunma/IssSavunma": {
+   "fingerprint": "e9d31b4575f1a4e7",
+   "views": {
+    "T+60 s": {
+     "cpu": {
+      "fizik ve oyun": 0.535,
+      "göstergeler": 0.032,
+      "sahne çizimi": 0.487,
+      "son işlem": 0.024,
+      "çizim hazırlığı": 0.67
+     },
+     "culled": 61,
+     "entities": 109,
+     "frames": 151,
+     "gpu": {
+      "arazi/Dünya": {
+       "draws": 85,
+       "ms": 4.563,
+       "triangles": 195840
+      },
+      "ekran/Atmosphere Sky (HLSL)": {
+       "draws": 1,
+       "ms": 0.527,
+       "triangles": 1
+      },
+      "ekran/Bloom Downsample (13-tap)": {
+       "draws": 6,
+       "ms": 0.171,
+       "triangles": 6
+      },
+      "ekran/Bloom Upsample (tent)": {
+       "draws": 5,
+       "ms": 0.092,
+       "triangles": 5
+      },
+      "ekran/Composite + Tonemap": {
+       "draws": 1,
+       "ms": 0.384,
+       "triangles": 1
+      },
+      "ekran/Exposure Histogram": {
+       "draws": 1,
+       "ms": 0.108,
+       "triangles": 1
+      },
+      "model/ISS.glb": {
+       "draws": 29,
+       "ms": 0.339,
+       "triangles": 247547
+      },
+      "model/ay.glb": {
+       "draws": 2,
+       "ms": 0.03,
+       "triangles": 5120
+      },
+      "model/chest.glb": {
+       "draws": 9,
+       "ms": 0.018,
+       "triangles": 16788
+      },
+      "model/foot_l.glb": {
+       "draws": 6,
+       "ms": 0.01,
+       "triangles": 8920
+      },
+      "model/foot_r.glb": {
+       "draws": 6,
+       "ms": 0.01,
+       "triangles": 8920
+      },
+      "model/forearm_l.glb": {
+       "draws": 7,
+       "ms": 0.007,
+       "triangles": 5020
+      },
+      "model/forearm_r.glb": {
+       "draws": 7,
+       "ms": 0.007,
+       "triangles": 5020
+      },
+      "model/hand_l.glb": {
+       "draws": 3,
+       "ms": 0.006,
+       "triangles": 4972
+      },
+      "model/hand_r.glb": {
+       "draws": 3,
+       "ms": 0.006,
+       "triangles": 4972
+      },
+      "model/head.glb": {
+       "draws": 8,
+       "ms": 0.015,
+       "triangles": 13114
+      },
+      "model/hips.glb": {
+       "draws": 5,
+       "ms": 0.0,
+       "triangles": 7860
+      },
+      "model/mars.glb": {
+       "draws": 3,
+       "ms": 0.0,
+       "triangles": 5120
+      },
+      "model/merkur.glb": {
+       "draws": 2,
+       "ms": 0.0,
+       "triangles": 5120
+      },
+      "model/muhafiz.glb": {
+       "draws": 41,
+       "ms": 0.225,
+       "triangles": 134604
+      },
+      "model/neptun.glb": {
+       "draws": 3,
+       "ms": 0.003,
+       "triangles": 5120
+      },
+      "model/shin_l.glb": {
+       "draws": 6,
+       "ms": 0.008,
+       "triangles": 5840
+      },
+      "model/shin_r.glb": {
+       "draws": 6,
+       "ms": 0.007,
+       "triangles": 5840
+      },
+      "model/thigh_l.glb": {
+       "draws": 7,
+       "ms": 0.007,
+       "triangles": 5864
+      },
+      "model/thigh_r.glb": {
+       "draws": 7,
+       "ms": 0.007,
+       "triangles": 5864
+      },
+      "model/tiangong.glb": {
+       "draws": 11,
+       "ms": 0.016,
+       "triangles": 8992
+      },
+      "model/upperarm_l.glb": {
+       "draws": 7,
+       "ms": 0.008,
+       "triangles": 5520
+      },
+      "model/upperarm_r.glb": {
+       "draws": 6,
+       "ms": 0.007,
+       "triangles": 5072
+      },
+      "model/uydu_iletisim.glb": {
+       "draws": 7,
+       "ms": 0.017,
+       "triangles": 2524
+      },
+      "model/venus.glb": {
+       "draws": 2,
+       "ms": 0.0,
+       "triangles": 5120
+      },
+      "çizim/Sky Background (HLSL)": {
+       "draws": 1,
+       "ms": 0.178,
+       "triangles": 12
+      },
+      "çizim/Star Field (HLSL)": {
+       "draws": 1,
+       "ms": 0.013,
+       "triangles": 18192
+      }
+     },
+     "gpuMs": 6.895,
+     "items": 350,
+     "settled": true,
+     "slices": 5
+    },
+    "açılış": {
+     "cpu": {
+      "fizik ve oyun": 0.556,
+      "göstergeler": 0.03,
+      "sahne çizimi": 0.505,
+      "son işlem": 0.024,
+      "çizim hazırlığı": 0.667
+     },
+     "culled": 35,
+     "entities": 105,
+     "frames": 151,
+     "gpu": {
+      "arazi/Dünya": {
+       "draws": 93,
+       "ms": 5.522,
+       "triangles": 214272
+      },
+      "ekran/Atmosphere Sky (HLSL)": {
+       "draws": 1,
+       "ms": 0.508,
+       "triangles": 1
+      },
+      "ekran/Bloom Downsample (13-tap)": {
+       "draws": 6,
+       "ms": 0.165,
+       "triangles": 6
+      },
+      "ekran/Bloom Upsample (tent)": {
+       "draws": 5,
+       "ms": 0.091,
+       "triangles": 5
+      },
+      "ekran/Composite + Tonemap": {
+       "draws": 1,
+       "ms": 0.383,
+       "triangles": 1
+      },
+      "ekran/Environment Probe Specular Prefilter": {
+       "draws": 0.57,
+       "ms": 0.179,
+       "triangles": 0.57
+      },
+      "ekran/Exposure Histogram": {
+       "draws": 1,
+       "ms": 0.108,
+       "triangles": 1
+      },
+      "model/ISS.glb": {
+       "draws": 29,
+       "ms": 0.335,
+       "triangles": 247547
+      },
+      "model/ay.glb": {
+       "draws": 2,
+       "ms": 0.03,
+       "triangles": 5120
+      },
+      "model/chest.glb": {
+       "draws": 9,
+       "ms": 0.018,
+       "triangles": 16788
+      },
+      "model/foot_l.glb": {
+       "draws": 6,
+       "ms": 0.01,
+       "triangles": 8920
+      },
+      "model/foot_r.glb": {
+       "draws": 6,
+       "ms": 0.01,
+       "triangles": 8920
+      },
+      "model/forearm_l.glb": {
+       "draws": 7,
+       "ms": 0.007,
+       "triangles": 5020
+      },
+      "model/forearm_r.glb": {
+       "draws": 7,
+       "ms": 0.007,
+       "triangles": 5020
+      },
+      "model/hand_l.glb": {
+       "draws": 3,
+       "ms": 0.006,
+       "triangles": 4972
+      },
+      "model/hand_r.glb": {
+       "draws": 3,
+       "ms": 0.006,
+       "triangles": 4972
+      },
+      "model/head.glb": {
+       "draws": 8,
+       "ms": 0.015,
+       "triangles": 13114
+      },
+      "model/hips.glb": {
+       "draws": 5,
+       "ms": 0.0,
+       "triangles": 7860
+      },
+      "model/mars.glb": {
+       "draws": 3,
+       "ms": 0.0,
+       "triangles": 5120
+      },
+      "model/merkur.glb": {
+       "draws": 2,
+       "ms": 0.0,
+       "triangles": 5120
+      },
+      "model/muhafiz.glb": {
+       "draws": 41,
+       "ms": 0.228,
+       "triangles": 134604
+      },
+      "model/neptun.glb": {
+       "draws": 3,
+       "ms": 0.003,
+       "triangles": 5120
+      },
+      "model/shin_l.glb": {
+       "draws": 6,
+       "ms": 0.007,
+       "triangles": 5840
+      },
+      "model/shin_r.glb": {
+       "draws": 6,
+       "ms": 0.008,
+       "triangles": 5840
+      },
+      "model/thigh_l.glb": {
+       "draws": 7,
+       "ms": 0.007,
+       "triangles": 5864
+      },
+      "model/thigh_r.glb": {
+       "draws": 7,
+       "ms": 0.008,
+       "triangles": 5864
+      },
+      "model/tiangong.glb": {
+       "draws": 11,
+       "ms": 0.028,
+       "triangles": 8992
+      },
+      "model/upperarm_l.glb": {
+       "draws": 7,
+       "ms": 0.008,
+       "triangles": 5520
+      },
+      "model/upperarm_r.glb": {
+       "draws": 6,
+       "ms": 0.007,
+       "triangles": 5072
+      },
+      "model/uydu_iletisim.glb": {
+       "draws": 7,
+       "ms": 0.003,
+       "triangles": 2524
+      },
+      "model/venus.glb": {
+       "draws": 2,
+       "ms": 0.0,
+       "triangles": 5120
+      },
+      "çizim/Sky Background (HLSL)": {
+       "draws": 1,
+       "ms": 0.166,
+       "triangles": 12
+      },
+      "çizim/Star Field (HLSL)": {
+       "draws": 1,
+       "ms": 0.013,
+       "triangles": 18192
+      }
+     },
+     "gpuMs": 8.028,
+     "items": 332,
+     "settled": true,
+     "slices": 5
+    },
+    "aşağı": {
+     "cpu": {
+      "göstergeler": 0.047,
+      "sahne çizimi": 1.009,
+      "son işlem": 0.046,
+      "çizim hazırlığı": 1.489
+     },
+     "culled": 110,
+     "entities": 109,
+     "frames": 151,
+     "gpu": {
+      "arazi/Dünya": {
+       "draws": 143,
+       "ms": 16.036,
+       "triangles": 329472
+      },
+      "ekran/Bloom Downsample (13-tap)": {
+       "draws": 6,
+       "ms": 0.185,
+       "triangles": 6
+      },
+      "ekran/Bloom Upsample (tent)": {
+       "draws": 5,
+       "ms": 0.092,
+       "triangles": 5
+      },
+      "ekran/Composite + Tonemap": {
+       "draws": 1,
+       "ms": 0.387,
+       "triangles": 1
+      },
+      "ekran/Environment Probe Specular Prefilter": {
+       "draws": 0.179,
+       "ms": 0.056,
+       "triangles": 0.179
+      },
+      "ekran/Exposure Histogram": {
+       "draws": 1,
+       "ms": 0.108,
+       "triangles": 1
+      },
+      "ekran/Exposure Log Luminance": {
+       "draws": 1,
+       "ms": 0.073,
+       "triangles": 1
+      },
+      "model/chest.glb": {
+       "draws": 9,
+       "ms": 0.021,
+       "triangles": 16788
+      },
+      "model/foot_l.glb": {
+       "draws": 6,
+       "ms": 0.01,
+       "triangles": 8920
+      },
+      "model/foot_r.glb": {
+       "draws": 6,
+       "ms": 0.016,
+       "triangles": 8920
+      },
+      "model/forearm_l.glb": {
+       "draws": 7,
+       "ms": 0.006,
+       "triangles": 5020
+      },
+      "model/forearm_r.glb": {
+       "draws": 7,
+       "ms": 0.005,
+       "triangles": 5020
+      },
+      "model/hand_l.glb": {
+       "draws": 3,
+       "ms": 0.005,
+       "triangles": 4972
+      },
+      "model/hand_r.glb": {
+       "draws": 3,
+       "ms": 0.007,
+       "triangles": 4972
+      },
+      "model/head.glb": {
+       "draws": 8,
+       "ms": 0.017,
+       "triangles": 13114
+      },
+      "model/hips.glb": {
+       "draws": 5,
+       "ms": 0.006,
+       "triangles": 7860
+      },
+      "model/muhafiz.glb": {
+       "draws": 41,
+       "ms": 0.238,
+       "triangles": 134604
+      },
+      "model/shin_l.glb": {
+       "draws": 6,
+       "ms": 0.007,
+       "triangles": 5840
+      },
+      "model/shin_r.glb": {
+       "draws": 6,
+       "ms": 0.006,
+       "triangles": 5840
+      },
+      "model/thigh_l.glb": {
+       "draws": 7,
+       "ms": 0.008,
+       "triangles": 5864
+      },
+      "model/thigh_r.glb": {
+       "draws": 7,
+       "ms": 0.007,
+       "triangles": 5864
+      },
+      "model/upperarm_l.glb": {
+       "draws": 7,
+       "ms": 0.008,
+       "triangles": 5520
+      },
+      "model/upperarm_r.glb": {
+       "draws": 6,
+       "ms": 0.006,
+       "triangles": 5072
+      },
+      "çizim/Sky Background (HLSL)": {
+       "draws": 1,
+       "ms": 0.167,
+       "triangles": 12
+      },
+      "çizim/Star Field (HLSL)": {
+       "draws": 1,
+       "ms": 0.023,
+       "triangles": 18192
+      }
+     },
+     "gpuMs": 17.606,
+     "items": 408,
+     "settled": true,
+     "slices": 5
+    },
+    "ufuk": {
+     "cpu": {
+      "göstergeler": 0.027,
+      "sahne çizimi": 0.441,
+      "son işlem": 0.022,
+      "çizim hazırlığı": 0.667
+     },
+     "culled": 55,
+     "entities": 109,
+     "frames": 151,
+     "gpu": {
+      "arazi/Dünya": {
+       "draws": 80,
+       "ms": 4.03,
+       "triangles": 184320
+      },
+      "ekran/Atmosphere Sky (HLSL)": {
+       "draws": 1,
+       "ms": 0.548,
+       "triangles": 1
+      },
+      "ekran/Bloom Downsample (13-tap)": {
+       "draws": 6,
+       "ms": 0.168,
+       "triangles": 6
+      },
+      "ekran/Bloom Upsample (tent)": {
+       "draws": 5,
+       "ms": 0.091,
+       "triangles": 5
+      },
+      "ekran/Composite + Tonemap": {
+       "draws": 1,
+       "ms": 0.383,
+       "triangles": 1
+      },
+      "ekran/Environment Probe Specular Prefilter": {
+       "draws": 0.358,
+       "ms": 0.112,
+       "triangles": 0.358
+      },
+      "ekran/Exposure Histogram": {
+       "draws": 1,
+       "ms": 0.109,
+       "triangles": 1
+      },
+      "model/ISS.glb": {
+       "draws": 29,
+       "ms": 0.388,
+       "triangles": 247547
+      },
+      "model/ay.glb": {
+       "draws": 2,
+       "ms": 0.027,
+       "triangles": 5120
+      },
+      "model/chest.glb": {
+       "draws": 9,
+       "ms": 0.015,
+       "triangles": 16788
+      },
+      "model/foot_l.glb": {
+       "draws": 6,
+       "ms": 0.01,
+       "triangles": 8920
+      },
+      "model/foot_r.glb": {
+       "draws": 6,
+       "ms": 0.01,
+       "triangles": 8920
+      },
+      "model/forearm_l.glb": {
+       "draws": 7,
+       "ms": 0.006,
+       "triangles": 5020
+      },
+      "model/forearm_r.glb": {
+       "draws": 7,
+       "ms": 0.007,
+       "triangles": 5020
+      },
+      "model/hand_l.glb": {
+       "draws": 3,
+       "ms": 0.006,
+       "triangles": 4972
+      },
+      "model/hand_r.glb": {
+       "draws": 3,
+       "ms": 0.006,
+       "triangles": 4972
+      },
+      "model/head.glb": {
+       "draws": 8,
+       "ms": 0.027,
+       "triangles": 13114
+      },
+      "model/hips.glb": {
+       "draws": 5,
+       "ms": 0.0,
+       "triangles": 7860
+      },
+      "model/muhafiz.glb": {
+       "draws": 41,
+       "ms": 0.248,
+       "triangles": 134604
+      },
+      "model/neptun.glb": {
+       "draws": 3,
+       "ms": 0.003,
+       "triangles": 5120
+      },
+      "model/saturn.glb": {
+       "draws": 6,
+       "ms": 0.0,
+       "triangles": 6656
+      },
+      "model/shin_l.glb": {
+       "draws": 6,
+       "ms": 0.007,
+       "triangles": 5840
+      },
+      "model/shin_r.glb": {
+       "draws": 6,
+       "ms": 0.008,
+       "triangles": 5840
+      },
+      "model/thigh_l.glb": {
+       "draws": 7,
+       "ms": 0.007,
+       "triangles": 5864
+      },
+      "model/thigh_r.glb": {
+       "draws": 7,
+       "ms": 0.007,
+       "triangles": 5864
+      },
+      "model/tiangong.glb": {
+       "draws": 11,
+       "ms": 0.026,
+       "triangles": 8992
+      },
+      "model/upperarm_l.glb": {
+       "draws": 7,
+       "ms": 0.0,
+       "triangles": 5520
+      },
+      "model/upperarm_r.glb": {
+       "draws": 6,
+       "ms": 0.003,
+       "triangles": 5072
+      },
+      "model/uydu_iletisim.glb": {
+       "draws": 7,
+       "ms": 0.006,
+       "triangles": 2524
+      },
+      "model/venus.glb": {
+       "draws": 2,
+       "ms": 0.0,
+       "triangles": 5120
+      },
+      "çizim/Sky Background (HLSL)": {
+       "draws": 1,
+       "ms": 0.159,
+       "triangles": 12
+      },
+      "çizim/Star Field (HLSL)": {
+       "draws": 1,
+       "ms": 0.012,
+       "triangles": 18192
+      }
+     },
+     "gpuMs": 6.57,
+     "items": 345,
+     "settled": true,
+     "slices": 5
+    },
+    "yakın Dünya": {
+     "cpu": {
+      "göstergeler": 0.044,
+      "sahne çizimi": 0.636,
+      "son işlem": 0.044,
+      "çizim hazırlığı": 1.486
+     },
+     "culled": 265,
+     "entities": 109,
+     "frames": 151,
+     "gpu": {
+      "arazi/Dünya": {
+       "draws": 128,
+       "ms": 16.602,
+       "triangles": 294912
+      },
+      "ekran/Bloom Downsample (13-tap)": {
+       "draws": 6,
+       "ms": 0.176,
+       "triangles": 6
+      },
+      "ekran/Bloom Upsample (tent)": {
+       "draws": 5,
+       "ms": 0.09,
+       "triangles": 5
+      },
+      "ekran/Composite + Tonemap": {
+       "draws": 1,
+       "ms": 0.386,
+       "triangles": 1
+      },
+      "ekran/Exposure Histogram": {
+       "draws": 1,
+       "ms": 0.108,
+       "triangles": 1
+      },
+      "ekran/Exposure Log Luminance": {
+       "draws": 1,
+       "ms": 0.074,
+       "triangles": 1
+      },
+      "çizim/Sky Background (HLSL)": {
+       "draws": 1,
+       "ms": 0.151,
+       "triangles": 12
+      },
+      "çizim/Star Field (HLSL)": {
+       "draws": 1,
+       "ms": 0.001,
+       "triangles": 18192
+      }
+     },
+     "gpuMs": 17.645,
+     "items": 393,
+     "settled": true,
+     "slices": 3
+    }
+   }
+  },
+  "IssSavunma/SonsuzNobet": {
+   "fingerprint": "ea9c477d6cd8782f",
+   "views": {
+    "T+60 s": {
+     "cpu": {
+      "fizik ve oyun": 0.481,
+      "göstergeler": 0.027,
+      "sahne çizimi": 0.435,
+      "son işlem": 0.021,
+      "çizim hazırlığı": 0.591
+     },
+     "culled": 53,
+     "entities": 108,
+     "frames": 151,
+     "gpu": {
+      "arazi/Dünya": {
+       "draws": 85,
+       "ms": 4.558,
+       "triangles": 195840
+      },
+      "ekran/Atmosphere Sky (HLSL)": {
+       "draws": 1,
+       "ms": 0.529,
+       "triangles": 1
+      },
+      "ekran/Bloom Downsample (13-tap)": {
+       "draws": 6,
+       "ms": 0.172,
+       "triangles": 6
+      },
+      "ekran/Bloom Upsample (tent)": {
+       "draws": 5,
+       "ms": 0.091,
+       "triangles": 5
+      },
+      "ekran/Composite + Tonemap": {
+       "draws": 1,
+       "ms": 0.384,
+       "triangles": 1
+      },
+      "ekran/Exposure Histogram": {
+       "draws": 1,
+       "ms": 0.108,
+       "triangles": 1
+      },
+      "model/ISS.glb": {
+       "draws": 29,
+       "ms": 0.339,
+       "triangles": 247547
+      },
+      "model/ay.glb": {
+       "draws": 2,
+       "ms": 0.029,
+       "triangles": 5120
+      },
+      "model/chest.glb": {
+       "draws": 9,
+       "ms": 0.018,
+       "triangles": 16788
+      },
+      "model/foot_l.glb": {
+       "draws": 6,
+       "ms": 0.01,
+       "triangles": 8920
+      },
+      "model/foot_r.glb": {
+       "draws": 6,
+       "ms": 0.01,
+       "triangles": 8920
+      },
+      "model/forearm_l.glb": {
+       "draws": 7,
+       "ms": 0.006,
+       "triangles": 5020
+      },
+      "model/forearm_r.glb": {
+       "draws": 7,
+       "ms": 0.007,
+       "triangles": 5020
+      },
+      "model/hand_l.glb": {
+       "draws": 3,
+       "ms": 0.006,
+       "triangles": 4972
+      },
+      "model/hand_r.glb": {
+       "draws": 3,
+       "ms": 0.006,
+       "triangles": 4972
+      },
+      "model/head.glb": {
+       "draws": 8,
+       "ms": 0.015,
+       "triangles": 13114
+      },
+      "model/hips.glb": {
+       "draws": 5,
+       "ms": 0.0,
+       "triangles": 7860
+      },
+      "model/mars.glb": {
+       "draws": 3,
+       "ms": 0.0,
+       "triangles": 5120
+      },
+      "model/merkur.glb": {
+       "draws": 2,
+       "ms": 0.0,
+       "triangles": 5120
+      },
+      "model/muhafiz.glb": {
+       "draws": 41,
+       "ms": 0.225,
+       "triangles": 134604
+      },
+      "model/neptun.glb": {
+       "draws": 3,
+       "ms": 0.003,
+       "triangles": 5120
+      },
+      "model/shin_l.glb": {
+       "draws": 6,
+       "ms": 0.008,
+       "triangles": 5840
+      },
+      "model/shin_r.glb": {
+       "draws": 6,
+       "ms": 0.007,
+       "triangles": 5840
+      },
+      "model/thigh_l.glb": {
+       "draws": 7,
+       "ms": 0.007,
+       "triangles": 5864
+      },
+      "model/thigh_r.glb": {
+       "draws": 7,
+       "ms": 0.007,
+       "triangles": 5864
+      },
+      "model/tiangong.glb": {
+       "draws": 11,
+       "ms": 0.015,
+       "triangles": 8992
+      },
+      "model/upperarm_l.glb": {
+       "draws": 7,
+       "ms": 0.008,
+       "triangles": 5520
+      },
+      "model/upperarm_r.glb": {
+       "draws": 6,
+       "ms": 0.007,
+       "triangles": 5072
+      },
+      "model/uydu_iletisim.glb": {
+       "draws": 7,
+       "ms": 0.018,
+       "triangles": 2524
+      },
+      "model/venus.glb": {
+       "draws": 2,
+       "ms": 0.0,
+       "triangles": 5120
+      },
+      "çizim/Sky Background (HLSL)": {
+       "draws": 1,
+       "ms": 0.178,
+       "triangles": 12
+      },
+      "çizim/Star Field (HLSL)": {
+       "draws": 1,
+       "ms": 0.013,
+       "triangles": 18192
+      }
+     },
+     "gpuMs": 6.892,
+     "items": 342,
+     "settled": true,
+     "slices": 5
+    },
+    "açılış": {
+     "cpu": {
+      "fizik ve oyun": 0.555,
+      "göstergeler": 0.027,
+      "sahne çizimi": 0.431,
+      "son işlem": 0.021,
+      "çizim hazırlığı": 0.574
+     },
+     "culled": 35,
+     "entities": 105,
+     "frames": 151,
+     "gpu": {
+      "arazi/Dünya": {
+       "draws": 93,
+       "ms": 5.527,
+       "triangles": 214272
+      },
+      "ekran/Atmosphere Sky (HLSL)": {
+       "draws": 1,
+       "ms": 0.509,
+       "triangles": 1
+      },
+      "ekran/Bloom Downsample (13-tap)": {
+       "draws": 6,
+       "ms": 0.166,
+       "triangles": 6
+      },
+      "ekran/Bloom Upsample (tent)": {
+       "draws": 5,
+       "ms": 0.092,
+       "triangles": 5
+      },
+      "ekran/Composite + Tonemap": {
+       "draws": 1,
+       "ms": 0.383,
+       "triangles": 1
+      },
+      "ekran/Environment Probe Specular Prefilter": {
+       "draws": 0.338,
+       "ms": 0.105,
+       "triangles": 0.338
+      },
+      "ekran/Exposure Histogram": {
+       "draws": 1,
+       "ms": 0.108,
+       "triangles": 1
+      },
+      "model/ISS.glb": {
+       "draws": 29,
+       "ms": 0.335,
+       "triangles": 247547
+      },
+      "model/ay.glb": {
+       "draws": 2,
+       "ms": 0.03,
+       "triangles": 5120
+      },
+      "model/chest.glb": {
+       "draws": 9,
+       "ms": 0.017,
+       "triangles": 16788
+      },
+      "model/foot_l.glb": {
+       "draws": 6,
+       "ms": 0.01,
+       "triangles": 8920
+      },
+      "model/foot_r.glb": {
+       "draws": 6,
+       "ms": 0.01,
+       "triangles": 8920
+      },
+      "model/forearm_l.glb": {
+       "draws": 7,
+       "ms": 0.007,
+       "triangles": 5020
+      },
+      "model/forearm_r.glb": {
+       "draws": 7,
+       "ms": 0.007,
+       "triangles": 5020
+      },
+      "model/hand_l.glb": {
+       "draws": 3,
+       "ms": 0.006,
+       "triangles": 4972
+      },
+      "model/hand_r.glb": {
+       "draws": 3,
+       "ms": 0.006,
+       "triangles": 4972
+      },
+      "model/head.glb": {
+       "draws": 8,
+       "ms": 0.015,
+       "triangles": 13114
+      },
+      "model/hips.glb": {
+       "draws": 5,
+       "ms": 0.0,
+       "triangles": 7860
+      },
+      "model/mars.glb": {
+       "draws": 3,
+       "ms": 0.0,
+       "triangles": 5120
+      },
+      "model/merkur.glb": {
+       "draws": 2,
+       "ms": 0.0,
+       "triangles": 5120
+      },
+      "model/muhafiz.glb": {
+       "draws": 41,
+       "ms": 0.227,
+       "triangles": 134604
+      },
+      "model/neptun.glb": {
+       "draws": 3,
+       "ms": 0.003,
+       "triangles": 5120
+      },
+      "model/shin_l.glb": {
+       "draws": 6,
+       "ms": 0.008,
+       "triangles": 5840
+      },
+      "model/shin_r.glb": {
+       "draws": 6,
+       "ms": 0.008,
+       "triangles": 5840
+      },
+      "model/thigh_l.glb": {
+       "draws": 7,
+       "ms": 0.007,
+       "triangles": 5864
+      },
+      "model/thigh_r.glb": {
+       "draws": 7,
+       "ms": 0.007,
+       "triangles": 5864
+      },
+      "model/tiangong.glb": {
+       "draws": 11,
+       "ms": 0.028,
+       "triangles": 8992
+      },
+      "model/upperarm_l.glb": {
+       "draws": 7,
+       "ms": 0.008,
+       "triangles": 5520
+      },
+      "model/upperarm_r.glb": {
+       "draws": 6,
+       "ms": 0.007,
+       "triangles": 5072
+      },
+      "model/uydu_iletisim.glb": {
+       "draws": 7,
+       "ms": 0.003,
+       "triangles": 2524
+      },
+      "model/venus.glb": {
+       "draws": 2,
+       "ms": 0.0,
+       "triangles": 5120
+      },
+      "çizim/Sky Background (HLSL)": {
+       "draws": 1,
+       "ms": 0.171,
+       "triangles": 12
+      },
+      "çizim/Star Field (HLSL)": {
+       "draws": 1,
+       "ms": 0.013,
+       "triangles": 18192
+      }
+     },
+     "gpuMs": 7.944,
+     "items": 332,
+     "settled": true,
+     "slices": 5
+    },
+    "aşağı": {
+     "cpu": {
+      "göstergeler": 0.042,
+      "sahne çizimi": 0.874,
+      "son işlem": 0.038,
+      "çizim hazırlığı": 1.24
+     },
+     "culled": 102,
+     "entities": 108,
+     "frames": 151,
+     "gpu": {
+      "arazi/Dünya": {
+       "draws": 143,
+       "ms": 16.031,
+       "triangles": 329472
+      },
+      "ekran/Bloom Downsample (13-tap)": {
+       "draws": 6,
+       "ms": 0.185,
+       "triangles": 6
+      },
+      "ekran/Bloom Upsample (tent)": {
+       "draws": 5,
+       "ms": 0.091,
+       "triangles": 5
+      },
+      "ekran/Composite + Tonemap": {
+       "draws": 1,
+       "ms": 0.387,
+       "triangles": 1
+      },
+      "ekran/Exposure Histogram": {
+       "draws": 1,
+       "ms": 0.108,
+       "triangles": 1
+      },
+      "ekran/Exposure Log Luminance": {
+       "draws": 1,
+       "ms": 0.072,
+       "triangles": 1
+      },
+      "model/chest.glb": {
+       "draws": 9,
+       "ms": 0.021,
+       "triangles": 16788
+      },
+      "model/foot_l.glb": {
+       "draws": 6,
+       "ms": 0.009,
+       "triangles": 8920
+      },
+      "model/foot_r.glb": {
+       "draws": 6,
+       "ms": 0.015,
+       "triangles": 8920
+      },
+      "model/forearm_l.glb": {
+       "draws": 7,
+       "ms": 0.006,
+       "triangles": 5020
+      },
+      "model/forearm_r.glb": {
+       "draws": 7,
+       "ms": 0.005,
+       "triangles": 5020
+      },
+      "model/hand_l.glb": {
+       "draws": 3,
+       "ms": 0.006,
+       "triangles": 4972
+      },
+      "model/hand_r.glb": {
+       "draws": 3,
+       "ms": 0.007,
+       "triangles": 4972
+      },
+      "model/head.glb": {
+       "draws": 8,
+       "ms": 0.017,
+       "triangles": 13114
+      },
+      "model/hips.glb": {
+       "draws": 5,
+       "ms": 0.006,
+       "triangles": 7860
+      },
+      "model/muhafiz.glb": {
+       "draws": 41,
+       "ms": 0.236,
+       "triangles": 134604
+      },
+      "model/shin_l.glb": {
+       "draws": 6,
+       "ms": 0.008,
+       "triangles": 5840
+      },
+      "model/shin_r.glb": {
+       "draws": 6,
+       "ms": 0.007,
+       "triangles": 5840
+      },
+      "model/thigh_l.glb": {
+       "draws": 7,
+       "ms": 0.007,
+       "triangles": 5864
+      },
+      "model/thigh_r.glb": {
+       "draws": 7,
+       "ms": 0.007,
+       "triangles": 5864
+      },
+      "model/upperarm_l.glb": {
+       "draws": 7,
+       "ms": 0.007,
+       "triangles": 5520
+      },
+      "model/upperarm_r.glb": {
+       "draws": 6,
+       "ms": 0.007,
+       "triangles": 5072
+      },
+      "çizim/Sky Background (HLSL)": {
+       "draws": 1,
+       "ms": 0.167,
+       "triangles": 12
+      },
+      "çizim/Star Field (HLSL)": {
+       "draws": 1,
+       "ms": 0.023,
+       "triangles": 18192
+      }
+     },
+     "gpuMs": 17.569,
+     "items": 400,
+     "settled": true,
+     "slices": 5
+    },
+    "ufuk": {
+     "cpu": {
+      "göstergeler": 0.027,
+      "sahne çizimi": 0.417,
+      "son işlem": 0.022,
+      "çizim hazırlığı": 0.768
+     },
+     "culled": 47,
+     "entities": 108,
+     "frames": 151,
+     "gpu": {
+      "arazi/Dünya": {
+       "draws": 80,
+       "ms": 4.03,
+       "triangles": 184320
+      },
+      "ekran/Atmosphere Sky (HLSL)": {
+       "draws": 1,
+       "ms": 0.549,
+       "triangles": 1
+      },
+      "ekran/Bloom Downsample (13-tap)": {
+       "draws": 6,
+       "ms": 0.171,
+       "triangles": 6
+      },
+      "ekran/Bloom Upsample (tent)": {
+       "draws": 5,
+       "ms": 0.092,
+       "triangles": 5
+      },
+      "ekran/Composite + Tonemap": {
+       "draws": 1,
+       "ms": 0.383,
+       "triangles": 1
+      },
+      "ekran/Exposure Histogram": {
+       "draws": 1,
+       "ms": 0.109,
+       "triangles": 1
+      },
+      "model/ISS.glb": {
+       "draws": 29,
+       "ms": 0.389,
+       "triangles": 247547
+      },
+      "model/ay.glb": {
+       "draws": 2,
+       "ms": 0.028,
+       "triangles": 5120
+      },
+      "model/chest.glb": {
+       "draws": 9,
+       "ms": 0.015,
+       "triangles": 16788
+      },
+      "model/foot_l.glb": {
+       "draws": 6,
+       "ms": 0.01,
+       "triangles": 8920
+      },
+      "model/foot_r.glb": {
+       "draws": 6,
+       "ms": 0.01,
+       "triangles": 8920
+      },
+      "model/forearm_l.glb": {
+       "draws": 7,
+       "ms": 0.007,
+       "triangles": 5020
+      },
+      "model/forearm_r.glb": {
+       "draws": 7,
+       "ms": 0.007,
+       "triangles": 5020
+      },
+      "model/hand_l.glb": {
+       "draws": 3,
+       "ms": 0.006,
+       "triangles": 4972
+      },
+      "model/hand_r.glb": {
+       "draws": 3,
+       "ms": 0.006,
+       "triangles": 4972
+      },
+      "model/head.glb": {
+       "draws": 8,
+       "ms": 0.027,
+       "triangles": 13114
+      },
+      "model/hips.glb": {
+       "draws": 5,
+       "ms": 0.0,
+       "triangles": 7860
+      },
+      "model/muhafiz.glb": {
+       "draws": 41,
+       "ms": 0.248,
+       "triangles": 134604
+      },
+      "model/neptun.glb": {
+       "draws": 3,
+       "ms": 0.003,
+       "triangles": 5120
+      },
+      "model/saturn.glb": {
+       "draws": 6,
+       "ms": 0.0,
+       "triangles": 6656
+      },
+      "model/shin_l.glb": {
+       "draws": 6,
+       "ms": 0.008,
+       "triangles": 5840
+      },
+      "model/shin_r.glb": {
+       "draws": 6,
+       "ms": 0.008,
+       "triangles": 5840
+      },
+      "model/thigh_l.glb": {
+       "draws": 7,
+       "ms": 0.008,
+       "triangles": 5864
+      },
+      "model/thigh_r.glb": {
+       "draws": 7,
+       "ms": 0.007,
+       "triangles": 5864
+      },
+      "model/tiangong.glb": {
+       "draws": 11,
+       "ms": 0.027,
+       "triangles": 8992
+      },
+      "model/upperarm_l.glb": {
+       "draws": 7,
+       "ms": 0.0,
+       "triangles": 5520
+      },
+      "model/upperarm_r.glb": {
+       "draws": 6,
+       "ms": 0.003,
+       "triangles": 5072
+      },
+      "model/uydu_iletisim.glb": {
+       "draws": 7,
+       "ms": 0.005,
+       "triangles": 2524
+      },
+      "model/venus.glb": {
+       "draws": 2,
+       "ms": 0.0,
+       "triangles": 5120
+      },
+      "çizim/Sky Background (HLSL)": {
+       "draws": 1,
+       "ms": 0.162,
+       "triangles": 12
+      },
+      "çizim/Star Field (HLSL)": {
+       "draws": 1,
+       "ms": 0.012,
+       "triangles": 18192
+      }
+     },
+     "gpuMs": 6.483,
+     "items": 337,
+     "settled": true,
+     "slices": 5
+    },
+    "yakın Dünya": {
+     "cpu": {
+      "göstergeler": 0.043,
+      "sahne çizimi": 0.593,
+      "son işlem": 0.042,
+      "çizim hazırlığı": 1.272
+     },
+     "culled": 257,
+     "entities": 108,
+     "frames": 151,
+     "gpu": {
+      "arazi/Dünya": {
+       "draws": 128,
+       "ms": 16.59,
+       "triangles": 294912
+      },
+      "ekran/Bloom Downsample (13-tap)": {
+       "draws": 6,
+       "ms": 0.175,
+       "triangles": 6
+      },
+      "ekran/Bloom Upsample (tent)": {
+       "draws": 5,
+       "ms": 0.09,
+       "triangles": 5
+      },
+      "ekran/Composite + Tonemap": {
+       "draws": 1,
+       "ms": 0.386,
+       "triangles": 1
+      },
+      "ekran/Exposure Histogram": {
+       "draws": 1,
+       "ms": 0.108,
+       "triangles": 1
+      },
+      "ekran/Exposure Log Luminance": {
+       "draws": 1,
+       "ms": 0.074,
+       "triangles": 1
+      },
+      "çizim/Sky Background (HLSL)": {
+       "draws": 1,
+       "ms": 0.151,
+       "triangles": 12
+      },
+      "çizim/Star Field (HLSL)": {
+       "draws": 1,
+       "ms": 0.001,
+       "triangles": 18192
+      }
+     },
+     "gpuMs": 17.633,
+     "items": 385,
+     "settled": true,
+     "slices": 3
+    }
+   }
+  },
+  "Ornekler/IkiCisim": {
+   "fingerprint": "bd7d368ac5d0d040",
+   "views": {
+    "T+60 s": {
+     "cpu": {
+      "fizik ve oyun": 0.036,
+      "göstergeler": 0.01,
+      "sahne çizimi": 0.079,
+      "son işlem": 0.018,
+      "çizim hazırlığı": 0.029
+     },
+     "culled": 0,
+     "entities": 2,
+     "frames": 151,
+     "gpu": {
+      "ekran/Bloom Downsample (13-tap)": {
+       "draws": 6,
+       "ms": 0.171,
+       "triangles": 6
+      },
+      "ekran/Bloom Upsample (tent)": {
+       "draws": 5,
+       "ms": 0.088,
+       "triangles": 5
+      },
+      "ekran/Composite + Tonemap": {
+       "draws": 1,
+       "ms": 0.379,
+       "triangles": 1
+      }
+     },
+     "gpuMs": 0.701,
+     "items": 2,
+     "settled": true,
+     "slices": 1
+    },
+    "açılış": {
+     "cpu": {
+      "fizik ve oyun": 0.045,
+      "göstergeler": 0.009,
+      "sahne çizimi": 0.073,
+      "son işlem": 0.018,
+      "çizim hazırlığı": 0.029
+     },
+     "culled": 0,
+     "entities": 2,
+     "frames": 151,
+     "gpu": {
+      "ekran/Bloom Downsample (13-tap)": {
+       "draws": 6,
+       "ms": 0.177,
+       "triangles": 6
+      },
+      "ekran/Bloom Upsample (tent)": {
+       "draws": 5,
+       "ms": 0.088,
+       "triangles": 5
+      },
+      "ekran/Composite + Tonemap": {
+       "draws": 1,
+       "ms": 0.38,
+       "triangles": 1
+      }
+     },
+     "gpuMs": 0.706,
+     "items": 2,
+     "settled": true,
+     "slices": 1
+    },
+    "aşağı": {
+     "cpu": {
+      "göstergeler": 0.009,
+      "sahne çizimi": 0.076,
+      "son işlem": 0.017,
+      "çizim hazırlığı": 0.027
+     },
+     "culled": 0,
+     "entities": 2,
+     "frames": 151,
+     "gpu": {
+      "ekran/Bloom Downsample (13-tap)": {
+       "draws": 6,
+       "ms": 0.171,
+       "triangles": 6
+      },
+      "ekran/Bloom Upsample (tent)": {
+       "draws": 5,
+       "ms": 0.087,
+       "triangles": 5
+      },
+      "ekran/Composite + Tonemap": {
+       "draws": 1,
+       "ms": 0.379,
+       "triangles": 1
+      }
+     },
+     "gpuMs": 0.7,
+     "items": 2,
+     "settled": true,
+     "slices": 1
+    },
+    "ufuk": {
+     "cpu": {
+      "göstergeler": 0.01,
+      "sahne çizimi": 0.078,
+      "son işlem": 0.017,
+      "çizim hazırlığı": 0.028
+     },
+     "culled": 0,
+     "entities": 2,
+     "frames": 151,
+     "gpu": {
+      "ekran/Bloom Downsample (13-tap)": {
+       "draws": 6,
+       "ms": 0.169,
+       "triangles": 6
+      },
+      "ekran/Bloom Upsample (tent)": {
+       "draws": 5,
+       "ms": 0.087,
+       "triangles": 5
+      },
+      "ekran/Composite + Tonemap": {
+       "draws": 1,
+       "ms": 0.379,
+       "triangles": 1
+      }
+     },
+     "gpuMs": 0.698,
+     "items": 2,
+     "settled": true,
+     "slices": 1
+    }
+   }
+  },
+  "Ornekler/SekizFiguru": {
+   "fingerprint": "cbe0ecc8674c4619",
+   "views": {
+    "T+60 s": {
+     "cpu": {
+      "fizik ve oyun": 0.039,
+      "göstergeler": 0.01,
+      "sahne çizimi": 0.112,
+      "son işlem": 0.019,
+      "çizim hazırlığı": 0.031
+     },
+     "culled": 0,
+     "entities": 3,
+     "frames": 151,
+     "gpu": {
+      "ekran/Bloom Downsample (13-tap)": {
+       "draws": 6,
+       "ms": 0.173,
+       "triangles": 6
+      },
+      "ekran/Bloom Upsample (tent)": {
+       "draws": 5,
+       "ms": 0.088,
+       "triangles": 5
+      },
+      "ekran/Composite + Tonemap": {
+       "draws": 1,
+       "ms": 0.379,
+       "triangles": 1
+      }
+     },
+     "gpuMs": 0.694,
+     "items": 3,
+     "settled": true,
+     "slices": 1
+    },
+    "açılış": {
+     "cpu": {
+      "fizik ve oyun": 0.061,
+      "göstergeler": 0.018,
+      "sahne çizimi": 0.167,
+      "son işlem": 0.035,
+      "çizim hazırlığı": 0.05
+     },
+     "culled": 0,
+     "entities": 3,
+     "frames": 151,
+     "gpu": {
+      "ekran/Bloom Downsample (13-tap)": {
+       "draws": 6,
+       "ms": 0.173,
+       "triangles": 6
+      },
+      "ekran/Bloom Upsample (tent)": {
+       "draws": 5,
+       "ms": 0.088,
+       "triangles": 5
+      },
+      "ekran/Composite + Tonemap": {
+       "draws": 1,
+       "ms": 0.38,
+       "triangles": 1
+      }
+     },
+     "gpuMs": 0.7,
+     "items": 3,
+     "settled": true,
+     "slices": 1
+    },
+    "aşağı": {
+     "cpu": {
+      "göstergeler": 0.016,
+      "sahne çizimi": 0.142,
+      "son işlem": 0.025,
+      "çizim hazırlığı": 0.045
+     },
+     "culled": 2,
+     "entities": 3,
+     "frames": 151,
+     "gpu": {
+      "ekran/Bloom Downsample (13-tap)": {
+       "draws": 6,
+       "ms": 0.171,
+       "triangles": 6
+      },
+      "ekran/Bloom Upsample (tent)": {
+       "draws": 5,
+       "ms": 0.088,
+       "triangles": 5
+      },
+      "ekran/Composite + Tonemap": {
+       "draws": 1,
+       "ms": 0.379,
+       "triangles": 1
+      }
+     },
+     "gpuMs": 0.685,
+     "items": 3,
+     "settled": true,
+     "slices": 1
+    },
+    "ufuk": {
+     "cpu": {
+      "göstergeler": 0.028,
+      "sahne çizimi": 0.229,
+      "son işlem": 0.044,
+      "çizim hazırlığı": 0.069
+     },
+     "culled": 0,
+     "entities": 3,
+     "frames": 151,
+     "gpu": {
+      "ekran/Bloom Downsample (13-tap)": {
+       "draws": 6,
+       "ms": 0.171,
+       "triangles": 6
+      },
+      "ekran/Bloom Upsample (tent)": {
+       "draws": 5,
+       "ms": 0.088,
+       "triangles": 5
+      },
+      "ekran/Composite + Tonemap": {
+       "draws": 1,
+       "ms": 0.379,
+       "triangles": 1
+      }
+     },
+     "gpuMs": 0.691,
+     "items": 3,
+     "settled": true,
+     "slices": 1
+    }
+   }
+  },
+  "Test/GokyuzuDogrulama": {
+   "fingerprint": "235cb2595f379459",
+   "views": {
+    "T+60 s": {
+     "cpu": {
+      "fizik ve oyun": 0.103,
+      "göstergeler": 0.012,
+      "sahne çizimi": 0.05,
+      "son işlem": 0.02,
+      "çizim hazırlığı": 0.063
+     },
+     "culled": 25,
+     "entities": 11,
+     "frames": 151,
+     "gpu": {
+      "arazi/Dünya": {
+       "draws": 6,
+       "ms": 0.037,
+       "triangles": 13824
+      },
+      "ekran/Atmosphere Sky (HLSL)": {
+       "draws": 1,
+       "ms": 0.35,
+       "triangles": 1
+      },
+      "ekran/Bloom Downsample (13-tap)": {
+       "draws": 6,
+       "ms": 0.157,
+       "triangles": 6
+      },
+      "ekran/Bloom Upsample (tent)": {
+       "draws": 5,
+       "ms": 0.088,
+       "triangles": 5
+      },
+      "ekran/Composite + Tonemap": {
+       "draws": 1,
+       "ms": 0.379,
+       "triangles": 1
+      },
+      "ekran/Exposure Histogram": {
+       "draws": 1,
+       "ms": 0.108,
+       "triangles": 1
+      },
+      "çizim/Sky Background (HLSL)": {
+       "draws": 1,
+       "ms": 0.15,
+       "triangles": 12
+      },
+      "çizim/Star Field (HLSL)": {
+       "draws": 1,
+       "ms": 0.001,
+       "triangles": 18192
+      }
+     },
+     "gpuMs": 1.306,
+     "items": 31,
+     "settled": true,
+     "slices": 2
+    },
+    "açılış": {
+     "cpu": {
+      "fizik ve oyun": 0.16,
+      "göstergeler": 0.011,
+      "sahne çizimi": 0.045,
+      "son işlem": 0.018,
+      "çizim hazırlığı": 0.055
+     },
+     "culled": 25,
+     "entities": 11,
+     "frames": 151,
+     "gpu": {
+      "arazi/Dünya": {
+       "draws": 6,
+       "ms": 0.037,
+       "triangles": 13824
+      },
+      "ekran/Atmosphere Sky (HLSL)": {
+       "draws": 1,
+       "ms": 0.351,
+       "triangles": 1
+      },
+      "ekran/Bloom Downsample (13-tap)": {
+       "draws": 6,
+       "ms": 0.163,
+       "triangles": 6
+      },
+      "ekran/Bloom Upsample (tent)": {
+       "draws": 5,
+       "ms": 0.089,
+       "triangles": 5
+      },
+      "ekran/Composite + Tonemap": {
+       "draws": 1,
+       "ms": 0.38,
+       "triangles": 1
+      },
+      "ekran/Exposure Histogram": {
+       "draws": 1,
+       "ms": 0.108,
+       "triangles": 1
+      },
+      "çizim/Sky Background (HLSL)": {
+       "draws": 1,
+       "ms": 0.15,
+       "triangles": 12
+      },
+      "çizim/Star Field (HLSL)": {
+       "draws": 1,
+       "ms": 0.001,
+       "triangles": 18192
+      }
+     },
+     "gpuMs": 1.329,
+     "items": 31,
+     "settled": true,
+     "slices": 2
+    },
+    "aşağı": {
+     "cpu": {
+      "göstergeler": 0.011,
+      "sahne çizimi": 0.046,
+      "son işlem": 0.018,
+      "çizim hazırlığı": 0.056
+     },
+     "culled": 25,
+     "entities": 11,
+     "frames": 151,
+     "gpu": {
+      "arazi/Dünya": {
+       "draws": 6,
+       "ms": 0.035,
+       "triangles": 13824
+      },
+      "ekran/Atmosphere Sky (HLSL)": {
+       "draws": 1,
+       "ms": 0.346,
+       "triangles": 1
+      },
+      "ekran/Bloom Downsample (13-tap)": {
+       "draws": 6,
+       "ms": 0.157,
+       "triangles": 6
+      },
+      "ekran/Bloom Upsample (tent)": {
+       "draws": 5,
+       "ms": 0.088,
+       "triangles": 5
+      },
+      "ekran/Composite + Tonemap": {
+       "draws": 1,
+       "ms": 0.379,
+       "triangles": 1
+      },
+      "ekran/Exposure Histogram": {
+       "draws": 1,
+       "ms": 0.108,
+       "triangles": 1
+      },
+      "çizim/Sky Background (HLSL)": {
+       "draws": 1,
+       "ms": 0.15,
+       "triangles": 12
+      },
+      "çizim/Star Field (HLSL)": {
+       "draws": 1,
+       "ms": 0.001,
+       "triangles": 18192
+      }
+     },
+     "gpuMs": 1.301,
+     "items": 31,
+     "settled": true,
+     "slices": 2
+    },
+    "ufuk": {
+     "cpu": {
+      "göstergeler": 0.01,
+      "sahne çizimi": 0.045,
+      "son işlem": 0.018,
+      "çizim hazırlığı": 0.056
+     },
+     "culled": 25,
+     "entities": 11,
+     "frames": 151,
+     "gpu": {
+      "arazi/Dünya": {
+       "draws": 6,
+       "ms": 0.035,
+       "triangles": 13824
+      },
+      "ekran/Atmosphere Sky (HLSL)": {
+       "draws": 1,
+       "ms": 0.347,
+       "triangles": 1
+      },
+      "ekran/Bloom Downsample (13-tap)": {
+       "draws": 6,
+       "ms": 0.157,
+       "triangles": 6
+      },
+      "ekran/Bloom Upsample (tent)": {
+       "draws": 5,
+       "ms": 0.088,
+       "triangles": 5
+      },
+      "ekran/Composite + Tonemap": {
+       "draws": 1,
+       "ms": 0.379,
+       "triangles": 1
+      },
+      "ekran/Exposure Histogram": {
+       "draws": 1,
+       "ms": 0.108,
+       "triangles": 1
+      },
+      "çizim/Sky Background (HLSL)": {
+       "draws": 1,
+       "ms": 0.15,
+       "triangles": 12
+      },
+      "çizim/Star Field (HLSL)": {
+       "draws": 1,
+       "ms": 0.001,
+       "triangles": 18192
+      }
+     },
+     "gpuMs": 1.3,
+     "items": 31,
+     "settled": true,
+     "slices": 2
+    },
+    "yakın Dünya": {
+     "cpu": {
+      "göstergeler": 0.042,
+      "sahne çizimi": 0.711,
+      "son işlem": 0.055,
+      "çizim hazırlığı": 0.414
+     },
+     "culled": 25,
+     "entities": 11,
+     "frames": 151,
+     "gpu": {
+      "arazi/Dünya": {
+       "draws": 131,
+       "ms": 12.166,
+       "triangles": 301824
+      },
+      "ekran/Atmosphere Sky (HLSL)": {
+       "draws": 1,
+       "ms": 0.08,
+       "triangles": 1
+      },
+      "ekran/Bloom Downsample (13-tap)": {
+       "draws": 6,
+       "ms": 0.175,
+       "triangles": 6
+      },
+      "ekran/Bloom Upsample (tent)": {
+       "draws": 5,
+       "ms": 0.09,
+       "triangles": 5
+      },
+      "ekran/Composite + Tonemap": {
+       "draws": 1,
+       "ms": 0.382,
+       "triangles": 1
+      },
+      "ekran/Exposure Histogram": {
+       "draws": 1,
+       "ms": 0.108,
+       "triangles": 1
+      },
+      "ekran/Exposure Log Luminance": {
+       "draws": 1,
+       "ms": 0.072,
+       "triangles": 1
+      },
+      "çizim/Sky Background (HLSL)": {
+       "draws": 1,
+       "ms": 0.15,
+       "triangles": 12
+      },
+      "çizim/Star Field (HLSL)": {
+       "draws": 1,
+       "ms": 0.009,
+       "triangles": 18192
+      }
+     },
+     "gpuMs": 13.254,
+     "items": 156,
+     "settled": true,
+     "slices": 3
+    }
+   }
+  },
+  "Test/KenetlenmeTesti": {
+   "fingerprint": "2f826539f867667c",
+   "views": {
+    "T+60 s": {
+     "cpu": {
+      "fizik ve oyun": 0.828,
+      "göstergeler": 0.109,
+      "sahne çizimi": 0.069,
+      "son işlem": 0.018,
+      "çizim hazırlığı": 0.343
+     },
+     "culled": 171,
+     "entities": 101,
+     "frames": 151,
+     "gpu": {
+      "ekran/Atmosphere Sky (HLSL)": {
+       "draws": 1,
+       "ms": 0.305,
+       "triangles": 1
+      },
+      "ekran/Bloom Downsample (13-tap)": {
+       "draws": 6,
+       "ms": 0.205,
+       "triangles": 6
+      },
+      "ekran/Bloom Upsample (tent)": {
+       "draws": 5,
+       "ms": 0.097,
+       "triangles": 5
+      },
+      "ekran/Composite + Tonemap": {
+       "draws": 1,
+       "ms": 0.382,
+       "triangles": 1
+      },
+      "ekran/göstergeler": {
+       "draws": 0,
+       "ms": 0.063,
+       "triangles": 0
+      },
+      "gölge/harita": {
+       "draws": 113,
+       "ms": 0.109,
+       "triangles": 73064
+      },
+      "model/ay_modulu.glb": {
+       "draws": 6,
+       "ms": 0.214,
+       "triangles": 3132
+      },
+      "model/orion_artemis.glb": {
+       "draws": 8,
+       "ms": 0.056,
+       "triangles": 68888
+      },
+      "çizim/Sky Background (HLSL)": {
+       "draws": 1,
+       "ms": 0.149,
+       "triangles": 12
+      },
+      "çizim/Star Field (HLSL)": {
+       "draws": 1,
+       "ms": 0.001,
+       "triangles": 18192
+      }
+     },
+     "gpuMs": 1.582,
+     "items": 185,
+     "settled": true,
+     "slices": 5
+    },
+    "açılış": {
+     "cpu": {
+      "fizik ve oyun": 1.113,
+      "göstergeler": 0.117,
+      "sahne çizimi": 0.067,
+      "son işlem": 0.019,
+      "çizim hazırlığı": 0.275
+     },
+     "culled": 171,
+     "entities": 101,
+     "frames": 151,
+     "gpu": {
+      "ekran/Atmosphere Sky (HLSL)": {
+       "draws": 1,
+       "ms": 0.304,
+       "triangles": 1
+      },
+      "ekran/Bloom Downsample (13-tap)": {
+       "draws": 6,
+       "ms": 0.209,
+       "triangles": 6
+      },
+      "ekran/Bloom Upsample (tent)": {
+       "draws": 5,
+       "ms": 0.099,
+       "triangles": 5
+      },
+      "ekran/Composite + Tonemap": {
+       "draws": 1,
+       "ms": 0.382,
+       "triangles": 1
+      },
+      "ekran/göstergeler": {
+       "draws": 0,
+       "ms": 0.063,
+       "triangles": 0
+      },
+      "gölge/harita": {
+       "draws": 6,
+       "ms": 0.207,
+       "triangles": 3132
+      },
+      "model/ay_modulu.glb": {
+       "draws": 6,
+       "ms": 0.211,
+       "triangles": 3132
+      },
+      "model/orion_artemis.glb": {
+       "draws": 8,
+       "ms": 0.023,
+       "triangles": 68888
+      },
+      "çizim/Sky Background (HLSL)": {
+       "draws": 1,
+       "ms": 0.15,
+       "triangles": 12
+      },
+      "çizim/Star Field (HLSL)": {
+       "draws": 1,
+       "ms": 0.001,
+       "triangles": 18192
+      }
+     },
+     "gpuMs": 1.649,
+     "items": 185,
+     "settled": true,
+     "slices": 5
+    },
+    "aşağı": {
+     "cpu": {
+      "göstergeler": 0.062,
+      "sahne çizimi": 0.308,
+      "son işlem": 0.022,
+      "çizim hazırlığı": 0.493
+     },
+     "culled": 179,
+     "entities": 101,
+     "frames": 151,
+     "gpu": {
+      "arazi/Ay": {
+       "draws": 121,
+       "ms": 8.654,
+       "triangles": 278784
+      },
+      "ekran/Bloom Downsample (13-tap)": {
+       "draws": 6,
+       "ms": 0.212,
+       "triangles": 6
+      },
+      "ekran/Bloom Upsample (tent)": {
+       "draws": 5,
+       "ms": 0.097,
+       "triangles": 5
+      },
+      "ekran/Composite + Tonemap": {
+       "draws": 1,
+       "ms": 0.382,
+       "triangles": 1
+      },
+      "ekran/göstergeler": {
+       "draws": 0,
+       "ms": 0.064,
+       "triangles": 0
+      },
+      "gölge/harita": {
+       "draws": 6,
+       "ms": 0.045,
+       "triangles": 3132
+      },
+      "model/ay_modulu.glb": {
+       "draws": 6,
+       "ms": 0.334,
+       "triangles": 3132
+      },
+      "çizim/Sky Background (HLSL)": {
+       "draws": 1,
+       "ms": 0.15,
+       "triangles": 12
+      },
+      "çizim/Star Field (HLSL)": {
+       "draws": 1,
+       "ms": 0.001,
+       "triangles": 18192
+      }
+     },
+     "gpuMs": 9.94,
+     "items": 306,
+     "settled": true,
+     "slices": 4
+    },
+    "ufuk": {
+     "cpu": {
+      "göstergeler": 0.104,
+      "sahne çizimi": 0.056,
+      "son işlem": 0.017,
+      "çizim hazırlığı": 0.328
+     },
+     "culled": 179,
+     "entities": 101,
+     "frames": 151,
+     "gpu": {
+      "ekran/Atmosphere Sky (HLSL)": {
+       "draws": 1,
+       "ms": 0.304,
+       "triangles": 1
+      },
+      "ekran/Bloom Downsample (13-tap)": {
+       "draws": 6,
+       "ms": 0.195,
+       "triangles": 6
+      },
+      "ekran/Bloom Upsample (tent)": {
+       "draws": 5,
+       "ms": 0.098,
+       "triangles": 5
+      },
+      "ekran/Composite + Tonemap": {
+       "draws": 1,
+       "ms": 0.382,
+       "triangles": 1
+      },
+      "ekran/göstergeler": {
+       "draws": 0,
+       "ms": 0.062,
+       "triangles": 0
+      },
+      "gölge/harita": {
+       "draws": 113,
+       "ms": 0.102,
+       "triangles": 73064
+      },
+      "model/ay_modulu.glb": {
+       "draws": 6,
+       "ms": 0.234,
+       "triangles": 3132
+      },
+      "çizim/Sky Background (HLSL)": {
+       "draws": 1,
+       "ms": 0.149,
+       "triangles": 12
+      },
+      "çizim/Star Field (HLSL)": {
+       "draws": 1,
+       "ms": 0.001,
+       "triangles": 18192
+      }
+     },
+     "gpuMs": 1.526,
+     "items": 185,
+     "settled": true,
+     "slices": 5
+    },
+    "yakın Ay": {
+     "cpu": {
+      "göstergeler": 0.059,
+      "sahne çizimi": 0.355,
+      "son işlem": 0.022,
+      "çizim hazırlığı": 0.748
+     },
+     "culled": 185,
+     "entities": 101,
+     "frames": 151,
+     "gpu": {
+      "arazi/Ay": {
+       "draws": 139,
+       "ms": 10.203,
+       "triangles": 320256
+      },
+      "ekran/Bloom Downsample (13-tap)": {
+       "draws": 6,
+       "ms": 0.193,
+       "triangles": 6
+      },
+      "ekran/Bloom Upsample (tent)": {
+       "draws": 5,
+       "ms": 0.097,
+       "triangles": 5
+      },
+      "ekran/Composite + Tonemap": {
+       "draws": 1,
+       "ms": 0.381,
+       "triangles": 1
+      },
+      "ekran/göstergeler": {
+       "draws": 0,
+       "ms": 0.062,
+       "triangles": 0
+      },
+      "gölge/harita": {
+       "draws": 252,
+       "ms": 0.374,
+       "triangles": 393320
+      },
+      "çizim/Sky Background (HLSL)": {
+       "draws": 1,
+       "ms": 0.171,
+       "triangles": 12
+      },
+      "çizim/Star Field (HLSL)": {
+       "draws": 1,
+       "ms": 0.017,
+       "triangles": 18192
+      }
+     },
+     "gpuMs": 11.514,
+     "items": 324,
+     "settled": true,
+     "slices": 3
+    }
+   }
+  },
+  "Test/OrionBulusma": {
+   "fingerprint": "8f18e6643f09e9c4",
+   "views": {
+    "T+60 s": {
+     "cpu": {
+      "fizik ve oyun": 0.454,
+      "göstergeler": 0.012,
+      "sahne çizimi": 0.202,
+      "son işlem": 0.015,
+      "çizim hazırlığı": 0.341
+     },
+     "culled": 23,
+     "entities": 101,
+     "frames": 151,
+     "gpu": {
+      "arazi/Ay": {
+       "draws": 6,
+       "ms": 0.038,
+       "triangles": 13824
+      },
+      "ekran/Atmosphere Sky (HLSL)": {
+       "draws": 1,
+       "ms": 0.35,
+       "triangles": 1
+      },
+      "ekran/Bloom Downsample (13-tap)": {
+       "draws": 6,
+       "ms": 0.166,
+       "triangles": 6
+      },
+      "ekran/Bloom Upsample (tent)": {
+       "draws": 5,
+       "ms": 0.088,
+       "triangles": 5
+      },
+      "ekran/Composite + Tonemap": {
+       "draws": 1,
+       "ms": 0.379,
+       "triangles": 1
+      },
+      "gölge/harita": {
+       "draws": 119,
+       "ms": 0.09,
+       "triangles": 86888
+      },
+      "model/ISS.glb": {
+       "draws": 29,
+       "ms": 0.321,
+       "triangles": 247547
+      },
+      "model/anten.glb": {
+       "draws": 4,
+       "ms": 0.005,
+       "triangles": 1880
+      },
+      "model/ay_modulu.glb": {
+       "draws": 6,
+       "ms": 0.009,
+       "triangles": 3132
+      },
+      "model/dunya.glb": {
+       "draws": 7,
+       "ms": 0.089,
+       "triangles": 26975
+      },
+      "model/gezgin.glb": {
+       "draws": 7,
+       "ms": 0.004,
+       "triangles": 1688
+      },
+      "model/inis_pisti.glb": {
+       "draws": 5,
+       "ms": 0.003,
+       "triangles": 1140
+      },
+      "model/kaya_1.glb": {
+       "draws": 8,
+       "ms": 0.025,
+       "triangles": 10240
+      },
+      "model/kaya_2.glb": {
+       "draws": 8,
+       "ms": 0.025,
+       "triangles": 10240
+      },
+      "model/kaya_3.glb": {
+       "draws": 8,
+       "ms": 0.026,
+       "triangles": 10240
+      },
+      "model/kaya_4.glb": {
+       "draws": 8,
+       "ms": 0.026,
+       "triangles": 10240
+      },
+      "model/kaya_5.glb": {
+       "draws": 8,
+       "ms": 0.026,
+       "triangles": 10240
+      },
+      "model/kaya_6.glb": {
+       "draws": 8,
+       "ms": 0.026,
+       "triangles": 10240
+      },
+      "model/orion_artemis.glb": {
+       "draws": 8,
+       "ms": 0.185,
+       "triangles": 68888
+      },
+      "model/yasam_modulu.glb": {
+       "draws": 6,
+       "ms": 0.007,
+       "triangles": 2752
+      },
+      "çizim/Star Field (HLSL)": {
+       "draws": 1,
+       "ms": 0.003,
+       "triangles": 18192
+      }
+     },
+     "gpuMs": 1.898,
+     "items": 191,
+     "settled": true,
+     "slices": 2
+    },
+    "açılış": {
+     "cpu": {
+      "fizik ve oyun": 0.538,
+      "göstergeler": 0.015,
+      "sahne çizimi": 0.226,
+      "son işlem": 0.018,
+      "çizim hazırlığı": 0.404
+     },
+     "culled": 23,
+     "entities": 101,
+     "frames": 151,
+     "gpu": {
+      "arazi/Ay": {
+       "draws": 6,
+       "ms": 0.053,
+       "triangles": 13824
+      },
+      "ekran/Atmosphere Sky (HLSL)": {
+       "draws": 1,
+       "ms": 0.426,
+       "triangles": 1
+      },
+      "ekran/Bloom Downsample (13-tap)": {
+       "draws": 6,
+       "ms": 0.212,
+       "triangles": 6
+      },
+      "ekran/Bloom Upsample (tent)": {
+       "draws": 5,
+       "ms": 0.108,
+       "triangles": 5
+      },
+      "ekran/Composite + Tonemap": {
+       "draws": 1,
+       "ms": 0.463,
+       "triangles": 1
+      },
+      "gölge/harita": {
+       "draws": 119,
+       "ms": 0.359,
+       "triangles": 86888
+      },
+      "model/ISS.glb": {
+       "draws": 29,
+       "ms": 0.523,
+       "triangles": 247547
+      },
+      "model/anten.glb": {
+       "draws": 4,
+       "ms": 0.008,
+       "triangles": 1880
+      },
+      "model/ay_modulu.glb": {
+       "draws": 6,
+       "ms": 0.014,
+       "triangles": 3132
+      },
+      "model/dunya.glb": {
+       "draws": 7,
+       "ms": 0.117,
+       "triangles": 26975
+      },
+      "model/gezgin.glb": {
+       "draws": 7,
+       "ms": 0.008,
+       "triangles": 1688
+      },
+      "model/inis_pisti.glb": {
+       "draws": 5,
+       "ms": 0.005,
+       "triangles": 1140
+      },
+      "model/kaya_1.glb": {
+       "draws": 8,
+       "ms": 0.041,
+       "triangles": 10240
+      },
+      "model/kaya_2.glb": {
+       "draws": 8,
+       "ms": 0.04,
+       "triangles": 10240
+      },
+      "model/kaya_3.glb": {
+       "draws": 8,
+       "ms": 0.042,
+       "triangles": 10240
+      },
+      "model/kaya_4.glb": {
+       "draws": 8,
+       "ms": 0.041,
+       "triangles": 10240
+      },
+      "model/kaya_5.glb": {
+       "draws": 8,
+       "ms": 0.043,
+       "triangles": 10240
+      },
+      "model/kaya_6.glb": {
+       "draws": 8,
+       "ms": 0.04,
+       "triangles": 10240
+      },
+      "model/orion_artemis.glb": {
+       "draws": 8,
+       "ms": 0.303,
+       "triangles": 68888
+      },
+      "model/yasam_modulu.glb": {
+       "draws": 6,
+       "ms": 0.013,
+       "triangles": 2752
+      },
+      "çizim/Star Field (HLSL)": {
+       "draws": 1,
+       "ms": 0.005,
+       "triangles": 18192
+      }
+     },
+     "gpuMs": 2.872,
+     "items": 191,
+     "settled": true,
+     "slices": 2
+    },
+    "aşağı": {
+     "cpu": {
+      "göstergeler": 0.012,
+      "sahne çizimi": 0.204,
+      "son işlem": 0.015,
+      "çizim hazırlığı": 0.385
+     },
+     "culled": 23,
+     "entities": 101,
+     "frames": 151,
+     "gpu": {
+      "arazi/Ay": {
+       "draws": 6,
+       "ms": 0.037,
+       "triangles": 13824
+      },
+      "ekran/Atmosphere Sky (HLSL)": {
+       "draws": 1,
+       "ms": 0.345,
+       "triangles": 1
+      },
+      "ekran/Bloom Downsample (13-tap)": {
+       "draws": 6,
+       "ms": 0.167,
+       "triangles": 6
+      },
+      "ekran/Bloom Upsample (tent)": {
+       "draws": 5,
+       "ms": 0.088,
+       "triangles": 5
+      },
+      "ekran/Composite + Tonemap": {
+       "draws": 1,
+       "ms": 0.38,
+       "triangles": 1
+      },
+      "gölge/harita": {
+       "draws": 119,
+       "ms": 0.102,
+       "triangles": 86888
+      },
+      "model/ISS.glb": {
+       "draws": 29,
+       "ms": 0.324,
+       "triangles": 247547
+      },
+      "model/anten.glb": {
+       "draws": 4,
+       "ms": 0.005,
+       "triangles": 1880
+      },
+      "model/ay_modulu.glb": {
+       "draws": 6,
+       "ms": 0.009,
+       "triangles": 3132
+      },
+      "model/dunya.glb": {
+       "draws": 7,
+       "ms": 0.091,
+       "triangles": 26975
+      },
+      "model/gezgin.glb": {
+       "draws": 7,
+       "ms": 0.004,
+       "triangles": 1688
+      },
+      "model/inis_pisti.glb": {
+       "draws": 5,
+       "ms": 0.003,
+       "triangles": 1140
+      },
+      "model/kaya_1.glb": {
+       "draws": 8,
+       "ms": 0.026,
+       "triangles": 10240
+      },
+      "model/kaya_2.glb": {
+       "draws": 8,
+       "ms": 0.026,
+       "triangles": 10240
+      },
+      "model/kaya_3.glb": {
+       "draws": 8,
+       "ms": 0.026,
+       "triangles": 10240
+      },
+      "model/kaya_4.glb": {
+       "draws": 8,
+       "ms": 0.026,
+       "triangles": 10240
+      },
+      "model/kaya_5.glb": {
+       "draws": 8,
+       "ms": 0.027,
+       "triangles": 10240
+      },
+      "model/kaya_6.glb": {
+       "draws": 8,
+       "ms": 0.026,
+       "triangles": 10240
+      },
+      "model/orion_artemis.glb": {
+       "draws": 8,
+       "ms": 0.185,
+       "triangles": 68888
+      },
+      "model/yasam_modulu.glb": {
+       "draws": 6,
+       "ms": 0.007,
+       "triangles": 2752
+      },
+      "çizim/Star Field (HLSL)": {
+       "draws": 1,
+       "ms": 0.003,
+       "triangles": 18192
+      }
+     },
+     "gpuMs": 1.913,
+     "items": 191,
+     "settled": true,
+     "slices": 2
+    },
+    "ufuk": {
+     "cpu": {
+      "göstergeler": 0.013,
+      "sahne çizimi": 0.263,
+      "son işlem": 0.019,
+      "çizim hazırlığı": 0.428
+     },
+     "culled": 23,
+     "entities": 101,
+     "frames": 151,
+     "gpu": {
+      "arazi/Ay": {
+       "draws": 6,
+       "ms": 0.036,
+       "triangles": 13824
+      },
+      "ekran/Atmosphere Sky (HLSL)": {
+       "draws": 1,
+       "ms": 0.35,
+       "triangles": 1
+      },
+      "ekran/Bloom Downsample (13-tap)": {
+       "draws": 6,
+       "ms": 0.17,
+       "triangles": 6
+      },
+      "ekran/Bloom Upsample (tent)": {
+       "draws": 5,
+       "ms": 0.089,
+       "triangles": 5
+      },
+      "ekran/Composite + Tonemap": {
+       "draws": 1,
+       "ms": 0.379,
+       "triangles": 1
+      },
+      "gölge/harita": {
+       "draws": 119,
+       "ms": 0.31,
+       "triangles": 86888
+      },
+      "model/ISS.glb": {
+       "draws": 29,
+       "ms": 0.326,
+       "triangles": 247547
+      },
+      "model/anten.glb": {
+       "draws": 4,
+       "ms": 0.005,
+       "triangles": 1880
+      },
+      "model/ay_modulu.glb": {
+       "draws": 6,
+       "ms": 0.008,
+       "triangles": 3132
+      },
+      "model/dunya.glb": {
+       "draws": 7,
+       "ms": 0.09,
+       "triangles": 26975
+      },
+      "model/gezgin.glb": {
+       "draws": 7,
+       "ms": 0.005,
+       "triangles": 1688
+      },
+      "model/inis_pisti.glb": {
+       "draws": 5,
+       "ms": 0.003,
+       "triangles": 1140
+      },
+      "model/kaya_1.glb": {
+       "draws": 8,
+       "ms": 0.025,
+       "triangles": 10240
+      },
+      "model/kaya_2.glb": {
+       "draws": 8,
+       "ms": 0.026,
+       "triangles": 10240
+      },
+      "model/kaya_3.glb": {
+       "draws": 8,
+       "ms": 0.026,
+       "triangles": 10240
+      },
+      "model/kaya_4.glb": {
+       "draws": 8,
+       "ms": 0.026,
+       "triangles": 10240
+      },
+      "model/kaya_5.glb": {
+       "draws": 8,
+       "ms": 0.026,
+       "triangles": 10240
+      },
+      "model/kaya_6.glb": {
+       "draws": 8,
+       "ms": 0.025,
+       "triangles": 10240
+      },
+      "model/orion_artemis.glb": {
+       "draws": 8,
+       "ms": 0.186,
+       "triangles": 68888
+      },
+      "model/yasam_modulu.glb": {
+       "draws": 6,
+       "ms": 0.007,
+       "triangles": 2752
+      },
+      "çizim/Star Field (HLSL)": {
+       "draws": 1,
+       "ms": 0.003,
+       "triangles": 18192
+      }
+     },
+     "gpuMs": 2.128,
+     "items": 191,
+     "settled": true,
+     "slices": 3
+    },
+    "yakın Ay": {
+     "cpu": {
+      "göstergeler": 0.026,
+      "sahne çizimi": 0.476,
+      "son işlem": 0.028,
+      "çizim hazırlığı": 0.981
+     },
+     "culled": 185,
+     "entities": 101,
+     "frames": 151,
+     "gpu": {
+      "arazi/Ay": {
+       "draws": 139,
+       "ms": 10.116,
+       "triangles": 320256
+      },
+      "ekran/Bloom Downsample (13-tap)": {
+       "draws": 6,
+       "ms": 0.171,
+       "triangles": 6
+      },
+      "ekran/Bloom Upsample (tent)": {
+       "draws": 5,
+       "ms": 0.09,
+       "triangles": 5
+      },
+      "ekran/Composite + Tonemap": {
+       "draws": 1,
+       "ms": 0.38,
+       "triangles": 1
+      },
+      "gölge/harita": {
+       "draws": 252,
+       "ms": 0.372,
+       "triangles": 393320
+      },
+      "çizim/Star Field (HLSL)": {
+       "draws": 1,
+       "ms": 0.014,
+       "triangles": 18192
+      }
+     },
+     "gpuMs": 11.164,
+     "items": 324,
+     "settled": true,
+     "slices": 3
+    }
+   }
+  },
+  "Test/SavasModelleri": {
+   "fingerprint": "e7565fc2e3d9a78a",
+   "views": {
+    "T+60 s": {
+     "cpu": {
+      "fizik ve oyun": 0.373,
+      "göstergeler": 0.07,
+      "sahne çizimi": 0.412,
+      "son işlem": 0.022,
+      "çizim hazırlığı": 0.36
+     },
+     "culled": 38,
+     "entities": 15,
+     "frames": 151,
+     "gpu": {
+      "arazi/Dünya": {
+       "draws": 179,
+       "ms": 3.013,
+       "triangles": 412416
+      },
+      "ekran/Atmosphere Sky (HLSL)": {
+       "draws": 1,
+       "ms": 0.928,
+       "triangles": 1
+      },
+      "ekran/Bloom Downsample (13-tap)": {
+       "draws": 6,
+       "ms": 0.185,
+       "triangles": 6
+      },
+      "ekran/Bloom Upsample (tent)": {
+       "draws": 5,
+       "ms": 0.1,
+       "triangles": 5
+      },
+      "ekran/Composite + Tonemap": {
+       "draws": 1,
+       "ms": 0.384,
+       "triangles": 1
+      },
+      "ekran/Exposure Histogram": {
+       "draws": 1,
+       "ms": 0.108,
+       "triangles": 1
+      },
+      "ekran/göstergeler": {
+       "draws": 0,
+       "ms": 0.079,
+       "triangles": 0
+      },
+      "model/ISS.glb": {
+       "draws": 29,
+       "ms": 0.327,
+       "triangles": 247547
+      },
+      "model/muhafiz.glb": {
+       "draws": 41,
+       "ms": 1.216,
+       "triangles": 134604
+      },
+      "çizim/Sky Background (HLSL)": {
+       "draws": 1,
+       "ms": 0.15,
+       "triangles": 12
+      },
+      "çizim/Star Field (HLSL)": {
+       "draws": 1,
+       "ms": 0.001,
+       "triangles": 18192
+      }
+     },
+     "gpuMs": 6.547,
+     "items": 287,
+     "settled": true,
+     "slices": 5
+    },
+    "açılış": {
+     "cpu": {
+      "fizik ve oyun": 0.414,
+      "göstergeler": 0.069,
+      "sahne çizimi": 0.488,
+      "son işlem": 0.023,
+      "çizim hazırlığı": 0.405
+     },
+     "culled": 38,
+     "entities": 15,
+     "frames": 151,
+     "gpu": {
+      "arazi/Dünya": {
+       "draws": 212,
+       "ms": 6.586,
+       "triangles": 488448
+      },
+      "ekran/Atmosphere Sky (HLSL)": {
+       "draws": 1,
+       "ms": 0.619,
+       "triangles": 1
+      },
+      "ekran/Bloom Downsample (13-tap)": {
+       "draws": 6,
+       "ms": 0.178,
+       "triangles": 6
+      },
+      "ekran/Bloom Upsample (tent)": {
+       "draws": 5,
+       "ms": 0.102,
+       "triangles": 5
+      },
+      "ekran/Composite + Tonemap": {
+       "draws": 1,
+       "ms": 0.384,
+       "triangles": 1
+      },
+      "ekran/Exposure Histogram": {
+       "draws": 1,
+       "ms": 0.108,
+       "triangles": 1
+      },
+      "ekran/göstergeler": {
+       "draws": 0,
+       "ms": 0.079,
+       "triangles": 0
+      },
+      "model/ISS.glb": {
+       "draws": 29,
+       "ms": 0.331,
+       "triangles": 247547
+      },
+      "model/muhafiz.glb": {
+       "draws": 41,
+       "ms": 1.236,
+       "triangles": 134604
+      },
+      "çizim/Sky Background (HLSL)": {
+       "draws": 1,
+       "ms": 0.151,
+       "triangles": 12
+      },
+      "çizim/Star Field (HLSL)": {
+       "draws": 1,
+       "ms": 0.001,
+       "triangles": 18192
+      }
+     },
+     "gpuMs": 9.838,
+     "items": 320,
+     "settled": true,
+     "slices": 5
+    },
+    "aşağı": {
+     "cpu": {
+      "göstergeler": 0.089,
+      "sahne çizimi": 0.366,
+      "son işlem": 0.044,
+      "çizim hazırlığı": 0.541
+     },
+     "culled": 67,
+     "entities": 15,
+     "frames": 151,
+     "gpu": {
+      "arazi/Dünya": {
+       "draws": 49,
+       "ms": 11.113,
+       "triangles": 112896
+      },
+      "ekran/Bloom Downsample (13-tap)": {
+       "draws": 6,
+       "ms": 0.183,
+       "triangles": 6
+      },
+      "ekran/Bloom Upsample (tent)": {
+       "draws": 5,
+       "ms": 0.097,
+       "triangles": 5
+      },
+      "ekran/Composite + Tonemap": {
+       "draws": 1,
+       "ms": 0.386,
+       "triangles": 1
+      },
+      "ekran/Exposure Histogram": {
+       "draws": 1,
+       "ms": 0.108,
+       "triangles": 1
+      },
+      "ekran/Exposure Log Luminance": {
+       "draws": 1,
+       "ms": 0.076,
+       "triangles": 1
+      },
+      "ekran/göstergeler": {
+       "draws": 0,
+       "ms": 0.082,
+       "triangles": 0
+      },
+      "model/muhafiz.glb": {
+       "draws": 41,
+       "ms": 1.485,
+       "triangles": 134604
+      },
+      "çizim/Sky Background (HLSL)": {
+       "draws": 1,
+       "ms": 0.15,
+       "triangles": 12
+      },
+      "çizim/Star Field (HLSL)": {
+       "draws": 1,
+       "ms": 0.001,
+       "triangles": 18192
+      }
+     },
+     "gpuMs": 13.706,
+     "items": 157,
+     "settled": true,
+     "slices": 5
+    },
+    "ufuk": {
+     "cpu": {
+      "göstergeler": 0.074,
+      "sahne çizimi": 0.093,
+      "son işlem": 0.02,
+      "çizim hazırlığı": 0.223
+     },
+     "culled": 67,
+     "entities": 15,
+     "frames": 151,
+     "gpu": {
+      "ekran/Atmosphere Sky (HLSL)": {
+       "draws": 1,
+       "ms": 0.278,
+       "triangles": 1
+      },
+      "ekran/Bloom Downsample (13-tap)": {
+       "draws": 6,
+       "ms": 0.171,
+       "triangles": 6
+      },
+      "ekran/Bloom Upsample (tent)": {
+       "draws": 5,
+       "ms": 0.096,
+       "triangles": 5
+      },
+      "ekran/Composite + Tonemap": {
+       "draws": 1,
+       "ms": 0.383,
+       "triangles": 1
+      },
+      "ekran/Exposure Histogram": {
+       "draws": 1,
+       "ms": 0.108,
+       "triangles": 1
+      },
+      "ekran/göstergeler": {
+       "draws": 0,
+       "ms": 0.077,
+       "triangles": 0
+      },
+      "model/muhafiz.glb": {
+       "draws": 41,
+       "ms": 1.322,
+       "triangles": 134604
+      },
+      "çizim/Sky Background (HLSL)": {
+       "draws": 1,
+       "ms": 0.15,
+       "triangles": 12
+      },
+      "çizim/Star Field (HLSL)": {
+       "draws": 1,
+       "ms": 0.0,
+       "triangles": 18192
+      }
+     },
+     "gpuMs": 2.629,
+     "items": 108,
+     "settled": true,
+     "slices": 5
+    },
+    "yakın Dünya": {
+     "cpu": {
+      "göstergeler": 0.089,
+      "sahne çizimi": 0.579,
+      "son işlem": 0.047,
+      "çizim hazırlığı": 0.643
+     },
+     "culled": 108,
+     "entities": 15,
+     "frames": 151,
+     "gpu": {
+      "arazi/Dünya": {
+       "draws": 123,
+       "ms": 14.579,
+       "triangles": 283392
+      },
+      "ekran/Atmosphere Sky (HLSL)": {
+       "draws": 1,
+       "ms": 0.093,
+       "triangles": 1
+      },
+      "ekran/Bloom Downsample (13-tap)": {
+       "draws": 6,
+       "ms": 0.189,
+       "triangles": 6
+      },
+      "ekran/Bloom Upsample (tent)": {
+       "draws": 5,
+       "ms": 0.098,
+       "triangles": 5
+      },
+      "ekran/Composite + Tonemap": {
+       "draws": 1,
+       "ms": 0.385,
+       "triangles": 1
+      },
+      "ekran/Exposure Histogram": {
+       "draws": 1,
+       "ms": 0.108,
+       "triangles": 1
+      },
+      "ekran/Exposure Log Luminance": {
+       "draws": 1,
+       "ms": 0.074,
+       "triangles": 1
+      },
+      "ekran/göstergeler": {
+       "draws": 0,
+       "ms": 0.08,
+       "triangles": 0
+      },
+      "çizim/Sky Background (HLSL)": {
+       "draws": 1,
+       "ms": 0.15,
+       "triangles": 12
+      },
+      "çizim/Star Field (HLSL)": {
+       "draws": 1,
+       "ms": 0.008,
+       "triangles": 18192
+      }
+     },
+     "gpuMs": 15.785,
+     "items": 231,
+     "settled": true,
+     "slices": 3
+    }
+   }
+  },
+  "Test/Yorunge": {
+   "fingerprint": "defedd5df9f1f8c6",
+   "views": {
+    "T+60 s": {
+     "cpu": {
+      "fizik ve oyun": 0.351,
+      "göstergeler": 0.088,
+      "sahne çizimi": 0.838,
+      "son işlem": 0.025,
+      "çizim hazırlığı": 0.555
+     },
+     "culled": 29,
+     "entities": 65,
+     "frames": 151,
+     "gpu": {
+      "arazi/Dünya": {
+       "draws": 372,
+       "ms": 10.05,
+       "triangles": 857088
+      },
+      "ekran/Atmosphere Sky (HLSL)": {
+       "draws": 1,
+       "ms": 0.89,
+       "triangles": 1
+      },
+      "ekran/Bloom Downsample (13-tap)": {
+       "draws": 6,
+       "ms": 0.196,
+       "triangles": 6
+      },
+      "ekran/Bloom Upsample (tent)": {
+       "draws": 5,
+       "ms": 0.101,
+       "triangles": 5
+      },
+      "ekran/Composite + Tonemap": {
+       "draws": 1,
+       "ms": 0.382,
+       "triangles": 1
+      },
+      "ekran/Exposure Histogram": {
+       "draws": 1,
+       "ms": 0.108,
+       "triangles": 1
+      },
+      "ekran/göstergeler": {
+       "draws": 0,
+       "ms": 0.063,
+       "triangles": 0
+      },
+      "model/Cylinder": {
+       "draws": 1,
+       "ms": 0.198,
+       "triangles": 128
+      },
+      "model/orion_govde.glb": {
+       "draws": 7,
+       "ms": 0.603,
+       "triangles": 65256
+      },
+      "model/orion_kanat_kok.glb": {
+       "draws": 12,
+       "ms": 0.03,
+       "triangles": 2384
+      },
+      "model/orion_kanat_panel.glb": {
+       "draws": 24,
+       "ms": 0.036,
+       "triangles": 1248
+      },
+      "çizim/Sky Background (HLSL)": {
+       "draws": 1,
+       "ms": 0.151,
+       "triangles": 12
+      },
+      "çizim/Star Field (HLSL)": {
+       "draws": 1,
+       "ms": 0.001,
+       "triangles": 18192
+      }
+     },
+     "gpuMs": 12.87,
+     "items": 445,
+     "settled": true,
+     "slices": 3
+    },
+    "açılış": {
+     "cpu": {
+      "fizik ve oyun": 0.408,
+      "göstergeler": 0.081,
+      "sahne çizimi": 0.905,
+      "son işlem": 0.027,
+      "çizim hazırlığı": 0.563
+     },
+     "culled": 29,
+     "entities": 65,
+     "frames": 151,
+     "gpu": {
+      "arazi/Dünya": {
+       "draws": 423,
+       "ms": 15.623,
+       "triangles": 974592
+      },
+      "ekran/Atmosphere Sky (HLSL)": {
+       "draws": 1,
+       "ms": 1.164,
+       "triangles": 1
+      },
+      "ekran/Bloom Downsample (13-tap)": {
+       "draws": 6,
+       "ms": 0.193,
+       "triangles": 6
+      },
+      "ekran/Bloom Upsample (tent)": {
+       "draws": 5,
+       "ms": 0.101,
+       "triangles": 5
+      },
+      "ekran/Composite + Tonemap": {
+       "draws": 1,
+       "ms": 0.383,
+       "triangles": 1
+      },
+      "ekran/Exposure Histogram": {
+       "draws": 1,
+       "ms": 0.108,
+       "triangles": 1
+      },
+      "ekran/Exposure Log Luminance": {
+       "draws": 1,
+       "ms": 0.068,
+       "triangles": 1
+      },
+      "ekran/göstergeler": {
+       "draws": 0,
+       "ms": 0.063,
+       "triangles": 0
+      },
+      "model/Cylinder": {
+       "draws": 1,
+       "ms": 0.198,
+       "triangles": 128
+      },
+      "model/orion_govde.glb": {
+       "draws": 7,
+       "ms": 0.603,
+       "triangles": 65256
+      },
+      "model/orion_kanat_kok.glb": {
+       "draws": 12,
+       "ms": 0.033,
+       "triangles": 2384
+      },
+      "model/orion_kanat_panel.glb": {
+       "draws": 24,
+       "ms": 0.038,
+       "triangles": 1248
+      },
+      "çizim/Sky Background (HLSL)": {
+       "draws": 1,
+       "ms": 0.151,
+       "triangles": 12
+      },
+      "çizim/Star Field (HLSL)": {
+       "draws": 1,
+       "ms": 0.0,
+       "triangles": 18192
+      }
+     },
+     "gpuMs": 18.746,
+     "items": 496,
+     "settled": true,
+     "slices": 3
+    },
+    "aşağı": {
+     "cpu": {
+      "göstergeler": 0.067,
+      "sahne çizimi": 0.305,
+      "son işlem": 0.025,
+      "çizim hazırlığı": 0.307
+     },
+     "culled": 29,
+     "entities": 65,
+     "frames": 151,
+     "gpu": {
+      "arazi/Dünya": {
+       "draws": 88,
+       "ms": 12.706,
+       "triangles": 202752
+      },
+      "ekran/Bloom Downsample (13-tap)": {
+       "draws": 6,
+       "ms": 0.207,
+       "triangles": 6
+      },
+      "ekran/Bloom Upsample (tent)": {
+       "draws": 5,
+       "ms": 0.098,
+       "triangles": 5
+      },
+      "ekran/Composite + Tonemap": {
+       "draws": 1,
+       "ms": 0.382,
+       "triangles": 1
+      },
+      "ekran/Exposure Histogram": {
+       "draws": 1,
+       "ms": 0.108,
+       "triangles": 1
+      },
+      "ekran/Exposure Log Luminance": {
+       "draws": 1,
+       "ms": 0.08,
+       "triangles": 1
+      },
+      "ekran/göstergeler": {
+       "draws": 0,
+       "ms": 0.062,
+       "triangles": 0
+      },
+      "model/Cylinder": {
+       "draws": 1,
+       "ms": 0.094,
+       "triangles": 128
+      },
+      "model/orion_govde.glb": {
+       "draws": 7,
+       "ms": 0.547,
+       "triangles": 65256
+      },
+      "model/orion_kanat_kok.glb": {
+       "draws": 12,
+       "ms": 0.038,
+       "triangles": 2384
+      },
+      "model/orion_kanat_panel.glb": {
+       "draws": 24,
+       "ms": 0.052,
+       "triangles": 1248
+      },
+      "çizim/Sky Background (HLSL)": {
+       "draws": 1,
+       "ms": 0.151,
+       "triangles": 12
+      },
+      "çizim/Star Field (HLSL)": {
+       "draws": 1,
+       "ms": 0.001,
+       "triangles": 18192
+      }
+     },
+     "gpuMs": 14.55,
+     "items": 161,
+     "settled": true,
+     "slices": 3
+    },
+    "ufuk": {
+     "cpu": {
+      "göstergeler": 0.083,
+      "sahne çizimi": 0.722,
+      "son işlem": 0.025,
+      "çizim hazırlığı": 0.468
+     },
+     "culled": 29,
+     "entities": 65,
+     "frames": 151,
+     "gpu": {
+      "arazi/Dünya": {
+       "draws": 307,
+       "ms": 14.088,
+       "triangles": 707328
+      },
+      "ekran/Atmosphere Sky (HLSL)": {
+       "draws": 1,
+       "ms": 1.032,
+       "triangles": 1
+      },
+      "ekran/Bloom Downsample (13-tap)": {
+       "draws": 6,
+       "ms": 0.179,
+       "triangles": 6
+      },
+      "ekran/Bloom Upsample (tent)": {
+       "draws": 5,
+       "ms": 0.098,
+       "triangles": 5
+      },
+      "ekran/Composite + Tonemap": {
+       "draws": 1,
+       "ms": 0.383,
+       "triangles": 1
+      },
+      "ekran/Exposure Histogram": {
+       "draws": 1,
+       "ms": 0.108,
+       "triangles": 1
+      },
+      "ekran/Exposure Log Luminance": {
+       "draws": 1,
+       "ms": 0.059,
+       "triangles": 1
+      },
+      "ekran/göstergeler": {
+       "draws": 0,
+       "ms": 0.065,
+       "triangles": 0
+      },
+      "model/Cylinder": {
+       "draws": 1,
+       "ms": 0.128,
+       "triangles": 128
+      },
+      "model/orion_govde.glb": {
+       "draws": 7,
+       "ms": 0.584,
+       "triangles": 65256
+      },
+      "model/orion_kanat_kok.glb": {
+       "draws": 12,
+       "ms": 0.028,
+       "triangles": 2384
+      },
+      "model/orion_kanat_panel.glb": {
+       "draws": 24,
+       "ms": 0.036,
+       "triangles": 1248
+      },
+      "çizim/Sky Background (HLSL)": {
+       "draws": 1,
+       "ms": 0.151,
+       "triangles": 12
+      },
+      "çizim/Star Field (HLSL)": {
+       "draws": 1,
+       "ms": 0.001,
+       "triangles": 18192
+      }
+     },
+     "gpuMs": 16.96,
+     "items": 380,
+     "settled": true,
+     "slices": 5
+    },
+    "yakın Ay": {
+     "cpu": {
+      "göstergeler": 0.072,
+      "sahne çizimi": 0.364,
+      "son işlem": 0.026,
+      "çizim hazırlığı": 0.345
+     },
+     "culled": 73,
+     "entities": 65,
+     "frames": 151,
+     "gpu": {
+      "arazi/Ay": {
+       "draws": 150,
+       "ms": 11.803,
+       "triangles": 345600
+      },
+      "ekran/Bloom Downsample (13-tap)": {
+       "draws": 6,
+       "ms": 0.181,
+       "triangles": 6
+      },
+      "ekran/Bloom Upsample (tent)": {
+       "draws": 5,
+       "ms": 0.1,
+       "triangles": 5
+      },
+      "ekran/Composite + Tonemap": {
+       "draws": 1,
+       "ms": 0.383,
+       "triangles": 1
+      },
+      "ekran/Exposure Histogram": {
+       "draws": 1,
+       "ms": 0.108,
+       "triangles": 1
+      },
+      "ekran/Exposure Log Luminance": {
+       "draws": 1,
+       "ms": 0.069,
+       "triangles": 1
+      },
+      "ekran/göstergeler": {
+       "draws": 0,
+       "ms": 0.064,
+       "triangles": 0
+      },
+      "çizim/Sky Background (HLSL)": {
+       "draws": 1,
+       "ms": 0.15,
+       "triangles": 12
+      },
+      "çizim/Star Field (HLSL)": {
+       "draws": 1,
+       "ms": 0.013,
+       "triangles": 18192
+      }
+     },
+     "gpuMs": 12.916,
+     "items": 223,
+     "settled": true,
+     "slices": 3
+    },
+    "yakın Dünya": {
+     "cpu": {
+      "göstergeler": 0.074,
+      "sahne çizimi": 0.33,
+      "son işlem": 0.024,
+      "çizim hazırlığı": 0.319
+     },
+     "culled": 73,
+     "entities": 65,
+     "frames": 151,
+     "gpu": {
+      "arazi/Dünya": {
+       "draws": 123,
+       "ms": 12.643,
+       "triangles": 283392
+      },
+      "ekran/Atmosphere Sky (HLSL)": {
+       "draws": 1,
+       "ms": 0.082,
+       "triangles": 1
+      },
+      "ekran/Bloom Downsample (13-tap)": {
+       "draws": 6,
+       "ms": 0.193,
+       "triangles": 6
+      },
+      "ekran/Bloom Upsample (tent)": {
+       "draws": 5,
+       "ms": 0.098,
+       "triangles": 5
+      },
+      "ekran/Composite + Tonemap": {
+       "draws": 1,
+       "ms": 0.382,
+       "triangles": 1
+      },
+      "ekran/Exposure Histogram": {
+       "draws": 1,
+       "ms": 0.108,
+       "triangles": 1
+      },
+      "ekran/Exposure Log Luminance": {
+       "draws": 1,
+       "ms": 0.071,
+       "triangles": 1
+      },
+      "ekran/göstergeler": {
+       "draws": 0,
+       "ms": 0.064,
+       "triangles": 0
+      },
+      "çizim/Sky Background (HLSL)": {
+       "draws": 1,
+       "ms": 0.151,
+       "triangles": 12
+      },
+      "çizim/Star Field (HLSL)": {
+       "draws": 1,
+       "ms": 0.013,
+       "triangles": 18192
+      }
+     },
+     "gpuMs": 13.825,
+     "items": 196,
+     "settled": true,
+     "slices": 3
+    }
+   }
+  }
+ }
+}

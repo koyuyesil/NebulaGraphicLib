@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../RenderCore/CommandBuffer.h"
+#include "../RenderCore/GpuProfiler.h"
 #include "../RenderCore/Resources.h"
 
 #include <memory>
@@ -53,7 +54,7 @@ namespace Nebula
         // Sonraki Execute / DrawFullscreen çağrılarının hedefini seçer. target == nullptr: pencerenin back buffer'ı.
         // clearColor == nullptr ise renk temizlenmez.
         virtual void BeginRenderPass(const std::shared_ptr<RenderTarget>& target, const float* clearColor, bool clearDepth) = 0;
-        // Bağlı hedefin yalnız derinliğini temizler (çoklu izdüşüm hacmi: kesitler arasında).
+        // Bağlı hedefin yalnız derinliğini temizler (çoklu izdüşüm hacmi: kesitler arasında). "Örtülü" işaretleri kalır.
         virtual void ClearDepth() = 0;
         // MSAA hedefini aynı boyut ve formattaki tek örnekli hedefe çözer.
         virtual void ResolveRenderTarget(const std::shared_ptr<RenderTarget>& source, const std::shared_ptr<RenderTarget>& destination) = 0;
@@ -89,6 +90,9 @@ namespace Nebula
         virtual bool TryCompleteReadback(uint32_t ticket, void* destination) = 0;
         // Kullanılan cihazın adı / API sürümü (tanı amaçlı).
         virtual std::string GetDeviceDescription() const = 0;
+        // GPU süre ölçümü (RenderCore/GpuProfiler.h). Arka uç her çizimi kendisi etiketler.
+        virtual void SetGpuProfiling(bool enabled) = 0;
+        virtual GpuProfiler& Profiler() = 0;
 
         virtual std::shared_ptr<Mesh> CreateMesh(const MeshDescription& description) = 0;
         virtual std::shared_ptr<Texture> CreateTexture(const TextureDescription& description) = 0;

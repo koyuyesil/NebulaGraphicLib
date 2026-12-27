@@ -203,6 +203,7 @@ namespace Nebula
             case BlendMode::Additive: glEnable(GL_BLEND); glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE, GL_ONE, GL_ONE_MINUS_SRC_ALPHA); break;
             case BlendMode::Multiply: glEnable(GL_BLEND); glBlendFuncSeparate(GL_ZERO, GL_SRC_COLOR, GL_ZERO, GL_ONE); break;
             case BlendMode::Premultiplied: glEnable(GL_BLEND); glBlendFuncSeparate(GL_ONE, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA); break;
+            case BlendMode::DualSource: glEnable(GL_BLEND); glBlendFuncSeparate(GL_ONE, GL_SRC1_COLOR, GL_ONE, GL_ZERO); break;
             }
         }
 #endif
@@ -432,12 +433,75 @@ namespace Nebula
         return std::make_shared<RenderTarget>(actual, resource);
     }
 
+    namespace
+    {
+        // Komutun etiketi: "tür/ad" ya da adsızsa shader adı.
+        void MarkDraw(GpuProfiler& profiler, const DrawCommand& command, uint64_t indices)
+        {
+            if (!profiler.Active()) return;
+            const std::string label = command.profileLabel ? command.profileLabel : "";
+            const size_t slash = label.find('/');
+            if (slash == std::string::npos) profiler.Mark("çizim", command.material->GetShader()->GetDescription().debugName);
+            else profiler.Mark(label.substr(0, slash).c_str(), label.substr(slash + 1));
+            const bool triangles = command.mesh->GetDescription().topology == PrimitiveTopology::Triangles;
+            profiler.Count(1, triangles ? indices / 3 * std::max(1u, command.instanceCount) : 0);
+        }
+
+#if defined(NEBULA_ENABLE_OPENGL)
+        // Zaman damgaları (GpuProfiler): glQueryCounter(GL_TIMESTAMP), OpenGL 3.3 (ARB_timer_query), nanosaniye.
+        class TimestampQueries final : public GpuTimestampSource
+        {
+        public:
+            void BeginSlot(size_t) override {}
+            void Stamp(size_t slot, size_t index) override
+            {
+                std::vector<GLuint>& q = m_slots[slot];
+                if (q.size() <= index)
+                {
+                    const size_t from = q.size();
+                    q.resize(index + 64);
+                    glGenQueries(static_cast<GLsizei>(q.size() - from), q.data() + from);
+                }
+                glQueryCounter(q[index], GL_TIMESTAMP);
+            }
+            void EndSlot(size_t) override {}
+            bool Read(size_t slot, size_t count, std::vector<double>& milliseconds) override
+            {
+                const std::vector<GLuint>& q = m_slots[slot];
+                if (count > q.size()) return false;
+                milliseconds.resize(count);
+                GLuint64 first = 0;
+                for (size_t i = 0; i < count; ++i)
+                {
+                    GLuint64 t = 0;
+                    glGetQueryObjectui64v(q[i], GL_QUERY_RESULT, &t);
+                    if (i == 0) first = t;
+                    milliseconds[i] = double(t - first) * 1e-6;
+                }
+                return true;
+            }
+            void Release()
+            {
+                for (auto& q : m_slots)
+                {
+                    if (!q.empty()) glDeleteQueries(static_cast<GLsizei>(q.size()), q.data());
+                    q.clear();
+                }
+            }
+
+        private:
+            std::vector<GLuint> m_slots[GpuProfiler::RingSize];
+        };
+        TimestampQueries g_timestamps;
+#endif
+    }
+
     void OpenGLBackend::ClearDepth()
     {
 #if defined(NEBULA_ENABLE_OPENGL)
         glDepthMask(GL_TRUE);
         glClearDepth(1.0);
-        glClear(GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
+        glClear(GL_DEPTH_BUFFER_BIT);
 #endif
     }
 
@@ -471,6 +535,8 @@ namespace Nebula
         {
             glDepthMask(GL_TRUE);
             glClearDepth(1.0);
+            glStencilMask(0xFF);
+            glClearStencil(0);
             mask |= GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT;
         }
         if (mask) glClear(mask);
@@ -489,6 +555,7 @@ namespace Nebula
         {
             throw std::invalid_argument("ResolveRenderTarget: kaynak ve hedef ayni boyutta olmali.");
         }
+        m_profiler.Mark("ekran", "MSAA çözme");
         glBindFramebuffer(GL_READ_FRAMEBUFFER, src->framebuffer);
         glBindFramebuffer(GL_DRAW_FRAMEBUFFER, dst->framebuffer);
         glBlitFramebuffer(0, 0, static_cast<GLint>(src->width), static_cast<GLint>(src->height),
@@ -504,6 +571,8 @@ namespace Nebula
     {
 #if defined(NEBULA_ENABLE_OPENGL)
         const auto shaderResource = std::static_pointer_cast<OpenGLShaderResource>(pass.shader->GetNativeResource());
+        m_profiler.Mark("ekran", pass.shader->GetDescription().debugName);
+        m_profiler.Count(1, 1);
 
         glBindFramebuffer(GL_FRAMEBUFFER, m_currentFramebuffer);
         glViewport(0, 0, static_cast<GLsizei>(m_passWidth), static_cast<GLsizei>(m_passHeight));
@@ -513,6 +582,14 @@ namespace Nebula
         glDisable(GL_SCISSOR_TEST);
         glDisable(GL_POLYGON_OFFSET_FILL);
         ApplyBlend(pass.blend);
+        if (pass.uncoveredOnly)
+        {
+            glEnable(GL_STENCIL_TEST);
+            glStencilMask(0);
+            glStencilFunc(GL_EQUAL, 0, 0xFF);
+            glStencilOp(GL_KEEP, GL_KEEP, GL_KEEP);
+        }
+        else glDisable(GL_STENCIL_TEST);
 
         glUseProgram(shaderResource->program);
         if (shaderResource->dataLocation >= 0)
@@ -539,6 +616,7 @@ namespace Nebula
         glBindVertexArray(m_emptyVertexArray);
         glDrawArrays(GL_TRIANGLES, 0, 3);
         glBindVertexArray(0);
+        glDisable(GL_STENCIL_TEST);
 
         glDepthMask(GL_TRUE);
         glEnable(GL_DEPTH_TEST);
@@ -645,6 +723,8 @@ namespace Nebula
     {
 #if defined(NEBULA_ENABLE_OPENGL)
         const auto cs = std::static_pointer_cast<OpenGLComputeShaderResource>(dispatch.shader->GetNativeResource());
+        m_profiler.Mark("hesap", dispatch.shader->GetDescription().debugName);
+        m_profiler.Count(1, 0);
         glUseProgram(cs->program);
         if (cs->dataLocation >= 0)
         {
@@ -745,6 +825,8 @@ namespace Nebula
     {
 #if defined(NEBULA_ENABLE_OPENGL)
         const auto shaderResource = std::static_pointer_cast<OpenGLShaderResource>(draw.shader->GetNativeResource());
+        m_profiler.Mark("efekt", draw.shader->GetDescription().debugName);
+        m_profiler.Count(1, draw.topology == PrimitiveTopology::Triangles ? draw.vertexCount / 3 : 0);
         glBindFramebuffer(GL_FRAMEBUFFER, m_currentFramebuffer);
         glViewport(0, 0, static_cast<GLsizei>(m_passWidth), static_cast<GLsizei>(m_passHeight));
         glDisable(GL_CULL_FACE);
@@ -857,7 +939,17 @@ namespace Nebula
             case DepthMode::Occluded:  glEnable(GL_DEPTH_TEST); glDepthMask(GL_FALSE); break;
             }
             glDepthFunc(command.state.depth == DepthMode::Occluded ? GL_GREATER : GL_LEQUAL);
+            MarkDraw(m_profiler, command, command.indexCount > 0 ? command.indexCount : meshResource->indexCount);
             ApplyBlend(command.state.blend);
+            // Örtülü işareti (şablon = 1): RenderState::markCovered
+            if (command.state.markCovered)
+            {
+                glEnable(GL_STENCIL_TEST);
+                glStencilMask(0xFF);
+                glStencilFunc(GL_ALWAYS, 1, 0xFF);
+                glStencilOp(GL_KEEP, GL_KEEP, GL_REPLACE);
+            }
+            else glDisable(GL_STENCIL_TEST);
             ApplyCull(command.state.cull);
             if (command.state.depthBias)
             {
@@ -916,6 +1008,7 @@ namespace Nebula
 #endif
         }
 #if defined(NEBULA_ENABLE_OPENGL)
+        glDisable(GL_STENCIL_TEST);
         glDisable(GL_POLYGON_OFFSET_FILL);
         glDisable(GL_CULL_FACE);
         glDepthMask(GL_TRUE);
@@ -932,6 +1025,7 @@ namespace Nebula
     void OpenGLBackend::EndFrame()
     {
 #if defined(NEBULA_ENABLE_OPENGL)
+        m_profiler.EndFrame();
         if (m_hdc)
             SwapBuffers(m_hdc);
 #endif
@@ -942,6 +1036,7 @@ namespace Nebula
 #if defined(NEBULA_ENABLE_OPENGL)
         if (m_glrc)
         {
+            SetGpuProfiling(false);
             for (auto& entry : g_readbacks) ReleaseReadback(entry.second);
             g_readbacks.clear();
             if (m_emptyVertexArray != 0)
@@ -960,6 +1055,17 @@ namespace Nebula
         }
 #endif
         m_initialized = false;
+    }
+
+    void OpenGLBackend::SetGpuProfiling(bool enabled)
+    {
+#if defined(NEBULA_ENABLE_OPENGL)
+        if (enabled == m_profiler.Active()) return;
+        if (!enabled) g_timestamps.Release();
+        m_profiler.SetSource(enabled ? &g_timestamps : nullptr);
+#else
+        (void)enabled;
+#endif
     }
 
     void OpenGLBackend::SetAntiAliasingEnabled(bool enabled)

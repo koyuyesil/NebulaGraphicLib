@@ -93,6 +93,7 @@ namespace NebulaApp
         double liveStep = 1.0 / 60.0;   // s: canlı (çizimli) ilerleme adımı
         int settleFrames = 30;
         float exposureStep = 0.5f;
+        bool profile = false;   // "profile": true → çekim kaydına GPU/CPU süre dökümü (extras/tools/harita_basarim.py)
         bool hdr = false;
         bool hud = false;           // true: oyun arayüzü (göstergeler) de çekilir; kare arayüz çizildikten sonra alınır
         // Oyuncu ayarlarının yerine (ayar dosyasına yazılmaz): "exposureEv" pozlama dengelemesi (EV), "bloom" açık/kapalı,

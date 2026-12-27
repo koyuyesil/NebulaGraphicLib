@@ -218,6 +218,21 @@ namespace Nebula::Pbr
         m_shadowMapSize = 0;
     }
 
+    bool OutsideFrustumSides(const float m[16], const float c[3], float radius)
+    {
+        const double margin = 1e-5 * (std::fabs(double(c[0])) + std::fabs(double(c[1])) + std::fabs(double(c[2])));   // float konum yuvarlaması
+        for (int axis = 0; axis < 2; ++axis)
+            for (int side = -1; side <= 1; side += 2)
+            {
+                double p[4];
+                for (int k = 0; k < 4; ++k) p[k] = double(m[k * 4 + 3]) + side * double(m[k * 4 + axis]);
+                const double length = std::sqrt(p[0] * p[0] + p[1] * p[1] + p[2] * p[2]);
+                if (length <= 0.0) continue;
+                if ((p[0] * c[0] + p[1] * c[1] + p[2] * c[2] + p[3]) / length < -(double(radius) + margin)) return true;
+            }
+        return false;
+    }
+
     void PbrRenderer::SubmitEnergy(Renderer& renderer, const float viewProjection[16], float depthNear, float depthFar)
     {
         if (m_frame.orthographic) return;
@@ -346,6 +361,7 @@ namespace Nebula::Pbr
             }
             if (item.material.lodChunk) SetVec4(command.constants.data, 13, std::clamp(item.morph, 0.0f, 1.0f), 0.0f, 0.0f, 0.0f);
             command.state = { DepthMode::TestWrite, BlendMode::Opaque, true, CullMode::None };
+            command.profileLabel = "gölge/harita";
             renderer.Submit(std::move(command));
         }
         renderer.Flush();
@@ -404,14 +420,24 @@ namespace Nebula::Pbr
         else d[4 * 4 + 3] = 0.0f;
         command.state = { m.blend ? DepthMode::TestOnly : depth, m.blend ? BlendMode::Premultiplied : BlendMode::Opaque, false,
             item.doubleSided ? CullMode::None : CullMode::Back };
+        command.state.markCovered = !m.blend;   // gökyüzü yalnız örtülmeyen piksellerde hesaplanır (DrawScene)
+        command.profileLabel = item.profileLabel;
         renderer.Submit(std::move(command));
+    }
+
+    bool PbrRenderer::HasTransparent(float nearDepth, float farDepth) const
+    {
+        return std::any_of(m_items.begin(), m_items.end(), [&](const DrawItem& item) {
+            return item.mesh && item.material.blend && item.distance - item.boundsRadius <= farDepth && item.distance + item.boundsRadius >= nearDepth
+                && !OutsideFrustumSides(m_frame.viewProjection, item.boundsCenter, item.boundsRadius);
+        });
     }
 
     void PbrRenderer::SubmitTransparent(Renderer& renderer, float nearDepth, float farDepth)
     {
         std::vector<const DrawItem*> order;
         for (const DrawItem& item : m_items)
-            if (item.mesh && item.material.blend && item.distance - item.boundsRadius <= farDepth && item.distance + item.boundsRadius >= nearDepth)
+            if (item.mesh && item.material.blend && !OutsideFrustumSides(m_frame.viewProjection, item.boundsCenter, item.boundsRadius) && item.distance - item.boundsRadius <= farDepth && item.distance + item.boundsRadius >= nearDepth)
                 order.push_back(&item);
         std::stable_sort(order.begin(), order.end(), [](const DrawItem* a, const DrawItem* b) { return a->distance > b->distance; });
         for (const DrawItem* item : order) SubmitSurface(renderer, *item, DepthMode::TestOnly);
@@ -552,11 +578,17 @@ namespace Nebula::Pbr
             m_stats.stars = m_stars.Count();
         }
 
-        // Atmosferin gökyüzü (O'Neil 2005 "SkyFromSpace"): arka plan (yıldızlar) önce geçirgenlikle süzülür, sonra içe
-        // saçılan ışık eklenir. Işın yönleri dört köşe ışınından afin (görüntü düzleminde doğrusal) elde edilir; köşeler
+        // Atmosferin gökyüzü (O'Neil 2005 "SkyFromSpace"): arka plan (yıldızlar) geçirgenlikle süzülür, içe saçılan ışık
+        // eklenir; ikisi tek ışın yürüyüşünden çıkar ve çift kaynaklı karışımla tek geçişte yazılır (BlendMode::DualSource).
+        // Opak yüzeyler gökyüzünün üstüne yazdığından gökyüzü onlardan sonra, yalnız örtülmeyen piksellerde hesaplanır
+        // (RenderState::markCovered şablonu; Real-Time Rendering 4. bs. §18.4.5, örtülen pikseli gölgelendirmeme). Saydamlar
+        // gökyüzünün üstüne karıştığından ilk saydam çizimden önce gelmelidir. Işın yönleri dört köşe ışınından afin (görüntü düzleminde doğrusal) elde edilir; köşeler
         // görüş × izdüşüm matrisinin tersiyle çift duyarlıkla bulunur.
-        if (atmo.enabled && m_skyShader)
+        bool skyPending = atmo.enabled && m_skyShader;
+        auto drawSky = [&]()
         {
+            if (!skyPending) return;
+            skyPending = false;
             FullscreenPass pass;
             pass.shader = m_skyShader;
             pass.texture = m_atmosphereTable;
@@ -577,14 +609,12 @@ namespace Nebula::Pbr
                 SetVec4(pass.constants.data, 10, dir[0], dir[1], dir[2], 0.0f);
                 SetVec4(pass.constants.data, 11, frame.data[40], frame.data[41], frame.data[42], 0.0f);
                 SetVec4(pass.constants.data, 12, m_frame.exposure ? 1.0f : 0.0f, 0.0f, 0.0f, 0.0f);
-                for (int mode = 0; mode < 2; ++mode)
-                {
-                    SetVec4(pass.constants.data, 4, m_frame.cameraPosition[0], m_frame.cameraPosition[1], m_frame.cameraPosition[2], float(mode));
-                    pass.blend = mode == 0 ? BlendMode::Multiply : BlendMode::Additive;
-                    renderer.DrawFullscreen(pass);
-                }
+                SetVec4(pass.constants.data, 4, m_frame.cameraPosition[0], m_frame.cameraPosition[1], m_frame.cameraPosition[2], 0.0f);
+                pass.blend = BlendMode::DualSource;
+                pass.uncoveredOnly = true;
+                renderer.DrawFullscreen(pass);
             }
-        }
+        };
 
         // Çoklu izdüşüm hacmi ("multi-frustum rendering", Cozzi & Ring, "3D Engine Design for Virtual Globes" §6.4):
         // görüş hacmi derinlik boyunca kesitlere bölünür; kesitler uzaktan yakına, her biri kendi yakın/uzak düzlemiyle
@@ -594,6 +624,24 @@ namespace Nebula::Pbr
         m_particles.Prepare(renderer, m_frame.particles, m_frame.origin, m_frame.cameraPosition);
         m_stats.distantItems = 0;
         for (const DrawItem& item : m_items) if (item.distant) ++m_stats.distantItems;
+        // Görüş hacmi elemesi (sınır küresi) ve çizim sırası: önce modeller (sahne sırasıyla), sonra arazi öbekleri yakından
+        // uzağa. Arazinin piksel hesabı pahalıdır; önünde duran modelin ve yakın öbeğin örttüğü pikseller erken derinlik
+        // testiyle elenir (Real-Time Rendering 4. bs. §18.4.5 ve §19.4).
+        std::vector<const DrawItem*> opaque, terrain;
+        opaque.reserve(m_items.size());
+        m_stats.culledItems = 0;
+        for (const DrawItem& item : m_items)
+        {
+            if (!item.mesh) continue;
+            if (OutsideFrustumSides(m_frame.viewProjection, item.boundsCenter, item.boundsRadius)) { ++m_stats.culledItems; continue; }
+            if (!item.material.blend) (item.material.lodChunk ? terrain : opaque).push_back(&item);
+        }
+        std::stable_sort(terrain.begin(), terrain.end(),
+            [](const DrawItem* a, const DrawItem* b) { return a->distance - a->boundsRadius < b->distance - b->boundsRadius; });
+        opaque.insert(opaque.end(), terrain.begin(), terrain.end());
+        m_stats.slices = m_slices.size() + 1;
+        // Kesitte gökyüzünün üstüne karışacak bir şey var mı? Efektlerin derinliği burada bilinmez: varsa evet sayılır.
+        const bool effects = !m_frame.plumes.empty() || (m_frame.particles && !m_frame.particles->Items().empty()) || (m_frame.energyEffects && !m_frame.energyEffects->Items().empty());
         for (size_t s = m_slices.size(); s-- > 0;)
         {
             const FrustumSlice& slice = m_slices[s];
@@ -606,12 +654,13 @@ namespace Nebula::Pbr
             far.shadowMap = nullptr;
             renderer.SetFrameConstants(far);
             bool any = false;
-            for (const DrawItem& item : m_items)
+            for (const DrawItem* item : opaque)
             {
-                if (!item.mesh || item.material.blend || item.distance - item.boundsRadius > slice.farPlane || item.distance + item.boundsRadius < slice.nearPlane) continue;
-                SubmitSurface(renderer, item, DepthMode::TestWrite);
+                if (item->distance - item->boundsRadius > slice.farPlane || item->distance + item->boundsRadius < slice.nearPlane) continue;
+                SubmitSurface(renderer, *item, DepthMode::TestWrite);
                 any = true;
             }
+            if (effects || HasTransparent(slice.nearPlane, slice.farPlane)) drawSky();
             SubmitTransparent(renderer, slice.nearPlane, slice.farPlane);
             m_plumes.Submit(renderer, m_frame.plumes);
             m_particles.Submit(renderer);
@@ -621,11 +670,9 @@ namespace Nebula::Pbr
 
         SetVec4(frame.data, 15, -3.0e38f, m_slices.empty() ? 3.0e38f : m_slices[0].nearPlane, m_frame.orthographic ? 0.0f : 1.0f, 0.0f);
         renderer.SetFrameConstants(frame);
-        for (const DrawItem& item : m_items)
-        {
-            if (!item.mesh || item.distant || item.material.blend) continue;
-            SubmitSurface(renderer, item, DepthMode::TestWrite);
-        }
+        for (const DrawItem* item : opaque)
+            if (!item->distant) SubmitSurface(renderer, *item, DepthMode::TestWrite);
+        drawSky();
         SubmitTransparent(renderer, -3.0e38f, m_slices.empty() ? 3.0e38f : m_slices[0].nearPlane);
         m_plumes.Submit(renderer, m_frame.plumes);   // saydam: opak yüzeylerden sonra, dumandan önce
         m_particles.Submit(renderer);

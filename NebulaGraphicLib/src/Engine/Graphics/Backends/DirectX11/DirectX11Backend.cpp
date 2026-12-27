@@ -142,9 +142,10 @@ namespace Nebula
         // [aa][depthBias][cull]
         Microsoft::WRL::ComPtr<ID3D11RasterizerState> g_rasterizerStates[2][2][3];
         // DepthMode sırasıyla: TestWrite, TestOnly, Disabled, Occluded
-        Microsoft::WRL::ComPtr<ID3D11DepthStencilState> g_depthStates[4];
-        // BlendMode sırasıyla: Opaque, Alpha, Additive, Multiply, Premultiplied
-        Microsoft::WRL::ComPtr<ID3D11BlendState> g_blendStates[5];
+        Microsoft::WRL::ComPtr<ID3D11DepthStencilState> g_depthStates[2][4];   // [örtülü işareti yazar][DepthMode]
+        Microsoft::WRL::ComPtr<ID3D11DepthStencilState> g_uncoveredState;       // derinlik yok, yalnız işaretsiz örnekler
+        // BlendMode sırasıyla: Opaque, Alpha, Additive, Multiply, Premultiplied, DualSource
+        Microsoft::WRL::ComPtr<ID3D11BlendState> g_blendStates[6];
 
         // Aktif render pass'in hedefi (ImGui gibi katmanlar durumu değiştirse de geri yüklenebilsin diye).
         ID3D11RenderTargetView* g_currentRtv = nullptr;
@@ -184,17 +185,38 @@ namespace Nebula
                 { FALSE, D3D11_DEPTH_WRITE_MASK_ZERO, D3D11_COMPARISON_LESS_EQUAL },
                 { TRUE, D3D11_DEPTH_WRITE_MASK_ZERO, D3D11_COMPARISON_GREATER },
             };
+            for (int mark = 0; mark < 2; ++mark)
             for (int i = 0; i < 4; ++i)
             {
                 D3D11_DEPTH_STENCIL_DESC ds{};
                 ds.DepthEnable = depthModes[i].depthEnable;
                 ds.DepthWriteMask = depthModes[i].writeMask;
                 ds.DepthFunc = depthModes[i].func;
-                ThrowIfFailed(g_device->CreateDepthStencilState(&ds, &g_depthStates[i]),
+                if (mark)   // başvuru değeri 1 (OMSetDepthStencilState)
+                {
+                    ds.StencilEnable = TRUE;
+                    ds.StencilReadMask = 0xFF;
+                    ds.StencilWriteMask = 0xFF;
+                    ds.FrontFace = { D3D11_STENCIL_OP_KEEP, D3D11_STENCIL_OP_KEEP, D3D11_STENCIL_OP_REPLACE, D3D11_COMPARISON_ALWAYS };
+                    ds.BackFace = ds.FrontFace;
+                }
+                ThrowIfFailed(g_device->CreateDepthStencilState(&ds, &g_depthStates[mark][i]),
                     "ID3D11Device::CreateDepthStencilState failed.");
             }
+            {
+                D3D11_DEPTH_STENCIL_DESC ds{};
+                ds.DepthEnable = FALSE;
+                ds.DepthWriteMask = D3D11_DEPTH_WRITE_MASK_ZERO;
+                ds.DepthFunc = D3D11_COMPARISON_ALWAYS;
+                ds.StencilEnable = TRUE;
+                ds.StencilReadMask = 0xFF;
+                ds.StencilWriteMask = 0;
+                ds.FrontFace = { D3D11_STENCIL_OP_KEEP, D3D11_STENCIL_OP_KEEP, D3D11_STENCIL_OP_KEEP, D3D11_COMPARISON_EQUAL };
+                ds.BackFace = ds.FrontFace;
+                ThrowIfFailed(g_device->CreateDepthStencilState(&ds, &g_uncoveredState), "ID3D11Device::CreateDepthStencilState failed.");
+            }
 
-            for (int i = 0; i < 5; ++i)
+            for (int i = 0; i < 6; ++i)
             {
                 D3D11_BLEND_DESC bd{};
                 auto& rt = bd.RenderTarget[0];
@@ -217,6 +239,12 @@ namespace Nebula
                 {
                     rt.SrcBlend = D3D11_BLEND_ONE;
                     rt.DestBlend = D3D11_BLEND_INV_SRC_ALPHA;
+                }
+                if (i == 5)
+                {
+                    rt.SrcBlend = D3D11_BLEND_ONE;
+                    rt.DestBlend = D3D11_BLEND_SRC1_COLOR;
+                    rt.DestBlendAlpha = D3D11_BLEND_ZERO;
                 }
                 ThrowIfFailed(g_device->CreateBlendState(&bd, &g_blendStates[i]),
                     "ID3D11Device::CreateBlendState failed.");
@@ -540,10 +568,84 @@ namespace Nebula
 #endif
     }
 
+    namespace
+    {
+        // Komutun etiketi: "tür/ad" ya da adsızsa shader adı.
+        void MarkDraw(GpuProfiler& profiler, const DrawCommand& command, uint64_t indices)
+        {
+            if (!profiler.Active()) return;
+            const std::string label = command.profileLabel ? command.profileLabel : "";
+            const size_t slash = label.find('/');
+            if (slash == std::string::npos) profiler.Mark("çizim", command.material->GetShader()->GetDescription().debugName);
+            else profiler.Mark(label.substr(0, slash).c_str(), label.substr(slash + 1));
+            const bool triangles = command.mesh->GetDescription().topology == PrimitiveTopology::Triangles;
+            profiler.Count(1, triangles ? indices / 3 * std::max(1u, command.instanceCount) : 0);
+        }
+
+#if defined(_WIN32) && defined(NEBULA_ENABLE_D3D11)
+        // Zaman damgaları (GpuProfiler): yuva = bir kare. TIMESTAMP_DISJOINT saat frekansını ve ölçümün geçerliliğini verir.
+        class TimestampQueries final : public GpuTimestampSource
+        {
+        public:
+            void BeginSlot(size_t slot) override
+            {
+                Slot& s = m_slots[slot];
+                if (!s.disjoint)
+                {
+                    const D3D11_QUERY_DESC d{ D3D11_QUERY_TIMESTAMP_DISJOINT, 0 };
+                    ThrowIfFailed(g_device->CreateQuery(&d, &s.disjoint), "ID3D11Device::CreateQuery (timestamp disjoint) failed.");
+                }
+                g_context->Begin(s.disjoint.Get());
+            }
+            void Stamp(size_t slot, size_t index) override
+            {
+                Slot& s = m_slots[slot];
+                while (s.stamps.size() <= index)
+                {
+                    const D3D11_QUERY_DESC d{ D3D11_QUERY_TIMESTAMP, 0 };
+                    Microsoft::WRL::ComPtr<ID3D11Query> q;
+                    ThrowIfFailed(g_device->CreateQuery(&d, &q), "ID3D11Device::CreateQuery (timestamp) failed.");
+                    s.stamps.push_back(std::move(q));
+                }
+                g_context->End(s.stamps[index].Get());
+            }
+            void EndSlot(size_t slot) override { g_context->End(m_slots[slot].disjoint.Get()); }
+            bool Read(size_t slot, size_t count, std::vector<double>& milliseconds) override
+            {
+                Slot& s = m_slots[slot];
+                D3D11_QUERY_DATA_TIMESTAMP_DISJOINT clock{};
+                if (count > s.stamps.size() || !Wait(s.disjoint.Get(), &clock, sizeof(clock)) || clock.Disjoint || clock.Frequency == 0) return false;
+                milliseconds.resize(count);
+                UINT64 first = 0;
+                for (size_t i = 0; i < count; ++i)
+                {
+                    UINT64 t = 0;
+                    if (!Wait(s.stamps[i].Get(), &t, sizeof(t))) return false;
+                    if (i == 0) first = t;
+                    milliseconds[i] = double(t - first) * 1000.0 / double(clock.Frequency);
+                }
+                return true;
+            }
+            void Release() { for (Slot& s : m_slots) { s.disjoint.Reset(); s.stamps.clear(); } }
+
+        private:
+            static bool Wait(ID3D11Query* query, void* data, UINT size)
+            {
+                HRESULT hr;
+                while ((hr = g_context->GetData(query, data, size, 0)) == S_FALSE) std::this_thread::yield();
+                return hr == S_OK;   // aygıt kaybında hata döner, döngü biter
+            }
+            struct Slot { Microsoft::WRL::ComPtr<ID3D11Query> disjoint; std::vector<Microsoft::WRL::ComPtr<ID3D11Query>> stamps; };
+            Slot m_slots[GpuProfiler::RingSize];
+        };
+        TimestampQueries g_timestamps;
+#endif
+    }
+
     void DirectX11Backend::ClearDepth()
     {
 #if defined(_WIN32) && defined(NEBULA_ENABLE_D3D11)
-        if (g_currentDsv) g_context->ClearDepthStencilView(g_currentDsv, D3D11_CLEAR_DEPTH | D3D11_CLEAR_STENCIL, 1.0f, 0);
+        if (g_currentDsv) g_context->ClearDepthStencilView(g_currentDsv, D3D11_CLEAR_DEPTH, 1.0f, 0);
 #endif
     }
 
@@ -590,6 +692,7 @@ namespace Nebula
         {
             throw std::invalid_argument("ResolveRenderTarget: kaynak ve hedef ayni boyut/formatta olmali.");
         }
+        m_profiler.Mark("ekran", "MSAA çözme");
         UnbindShaderResources();
         if (source->GetDescription().sampleCount > 1)
         {
@@ -610,14 +713,17 @@ namespace Nebula
 #if defined(_WIN32) && defined(NEBULA_ENABLE_D3D11)
         const auto shaderResource = std::static_pointer_cast<DirectX11ShaderResource>(pass.shader->GetNativeResource());
 
-        // Tam ekran geçişte derinlik kullanılmaz: hedefi derinliksiz bağla.
-        g_context->OMSetRenderTargets(1, &g_currentRtv, nullptr);
+        m_profiler.Mark("ekran", pass.shader->GetDescription().debugName);
+        m_profiler.Count(1, 1);
+        // Tam ekran geçişte derinlik kullanılmaz: hedef derinliksiz bağlanır. Şablon testi (uncoveredOnly) tamponu ister.
+        const bool uncovered = pass.uncoveredOnly && g_currentDsv;
+        g_context->OMSetRenderTargets(1, &g_currentRtv, uncovered ? g_currentDsv : nullptr);
         g_context->RSSetViewports(1, &g_currentViewport);
 
         UploadConstants(pass.constants);
         const float blendFactor[4] = { 0, 0, 0, 0 };
         g_context->OMSetBlendState(g_blendStates[static_cast<int>(pass.blend)].Get(), blendFactor, 0xFFFFFFFF);
-        g_context->OMSetDepthStencilState(g_depthStates[static_cast<int>(DepthMode::Disabled)].Get(), 0);
+        g_context->OMSetDepthStencilState(uncovered ? g_uncoveredState.Get() : g_depthStates[0][static_cast<int>(DepthMode::Disabled)].Get(), 0);
         g_context->RSSetState(g_rasterizerStates[0][0][0].Get());
 
         ID3D11ShaderResourceView* views[FullscreenPass::MaxInputs] = {};
@@ -821,6 +927,8 @@ namespace Nebula
     {
 #if defined(_WIN32) && defined(NEBULA_ENABLE_D3D11)
         const auto cs = std::static_pointer_cast<DirectX11ComputeShaderResource>(dispatch.shader->GetNativeResource());
+        m_profiler.Mark("hesap", dispatch.shader->GetDescription().debugName);
+        m_profiler.Count(1, 0);
 
         // Vertex shader'a okunmak üzere bağlı kalmış buffer'lar UAV olarak bağlanamaz: önce çöz.
         ID3D11ShaderResourceView* nullSrvs[MaxBufferBindings] = {};
@@ -939,12 +1047,14 @@ namespace Nebula
     {
 #if defined(_WIN32) && defined(NEBULA_ENABLE_D3D11)
         const auto shaderResource = std::static_pointer_cast<DirectX11ShaderResource>(draw.shader->GetNativeResource());
+        m_profiler.Mark("efekt", draw.shader->GetDescription().debugName);
+        m_profiler.Count(1, draw.topology == PrimitiveTopology::Triangles ? draw.vertexCount / 3 : 0);
         BindCurrentTarget();
         UploadConstants(draw.constants);
 
         const float blendFactor[4] = { 0, 0, 0, 0 };
         g_context->OMSetBlendState(g_blendStates[static_cast<int>(draw.state.blend)].Get(), blendFactor, 0xFFFFFFFF);
-        g_context->OMSetDepthStencilState(g_depthStates[static_cast<int>(draw.state.depth)].Get(), 0);
+        g_context->OMSetDepthStencilState(g_depthStates[draw.state.markCovered ? 1 : 0][static_cast<int>(draw.state.depth)].Get(), 1);
         g_context->RSSetState(g_rasterizerStates[m_antialiasingEnabled ? 1 : 0][draw.state.depthBias ? 1 : 0][static_cast<int>(draw.state.cull)].Get());
 
         ID3D11ShaderResourceView* srvs[MaxBufferBindings] = {};
@@ -1034,11 +1144,12 @@ namespace Nebula
             }
 
 #if defined(_WIN32) && defined(NEBULA_ENABLE_D3D11)
+            MarkDraw(m_profiler, command, command.indexCount > 0 ? command.indexCount : meshResource->indexCount);
             UploadConstants(command.constants);
 
             const float blendFactor[4] = { 0, 0, 0, 0 };
             g_context->OMSetBlendState(g_blendStates[static_cast<int>(command.state.blend)].Get(), blendFactor, 0xFFFFFFFF);
-            g_context->OMSetDepthStencilState(g_depthStates[static_cast<int>(command.state.depth)].Get(), 0);
+            g_context->OMSetDepthStencilState(g_depthStates[command.state.markCovered ? 1 : 0][static_cast<int>(command.state.depth)].Get(), 1);
             g_context->RSSetState(g_rasterizerStates[m_antialiasingEnabled ? 1 : 0][command.state.depthBias ? 1 : 0][static_cast<int>(command.state.cull)].Get());
 
             ID3D11ShaderResourceView* textureViews[MaxMaterialTextures] = {};
@@ -1110,6 +1221,7 @@ namespace Nebula
     void DirectX11Backend::EndFrame()
     {
 #if defined(_WIN32) && defined(NEBULA_ENABLE_D3D11)
+        m_profiler.EndFrame();
         // Dikey eşitleme bekçisi. İkili GPU'lu dizüstülerde (çizim ayrık GPU'da, ekran tümleşik GPU'da) açılışta dikey
         // tarama bildirimi kaybolabiliyor; o zaman her eşitlemeli Present sürücünün 2 s'lik zaman aşımıyla döner (ölçüldü:
         // GTX 950M + HD 530, Windows 11). Art arda iki yavaş sunumdan sonra oturum boyunca eşitlemesiz sunuma geçilir ve
@@ -1179,7 +1291,9 @@ namespace Nebula
         g_materialSampler.Reset();
         g_shadowSampler.Reset();
         g_materialClampSampler.Reset();
-        for (auto& s : g_depthStates) s.Reset();
+        SetGpuProfiling(false);
+        for (auto& a : g_depthStates) for (auto& s : a) s.Reset();
+        g_uncoveredState.Reset();
         for (auto& s : g_blendStates) s.Reset();
         g_linearClampSampler.Reset();
         g_constantBuffer.Reset();
@@ -1188,6 +1302,17 @@ namespace Nebula
         g_device.Reset();
 #endif
         m_initialized = false;
+    }
+
+    void DirectX11Backend::SetGpuProfiling(bool enabled)
+    {
+#if defined(_WIN32) && defined(NEBULA_ENABLE_D3D11)
+        if (enabled == m_profiler.Active()) return;
+        if (!enabled) g_timestamps.Release();
+        m_profiler.SetSource(enabled ? &g_timestamps : nullptr);
+#else
+        (void)enabled;
+#endif
     }
 
     void DirectX11Backend::SetAntiAliasingEnabled(bool enabled)

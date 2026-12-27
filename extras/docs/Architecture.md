@@ -610,7 +610,8 @@ Engine/Scene OrbitLineComponent  baskın çekiciye göre anlık Kepler koniği (
 Engine/Math/CelestialMath.h   ekvatoral → yerel ufuk dönüşümü (yıldızlar ve gök çerçevesi ortak)
 Engine/Scene AtmosphereComponent  gök cisminin atmosferi (elipsoit, Rayleigh/Mie katsayıları); CelestialBodies Dünya'ya ekler
 Engine/Graphics/Pbr/AtmosphereShaders.h  tek saçılma (Nishita 1993) HLSL/GLSL ortak gövde: yüzeyde havadan perspektif ve güneş
-                              geçirgenliği, yıldızlardan sonra tam ekran gökyüzü (Multiply T + Additive L_in; O'Neil 2005).
+                              geçirgenliği, tam ekran gökyüzü (O'Neil 2005): tek geçiş, L_in + hedef × T (BlendMode::DualSource); opaklardan sonra,
+                              ilk saydamdan önce, yalnız örtülmeyen piksellerde (RenderState::markCovered şablonu).
                               Güneş geçirgenliği tablosu (Bruneton 2008) PbrRenderer'da CPU'da bir kez hesaplanır, kare dokusu
                               t9 / u_AtmoLut. PbrSceneRenderer kameraya en yakın atmosferli cismi seçer (kare sabitleri 40..44)
 Engine/Graphics/PostProcess  otomatik pozlama (SceneEnvironment.autoExposure): LogLum (1/16) → 64 kutulu histogram → uyum
@@ -996,6 +997,10 @@ Engine/Orbital
 - `NebulaTests` hızlı testleri, `NebulaTests all` hepsini çalıştırır; çıkış kodu başarısız test sayısıdır. `--engine` motor kaynağını verir
   (varsayılan: exe'nin iki üst klasörü), `--root` içerik kökünü (varsayılan: `<motor>/../example/AyGorevi`).
 - `python extras/tools/run_tests.py [all | <ad>…]` testleri ayrı süreçlerde koşut çalıştırır; günlük her test için ayrı dosyadadır.
+- `python extras/tools/harita_basarim.py [hepsi | <harita>…]` haritaları tek tek gizli pencerede ölçer: GPU süresini tür/ad etiketine göre
+  böler, başvuruyla karşılaştırır, gerilemede sıfırdan farklı döner. Yakalama senaryosundaki `"profile": true` dökümü çekim kaydına yazar.
+  Kaynak: `Engine/Graphics/RenderCore/GpuProfiler` (zaman damgaları; D3D11 ve OpenGL kaynağı arka uçta), etiketler `DrawItem::profileLabel`.
+  GPU istemeyen parçaları (eleme, süre dağıtımı) `rendercost` testi denetler.
 - `project` şablonları ve sürüm kuralını, `projectbuild` üretilen projenin ve depodaki oyunun SDK ile derlenip açılmasını, `exportgame`
   depodaki oyunun dışa aktarılıp paketten eksiksiz yüklendiğini denetler (son ikisi Visual Studio ister).
 - `layers` katman kuralını denetler: Engine, Runtime, Player, include ve sdk içinde görev adı geçmez, alt katman üsttekini içermez, motor klasöründe oyun

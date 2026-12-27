@@ -18,6 +18,7 @@
 #include <filesystem>
 #include <functional>
 #include <memory>
+#include <set>
 #include <string>
 
 namespace NebulaApp
@@ -61,6 +62,11 @@ namespace NebulaApp
         std::shared_ptr<Nebula::RenderTarget> m_exposure;   // ön pozlama (SetExposure)
         Nebula::Pbr::MaterialParams ToParams(const Nebula::SurfaceMaterial& material, bool hasUVs);
         void AddFarSlices(const FrameContext& frame, double farthest);
+        // GPU süre ölçümü etiketi "tür/ad" (GpuProfiler); ölçüm kapalıyken nullptr.
+        const char* ProfileLabel(const char* kind, const std::string& name);
+
+        Nebula::Renderer* m_renderer = nullptr;
+        std::set<std::string> m_profileLabels;   // düğümler yer değiştirmez: c_str kalıcıdır
 
         Nebula::Pbr::PbrRenderer m_pbr;
         PlanetRenderer m_planets;

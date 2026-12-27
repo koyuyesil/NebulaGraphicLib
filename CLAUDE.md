@@ -69,6 +69,15 @@ hile/kestirme kullanılmaz.
 - İnsan girdisi, kontrol betikleri, otonom betikler ve dış yapay zekâ (yerel TCP köprüsü, Python/Gymnasium) aynı eylem ve
   gözlem yapısını kullanır. Yeni bir kontrol eklenince bu dört yolun hepsinden kullanılabilir olmalıdır.
 
+## Başarım: her harita değişikliğinde ölçülür
+
+- Bir harita (`.nscene`) ya da kullandığı varlık değişince, eklenince: `python extras/tools/harita_basarim.py` (yalnız değişen haritaları
+  ölçer). Çizim kodu ya da shader değişince: `python extras/tools/harita_basarim.py hepsi`. Commit'ten önce çalıştırılır.
+- Gerileme (çıkış kodu ≠ 0) düzeltilir; bilinçli kabul edilecekse kullanıcıya sorulur, sonra `--kaydet` ile yeni başvuru yapılır.
+  Rapor ve başvuru `extras/analiz/harita-basarimi/` altındadır ve commit'e girer.
+- İnceleme harita bazındadır; test bir araca, gezegene ya da modele özel yazılmaz. Yeni çizim türü eklenirse
+  `DrawItem::profileLabel` ile "tür/ad" etiketi alır, böylece dökümde görünür.
+
 ## Kapsam
 
 - Çalışma alanı `NebulaGraphicLib/` (motor), `example/` (oyunlar) ve `extras/` (belge ve araçlar) klasörleridir. `OpenGX/` projesine dokunulmaz.

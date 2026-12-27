@@ -96,7 +96,13 @@ namespace Nebula::Pbr
         float detailScale = 1.0f;                    // nesne birimi → m
         std::shared_ptr<GpuBuffer> instances;        // örnekleme: [firstInstance, firstInstance + instanceCount)
         uint32_t firstInstance = 0, instanceCount = 0;
+        const char* profileLabel = nullptr;          // GpuProfiler etiketi (çizim bitene dek yaşamalı)
     };
+
+    // Sınır küresi görüş hacminin yan düzlemlerinden (sol, sağ, alt, üst) birinin tamamen dışında mı? Düzlemler görüş × izdüşüm
+    // matrisinin (sütun ana) satırlarından çıkarılır (Gribb & Hartmann 2001). Yakın/uzak düzlem sınanmaz: derinlik kesitleri
+    // (FrustumSlice) aynı yan düzlemleri paylaşır, derinlik elemesi kesit başına yapılır.
+    bool OutsideFrustumSides(const float viewProjection[16], const float center[3], float radius);
 
     // Ayrıntı dokusunun dört ölçeği tile, 13 tile, 169 tile, 2197 tile. İlk ikisi DetailPeriod uzaklığında, son ikisi
     // DetailBlocks × DetailPeriod uzaklığında kendini yineler.
@@ -198,6 +204,8 @@ namespace Nebula::Pbr
         size_t items = 0;
         size_t shadowCasters = 0;
         size_t distantItems = 0;
+        size_t culledItems = 0;    // görüş hacminin dışında kaldığı için çizilmeyen öğeler
+        size_t slices = 0;         // derinlik kesiti sayısı (ana kesit dahil)
         size_t stars = 0;
         float shadowRadius = 0.0f;
     };
@@ -241,6 +249,7 @@ namespace Nebula::Pbr
         bool PrepareAtmosphere(Renderer& renderer, float atmoVec[5][4]);
         void SubmitSurface(Renderer& renderer, const DrawItem& item, DepthMode depth);
         // Yarı saydam yüzeyler [near, far] derinlik aralığında, uzaktan yakına (ressam algoritması; Real-Time Rendering 4. bs. §5.5).
+        bool HasTransparent(float nearDepth, float farDepth) const;
         void SubmitTransparent(Renderer& renderer, float nearDepth, float farDepth);
 
         ParticleRenderer m_particles;

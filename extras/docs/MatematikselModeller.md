@@ -150,6 +150,7 @@ Sık geçen kaynakların kısaltmaları:
 | Çoklu izdüşüm hacmi | `Engine/Graphics/Pbr/PbrRenderer.h/.cpp`, `Runtime/Rendering/PbrSceneRenderer.cpp` | Cozzi & Ring §6.4 | |
 | Öbekli LOD, etekler, geomorph | `Runtime/Rendering/PlanetRenderer.h/.cpp`, `Engine/Graphics/Pbr/PbrShaders.h` | Ulrich §4–5; Cozzi & Ring böl. 12–14 | |
 | Görüş hacmi düzlemleri | `Runtime/Rendering/PlanetRenderer.h` | Gribb & Hartmann 2001 | |
+| Sınır küresi–görüş hacmi elemesi (yan düzlemler; derinlik kesit başına) | `Engine/Graphics/Pbr/PbrRenderer.cpp` (OutsideFrustumSides) | Gribb & Hartmann 2001; Real-Time Rendering 4. bs. §19.4 | `rendercost` |
 | Ufuk ayıklaması | `Runtime/Rendering/PlanetRenderer.cpp` | Cozzi & Ring §12.4.3; Ring 2013 | |
 | Geometrik ufuk çemberi: merkez C + (R²/d²)(E−C), ρ = R√(1−R²/d²) | `Runtime/UI/CelestialHud.cpp` | Cozzi & Ring §12.4.3 (ufuk konisi) | |
 | Rota tüneli: dönmesi en az çerçeve (çift yansıma) | `Engine/Orbital/RouteTube.h/.cpp` | Bishop 1975, Amer. Math. Monthly 82(3); Wang, Jüttler, Zheng & Liu 2008, ACM TOG 27(1), Alg. 1 | |
@@ -176,6 +177,7 @@ Sık geçen kaynakların kısaltmaları:
 | ACES ton eşleme | `Engine/Graphics/PostProcess/PostProcessChain.cpp` | Narkowicz 2015 | yaklaşık (uydurma eğri) |
 | Reinhard ton eşleme | `Engine/Graphics/PostProcess/PostProcessChain.cpp` | Reinhard ve ark. 2002, denk. 3 | |
 | Atmosfer tek saçılma (Rayleigh + Mie, havadan perspektif, gökyüzü) | `Engine/Graphics/Pbr/AtmosphereShaders.h`, `PbrShaders.h` | Nishita ve ark. 1993; O'Neil 2005, GPU Gems 2 böl. 16 | |
+| Gökyüzünün tek geçişte bileşimi: C = L_in + C_hedef · T (kanal başına T, çift kaynaklı karışım) | `Engine/Graphics/Pbr/PbrRenderer.cpp` (DrawScene), `AtmosphereShaders.h` | D3D11 *Dual-Source Color Blending*; OpenGL ARB_blend_func_extended (3.3 çekirdeği) | iki geçişli sonuçla aynı |
 | Rayleigh ve Cornette–Shanks faz işlevleri | `Engine/Graphics/Pbr/AtmosphereShaders.h` | Rayleigh 1871; Cornette & Shanks 1992 | |
 | Dünya atmosfer katsayıları (βR, βM, H_R, H_M, g) | `Engine/Scene/Scene.h` (AtmosphereComponent) | Bruneton 2017 başvuru uygulaması; Hillaire 2020 | |
 | Güneş geçirgenliği tablosu T(r, μ) | `Engine/Graphics/Pbr/PbrRenderer.cpp` (ComputeTransmittanceTable), `AtmosphereShaders.h` | Bruneton & Neyret 2008; Bruneton 2017 eşlemesi | yaklaşık (onaylı): elipsoit, yüksekliği korunarak ekvator yarıçaplı küreye taşınır |
@@ -297,7 +299,7 @@ Kaynak ayrıntıları: `Kaynaklar/Kaynaklar.md` "ISS savunması" bölümü.
 | Skotopik görme (gece mavi kayması, renk kaybı) | `Engine/Graphics/PostProcess/PostProcessChain.cpp` | Larson, Rushmeier & Piatko, IEEE TVCG 3(4), 1997 |
 | Ton eşleme: AgX, Khronos PBR Neutral | `Engine/Graphics/PostProcess/PostProcessChain.cpp` | T. Sobotka, AgX (2023); Khronos PBR Neutral Tone Mapper, 2024 |
 | Enerji korunumlu bloom (eşiksiz) | `Engine/Graphics/PostProcess/PostProcessChain.cpp` | Jimenez, *Next Generation Post Processing in Call of Duty: AW*, SIGGRAPH 2014 |
-| Çevre ışığı: SH9 ışınım sondası (gök + yer yansıması; YAKLAŞIK: sabit Bond albedosu 0,30) | `Engine/Graphics/Pbr/EnvironmentProbe.cpp` | Ramamoorthi & Hanrahan, SIGGRAPH 2001 |
+| Çevre ışığı: SH9 ışınım sondası (gök + yer yansıması; YAKLAŞIK: sabit Bond albedosu 0,30); izdüşüm toplamı Σ_y(Σ_x) iki geçişte | `Engine/Graphics/Pbr/EnvironmentProbe.cpp` | Ramamoorthi & Hanrahan, SIGGRAPH 2001 |
 | Aynasal ortam: GGX önem örneklemesiyle önceden süzülmüş harita (split sum; 6 pürüzlülük katmanı) | `Engine/Graphics/Pbr/EnvironmentProbe.cpp` | Karis, *Real Shading in Unreal Engine 4*, SIGGRAPH 2013 |
 | Işıyan parçacık: Gauss yoğunluklu ince gazın kiriş integrali e^{−6d²} | `Engine/Graphics/Pbr/ParticleRenderer.cpp` | Optik olarak ince ortamda ışınım aktarımı (Chandrasekhar, *Radiative Transfer*, 1960) |
 | Pozlama dengelemesi (sahne, ±EV) | `Engine/Scene/Scene.h`, `Player/RunGame.cpp` | Lagarde & de Rousiers, 2014 |

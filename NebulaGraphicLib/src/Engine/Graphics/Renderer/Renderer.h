@@ -65,6 +65,13 @@ namespace Nebula
         uint32_t BeginReadback(const std::shared_ptr<GpuBuffer>& buffer, uint32_t firstElement, uint32_t elementCount);
         bool TryCompleteReadback(uint32_t ticket, void* destination);
         std::string GetDeviceDescription() const;
+        // GPU süre ölçümü: etiket başına süre, çizim ve üçgen sayısı (RenderCore/GpuProfiler.h).
+        void SetGpuProfiling(bool enabled);
+        bool IsGpuProfiling() const;
+        void ResetGpuProfile();
+        const GpuProfile& GetGpuProfile() const;
+        // Renderer dışından yapılan çizimler (ör. ImGui) için etiket.
+        void MarkGpu(const char* group, const std::string& name);
         uint64_t GetRenderTargetUITexture(const std::shared_ptr<RenderTarget>& target) const;
         bool IsRenderTargetBottomUp() const;
         // Hedefin (nullptr: back buffer) rengi, ilk satır üstte (bkz. IRenderBackend::ReadRenderTarget).

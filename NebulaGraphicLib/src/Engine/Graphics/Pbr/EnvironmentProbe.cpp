@@ -57,23 +57,25 @@ float3 ProbeRadiance(float2 pixel)
 }
 )probe";
 
-        // İzdüşüm geçişi (9×1): texel k = Σ L Y_k ΔΩ.
+        // İzdüşüm: katsayı k = Σ_y Σ_x L Y_k ΔΩ, iki geçişte. Önce satır toplamları (9 × PROBE_H hedef: texel (k, y) = Σ_x), sonra
+        // satırların toplamı (9 × 1). Aynı toplam 9 uzun piksel programı yerine 576 kısa programa dağılır, GPU koşut çalışır
+        // (ölçüm, GTX 950M: tek geçiş 3,3 ms).
         const char* ProjectBody = R"probe(
-float3 ProbeProject(float2 pixel)
+float3 ProbeProjectRow(float2 pixel)
+{
+    int k = int(floor(pixel.x)), y = int(floor(pixel.y));
+    float dPhi = 6.2831853 / PROBE_W, dTheta = 3.1415927 / PROBE_H;
+    float dOmega = dPhi * dTheta * sin(3.1415927 * (float(y) + 0.5) / PROBE_H);
+    float3 sum = float3(0.0, 0.0, 0.0);
+    for (int x = 0; x < int(PROBE_W); ++x)
+        sum += PROBE_LOAD(x, y) * (ShBasisK(ProbeDirection(float(x), float(y)), k) * dOmega);
+    return sum;
+}
+float3 ProbeProjectSum(float2 pixel)
 {
     int k = int(floor(pixel.x));
     float3 sum = float3(0.0, 0.0, 0.0);
-    float dPhi = 6.2831853 / PROBE_W, dTheta = 3.1415927 / PROBE_H;
-    for (int y = 0; y < int(PROBE_H); ++y)
-    {
-        float theta = 3.1415927 * (float(y) + 0.5) / PROBE_H;
-        float dOmega = dPhi * dTheta * sin(theta);
-        for (int x = 0; x < int(PROBE_W); ++x)
-        {
-            float3 dir = ProbeDirection(float(x), float(y));
-            sum += PROBE_LOAD(x, y) * (ShBasisK(dir, k) * dOmega);
-        }
-    }
+    for (int y = 0; y < int(PROBE_H); ++y) sum += PROBE_LOAD(k, y);
     return sum;
 }
 )probe";
@@ -183,24 +185,25 @@ uniform sampler2D u_Tex3;
             return d;
         }
 
-        ShaderDescription MakeProjectShader(bool hlsl)
+        ShaderDescription MakeProjectShader(bool hlsl, bool rows)
         {
             ShaderDescription d;
             d.usesVertexInput = false;
-            d.debugName = "Environment Probe SH Projection";
+            d.debugName = rows ? "Environment Probe SH Rows" : "Environment Probe SH Sum";
+            const std::string entry = rows ? "ProbeProjectRow" : "ProbeProjectSum";
             if (hlsl)
             {
                 d.language = ShaderLanguage::HLSL;
                 d.vertexSource = HlslVertex;
                 d.fragmentOrPixelSource = std::string(HlslVertex) + ProbeCommon + ProjectBody +
-                    "float4 PSMain(VSOutput i) : SV_TARGET { return float4(ProbeProject(i.Position.xy), 1.0f); }\n";
+                    "float4 PSMain(VSOutput i) : SV_TARGET { return float4(" + entry + "(i.Position.xy), 1.0f); }\n";
             }
             else
             {
                 d.language = ShaderLanguage::GLSL;
                 d.vertexSource = GlslVertex;
                 d.fragmentOrPixelSource = GlslFragmentHeader() + ProbeCommon + ProjectBody +
-                    "void main() { FragColor = vec4(ProbeProject(gl_FragCoord.xy), 1.0); }\n";
+                    "void main() { FragColor = vec4(" + entry + "(gl_FragCoord.xy), 1.0); }\n";
             }
             return d;
         }
@@ -245,7 +248,9 @@ uniform sampler2D u_Tex3;
     {
         const bool hlsl = renderer.GetBackendType() == BackendType::DirectX11;
         m_radianceShader = renderer.CreateShader(MakeRadianceShader(hlsl));
-        m_projectShader = renderer.CreateShader(MakeProjectShader(hlsl));
+        m_rowShader = renderer.CreateShader(MakeProjectShader(hlsl, true));
+        m_sumShader = renderer.CreateShader(MakeProjectShader(hlsl, false));
+        m_rendered = false;
         m_prefilterShader = renderer.CreateShader(MakePrefilterShader(hlsl));
         RenderTargetDescription r{};
         r.width = Width;
@@ -259,6 +264,9 @@ uniform sampler2D u_Tex3;
         c.format = TextureFormat::RGBA32F;
         c.debugName = "Environment Probe SH9";
         m_coefficients = renderer.CreateRenderTarget(c);
+        c.height = Height;
+        c.debugName = "Environment Probe SH9 Rows";
+        m_rows = renderer.CreateRenderTarget(c);
         RenderTargetDescription s{};
         s.width = SpecularWidth;
         s.height = SpecularHeight;
@@ -270,7 +278,11 @@ uniform sampler2D u_Tex3;
     void EnvironmentProbe::Shutdown()
     {
         m_radianceShader.reset();
-        m_projectShader.reset();
+        m_rowShader.reset();
+        m_sumShader.reset();
+        m_rows.reset();
+        m_lastLut.reset();
+        m_rendered = false;
         m_prefilterShader.reset();
         m_specular.reset();
         m_radiance.reset();
@@ -280,7 +292,7 @@ uniform sampler2D u_Tex3;
     void EnvironmentProbe::Render(Renderer& renderer, const float atmoVec[5][4], const float sunDir[3], const float sun[3], const float origin[3],
         float groundAlbedo, const std::shared_ptr<Texture>& lut)
     {
-        if (!m_radianceShader || !m_projectShader || !m_prefilterShader) return;
+        if (!m_radianceShader || !m_rowShader || !m_sumShader || !m_prefilterShader) return;
         FullscreenPass radiance;
         radiance.shader = m_radianceShader;
         radiance.texture = lut;
@@ -288,12 +300,22 @@ uniform sampler2D u_Tex3;
         for (int i = 0; i < 5; ++i) Set(radiance.constants, 1 + i, atmoVec[i][0], atmoVec[i][1], atmoVec[i][2], atmoVec[i][3]);
         Set(radiance.constants, 6, sunDir[0], sunDir[1], sunDir[2], 0.0f);
         Set(radiance.constants, 7, sun[0], sun[1], sun[2], groundAlbedo);
+        // Girdiler bit bit aynıysa sonuç da aynıdır (duraklatılmış oyun, durağan sahne): yeniden hesaplanmaz.
+        if (m_rendered && m_lastLut == lut && m_lastInputs == radiance.constants.data) return;
+        m_lastInputs = radiance.constants.data;
+        m_lastLut = lut;
+        m_rendered = true;
         renderer.BeginRenderPass(m_radiance, nullptr, false);
         renderer.DrawFullscreen(radiance);
 
+        FullscreenPass rows;
+        rows.shader = m_rowShader;
+        rows.inputs[0] = m_radiance;
+        renderer.BeginRenderPass(m_rows, nullptr, false);
+        renderer.DrawFullscreen(rows);
         FullscreenPass project;
-        project.shader = m_projectShader;
-        project.inputs[0] = m_radiance;
+        project.shader = m_sumShader;
+        project.inputs[0] = m_rows;
         renderer.BeginRenderPass(m_coefficients, nullptr, false);
         renderer.DrawFullscreen(project);
 

@@ -79,6 +79,7 @@
 #include <cstdio>
 #include <filesystem>
 #include <iostream>
+#include <map>
 #include <memory>
 #include <string>
 #include <thread>
@@ -849,6 +850,53 @@ int Nebula::RunGame(int argc, char** argv, const GameLaunch& launch)
                 CaptureSession::FrameDirective captureDirective;
                 Nebula::PostProcessSettings lastPostSettings;
                 CaptureHost captureHost;
+                // Süre dökümü (senaryoda "profile": true): donmuş anda, arazi öbekleri yerleştikten sonraki kareler ölçülür.
+                // CPU aşamaları {toplam ms, kare}; fizik süresi çekimden önceki canlı adımlardandır.
+                // Isınma, GPU'nun boştaki düşük saat hızından çıkmasını bekler (GTX 950M: kısa ölçüm ~1,5 kat yavaş görünüyordu).
+                constexpr int ProfileWarmFrames = 150;
+                constexpr uint64_t ProfileFrames = 150;
+                const bool profiling = !cl.capture.empty() && captureScenario.profile;
+                struct CpuStage { double ms = 0.0; uint64_t count = 0; };
+                std::map<std::string, CpuStage> cpuStages;
+                int profileIdleFrames = 0;
+                if (profiling) renderer.SetGpuProfiling(true);
+                auto timed = [&](const char* stage, auto&& work) {
+                    if (!profiling) { work(); return; }
+                    const auto t0 = std::chrono::steady_clock::now();
+                    work();
+                    CpuStage& s = cpuStages[stage];
+                    s.ms += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+                    ++s.count;
+                };
+                auto profileToJson = [&]() {
+                    Json p = Json::MakeObject();
+                    const Nebula::GpuProfile& g = renderer.GetGpuProfile();
+                    const double frames = double(std::max<uint64_t>(g.frames, 1));
+                    p.Set("frames", double(g.frames));
+                    double total = 0.0;
+                    Json gpu = Json::MakeObject();
+                    for (const auto& [label, e] : g.entries)
+                    {
+                        Json j = Json::MakeObject();
+                        j.Set("ms", e.milliseconds / frames);
+                        j.Set("draws", double(e.draws) / frames);
+                        j.Set("triangles", double(e.triangles) / frames);
+                        gpu.Set(label, j);
+                        total += e.milliseconds / frames;
+                    }
+                    p.Set("gpuMs", total);
+                    p.Set("gpu", gpu);
+                    Json cpu = Json::MakeObject();
+                    for (const auto& [label, s] : cpuStages) cpu.Set(label, s.ms / double(std::max<uint64_t>(s.count, 1)));
+                    p.Set("cpu", cpu);
+                    const Nebula::Pbr::FrameStats& fs = view.Pbr().Stats();
+                    p.Set("items", double(fs.items));
+                    p.Set("culled", double(fs.culledItems));
+                    p.Set("slices", double(fs.slices));
+                    p.Set("settled", profileIdleFrames >= ProfileWarmFrames);   // false: arazi öbekleri hâlâ yükleniyordu
+                    p.Set("entities", double(scene.Entities().size()));
+                    return p;
+                };
                 captureHost.simulationTime = [&]() { return runtime.physics.GetDiagnostics().time; };
                 // Test (yakalama) kipinde "Sonraki bölüm" düğmesi beklenmez: bölüm sonuna dek ilerler, bitince (ya da senaryonun
                 // "continueAt" anında) oyundaki düğmeyle aynı yoldan (continueLevel) sonraki bölüme geçilir. Geçiş isteği varken
@@ -873,7 +921,7 @@ int Nebula::RunGame(int argc, char** argv, const GameLaunch& launch)
                         if (first || now <= k.to) none.keys.down[k.vk] = true;
                     }
                     runtime.CabinLook(scene, camera, none.keys, static_cast<float>(h));
-                    runtime.Update(scene, none, static_cast<float>(h), scripts.IsLoaded() ? &scripts : nullptr);
+                    timed("fizik ve oyun", [&] { runtime.Update(scene, none, static_cast<float>(h), scripts.IsLoaded() ? &scripts : nullptr); });
                 };
                 captureHost.applyShot = [&](const CaptureShot& shot) {
                     captureTarget = Nebula::InvalidEntity;
@@ -930,7 +978,18 @@ int Nebula::RunGame(int argc, char** argv, const GameLaunch& launch)
                         for (const Nebula::Entity& e : scene.Entities())
                             if (e.name == shot.camera.target) { captureTarget = e.id; break; }
                 };
-                captureHost.streamingIdle = [&]() { ++g_settleFrames; return view.Pbr().PlanetStats().pending == 0 && view.Pbr().RockStats().pending == 0; };
+                captureHost.streamingIdle = [&]() {
+                    ++g_settleFrames;
+                    const bool idle = view.Pbr().PlanetStats().pending == 0 && view.Pbr().RockStats().pending == 0;
+                    if (!profiling) return idle;
+                    if (!idle) profileIdleFrames = 0;
+                    else if (++profileIdleFrames == ProfileWarmFrames)
+                    {
+                        renderer.ResetGpuProfile();
+                        for (auto it = cpuStages.begin(); it != cpuStages.end();) it = it->first == "fizik ve oyun" ? std::next(it) : cpuStages.erase(it);
+                    }
+                    return profileIdleFrames > ProfileWarmFrames && renderer.GetGpuProfile().frames >= ProfileFrames;
+                };
                 captureHost.grab = [&](const CaptureShot& shot, bool wantHdr, std::vector<float>& ldr, std::vector<float>& hdr, uint32_t& w,
                                        uint32_t& h, Json& t) {
                     if (!renderer.ReadRenderTarget(nullptr, ldr, w, h)) return false;
@@ -943,6 +1002,7 @@ int Nebula::RunGame(int argc, char** argv, const GameLaunch& launch)
                     t.Set("time", simTime);
                     t.Set("backend", backendName);
                     t.Set("device", deviceName);
+                    if (profiling) { t.Set("profile", profileToJson()); cpuStages.clear(); profileIdleFrames = 0; }
                     Json cam = Json::MakeObject();
                     const DVec3 eye = camera.EyeWorld();
                     const Vec3 fwd = camera.Forward();
@@ -1357,13 +1417,12 @@ int Nebula::RunGame(int argc, char** argv, const GameLaunch& launch)
                         cd.flightAssist = runtime.flightAssist;
                         cabinDisplays.Update(renderer, *view.Pbr().Textures(), cd);
                     }
-                    if (!sceneHidden) view.Prepare(renderer, vp);
+                    if (!sceneHidden) timed("çizim hazırlığı", [&] { view.Prepare(renderer, vp); });
                     const float* bg = scene.environment.background;
                     const float clear[4] = { SrgbToLinear(bg[0]), SrgbToLinear(bg[1]), SrgbToLinear(bg[2]), 1.0f };
                     post.BeginScene(clear);
-                    if (!sceneHidden) view.Draw(renderer, vp);
-                    renderer.Flush();
-                    post.Finish(postSettings, nullptr);
+                    timed("sahne çizimi", [&] { if (!sceneHidden) view.Draw(renderer, vp); renderer.Flush(); });
+                    timed("son işlem", [&] { post.Finish(postSettings, nullptr); });
                     const bool captureHud = capture.Scenario().hud;
                     if (captureDirective.grabAfterDraw && !captureHud) capture.EndFrame(captureHost);
 
@@ -1507,7 +1566,8 @@ int Nebula::RunGame(int argc, char** argv, const GameLaunch& launch)
                         }
                     }
                     DrawKeyHelpWindow(keyHelp, dpiScale);   // F1: tuş düzeni (menüde de)
-                    ui.Render();
+                    renderer.MarkGpu("ekran", "göstergeler");
+                    timed("göstergeler", [&] { ui.Render(); });
                     if (captureDirective.grabAfterDraw && captureHud) capture.EndFrame(captureHost);   // göstergelerle birlikte
                     renderer.EndFrame();
 #if defined(_WIN32)

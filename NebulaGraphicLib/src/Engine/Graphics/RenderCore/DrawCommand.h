@@ -22,8 +22,10 @@ namespace Nebula
         Alpha,
         Additive,
         Multiply,   // hedef × kaynak rengi (geçirgenlik: arkadaki ışığı süzer); hedef alfası korunur
-        Premultiplied   // önçarpımlı "over" (Porter & Duff 1984): kaynak + hedef × (1 − α_kaynak). Işıyan ve soğuran ortam:
+        Premultiplied,  // önçarpımlı "over" (Porter & Duff 1984): kaynak + hedef × (1 − α_kaynak). Işıyan ve soğuran ortam:
                         // renk = yayılan ışık, α = 1 − geçirgenlik
+        DualSource      // çift kaynaklı: kaynak0 + hedef × kaynak1 (D3D11 SRC1_COLOR, OpenGL 3.3 GL_SRC1_COLOR). Renk kanalı başına
+                        // ayrı geçirgenliği olan ortam tek geçişte: SV_Target0 = yayılan ışık, SV_Target1 = geçirgenlik
     };
 
     // Arka yüz ayıklama. Ön yüz: ekranda saat yönünün tersine (CCW) dizilen üçgen (her iki API'de aynı kural).
@@ -41,6 +43,8 @@ namespace Nebula
         // Dolgu yüzeylerini biraz geriye iter; üstüne çizilen çizgiler z-fighting yapmaz.
         bool depthBias = false;
         CullMode cull = CullMode::None;
+        // Çizilen parçalar şablon tamponunda (stencil) "örtülü" işaretlenir. ClearDepth işareti korur; yalnız BeginRenderPass siler.
+        bool markCovered = false;
     };
 
     // Shader'a giden ham sabit bloğu: 16 adet vec4/float4 (256 bayt).
@@ -71,6 +75,7 @@ namespace Nebula
         // SV_InstanceID / gl_InstanceID ile okur (HLSL: VS StructuredBuffer t0, GLSL: SSBO binding 0). SupportsCompute gerekir.
         std::shared_ptr<GpuBuffer> instances;
         uint32_t instanceCount = 0;
+        const char* profileLabel = nullptr;   // GpuProfiler etiketi ("tür/ad"; çizim bitene dek yaşamalı); yoksa shader adı
     };
 
     // Kare (geçiş) sabitleri: kamera, ışıklar, gölge matrisi — çizim başına değil geçiş başına bir kez gönderilir.
@@ -143,5 +148,7 @@ namespace Nebula
         std::shared_ptr<Texture> texture;   // isteğe bağlı doku (ör. arama tablosu): HLSL t3, GLSL u_Tex3
         DrawConstants constants{};
         BlendMode blend = BlendMode::Opaque;
+        // Yalnız hiçbir RenderState::markCovered çiziminin örtmediği örneklere yazar (şablon testi, donanımda erken elenir).
+        bool uncoveredOnly = false;
     };
 }
