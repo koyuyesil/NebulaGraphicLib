@@ -322,6 +322,7 @@ namespace Nebula::VehicleController
         Initialize(e);
         VehicleComponent& v = *e.vehicle;
         v.command = command;
+        v.burnEnd = command.burnTime >= 0.0 ? time + command.burnTime : -1.0;
         if (command.fineControl >= 0) v.fineControl = command.fineControl == 1;
         if (command.separateStage)
         {
@@ -666,6 +667,13 @@ namespace Nebula::VehicleController
             VehicleComponent& v = *e.vehicle;
             if (v.matedTo != InvalidEntity) continue;   // bağlı araçlar ikinci geçişte taşıyıcıyı izler
             VehicleCommand cmd = v.command;
+            if (v.burnEnd >= 0.0)
+            {
+                // Zamanlı kesme: kesmenin düştüğü adımda itki, adımın yanılan kesriyle ölçeklenir (aynı impuls ve yakıt).
+                const float burning = static_cast<float>(std::clamp((v.burnEnd - time) / h, 0.0, 1.0));
+                cmd.throttle *= burning;
+                for (float& x : cmd.translate) x *= burning;
+            }
             double R[9] = {};
             VehicleDynamics::BodyToWorld(v.state, R);
             const double mass = VehicleDynamics::TotalMass(v.spec, v.state);

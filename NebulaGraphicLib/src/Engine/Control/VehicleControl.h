@@ -20,6 +20,9 @@ namespace Nebula
         // Sürekli girdiler (her adım yeniden yazılır)
         float throttle = 0.0f;                 // ana motor gaz düzeyi [0, 1]
         float translate[3] = { 0, 0, 0 };      // öteleme iticileri, gövde ekseni [−1, 1]
+        // İtki süresi (s, komutun verildiği andan): gaz ve öteleme bu süre sonunda fizik adımının içinde kesilir (adımın kesirli
+        // kısmı dahil), kare hızından bağımsız. −1: sınır yok. Her karede kalan süreyle yeniden verilir.
+        double burnTime = -1.0;
         float rotate[3] = { 0, 0, 0 };         // elle dönme (tork) komutu, gövde ekseni [−1, 1]
         // Yön komutu (güdüm, betik, yapay zekâ): itki ekseni (gövde +Y) bu yöne çevrilir; sahne ekseninde birim vektör.
         // Verildiği karede pilot yardımcısı "komut yönü" kipine geçer.

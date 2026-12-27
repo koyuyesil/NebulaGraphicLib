@@ -9,6 +9,7 @@
 #include "Engine/Vehicle/VehicleController.h"
 #include "Engine/Vehicle/Pwpf.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -266,6 +267,55 @@ namespace
         }
     }
 
+    // Zamanlı kesme (VehicleCommand::burnTime): dört kaynaktan, farklı kare sürelerinde verilen aynı itki süresi aynı yakıtı harcar.
+    void TimedCutoffTests()
+    {
+        std::printf("Zamanlı motor kesme: kare hızından ve kaynaktan bağımsız\n");
+        constexpr double Burn = 1.0137, h = 1.0 / 120.0;   // s: kesme adımın içine düşer
+        double worst = 0.0, worstRcs = 0.0;
+        for (int source = 0; source < static_cast<int>(ControlSource::Count); ++source)
+            for (int steps : { 1, 2, 3, 5, 12 })   // kare başına fizik adımı: 120, 60, 40, 24, 10 kare/s
+                for (bool rcs : { false, true })
+                {
+                    Scene scene;
+                    Entity& e = scene.CreateEntity("araç");
+                    e.rigidBody = RigidBodyComponent{};
+                    VehicleComponent vc;
+                    vc.spec.dryMass = 2150; vc.spec.fuel = 2353; vc.spec.thrust = 15570; vc.spec.isp = 311; vc.spec.radius = 2.1; vc.spec.height = 2.8;
+                    e.vehicle = vc;
+                    e.rigidBody->mass = 4503;
+                    ControlChannel channel;
+                    channel.SetController(static_cast<ControlSource>(source));
+                    double t = 0.0;
+                    for (int frame = 0; frame * steps < 240; ++frame)
+                    {
+                        VehicleCommand c;
+                        if (t < Burn) { (rcs ? c.translate[1] : c.throttle) = 1.0f; c.burnTime = Burn - t; }
+                        channel.Submit(static_cast<ControlSource>(source), c);
+                        VehicleController::BeginFrame(scene, e, channel.Resolve(), nullptr, t);
+                        for (int i = 0; i < steps; ++i) { VehicleController::StepPhysics(scene, nullptr, t, h, false); t += h; }
+                    }
+                    const double used = 2353.0 - e.vehicle->state.fuel;
+                    if (rcs)
+                    {
+                        static double first = -1.0;
+                        if (first < 0.0) first = used;
+                        worstRcs = std::max(worstRcs, used > 0.0 ? std::fabs(used - first) : 1.0);
+                    }
+                    else worst = std::max(worst, std::fabs(used - Burn * 15570.0 / (311.0 * 9.80665)));
+                }
+        Check(worst < 1e-4, "ana motor: harcanan yakıt = akış × süre (en büyük fark, kg)", worst, 1e-4);
+        Check(worstRcs < 1e-4, "öteleme iticileri: bütün kaynak ve kare hızlarında aynı yakıt (kg)", worstRcs, 1e-4);
+        ControlChannel channel;
+        channel.SetController(ControlSource::Autonomy);
+        VehicleCommand a, human;
+        a.throttle = 1.0f; a.burnTime = 0.01; human.throttle = 0.5f;
+        channel.Submit(ControlSource::Autonomy, a);
+        channel.Submit(ControlSource::Human, human);
+        const double left = channel.Resolve().burnTime;
+        Check(left < 0.0, "insan gazı alınca otonominin kesme süresi geçersiz", left, -1.0);
+    }
+
     int Run(int, char**)
     {
         failures = 0;
@@ -274,6 +324,7 @@ namespace
         AttitudeTests();
         ChannelTests();
         RateCommandTests();
+        TimedCutoffTests();
         std::printf("\nSonuç: %s (%d hata)\n", failures == 0 ? "TAMAM" : "BAŞARISIZ", failures);
         return failures == 0 ? 0 : 1;
     }

@@ -67,6 +67,7 @@ namespace Nebula
         ManeuverStatus m_status;
         double m_separateAt = 0.0;
         double m_burnSign = 1.0;
+        double m_cutoffAt = -1.0;         // fizik saati (s): son verilen zamanlı kesme
         double m_hold[3] = { 0, 0, 0 };   // yanma yönü (eylemsiz, birim)
         bool m_announceCoast = false;      // ilk güncellemede süzülüş kipi istenir
         bool m_holdValid = false;          // yanma başında sabitlenir: hedefte Δv sıfırdan geçerken yön dönmez

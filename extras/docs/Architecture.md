@@ -706,7 +706,7 @@ Engine/Orbital
   taşıyıcıya eklenir; zarf dışında halka çarpması. Kenetliyken G ayrılır (0,1 m/s, momentum korunur). Güdümün temas
   uzaklığı kapılardan her karede alınır. Pilotsuz araçlar `attitudehold lvlh` ile LVLH'ye göre yönelim tutar.
 - `Engine/Control/VehicleControl.h`: `ControlSource` (insan, betik, otonomi, dış), `VehicleCommand` (gaz, öteleme ve dönme
-  [−1,1]³ gövde ekseninde; ayrık istekler: yönelim kipi, hedef, kat ayırma, plan, otonom yaklaşma, zaman hızlandırma),
+  [−1,1]³ gövde ekseninde; `burnTime` itki süresi: motor fizik adımının içinde kesilir, kare hızından bağımsız; ayrık istekler: yönelim kipi, hedef, kat ayırma, plan, otonom yaklaşma, zaman hızlandırma),
   `VehicleObservation` (durum, yakıt ve Δv, pilot yardımcısının hedef/yörünge/plan/yaklaşma özetleri).
 - `Engine/Control/ControlChannel`: kaynakların bu adımdaki komutlarını birleştirir. Etkin denetleyici tabanı verir; insanın
   ölü bölgeyi aşan ekseni ve sıfırdan büyük gazı o ekseni ezer; ayrık istekler birleşir (çakışmada insan). İsteğe bağlı

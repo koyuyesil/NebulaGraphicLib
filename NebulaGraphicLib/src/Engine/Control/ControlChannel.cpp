@@ -64,10 +64,10 @@ namespace Nebula
         if (ctrl != human && m_has[human])
         {
             const VehicleCommand& h = m_commands[human];
-            if (h.throttle > 0.0f) { out.throttle = h.throttle; overridden[0] = true; }
+            if (h.throttle > 0.0f) { out.throttle = h.throttle; out.burnTime = h.burnTime; overridden[0] = true; }
             for (int k = 0; k < 3; ++k)
             {
-                if (std::fabs(h.translate[k]) > Deadzone) { out.translate[k] = h.translate[k]; overridden[1 + k] = true; }
+                if (std::fabs(h.translate[k]) > Deadzone) { out.translate[k] = h.translate[k]; out.burnTime = h.burnTime; overridden[1 + k] = true; }
                 if (std::fabs(h.rotate[k]) > Deadzone) { out.rotate[k] = h.rotate[k]; overridden[4 + k] = true; }
             }
             for (int k = 0; k < 2; ++k)

@@ -76,6 +76,7 @@ namespace Nebula
         double m_a = 0.0, m_b = 0.0, m_epoch = 0.0;   // θ(t) = a + b (t − epoch)
         bool m_solved = false;
         double m_nextSolve = 0.0;
+        double m_cutoffAt = -1.0;         // görev saati (s): son verilen zamanlı kesme
         bool m_turning = false;           // yerçekimi dönüşü hız vektörünü izliyor
         double m_kickDir[3] = { 0, 1, 0 };
         bool m_separationPending = false;

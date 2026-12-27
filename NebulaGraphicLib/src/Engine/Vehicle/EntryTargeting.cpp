@@ -1,5 +1,6 @@
 #include "EntryTargeting.h"
 
+#include "BurnCutoff.h"
 #include "OblatePrediction.h"
 #include "PilotAssist.h"
 
@@ -148,6 +149,17 @@ namespace Nebula
             else c.translate[1] = 1.0f;   // gövde +Y (burun) yönünde öteleme iticileri
             m_status.correctionDv += (engine ? o.engineThrust : 0.0) / std::max(o.mass, 1.0) * dt;
         };
+        // Giriş açısının itkiyle değişim hızı: hızı küçük bir Δv ile değiştirip iki cisim öngörüsünün farkı.
+        double remaining = -1.0;
+        if (pr.entry && (m_status.phase == EntryPhase::Burn || m_status.phase == EntryPhase::RaiseBurn))
+        {
+            constexpr double Step = 0.05;   // s
+            double accel[3], v[3];
+            BurnCutoff::Acceleration(o, engine ? o.engineThrust / std::max(o.mass, 1.0) : o.rcsAccel, accel);
+            for (int k = 0; k < 3; ++k) v[k] = o.inertialVelocity[k] + accel[k] * Step;
+            const EntryPrediction from = Predict(o.inertialPosition, o.inertialVelocity, o.centerGm, rEI), to = Predict(o.inertialPosition, v, o.centerGm, rEI);
+            if (from.entry && to.entry) remaining = BurnCutoff::TimeToGo(pr.fpaDeg, m_program.targetFpaDeg, (to.fpaDeg - from.fpaDeg) / Step);
+        }
         auto slowWarp = [&](double timeToEvent) {
             if (o.timeWarp > 1.0 && timeToEvent < o.timeWarp * 2.0 + 30.0) c.timeWarpStep = -1;
         };
@@ -178,7 +190,7 @@ namespace Nebula
         case EntryPhase::RaiseBurn:
         {
             if (o.timeWarp > 1.0) c.timeWarpStep = -1;
-            if (reached(m_sign))
+            if (reached(m_sign) || BurnCutoff::Complete(remaining))
             {
                 hold();
                 ++m_status.corrections;
@@ -191,6 +203,7 @@ namespace Nebula
                 return c;
             }
             thrust(m_sign);
+            c.burnTime = remaining;
             return c;
         }
         case EntryPhase::AwaitSeparation:

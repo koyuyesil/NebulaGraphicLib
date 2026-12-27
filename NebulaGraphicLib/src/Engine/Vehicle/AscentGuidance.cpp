@@ -1,5 +1,6 @@
 #include "AscentGuidance.h"
 
+#include "BurnCutoff.h"
 #include "PilotAssist.h"
 
 #include <algorithm>
@@ -72,6 +73,7 @@ namespace Nebula
         m_start = time;
         m_solved = false;
         m_nextSolve = 0.0;
+        m_cutoffAt = -1.0;
         m_turning = false;
         m_separationPending = false;
     }
@@ -300,11 +302,15 @@ namespace Nebula
             const double rp = m_program.referenceRadius + m_program.perigeeAltitude, ra = m_program.referenceRadius + m_program.apogeeAltitude;
             const double targetEnergy = -gm / (rp + ra);
             const double energy = 0.5 * Dot(o.inertialVelocity, o.inertialVelocity) - gm / Len(o.inertialPosition);
-            if (energy >= targetEnergy)
+            // Özgül enerjiyi yalnız itki değiştirir: dε/dt = v · a.
+            double accel[3];
+            BurnCutoff::Acceleration(o, o.engineThrust / std::max(o.mass, 1.0), accel);
+            const double remaining = BurnCutoff::TimeToGo(energy, targetEnergy, Dot(o.inertialVelocity, accel));
+            if (energy >= targetEnergy || BurnCutoff::Complete(remaining))
             {
                 c.throttle = 0.0f;
                 c.attitudeMode = static_cast<int>(AttitudeMode::Coast);
-                m_status.cutoffTime = t;
+                m_status.cutoffTime = m_cutoffAt >= 0.0 ? std::min(t, m_cutoffAt) : t;
                 m_status.phase = AscentPhase::Coast;
                 break;
             }
@@ -319,6 +325,8 @@ namespace Nebula
                 m_nextSolve = o.time + 1.0;
             }
             c.throttle = 1.0f;
+            c.burnTime = remaining;
+            m_cutoffAt = remaining >= 0.0 ? t + remaining : -1.0;
             if (m_solved)
             {
                 double n[3], hv[3], u[3], d[3];

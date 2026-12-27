@@ -268,6 +268,7 @@ namespace Nebula
         uint32_t configuration = 0;             // uygulanan StageSpec::after sayısı (takip kamerası yeniden kurulur)
         double appliedForce[3] = { 0, 0, 0 };   // son adımda externalForce'a eklenen itki (N)
         VehicleCommand command;                  // bu karenin etkin komutu (fizik adımlarında sabit)
+        double burnEnd = -1.0;                   // fizik saati (s): VehicleCommand::burnTime'ın sonu; −1 sınır yok
         // Yönelim tutma (pilotsuz araç, ör. kenetlenme hedefi): LVLH çerçevesine göre ilk yönelimi korur (dosyada
         // "attitudehold lvlh"). Çalışma durumu: LVLH'ye göre yönelim, kare başındaki referans ve dönme hızı.
         bool holdLvlh = false;

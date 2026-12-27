@@ -4,9 +4,9 @@
 //  [2] Tırmanış, yerberi ve yeröte yükseltme ile ayrılma başarı bandında; çekirdek kat ayrılınca StageSpec::after uygulanır.
 //  [3] Konuk atmosfere girmez; yerberi yükseltmeden sonra Orion'un yanındadır.
 //  [4] Sonraki bölüme (TLI) kesintisiz devir yeni varlık eklemez; varılan yörüngenin yerberisinden Ay'a gidilebilir.
-// "--dt <s>": başka kare süresiyle (oyundaki kare hızı). Varsayılan 1/60 s. Güdüm motoru kare sınırında keser: kesme anı bir
-// kareye dek gecikir (0,04 s'de ~1 m/s), yörünge ve konuğun uzaklığı kare hızına bağlıdır (ölçülen: 1/60 s'de 254 m, 0,025 s'de
-// 1,4 km, 0,04 s'de 14 km). Uzaklık bu yüzden yalnız varsayılan kare süresinde sınanır, ötekilerde yazdırılır.
+// "--dt <s>": başka kare süresiyle (oyundaki kare hızı). Varsayılan 1/60 s. Güdüm motoru zamanlı keser (Vehicle/BurnCutoff.h):
+// varılan yörünge kare hızından bağımsızdır. Kat ayırma ve yön komutu kare başına verildiği için konuğun uzaklığı kilometre
+// düzeyinde oynar; sınır bütün kare hızlarında aynıdır.
 #include "TestRegistry.h"
 #include "../../example/AyGorevi/Tools/SceneBuilder/MissionScenes.h"
 #include "Engine/Orbital/NBodyPropagator.h"
@@ -70,6 +70,7 @@ namespace
         double coastStart = -1.0;
         int completed = 0;
         long flameFrames = 0;
+        double insertionApogee = 0.0;
         ManeuverPhase last = ManeuverPhase::Idle;
         // Üst sınır 3 saatlik görev süresi: son yanma NASA'da T+1 sa 48 dk'da, ayrılma 300 s sonra.
         for (long frame = 0; frame < static_cast<long>(3600.0f / dt) && t < 3.0 * 3600.0; ++frame)
@@ -98,7 +99,7 @@ namespace
             if (now.completedBurns != completed)
             {
                 completed = now.completedBurns;
-                if (completed == 1) beside = d;
+                if (completed == 1) { beside = d; insertionApogee = now.apoapsisAltitude; }
             }
             if (t >= nextReport) { std::printf("    T+%7.0f s: konuk uzaklığı %.0f m\n", t, d); nextReport += 600.0; }
             if (now.phase == ManeuverPhase::Done || now.phase == ManeuverPhase::Failed || rt.ascent.Status().phase == AscentPhase::Failed) break;
@@ -111,6 +112,7 @@ namespace
         Check(st.phase == ManeuverPhase::Done && st.completedBurns == 2, "iki yanma ve ICPS ayrılması (yanma sayısı)", st.completedBurns, 2);
         Check(std::fabs(st.periapsisAltitude - 185e3) < 20e3, "yerberi (km)", st.periapsisAltitude / 1e3, 185);
         Check(std::fabs(st.apoapsisAltitude - 70000e3) < 1500e3, "yeröte (km)", st.apoapsisAltitude / 1e3, 70000);
+        Check(std::fabs(insertionApogee - 2210.55e3) < 0.5e3, "tırmanışın yerötesi, bütün kare hızlarında aynı (km)", insertionApogee / 1e3, 2210.55);
         Check(std::fabs(radiusAfter - 2.5) < 1e-9, "çekirdek kat ayrılınca Orion'un eylemsizlik yarıçapı (m)", radiusAfter, 2.5);
         Check(v.vehicle->chaseAxes && v.vehicle->configuration == 1, "takip kamerası bir kez yeniden kuruldu", v.vehicle->configuration, 1);
 
@@ -118,8 +120,7 @@ namespace
 
         std::printf("[3] Konuk araç\n");
         Check(guestLowest > 150e3, "en alçak yüksekliği (km)", guestLowest / 1e3, 150);
-        if (std::fabs(dt - 1.0f / 60.0f) < 1e-5f) Check(beside > 100.0 && beside < 1000.0, "yerberi yükseltme bitince Orion'a uzaklığı (m)", beside, 250);
-        else std::printf("    yerberi yükseltme bitince Orion'a uzaklığı %.0f m\n", beside);
+        Check(beside > 100.0 && beside < 3000.0, "yerberi yükseltme bitince Orion'a uzaklığı (m)", beside, 250);
         std::printf("    en yakın %.0f m, T+%.0f s\n", nearest, nearestTime);
 
         std::printf("[4] Sonraki bölüme devir\n");

@@ -1,5 +1,6 @@
 #include "ApsisManeuver.h"
 
+#include "BurnCutoff.h"
 #include "OblatePrediction.h"
 #include "PilotAssist.h"
 
@@ -149,7 +150,22 @@ namespace Nebula
             double altitude = opposite, radius = 0.0;
             if (OblatePrediction::Available(o) && OblatePrediction::ApsisRadius(o, !burn.atApoapsis, 1.2 * 2.0 * Pi / orb.n, radius))
                 altitude = radius - m_program.referenceRadius;
-            const bool reached = sign > 0.0 ? altitude >= burn.targetAltitude : altitude <= burn.targetAltitude;
+            // Karşı apsisin itkiyle değişim hızı: hızı küçük bir Δv ile değiştirip öğelerin farkı (J2 kayması iki değerde aynı).
+            double remaining = -1.0;
+            {
+                constexpr double Step = 0.05;   // s
+                double accel[3], v[3];
+                BurnCutoff::Acceleration(o, o.engineThrust / std::max(o.mass, 1.0), accel);
+                for (int k = 0; k < 3; ++k) v[k] = o.inertialVelocity[k] + accel[k] * Step;
+                const Orbit next = Elements(o.inertialPosition, v, mu);
+                if (next.bound)
+                {
+                    const double moved = next.a * (burn.atApoapsis ? 1.0 - next.e : 1.0 + next.e) - m_program.referenceRadius;
+                    remaining = BurnCutoff::TimeToGo(altitude, burn.targetAltitude, (moved - opposite) / Step);
+                }
+            }
+            const bool reached = BurnCutoff::Complete(remaining)
+                || (sign > 0.0 ? altitude >= burn.targetAltitude : altitude <= burn.targetAltitude);
             if (reached || o.engineThrust <= 0.0)
             {
                 c.throttle = 0.0f;
@@ -161,12 +177,14 @@ namespace Nebula
                 if (m_status.burn >= static_cast<int>(m_program.burns.size()))
                 {
                     m_status.phase = m_program.separateAtEnd ? ManeuverPhase::Separation : ManeuverPhase::Done;
-                    m_separateAt = o.time + m_program.separationDelay;
+                    m_separateAt = (m_cutoffAt >= 0.0 ? std::min(o.time, m_cutoffAt) : o.time) + m_program.separationDelay;
                 }
                 else m_status.phase = ManeuverPhase::Coast;
                 return c;
             }
             c.throttle = 1.0f;
+            c.burnTime = remaining;
+            m_cutoffAt = remaining >= 0.0 ? o.time + remaining : -1.0;
             point(sign);
             return c;
         }
@@ -187,6 +205,7 @@ namespace Nebula
         {
             m_status.phase = ManeuverPhase::Burn;
             m_burnSign = sign;
+            m_cutoffAt = -1.0;
             c.throttle = 1.0f;
             point(sign);
             return c;
