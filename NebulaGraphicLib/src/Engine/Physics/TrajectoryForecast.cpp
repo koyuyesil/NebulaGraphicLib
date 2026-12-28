@@ -15,16 +15,36 @@ namespace Nebula
         namespace CF = CelestialFrame;
         using Orbital::CartesianState;
         constexpr double Day = 86400.0;
+        constexpr double DriftLimit = 1000.0;   // m: araç öngörülen yoldan bu kadar ayrılınca yeniden çözülür
 
         double Dot(const double a[3], const double b[3]) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
         double Len(const double a[3]) { return std::sqrt(Dot(a, a)); }
 
-        void Hermite(const CartesianState& a, const CartesianState& b, double h, double u, double out[3])
+    }
+
+    void TrajectoryForecast::Position(size_t i, double time, Path path, double out[3]) const
+    {
+        const Knot& p = knots[i - 1];
+        const Knot& q = knots[i];
+        const double h = q.time - p.time, u = h > 0.0 ? std::clamp((time - p.time) / h, 0.0, 1.0) : 1.0;
+        const double u2 = u * u, u3 = u2 * u, u4 = u3 * u, u5 = u4 * u;
+        for (int k = 0; k < 3; ++k)
         {
-            const double u2 = u * u, u3 = u2 * u;
-            for (int k = 0; k < 3; ++k)
-                out[k] = (2 * u3 - 3 * u2 + 1) * a.r[k] + (u3 - 2 * u2 + u) * h * a.v[k] + (3 * u2 - 2 * u3) * b.r[k] + (u3 - u2) * h * b.v[k];
+            double own = 0.0, other = 0.0;
+            if (path != Path::Body)   // beşinci derece Hermite
+                own = (1 - 10 * u3 + 15 * u4 - 6 * u5) * p.r[k] + (10 * u3 - 15 * u4 + 6 * u5) * q.r[k]
+                    + h * ((u - 6 * u3 + 8 * u4 - 3 * u5) * p.v[k] + (-4 * u3 + 7 * u4 - 3 * u5) * q.v[k])
+                    + 0.5 * h * h * ((u2 - 3 * u3 + 3 * u4 - u5) * p.a[k] + (u3 - 2 * u4 + u5) * q.a[k]);
+            if (path != Path::Craft)  // kübik Hermite: cisim adım boyunca yörüngesinin küçük bir parçasını gider
+                other = (2 * u3 - 3 * u2 + 1) * p.b[k] + (3 * u2 - 2 * u3) * q.b[k] + h * ((u3 - 2 * u2 + u) * p.bv[k] + (u3 - u2) * q.bv[k]);
+            out[k] = path == Path::Body ? other : own - other;
         }
+    }
+
+    void TrajectoryForecast::Position(double time, Path path, double out[3]) const
+    {
+        const auto next = std::lower_bound(knots.begin() + 1, knots.end() - 1, time, [](const Knot& k, double t) { return k.time < t; });
+        Position(size_t(next - knots.begin()), time, path, out);
     }
 
     bool InertialState(const Scene& scene, const Entity& craft, double jd, CartesianState& s)
@@ -123,7 +143,7 @@ namespace Nebula
             return true;
         });
 
-        // Örnekler: her adım, dönüş açısına göre alt parçalara bölünür (eğri köşeli görünmesin).
+        // Örnekler: her adım dönüş açısına göre alt parçalara bölünür. Çizgi bunlardan değil Position'dan çizilir.
         std::vector<TrajectoryForecast::Sample>& samples = out.samples;
         const auto push = [&](double t, const double r[3]) {
             TrajectoryForecast::Sample q;
@@ -131,6 +151,15 @@ namespace Nebula
             std::copy(r, r + 3, q.r);
             samples.push_back(q);
         };
+        std::vector<TrajectoryForecast::Knot>& knots = out.knots;
+        knots.resize(steps.size());
+        for (size_t i = 0; i < steps.size(); ++i)
+        {
+            knots[i].time = times[i];
+            std::copy(steps[i].r, steps[i].r + 3, knots[i].r);
+            std::copy(steps[i].v, steps[i].v + 3, knots[i].v);
+            p.Acceleration(jd0 + (times[i] - time) / Day, steps[i].r, knots[i].a);
+        }
         push(times[0], steps[0].r);
         for (size_t i = 1; i < steps.size(); ++i)
         {
@@ -142,7 +171,7 @@ namespace Nebula
             for (int k = 1; k <= n; ++k)
             {
                 double r[3];
-                Hermite(steps[i - 1], steps[i], h, double(k) / n, r);
+                out.Position(i, times[i - 1] + h * k / n, TrajectoryForecast::Path::Craft, r);
                 push(times[i - 1] + h * k / n, r);
             }
         }
@@ -159,8 +188,15 @@ namespace Nebula
                 const double d[3] = { samples[i].r[0] - b[0], samples[i].r[1] - b[1], samples[i].r[2] - b[2] };
                 if (Len(d) / a->soi < best) { best = Len(d) / a->soi; body = a; closest = i; }
             }
-        if (!body) { samples.clear(); return out; }
+        if (!body) { samples.clear(); knots.clear(); return out; }
         const auto index = static_cast<Ephemeris::Body>(body->body);
+        for (TrajectoryForecast::Knot& k : knots)
+        {
+            CartesianState b;
+            p.BodyState(index, jd0 + (k.time - time) / Day, b);
+            std::copy(b.r, b.r + 3, k.b);
+            std::copy(b.v, b.v + 3, k.bv);
+        }
         for (TrajectoryForecast::Sample& q : samples)
         {
             double b[3];
@@ -184,14 +220,6 @@ namespace Nebula
             if (a.found && std::fabs((a.jd - jd0) * Day + time - out.closestTime) < 7200.0) { out.closestTime = time + (a.jd - jd0) * Day; out.closestDistance = a.distance; }
         }
         Ephemeris::Centric(static_cast<Ephemeris::Body>(list[0].body), index, jd0 + (out.closestTime - time) / Day, out.bodyAtClosest);
-        constexpr int TrackSamples = 64;
-        for (int i = 0; i <= TrackSamples && !out.closestPassed; ++i)
-        {
-            TrajectoryForecast::Sample q;
-            q.time = time + (out.closestTime - time) * i / TrackSamples;
-            Ephemeris::Centric(static_cast<Ephemeris::Body>(list[0].body), index, jd0 + (q.time - time) / Day, q.r);
-            out.bodyTrack.push_back(q);
-        }
         out.center = list[0].entity->id;
         out.centerRadius = centerRadius;
         out.body = body->entity->id;
@@ -208,6 +236,7 @@ namespace Nebula
         if (out.returns) out.returnPeriapsis = Orbital::PeriapsisRadius(steps.back(), list[0].gm);
         out.planned = planned;
         out.impulseTime = planned ? impulse.time : -1.0;
+        out.burning = planned && impulse.burning;
         out.valid = true;
         return out;
     }
@@ -228,17 +257,14 @@ namespace Nebula
         bool drifting = pending.time >= 0.0 && (Len(dv) > 1e-3 || std::fabs(pending.time - m_impulse.time) > 1.0);   // süren yanmada plan her çevrim küçülür
         if (!stale && m_forecast.valid)
         {
-            // Araç öngörülen yolda mı? Şimdiki ana karşılık gelen örnek aralığında doğrusal ara değer; sınır, kirişin eğriden payı + 1 km.
-            const std::vector<TrajectoryForecast::Sample>& q = m_forecast.samples;
-            const auto next = std::lower_bound(q.begin(), q.end(), time, [](const TrajectoryForecast::Sample& a, double t) { return a.time < t; });
-            if (next == q.end()) stale = true;
-            else if (next != q.begin())
+            // Araç öngörülen yolda mı?
+            if (time > m_forecast.knots.back().time) stale = true;
+            else
             {
-                const auto prev = next - 1;
-                const double u = (time - prev->time) / std::max(next->time - prev->time, 1e-9);
-                double d[3], chord[3];
-                for (int k = 0; k < 3; ++k) { d[k] = prev->r[k] + u * (next->r[k] - prev->r[k]) - s.r[k]; chord[k] = next->r[k] - prev->r[k]; }
-                drifting = drifting || Len(d) > 1000.0 + 0.02 * Len(chord);
+                double d[3];
+                m_forecast.Position(time, TrajectoryForecast::Path::Craft, d);
+                for (int k = 0; k < 3; ++k) d[k] -= s.r[k];
+                drifting = drifting || Len(d) > DriftLimit;
             }
             if (!m_forecast.closestPassed && time > m_forecast.closestTime) stale = true;
         }

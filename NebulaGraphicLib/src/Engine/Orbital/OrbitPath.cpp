@@ -128,19 +128,6 @@ namespace Nebula::OrbitPath
             t1 = tp + nuMax;
         }
         const double base = 2.0 * Pi / baseSegments;
-        auto sagTooLarge = [&](const Point& a, const Point& b, const Point& m) {
-            const double mid[3] = { 0.5 * (a.x + b.x), 0.5 * (a.y + b.y), 0.5 * (a.z + b.z) };
-            const double sag = std::sqrt((m.x - mid[0]) * (m.x - mid[0]) + (m.y - mid[1]) * (m.y - mid[1]) + (m.z - mid[2]) * (m.z - mid[2]));
-            // Kirişin kameraya en yakın noktası
-            const double s[3] = { b.x - a.x, b.y - a.y, b.z - a.z }, c[3] = { camera[0] - a.x, camera[1] - a.y, camera[2] - a.z };
-            const double sl = Dot(s, s);
-            const double u = sl > 0.0 ? std::clamp(Dot(c, s) / sl, 0.0, 1.0) : 0.0;
-            const double d[3] = { c[0] - u * s[0], c[1] - u * s[1], c[2] - u * s[2] };
-            return sag > tolerance * std::sqrt(Dot(d, d));
-        };
-        // Yinelemeli bölme (yığınla; derinlik sınırı: taban parçasının 2⁻²⁴'ü).
-        struct Piece { double a, b; Point pa, pb; int depth; };
-        std::vector<Piece> stack;
         Point first{};
         if (!at(t0, first)) return false;
         out.push_back(first);
@@ -150,21 +137,7 @@ namespace Nebula::OrbitPath
             if (b <= a) continue;
             Point pa = out.back(), pb{};
             if (!at(b, pb)) break;
-            stack.push_back({ a, b, pa, pb, 0 });
-            while (!stack.empty())
-            {
-                Piece s = stack.back();
-                stack.pop_back();
-                const double m = 0.5 * (s.a + s.b);
-                Point pm{};
-                if (s.depth < 24 && at(m, pm) && sagTooLarge(s.pa, s.pb, pm))
-                {
-                    stack.push_back({ m, s.b, pm, s.pb, s.depth + 1 });   // sonra işlenir (sağ yarı)
-                    stack.push_back({ s.a, m, s.pa, pm, s.depth + 1 });   // önce (sol yarı)
-                    continue;
-                }
-                out.push_back(s.pb);
-            }
+            Subdivide(at, a, pa, b, pb, camera, tolerance, 0, [&](double, const Point&, double, const Point& q) { out.push_back(q); });
         }
         return out.size() >= 2;
     }

@@ -104,7 +104,7 @@ namespace NebulaApp
             const double cameraRel[3] = { eye[0] - P[0], eye[1] - P[1], eye[2] - P[2] };
             const int segments = target->orbitLine ? std::max(target->orbitLine->segments, 8) : 256;
             conic.clear();
-            if (!Nebula::OrbitPath::AdaptiveConic(orbit.gm, orbit.r, orbit.v, segments, orbit.maxRadius, cameraRel, 4e-4, conic)) continue;
+            if (!Nebula::OrbitPath::AdaptiveConic(orbit.gm, orbit.r, orbit.v, segments, orbit.maxRadius, cameraRel, view.Tolerance(), conic)) continue;
             float color[4];
             OS::LineColor(*target, orbit.kind, color);
             const bool own = target->id == query.own;
@@ -138,9 +138,11 @@ namespace NebulaApp
                 const double a[3] = { P[0] + conic[i - 1].x, P[1] + conic[i - 1].y, P[2] + conic[i - 1].z }, b[3] = { P[0] + conic[i].x, P[1] + conic[i].y, P[2] + conic[i].z };
                 ImVec2 sa, sb;
                 if (!view.Segment(a, b, sa, sb)) continue;
-                const double mid[3] = { 0.5 * (a[0] + b[0]), 0.5 * (a[1] + b[1]), 0.5 * (a[2] + b[2]) };
-                const float k = shade(i) * (view.Occluded(mid) ? HiddenLineAlpha : 1.0f);
-                list->AddLine(sa, sb, Color(color, alpha * k), thickness);
+                const float k = shade(i);
+                view.SplitHidden(a, b, [&](const double p[3], const double q[3], double, double, bool hidden) {
+                    ImVec2 s0, s1;
+                    if (view.Segment(p, q, s0, s1)) list->AddLine(s0, s1, Color(color, alpha * k * (hidden ? HiddenLineAlpha : 1.0f)), thickness);
+                });
             }
             if (!highlighted) continue;
 

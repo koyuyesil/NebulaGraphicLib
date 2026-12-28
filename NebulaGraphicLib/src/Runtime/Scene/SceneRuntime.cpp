@@ -344,6 +344,7 @@ namespace NebulaApp
         if (!maneuver.Active() || s.impulseTime < 0.0) return impulse;
         impulse.time = std::max(s.impulseTime, physics.GetDiagnostics().time);
         for (int k = 0; k < 3; ++k) impulse.dv[k] = s.impulse[k];
+        impulse.burning = s.phase == Nebula::ManeuverPhase::Burn;
         return impulse;
     }
 

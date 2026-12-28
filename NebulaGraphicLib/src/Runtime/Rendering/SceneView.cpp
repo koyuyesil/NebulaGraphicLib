@@ -194,11 +194,11 @@ namespace NebulaApp
             {
                 const DVec3 origin = orbit.primaryPosition - eye;
                 // Tek model (OrbitPath::AdaptiveConic): düzleme sabit açı ızgarası, kameraya uyarlanmış ikiye bölme
-                // (sehim < 4·10⁻⁴ × uzaklık); köşeler yörüngede sabit kalır, çizgi titremez. Elips tam kapalı.
+                // (sehim < 7·10⁻⁴·tan(görüş açısı/2) × uzaklık); köşeler yörüngede sabit kalır, çizgi titremez. Elips tam kapalı.
                 const double cameraRel[3] = { -origin.x, -origin.y, -origin.z };
                 const int segments = selected->orbitLine ? std::max(selected->orbitLine->segments, 8) : 256;
                 std::vector<Nebula::OrbitPath::Point> conic;
-                if (Nebula::OrbitPath::AdaptiveConic(orbit.gm, orbit.r, orbit.v, segments, orbit.maxRadius, cameraRel, 4e-4, conic))
+                if (Nebula::OrbitPath::AdaptiveConic(orbit.gm, orbit.r, orbit.v, segments, orbit.maxRadius, cameraRel, 7e-4 * std::tan(0.5 * p.frame.fovYRadians), conic))
                 {
                     std::vector<Vec3> segmentsList;
                     segmentsList.reserve(conic.size() * 2);

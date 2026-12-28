@@ -1,6 +1,7 @@
 #include "MapOverlay.h"
 #include "OverlayProjection.h"
 
+#include "../../Engine/Orbital/OrbitPath.h"
 #include "../../Engine/Control/KeyLayout.h"
 #include "../../Engine/Physics/CelestialFrame.h"
 
@@ -41,7 +42,7 @@ namespace NebulaApp
         const Nebula::TrajectoryForecast& f, Nebula::EntityId focusBody, double now, float dpi)
     {
         namespace CF = Nebula::CelestialFrame;
-        if (!f.valid || f.samples.size() < 2 || frame.orthographic || size.x < 2.0f || size.y < 2.0f) return;
+        if (!f.valid || f.samples.size() < 2 || f.knots.size() < 2 || frame.orthographic || size.x < 2.0f || size.y < 2.0f) return;
         const Nebula::Entity* center = scene.Find(f.center);
         const Nebula::Entity* body = scene.Find(f.body);
         if (!center || !body) return;
@@ -54,7 +55,6 @@ namespace NebulaApp
             w[1] = base.y + R[3] * r[0] + R[4] * r[1] + R[5] * r[2];
             w[2] = base.z + R[6] * r[0] + R[7] * r[1] + R[8] * r[2];
         };
-        const auto at = [&](const Nebula::TrajectoryForecast::Sample& q) { return aroundBody ? q.rel : q.r; };
         const OverlayProjection view(origin, size, frame, scene);
         constexpr ImU32 Before = IM_COL32(200, 205, 215, 150), Departure = IM_COL32(255, 176, 64, 255), Flyby = IM_COL32(90, 215, 255, 255),
             Return = IM_COL32(140, 240, 130, 255), Body = IM_COL32(225, 225, 235, 255);
@@ -62,67 +62,130 @@ namespace NebulaApp
         const std::string bodyName = Nebula::DisplayName(*body), centerName = Nebula::DisplayName(*center);
         list->PushClipRect(origin, ImVec2(origin.x + size.x, origin.y + size.y), true);
 
-        // Cismin geçiş anına kadarki yolu (kesikli) ve o andaki yeri.
-        if (!aroundBody && !f.closestPassed)
-        {
-            double a[3], b[3];
-            for (size_t i = 1; i < f.bodyTrack.size(); ++i)
+        // Yol parçaları: tümlev adımları, yörünge çizgisiyle aynı ölçütle kameraya göre inceltilir (OrbitPath::Subdivide) ve gök cisminin
+        // kenarında bölünür. Uçlar zamana bağlıdır; çizgi aracın bu anki yerinden başlar, araç ilerledikçe köşeler yerinde kalır.
+        using Path = Nebula::TrajectoryForecast::Path;
+        struct Piece { double ta, tb; double a[3], b[3]; bool hidden; };
+        const double tolerance = view.Tolerance();
+        const auto collect = [&](Path path, double from, double to, std::vector<Piece>& out) {
+            for (size_t i = 1; i < f.knots.size(); ++i)
             {
-                if (i % 2 == 0 || f.bodyTrack[i].time < now) continue;
-                world(f.bodyTrack[i - 1].r, a);
-                world(f.bodyTrack[i].r, b);
-                ImVec2 sa, sb;
-                if (view.Segment(a, b, sa, sb)) list->AddLine(sa, sb, IM_COL32(225, 225, 235, 130), 1.4f * dpi);
+                const double t0 = std::max(from, f.knots[i - 1].time), t1 = std::min(to, f.knots[i].time);
+                if (t1 <= t0) continue;
+                const auto pointAt = [&](double t, Nebula::OrbitPath::Point& p) {
+                    double r[3], w[3];
+                    f.Position(i, t, path, r);
+                    world(r, w);
+                    p = { w[0], w[1], w[2] };
+                    return true;
+                };
+                // Bölme ağacı adımın bütününe kurulur (t0'a değil): bölme anları araç ilerledikçe kaymaz.
+                Nebula::OrbitPath::Point pa, pb;
+                pointAt(f.knots[i - 1].time, pa);
+                pointAt(f.knots[i].time, pb);
+                Nebula::OrbitPath::Subdivide(pointAt, f.knots[i - 1].time, pa, f.knots[i].time, pb, view.eye, tolerance, 1,
+                    [&](double ta, const Nebula::OrbitPath::Point&, double tb, const Nebula::OrbitPath::Point&) {
+                        ta = std::max(ta, t0);
+                        tb = std::min(tb, t1);
+                        if (tb <= ta) return;
+                        Nebula::OrbitPath::Point p, q;
+                        pointAt(ta, p);
+                        pointAt(tb, q);
+                        const double a[3] = { p.x, p.y, p.z }, b[3] = { q.x, q.y, q.z };
+                        ImVec2 sa, sb;
+                        if (!view.Segment(a, b, sa, sb)) return;
+                        view.SplitHidden(a, b, [&](const double x[3], const double y[3], double ua, double ub, bool hidden) {
+                            out.push_back({ ta + ua * (tb - ta), ta + ub * (tb - ta), { x[0], x[1], x[2] }, { y[0], y[1], y[2] }, hidden });
+                        });
+                    });
+            }
+        };
+        // Saniyede piksel (iki ucu da kameranın önündeyse; değilse 0).
+        const auto pixelRate = [&](const Piece& p, ImVec2& sa, ImVec2& sb) {
+            if (p.tb <= p.ta || !view.Point(p.a, sa) || !view.Point(p.b, sb)) return 0.0;
+            return std::hypot(double(sb.x) - sa.x, double(sb.y) - sa.y) / (p.tb - p.ta);
+        };
+        // Ekranda en az px piksel eden, ikinin kuvveti zaman aralığı: yakınlaşınca işaretler kaymaz, yalnız sıklaşır.
+        const auto timeStep = [](double px, double rate) { return std::exp2(std::ceil(std::log2(px / rate))); };
+        std::vector<Piece> pieces;
+
+        // Cismin geçiş anına kadarki yolu (kesikli) ve o andaki yeri.
+        if (!aroundBody && !f.closestPassed && f.closestTime > now)
+        {
+            collect(Path::Body, now, f.closestTime, pieces);
+            double pixels = 0.0;
+            ImVec2 sa, sb;
+            for (const Piece& p : pieces) pixels += pixelRate(p, sa, sb) * (p.tb - p.ta);
+            if (pixels > 1.0)
+            {
+                const double dash = std::max(timeStep(7.0 * dpi, pixels / (f.closestTime - now)), (f.closestTime - now) / 2000.0);
+                for (const Piece& p : pieces)
+                    for (double k = std::floor((p.ta - f.closestTime) / dash); f.closestTime + k * dash < p.tb; k += 1.0)
+                    {
+                        if (std::fmod(std::fabs(k), 2.0) > 0.5) continue;
+                        const double ua = std::clamp((f.closestTime + k * dash - p.ta) / (p.tb - p.ta), 0.0, 1.0);
+                        const double ub = std::clamp((f.closestTime + (k + 1.0) * dash - p.ta) / (p.tb - p.ta), 0.0, 1.0);
+                        double a[3], b[3];
+                        for (int j = 0; j < 3; ++j) { a[j] = p.a[j] + ua * (p.b[j] - p.a[j]); b[j] = p.a[j] + ub * (p.b[j] - p.a[j]); }
+                        if (ub > ua && view.Segment(a, b, sa, sb))
+                            list->AddLine(sa, sb, Faded(IM_COL32(225, 225, 235, 130), p.hidden ? OverlayProjection::HiddenLineAlpha : 1.0f), 1.4f * dpi);
+                    }
             }
         }
 
-        // Rota: önce koyu dış çizgi, sonra renk (aydınlık yüzeyin önünde de seçilsin).
-        const auto colorOf = [&](size_t i) {
-            if (f.planned && f.samples[i].time <= f.impulseTime + 1e-6) return Before;
-            return i <= f.enter ? Departure : i <= f.exit ? Flyby : Return;
-        };
-        const double bodyRange = 2.5 * std::max(f.closestDistance, f.enter < f.samples.size()
-            ? std::sqrt(f.samples[f.enter].rel[0] * f.samples[f.enter].rel[0] + f.samples[f.enter].rel[1] * f.samples[f.enter].rel[1] + f.samples[f.enter].rel[2] * f.samples[f.enter].rel[2]) : 0.0);
-        const auto shown = [&](size_t i) {
-            if (!aroundBody) return true;
-            const double* q = f.samples[i].rel;
-            return q[0] * q[0] + q[1] * q[1] + q[2] * q[2] < bodyRange * bodyRange;
-        };
-        // Geçmişteki örnekler atlanır; ilk parça aracın öngörüdeki bu anki yerinden başlar.
-        size_t first = 1;
-        while (first < f.samples.size() && f.samples[first].time <= now) ++first;
-        for (int pass = 0; pass < 2; ++pass)
+        // Rota: önce koyu dış çizgi, sonra renk (aydınlık yüzeyin önünde de seçilsin). Renk sınırları: yanma, etki küresine giriş ve çıkış.
+        const Path path = aroundBody ? Path::AroundBody : Path::Craft;
+        double from = std::max(now, f.knots.front().time), to = f.knots.back().time;
+        if (aroundBody)
         {
-            float walked = 0.0f;
-            for (size_t i = first; i < f.samples.size(); ++i)
-            {
-                if (!shown(i) || !shown(i - 1)) continue;
-                double ra[3], a[3], b[3];
-                const double* p0 = at(f.samples[i - 1]);
-                const double* p1 = at(f.samples[i]);
-                const double span = f.samples[i].time - f.samples[i - 1].time;
-                const double u = i == first && span > 0.0 ? std::clamp((now - f.samples[i - 1].time) / span, 0.0, 1.0) : 0.0;
-                for (int k = 0; k < 3; ++k) ra[k] = p0[k] + u * (p1[k] - p0[k]);
-                world(ra, a);
-                world(p1, b);
-                ImVec2 sa, sb;
-                if (!view.Segment(a, b, sa, sb)) continue;
-                const double mid[3] = { 0.5 * (a[0] + b[0]), 0.5 * (a[1] + b[1]), 0.5 * (a[2] + b[2]) };
-                const float k = view.Occluded(mid) ? OverlayProjection::HiddenLineAlpha : 1.0f;
-                if (pass == 0) { list->AddLine(sa, sb, Faded(IM_COL32(0, 0, 0, 170), k), thick + 2.4f * dpi); continue; }
-                const ImU32 col = Faded(colorOf(i), k);
-                list->AddLine(sa, sb, col, colorOf(i) == Before ? 1.4f * dpi : thick);
-                // Gidiş yönü: ekranda her ~140 pikselde bir ok.
-                const float dx = sb.x - sa.x, dy = sb.y - sa.y, len = std::sqrt(dx * dx + dy * dy);
-                walked += len;
-                if (walked > 140.0f * dpi && len > 1e-3f)
+            // Cisim odaktayken yalnız çevresi: uzaklığın sınırı geçtiği an, en yakın andan iki yana ikiye bölmeyle.
+            const double* e = f.samples[f.enter].rel;
+            const double range = 2.5 * std::max(f.closestDistance, std::sqrt(e[0] * e[0] + e[1] * e[1] + e[2] * e[2]));
+            const auto limit = [&](double inside, double outside) {
+                double r[3];
+                f.Position(outside, path, r);
+                if (r[0] * r[0] + r[1] * r[1] + r[2] * r[2] <= range * range) return outside;
+                for (int i = 0; i < 40; ++i)
                 {
-                    walked = 0.0f;
-                    const float ux = dx / len, uy = dy / len, h = 9.0f * dpi, w = 5.0f * dpi;
-                    list->AddTriangleFilled(sb, ImVec2(sb.x - ux * h - uy * w, sb.y - uy * h + ux * w), ImVec2(sb.x - ux * h + uy * w, sb.y - uy * h - ux * w), col);
+                    const double m = 0.5 * (inside + outside);
+                    f.Position(m, path, r);
+                    (r[0] * r[0] + r[1] * r[1] + r[2] * r[2] <= range * range ? inside : outside) = m;
+                }
+                return inside;
+            };
+            const double nearest = std::clamp(f.closestTime, f.knots.front().time, to);
+            from = std::max(now, limit(nearest, f.knots.front().time));
+            to = limit(nearest, to);
+        }
+        const double burn = f.planned ? f.impulseTime : from, enter = std::max(burn, f.samples[f.enter].time), exit = std::max(enter, f.samples[f.exit].time);
+        const struct { double a, b; ImU32 color; } parts[] = { { from, burn, Before }, { burn, enter, Departure }, { enter, exit, Flyby }, { exit, to, Return } };
+        for (int pass = 0; pass < 2; ++pass)
+            for (const auto& part : parts)
+            {
+                pieces.clear();
+                collect(path, std::max(from, part.a), std::min(to, part.b), pieces);
+                for (const Piece& p : pieces)
+                {
+                    ImVec2 sa, sb;
+                    if (!view.Segment(p.a, p.b, sa, sb)) continue;
+                    const float k = p.hidden ? OverlayProjection::HiddenLineAlpha : 1.0f;
+                    if (pass == 0) { list->AddLine(sa, sb, Faded(IM_COL32(0, 0, 0, 170), k), thick + 2.4f * dpi); continue; }
+                    const ImU32 col = Faded(part.color, k);
+                    list->AddLine(sa, sb, col, part.color == Before ? 1.4f * dpi : thick);
+                    // Gidiş yönü okları: en yakın andan ölçülen sabit anlarda, ekranda 140–280 pikselde bir.
+                    const double rate = pixelRate(p, sa, sb);
+                    if (rate <= 0.0) continue;
+                    const double step = timeStep(140.0 * dpi, rate), len = rate * (p.tb - p.ta);
+                    if (len < 1e-3 || (p.tb - p.ta) / step > 1000.0) continue;
+                    const float ux = float((sb.x - sa.x) / len), uy = float((sb.y - sa.y) / len), h = 9.0f * dpi, w = 5.0f * dpi;
+                    for (double n = std::ceil((p.ta - f.closestTime) / step); f.closestTime + n * step < p.tb; n += 1.0)
+                    {
+                        const float u = float((f.closestTime + n * step - p.ta) / (p.tb - p.ta));
+                        const ImVec2 tip(sa.x + u * (sb.x - sa.x), sa.y + u * (sb.y - sa.y));
+                        list->AddTriangleFilled(tip, ImVec2(tip.x - ux * h - uy * w, tip.y - uy * h + ux * w), ImVec2(tip.x - ux * h + uy * w, tip.y - uy * h - ux * w), col);
+                    }
                 }
             }
-        }
 
         // İşaretler ve etiketler.
         const auto dot = [&](const double r[3], ImU32 color, const std::string& text, ImVec2 offset) {
@@ -141,20 +204,14 @@ namespace NebulaApp
             for (size_t i = 0; i < f.samples.size(); ++i)
                 if (f.samples[i].time >= f.impulseTime - 1e-6)
                 {
-                    dot(f.samples[i].r, Departure, "Ayrılış yanması (" + centerName + ") · " + Duration(f.impulseTime - now) + " sonra", ImVec2(14.0f, 26.0f));
+                    dot(f.samples[i].r, Departure, "Ayrılış yanması (" + centerName + ") · " + (f.burning ? std::string("sürüyor") : Duration(f.impulseTime - now) + " sonra"), ImVec2(14.0f, 26.0f));
                     break;
                 }
         if (!f.closestPassed && f.closestTime > now)
         {
-            const auto next = std::lower_bound(f.samples.begin(), f.samples.end(), f.closestTime, [](const Nebula::TrajectoryForecast::Sample& q, double t) { return q.time < t; });
-            if (next != f.samples.end() && next != f.samples.begin())
-            {
-                const auto prev = next - 1;
-                const double u = (f.closestTime - prev->time) / std::max(next->time - prev->time, 1e-9);
-                double r[3];
-                for (int k = 0; k < 3; ++k) r[k] = at(*prev)[k] + u * (at(*next)[k] - at(*prev)[k]);
-                dot(r, Flyby, bodyName + " yakın geçişi: yüzeyden irtifa " + Kilometres(f.closestDistance - f.bodyRadius) + " · " + Duration(f.closestTime - now) + " sonra", ImVec2(14.0f, -30.0f));
-            }
+            double r[3];
+            f.Position(f.closestTime, path, r);
+            dot(r, Flyby, bodyName + " yakın geçişi: yüzeyden irtifa " + Kilometres(f.closestDistance - f.bodyRadius) + " · " + Duration(f.closestTime - now) + " sonra", ImVec2(14.0f, -30.0f));
             if (!aroundBody)
             {
                 // Cismin geçiş anındaki yeri: gerçek yarıçapıyla daire (en az 6 piksel).

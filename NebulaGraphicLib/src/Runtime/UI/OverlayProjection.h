@@ -86,6 +86,26 @@ namespace NebulaApp
             sb = NdcToScreen(cb);
             return true;
         }
+        // Çizgi inceltme payı: ekran ortasında çeyrek piksellik açı. Görüş açısı daralınca ya da pencere büyüyünce çizgi de incelir.
+        double Tolerance() const { return 0.25 * 2.0 * tanY / std::max(double(m_size.y), 1.0); }
+        // Doğru parçasını bir gök cisminin kenarında böler (ikiye bölmeyle): f(a, b, ua, ub, gizli); u ∈ [0, 1] parçadaki oran.
+        template <class F> void SplitHidden(const double a[3], const double b[3], const F& f) const
+        {
+            const auto at = [&](double u, double p[3]) { for (int k = 0; k < 3; ++k) p[k] = a[k] + u * (b[k] - a[k]); };
+            const bool ha = Occluded(a);
+            double m[3];
+            if (ha == Occluded(b)) { at(0.5, m); f(a, b, 0.0, 1.0, Occluded(m)); return; }
+            double lo = 0.0, hi = 1.0;
+            for (int i = 0; i < 16; ++i)
+            {
+                const double u = 0.5 * (lo + hi);
+                at(u, m);
+                (Occluded(m) == ha ? lo : hi) = u;
+            }
+            at(hi, m);
+            f(a, m, 0.0, hi, ha);
+            f(m, b, hi, 1.0, !ha);
+        }
         // Gözden p'ye giden doğru parçası bir gök cismini kesiyor mu (p cismin arkasında)?
         bool Occluded(const double p[3]) const
         {

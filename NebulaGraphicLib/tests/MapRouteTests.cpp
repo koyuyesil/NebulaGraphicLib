@@ -1,6 +1,7 @@
 // NebulaTests (maproute): harita görünümünün rota öngörüsü ve odak seçimi, Scenes/ArtemisII/AyaGecis.nscene üzerinde.
 //   - Yanmadan önce planlanan yol: ayrılış, Ay'ın yanından geçiş (hedef 6 544 km), Dünya'ya dönüş; Ay geçiş anındaki yerinde.
 //   - Yanmadan sonra itkisiz yolun öngörüsü aynı geçişi verir; öngörü yalnız gerektiğinde yeniden çözülür.
+//   - Çizginin ara değeri N-cisim yayılımıyla örtüşür, araç çizginin üstündedir; ateşlemede ve yanma sürerken çizgi sıçramaz.
 //   - Alçak yörüngede (Test/Yorunge) öngörü yoktur (konik yeter).
 //   - Odak: PageDown bütün gök cisimlerini ve aracı dolaşır, kamera seçilen cismi izler; Tab hedefi/yörünge seçeneği geri döner.
 #include "TestRegistry.h"
@@ -42,6 +43,27 @@ namespace
         i.time = std::max(m.impulseTime, rt.physics.GetDiagnostics().time);
         for (int k = 0; k < 3; ++k) i.dv[k] = m.impulse[k];
         return i;
+    }
+
+    // q noktasının yola en kısa uzaklığı (t çevresinde ± 20 000 s aranır).
+    double OffPath(const TrajectoryForecast& f, double t, const double q[3])
+    {
+        double lo = std::max(f.knots.front().time, t - 20000.0), hi = t + 20000.0, best = 1e300;
+        for (int pass = 0; pass < 4; ++pass)
+        {
+            const double step = (hi - lo) / 200.0;
+            double at = lo;
+            for (int i = 0; i <= 200; ++i)
+            {
+                double r[3];
+                f.Position(lo + i * step, TrajectoryForecast::Path::Craft, r);
+                const double d[3] = { r[0] - q[0], r[1] - q[1], r[2] - q[2] };
+                if (Len(d) < best) { best = Len(d); at = lo + i * step; }
+            }
+            lo = std::max(f.knots.front().time, at - step);
+            hi = at + step;
+        }
+        return best;
     }
 
     int Run(int, char**)
@@ -88,6 +110,28 @@ namespace
         for (int i = 0; i < 120; ++i) { rt.Update(s, {}, dt, nullptr); forecaster.Update(s, s.Find(orion), rt.physics.GetDiagnostics().time, Plan(rt)); }
         Check(forecaster.Solves() == 1, "süzülüşte öngörü yeniden çözülmez", forecaster.Solves(), 1);
 
+        // ---- Çizginin ara değeri ----
+        {
+            const double jdNow = CelestialFrame::JulianDate(s.environment, now);
+            const Orbital::NBodyPropagator nbody = ScenePropagator(s, CelestialFrame::Attractors(s, jdNow));
+            double worst = 0.0;
+            for (size_t i = 1; i < f.knots.size(); ++i)
+            {
+                const TrajectoryForecast::Knot& k0 = f.knots[i - 1];
+                const double half = 0.5 * (f.knots[i].time - k0.time);
+                if (half <= 0.0) continue;
+                Orbital::CartesianState c;
+                std::copy(k0.r, k0.r + 3, c.r);
+                std::copy(k0.v, k0.v + 3, c.v);
+                nbody.PropagateSeconds(CelestialFrame::JulianDate(s.environment, k0.time), c, half);
+                double r[3];
+                f.Position(i, k0.time + half, TrajectoryForecast::Path::Craft, r);
+                for (int k = 0; k < 3; ++k) r[k] -= c.r[k];
+                worst = std::max(worst, Len(r));
+            }
+            Check(worst < 5.0, "çizginin ara değeri N-cisim yoluyla örtüşür (m)", worst, 5);
+        }
+
         // ---- Odak seçimi ----
         {
             NebulaApp::OrbitCamera camera;
@@ -130,11 +174,30 @@ namespace
         }
 
         // ---- Yanma ve sonrası ----
+        double onLine = 0.0, shift = 0.0;
         while (rt.maneuver.Active() && rt.physics.GetDiagnostics().time < 2000.0)
         {
             if (rt.maneuver.Status().phase == ManeuverPhase::Coast && rt.timeWarp.Level() < 4) rt.timeWarp.Increase(s, rt.physics);
             rt.Update(s, {}, dt, nullptr);
+            now = rt.physics.GetDiagnostics().time;
+            const int solves = forecaster.Solves();
+            const TrajectoryForecast before = forecaster.Current();
+            const TrajectoryForecast& next = forecaster.Update(s, s.Find(orion), now, rt.PlannedImpulse());
+            Orbital::CartesianState c;
+            if (InertialState(s, *s.Find(orion), CelestialFrame::JulianDate(s.environment, now), c))
+            {
+                double r[3];
+                next.Position(now, TrajectoryForecast::Path::Craft, r);
+                for (int k = 0; k < 3; ++k) r[k] -= c.r[k];
+                if (rt.maneuver.Status().phase != ManeuverPhase::Burn) onLine = std::max(onLine, Len(r));
+            }
+            if (forecaster.Solves() == solves) continue;
+            double r[3];
+            before.Position(now + 86400.0, TrajectoryForecast::Path::Craft, r);
+            shift = std::max(shift, OffPath(next, now + 86400.0, r));
         }
+        Check(onLine < 10.0, "süzülüşte araç çizginin üstünde (m)", onLine, 10);
+        Check(shift < 150e3, "ateşlemede ve yanmada çizgi sıçramaz: bir gün sonraki en büyük kayma (km)", shift / 1e3, 150);
         now = rt.physics.GetDiagnostics().time;
         f = forecaster.Update(s, s.Find(orion), now, Plan(rt));
         Check(rt.maneuver.Status().phase == ManeuverPhase::Done, "yanma tamamlandı", int(rt.maneuver.Status().phase), int(ManeuverPhase::Done));

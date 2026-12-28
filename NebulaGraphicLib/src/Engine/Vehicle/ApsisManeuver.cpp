@@ -305,7 +305,7 @@ namespace Nebula
         c.throttle = 1.0f;
         c.burnTime = remaining;
         m_status.burnRemaining = remaining;
-        m_status.impulseTime = o.time;
+        m_status.impulseTime = o.time + 0.5 * remaining;   // plan yanmanın ortasına göredir: öngörü ateşlemede sıçramaz
         for (int k = 0; k < 3; ++k) m_status.impulse[k] = -ve * std::log(std::max(1e-6, 1.0 - flow * remaining / o.mass)) * m_hold[k];
         point();
         return c;
@@ -358,6 +358,7 @@ namespace Nebula
                 if (!burning || dv > SteerLimit) for (int k = 0; k < 3; ++k) m_hold[k] = f.dv[k] / dv;
                 // Yön sabitken yalnız o yöndeki bileşen giderilebilir.
                 const double along = burning ? std::max(0.0, Dot(f.dv, m_hold)) : dv;
+                m_burnSolved = burning;
                 if (burning) m_cutoffAt = o.time + o.mass * (1.0 - std::exp(-along / ve)) / flow;
                 m_status.flybyAltitude = f.approach.distance - radius;
                 m_status.flybyJd = f.approach.jd;
@@ -373,7 +374,7 @@ namespace Nebula
             c.throttle = 1.0f;
             c.burnTime = remaining;
             m_status.burnRemaining = remaining;
-            m_status.impulseTime = o.time;
+            m_status.impulseTime = m_burnSolved ? o.time : o.time + 0.5 * remaining;
             for (int k = 0; k < 3; ++k) m_status.impulse[k] = -ve * std::log(std::max(1e-6, 1.0 - flow * remaining / o.mass)) * m_hold[k];
             point();
             return c;
@@ -388,6 +389,7 @@ namespace Nebula
         {
             m_status.phase = ManeuverPhase::Burn;
             m_cutoffAt = o.time + m_status.burnDuration;
+            m_burnSolved = false;
             m_nextSolve = o.time + 1.0;
             c.throttle = 1.0f;
             c.burnTime = m_status.burnDuration;
@@ -448,6 +450,13 @@ namespace Nebula
                     m_flybyDv = s.dv;
                     m_cutoffAt = o.time + o.mass * (1.0 - std::exp(-s.dv / ve)) / flow;
                     solved(s, dir, o.time);
+                    // Gösterilen plan (rota öngörüsü): kalan itkinin yanmanın ortasındaki eşdeğeri. Komuta girmez.
+                    const double half = 0.5 * std::max(0.0, m_cutoffAt - o.time);
+                    Orbital::CartesianState middle = now;
+                    const Orbital::NBodyPropagator p = propagator();
+                    if (half > 0.0 && p.PropagateSeconds(o.julianDate, middle, half))
+                        if (const Orbital::FlybyImpulse c1 = Orbital::SolveFlybyImpulse(p, o.julianDate + half / 86400.0, middle, dir, body, o.centerGm, target, s.dv); c1.ok)
+                            m_planScale = c1.dv / s.dv;
                 }
                 m_nextSolve = o.time + std::clamp(0.3 * (m_cutoffAt - o.time), 0.02, 30.0);
             }
@@ -456,8 +465,8 @@ namespace Nebula
             c.throttle = 1.0f;
             c.burnTime = remaining;
             m_status.burnRemaining = remaining;
-            m_status.impulseTime = o.time;
-            for (int k = 0; k < 3; ++k) m_status.impulse[k] = -ve * std::log(std::max(1e-6, 1.0 - flow * remaining / o.mass)) * m_hold[k];
+            m_status.impulseTime = o.time + 0.5 * remaining;
+            for (int k = 0; k < 3; ++k) m_status.impulse[k] = -m_planScale * ve * std::log(std::max(1e-6, 1.0 - flow * remaining / o.mass)) * m_hold[k];
             point();
             return c;
         }
@@ -483,6 +492,7 @@ namespace Nebula
         {
             m_status.phase = ManeuverPhase::Burn;
             m_cutoffAt = o.time + m_status.burnDuration;
+            m_planScale = 1.0;
             m_nextSolve = o.time + 1.0;   // motor tam itkiye ve yönelime oturduktan sonra
             c.throttle = 1.0f;
             c.burnTime = m_status.burnDuration;
