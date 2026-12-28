@@ -94,3 +94,7 @@ hangi değer için kullanıldığı yazılır. Yeni kaynak eklendikçe bu tablo 
 | (web, PDF yok) | D. E. Smith vd., "Initial observations from the Lunar Orbiter Laser Altimeter (LOLA)", *Geophysical Research Letters* 37, L18204, 2010 — doi:10.1029/2010GL043751 | LOLA verisinin tanıtım yayını |
 | (web, PDF yok) | A. Schneider, N. Vos, "The Real-time Volumetric Cloudscapes of Horizon Zero Dawn", SIGGRAPH 2015, *Advances in Real-Time Rendering* | Hacimsel bulut: yoğunluk alanı ve ışın yürütme (`Pbr/CloudShaders.h`) |
 | (web, PDF yok) | S. Hillaire, "Physically Based Sky, Atmosphere and Cloud Rendering in Frostbite", SIGGRAPH 2016, *Physically Based Shading* | Çoklu saçılma oktavları, enerji korunumlu tümlev, bulut gölgesi |
+| (web, PDF yok) | S. Hillaire, "A Scalable and Production Ready Sky and Atmosphere Rendering Technique", *Computer Graphics Forum* 39(4), 2020 — doi:10.1111/cgf.14050 | Havadan perspektif hacmi ve gökyüzü tablosu (`Pbr/AerialShaders.h`) |
+| (veri, PDF yok) | NASA Earth Observatory, *Blue Marble: Next Generation* w/ Topography, Nisan 2004, 500 m (8 parça) — https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/base-topography/ | Gündüz paftaları z4–z6 |
+| (veri, PDF yok) | NASA Earth Observatory, *Black Marble 2016*, 500 m (8 parça) — https://science.nasa.gov/earth/earth-observatory/earth-at-night/maps/ | Gece paftaları z4–z6 |
+| (web, PDF yok) | Microsoft, "BC7 Format" ve "BC7 Format Mode Reference" (Direct3D 11) | Öbek renk dokusu sıkıştırması (`RenderCore/BlockCompression`) |

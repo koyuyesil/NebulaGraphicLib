@@ -433,11 +433,23 @@ kapatıyor, her basışta yeni bir oyun açılıyor.
 5. Editör kapanırsa oyun açık kalır.
 6. Testler: art arda iki basışta tek pencere, oyun kapanınca editörün normale dönmesi, kaydedilmemiş değişikliklerin korunması.
 
+## Dünya yüzeyi: hız ve çözünürlük — yapıldı (2026-12-28)
+**Neden yavaştı:** arazi süresinin üçte ikisi havadan perspektifti (piksel başına 24 adımlı `AtmoScatter`), harita değil. **Neden bulanıktı:** saha
+dışında harita 4,9 km/piksel, öbek renk dokusu 128×128'di.
+- Havadan perspektif ve gökyüzü karede bir kez üretilen tablodan okunur (`Pbr/AerialShaders.h`). GTX 950M, 1280×720, `Kalkis` T+70 s: arazi
+  15,7 → 6,1 ms, gökyüzü 4,1 → 0,5 ms, tablonun kendisi 0,7 ms (yalnız kamera ya da Güneş kıpırdayınca).
+- Bütün Dünya gündüz ve gece 500 m (`Tools/build_global_500m.py`), öbek renk dokusu 256×256 BC7.
+Kalan işler:
+- İnce bulut örtüsünün haritası 2,4 km/piksel: yakın bakışta artık en bulanık katman o.
+- 500 m'den ince görüntü yalnız Kennedy Uzay Merkezi çevresinde; kalkış koridoru için Sentinel-2 ya da USGS ayrı karar ister.
+- Yükseklik haritası 4,9 km/piksel.
+- `Kalkis`'ta yer yakınındaki 668 öbeğin tamamı ~18 s'de yükleniyor (önce ~13 s): 256² renk dokusunun örnekleme ve sıkıştırma payı. Yörüngede ~3,2 s (önce ~4,4 s).
+- Bulut geçişi, parçacıklar ve ortam yoklaması saçılmayı hâlâ kendi ışın yürüyüşüyle hesaplar.
+
 ## Bulut katmanı ve bulut gölgeleri — yapıldı (2026-12-27)
 Oyun ayarlarında (Ayarlar > Görüntü > Bulutlar) üç seçenek: **ince örtü** (varsayılan, eski görünüm), **katmanlı** (yaklaşık yöntem, onaylı) ve
 **hacimsel** (ışın yürütme; Schneider & Vos 2015). Kalınlıklı iki kip bulut içinden geçmeyi ve yere düşen bulut gölge haritasını içerir.
 GTX 950M, 1280×720: katmanlı +4–5 ms, hacimsel +6–14 ms (kalkış sahnesi). Kalan işler:
-- Dünya arazisi 13–16 ms: ince örtüde bile 16,7 ms hedefi aşılıyor; önce o hafifletilmeli.
 - Motor alevi, duman ve parçacıklar bulutun arkasında kalınca örtülmez (bulut görüntüsünü okumazlar).
 - Bulutlar durağandır; rüzgârla taşınma ve kareler arası biriktirme yok.
 

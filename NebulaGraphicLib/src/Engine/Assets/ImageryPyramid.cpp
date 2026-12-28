@@ -94,15 +94,30 @@ namespace Nebula
         const uint64_t k = Key(z, x, y);
         if (!m_exists.count(k)) return nullptr;
         {
-            std::lock_guard<std::mutex> lock(m_mutex);
-            auto it = m_cache.find(k);
-            if (it != m_cache.end())
+            std::unique_lock<std::mutex> lock(m_mutex);
+            for (;;)
             {
-                m_lru.splice(m_lru.begin(), m_lru, it->second.second);
-                return it->second.first;
+                auto it = m_cache.find(k);
+                if (it != m_cache.end())
+                {
+                    m_lru.splice(m_lru.begin(), m_lru, it->second.second);
+                    return it->second.first;
+                }
+                if (m_loading.insert(k).second) break;   // çözmek bu iş parçacığına düştü
+                m_loaded.wait(lock);
             }
         }
-        // Çözme kilit dışında (iki iş parçacığı aynı paftayı çözebilir; sonuç aynıdır).
+        // Çözme kilit dışında. Kayıt her çıkışta (hata fırlatılsa da) silinir: bekleyen takılı kalmaz.
+        struct Release
+        {
+            const ImageryPyramid& owner;
+            uint64_t key;
+            ~Release()
+            {
+                { std::lock_guard<std::mutex> lock(owner.m_mutex); owner.m_loading.erase(key); }
+                owner.m_loaded.notify_all();
+            }
+        } release{ *this, k };
         auto tile = std::make_shared<Tile>();
         Assets::Image img;
         if (Assets::LoadImageFile(m_files.at(k), img))
@@ -112,8 +127,6 @@ namespace Nebula
             tile->rgba = std::move(img.rgba);
         }
         std::lock_guard<std::mutex> lock(m_mutex);
-        auto it = m_cache.find(k);
-        if (it != m_cache.end()) return it->second.first;
         m_lru.push_front(k);
         m_cache.emplace(k, std::make_pair(std::shared_ptr<const Tile>(tile), m_lru.begin()));
         while (m_cache.size() > CacheTiles)
@@ -124,7 +137,7 @@ namespace Nebula
         return tile;
     }
 
-    bool ImageryPyramid::Sample(double lonRad, double latRad, double texelRad, float rgb[3]) const
+    bool ImageryPyramid::Sample(double lonRad, double latRad, double texelRad, float rgb[3], Cursor* cursor) const
     {
         if (!Valid()) return false;
         double lon = std::fmod(lonRad * 180.0 / Pi + 180.0, 360.0);
@@ -133,10 +146,13 @@ namespace Nebula
         double acc = 0.0, c[3] = { 0.0, 0.0, 0.0 };
         for (int z = LevelFor(texelRad); z >= 0 && acc < 0.998; --z)
         {
-            const double span = 180.0 / double(1 << z);
+            const double span = std::ldexp(180.0, -z);
             const int nx = 2 << z, ny = 1 << z;
             const int x = std::min(int(lon / span), nx - 1), y = std::min(int(colat / span), ny - 1);
-            const std::shared_ptr<const Tile> t = Get(z, x, y);
+            Cursor::Entry local;
+            Cursor::Entry& entry = cursor && z < 24 ? cursor->level[z] : local;
+            if (entry.x != x || entry.y != y) entry = { x, y, Get(z, x, y) };
+            const Tile* t = entry.tile.get();
             if (!t || t->w == 0) continue;
             // Pafta içi çift doğrusal (piksel merkezli, kenarda sıkıştırılır).
             const double fx = (lon / span - x) * t->w - 0.5, fy = (colat / span - y) * t->h - 0.5;
@@ -150,10 +166,10 @@ namespace Nebula
                 for (int i = 0; i < 2; ++i)
                 {
                     const uint8_t* q = &t->rgba[(size_t(ys[j]) * t->w + xs[i]) * 4];
-                    const double w = wx[i] * wy[j], a = q[3] / 255.0;
+                    const double wa = wx[i] * wy[j] * q[3] * (1.0 / 255.0);
                     // Önceden çarpılmış saydamlık: veri dışı piksellerin rengi karışmaz.
-                    for (int k = 0; k < 3; ++k) p[k] += w * a * q[k] / 255.0;
-                    p[3] += w * a;
+                    for (int k = 0; k < 3; ++k) p[k] += wa * q[k] * (1.0 / 255.0);
+                    p[3] += wa;
                 }
             // Önden arkaya birleştirme (Porter & Duff "over").
             for (int k = 0; k < 3; ++k) c[k] += (1.0 - acc) * p[k];

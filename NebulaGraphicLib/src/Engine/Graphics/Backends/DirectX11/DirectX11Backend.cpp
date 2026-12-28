@@ -1,4 +1,5 @@
 #include "DirectX11Backend.h"
+#include "../../RenderCore/BlockCompression.h"
 
 #ifndef NOMINMAX
 #define NOMINMAX // windows.h'nin min/max makroları std::min/std::max ile çakışmasın
@@ -110,6 +111,7 @@ namespace Nebula
             case TextureFormat::RGBA32F: return DXGI_FORMAT_R32G32B32A32_FLOAT;
             case TextureFormat::R8: return DXGI_FORMAT_R8_UNORM;
             case TextureFormat::RGBA8_SRGB: return DXGI_FORMAT_R8G8B8A8_UNORM_SRGB;
+            case TextureFormat::BC7_SRGB: return DXGI_FORMAT_BC7_UNORM_SRGB;
             case TextureFormat::Depth32F: return DXGI_FORMAT_R32_TYPELESS;
             case TextureFormat::RGBA8:
             default: return DXGI_FORMAT_R8G8B8A8_UNORM;
@@ -137,6 +139,7 @@ namespace Nebula
         std::shared_ptr<RenderTarget> g_frameExposure;                    // t10
         std::shared_ptr<Texture> g_frameClouds;                           // t11
         std::shared_ptr<RenderTarget> g_frameCloudLayer;                  // t15
+        std::shared_ptr<RenderTarget> g_frameAerial;                      // t16
         std::shared_ptr<RenderTarget> g_frameEnvironment;                 // t12
         std::shared_ptr<RenderTarget> g_frameEnvironmentSpecular;         // t13
 
@@ -307,8 +310,8 @@ namespace Nebula
         // Piksel shader'ın tüm doku yuvaları (malzeme t0..t5, gölge t8, atmosfer t9) çözülür: bir doku aynı anda okunup yazılamaz.
         void UnbindShaderResources()
         {
-            ID3D11ShaderResourceView* nullViews[CloudLayerSlot + 1] = {};
-            g_context->PSSetShaderResources(0, CloudLayerSlot + 1, nullViews);
+            ID3D11ShaderResourceView* nullViews[AerialSlot + 1] = {};
+            g_context->PSSetShaderResources(0, AerialSlot + 1, nullViews);
         }
 
         void BindCurrentTarget()
@@ -1145,6 +1148,13 @@ namespace Nebula
             if (rt->rtv.Get() != g_currentRtv) layerView = rt->srv.Get();
         }
         g_context->PSSetShaderResources(CloudLayerSlot, 1, &layerView);
+        ID3D11ShaderResourceView* aerialView = nullptr;
+        if (g_frameAerial)
+        {
+            const auto rt = std::static_pointer_cast<DirectX11RenderTargetResource>(g_frameAerial->GetNativeResource());
+            if (rt->rtv.Get() != g_currentRtv) aerialView = rt->srv.Get();
+        }
+        g_context->PSSetShaderResources(AerialSlot, 1, &aerialView);
 #endif
         for (const DrawCommand& command : commandBuffer.GetCommands())
         {
@@ -1226,6 +1236,7 @@ namespace Nebula
         g_frameEnvironment = frame.environment;
         g_frameEnvironmentSpecular = frame.environmentSpecular;
         g_frameCloudLayer = frame.cloudLayer;
+        g_frameAerial = frame.aerial;
 #else
         (void)frame;
 #endif
@@ -1301,6 +1312,7 @@ namespace Nebula
         g_frameEnvironment.reset();
         g_frameEnvironmentSpecular.reset();
         g_frameCloudLayer.reset();
+        g_frameAerial.reset();
         g_frameConstantBuffer.Reset();
         g_materialSampler.Reset();
         g_shadowSampler.Reset();
@@ -1394,6 +1406,31 @@ namespace Nebula
 
 #if defined(_WIN32) && defined(NEBULA_ENABLE_D3D11)
         if (IsDepthFormat(description.format)) throw std::invalid_argument("CreateTexture: derinlik dokusu icin CreateRenderTarget kullanin.");
+        if (description.format == TextureFormat::BC7_SRGB)
+        {
+            // Hazır mip zinciri (BlockCompression.h): düzeyler arka arkaya.
+            std::vector<D3D11_SUBRESOURCE_DATA> levels;
+            size_t offset = 0;
+            for (uint32_t w = description.width, h = description.height;; w = std::max(1u, w / 2), h = std::max(1u, h / 2))
+            {
+                if (offset + BC7LevelBytes(w, h) > description.pixels.size()) throw std::invalid_argument("CreateTexture: BC7 verisi eksik.");
+                levels.push_back({ description.pixels.data() + offset, (w + 3) / 4 * 16, 0 });
+                offset += BC7LevelBytes(w, h);
+                if (!description.generateMips || (w == 1 && h == 1)) break;
+            }
+            D3D11_TEXTURE2D_DESC bc{};
+            bc.Width = description.width;
+            bc.Height = description.height;
+            bc.MipLevels = static_cast<UINT>(levels.size());
+            bc.ArraySize = 1;
+            bc.Format = ToDxgiFormat(description.format);
+            bc.SampleDesc.Count = 1;
+            bc.Usage = D3D11_USAGE_IMMUTABLE;
+            bc.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+            ThrowIfFailed(g_device->CreateTexture2D(&bc, levels.data(), &resource->texture), "CreateTexture2D failed (BC7).");
+            ThrowIfFailed(g_device->CreateShaderResourceView(resource->texture.Get(), nullptr, &resource->shaderResourceView), "CreateShaderResourceView failed (BC7).");
+            return std::make_shared<Texture>(description, resource);
+        }
         const bool mips = description.generateMips && !description.pixels.empty() && (description.width > 1 || description.height > 1);
         const UINT pitch = description.width * (description.format == TextureFormat::RGBA32F ? 16 : description.format == TextureFormat::RGBA16F ? 8 : description.format == TextureFormat::R8 ? 1 : 4);
         D3D11_TEXTURE2D_DESC textureDescription{};

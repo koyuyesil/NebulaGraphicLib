@@ -1,4 +1,5 @@
 #include "OpenGLBackend.h"
+#include "../../RenderCore/BlockCompression.h"
 
 #if defined(NEBULA_ENABLE_OPENGL)
 #pragma comment(lib, "opengl32.lib")
@@ -932,6 +933,14 @@ namespace Nebula
             }
             glActiveTexture(GL_TEXTURE0 + CloudLayerSlot);
             glBindTexture(GL_TEXTURE_2D, layerTexture);
+            GLuint aerialTexture = 0;
+            if (m_frame.aerial)
+            {
+                const auto rt = std::static_pointer_cast<OpenGLRenderTargetResource>(m_frame.aerial->GetNativeResource());
+                if (rt->framebuffer != m_currentFramebuffer) aerialTexture = rt->colorTexture;
+            }
+            glActiveTexture(GL_TEXTURE0 + AerialSlot);
+            glBindTexture(GL_TEXTURE_2D, aerialTexture);
             glActiveTexture(GL_TEXTURE0);
         }
 #endif
@@ -1170,12 +1179,28 @@ namespace Nebula
         glBindTexture(GL_TEXTURE_2D, resource->texture);
         const bool gray = description.format == TextureFormat::R8;
         glPixelStorei(GL_UNPACK_ALIGNMENT, gray ? 1 : 4);
-        glTexImage2D(GL_TEXTURE_2D, 0, static_cast<GLint>(ToInternalFormat(description.format)),
+        const bool blocks = description.format == TextureFormat::BC7_SRGB;
+        if (blocks)
+        {
+            constexpr GLenum SrgbAlphaBptc = 0x8E8D;   // GL_COMPRESSED_SRGB_ALPHA_BPTC_UNORM (OpenGL 4.2)
+            size_t offset = 0;
+            uint32_t w = description.width, h = description.height;
+            for (GLint level = 0;; ++level, w = std::max(1u, w / 2), h = std::max(1u, h / 2))
+            {
+                const size_t bytes = BC7LevelBytes(w, h);
+                if (offset + bytes > description.pixels.size()) throw std::invalid_argument("CreateTexture: BC7 verisi eksik.");
+                glCompressedTexImage2D(GL_TEXTURE_2D, level, SrgbAlphaBptc, static_cast<GLsizei>(w), static_cast<GLsizei>(h), 0,
+                    static_cast<GLsizei>(bytes), description.pixels.data() + offset);
+                offset += bytes;
+                if (!mips || (w == 1 && h == 1)) break;
+            }
+        }
+        else glTexImage2D(GL_TEXTURE_2D, 0, static_cast<GLint>(ToInternalFormat(description.format)),
             static_cast<int>(description.width), static_cast<int>(description.height), 0,
             gray ? GL_RED : GL_RGBA, description.format == TextureFormat::RGBA32F ? GL_FLOAT : description.format == TextureFormat::RGBA16F ? GL_HALF_FLOAT : GL_UNSIGNED_BYTE,
             description.pixels.empty() ? nullptr : description.pixels.data());
         glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
-        if (mips) glGenerateMipmap(GL_TEXTURE_2D);
+        if (mips && !blocks) glGenerateMipmap(GL_TEXTURE_2D);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, mips ? GL_LINEAR_MIPMAP_LINEAR : GL_LINEAR);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
         const GLint wrap = description.clampToEdge ? GL_CLAMP_TO_EDGE : GL_REPEAT;
@@ -1230,6 +1255,8 @@ namespace Nebula
         if (specularLocation >= 0) glUniform1i(specularLocation, static_cast<GLint>(EnvironmentSpecularSlot));
         const GLint layerLocation = glGetUniformLocation(resource->program, "u_CloudLayer");
         if (layerLocation >= 0) glUniform1i(layerLocation, static_cast<GLint>(CloudLayerSlot));
+        const GLint aerialLocation = glGetUniformLocation(resource->program, "u_Aerial");
+        if (aerialLocation >= 0) glUniform1i(aerialLocation, static_cast<GLint>(AerialSlot));
         const GLint detailLocation = glGetUniformLocation(resource->program, "u_Detail");
         if (detailLocation >= 0) glUniform1i(detailLocation, static_cast<GLint>(DetailSlot));
         resource->frameLocation = glGetUniformLocation(resource->program, "u_Frame");

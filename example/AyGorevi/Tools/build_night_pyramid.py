@@ -9,12 +9,12 @@ dokunun ortalama doğrusal parlaklığı ile 3 km haritanınki eşlenerek bulunu
 
 Kaynaklar (NASA Earth Observatory, Black Marble 2016 renkli; Suomi NPP VIIRS gün/gece bandı; kamu malı):
   - z0–z3 bütün Dünya: BlackMarble_2016_3km.jpg (13500 × 6750)
-  - z4–z7 saha çevresi: BlackMarble_2016_B1.jpg (500 m, 21600 × 21600; 90° B–0°, 0°–90° K)
+  - z4–z6 bütün Dünya, 500 m: ayrı araç, build_global_500m.py --only night
   https://science.nasa.gov/earth/earth-observatory/earth-at-night/maps/
 
 Kullanım:
-    python -I Tools/build_night_pyramid.py --global BlackMarble_2016_3km.jpg --tile BlackMarble_2016_B1.jpg \
-        --out Assets/Earth/Paftalar_gece --site 28.6272 -80.6208
+    python -I Tools/build_night_pyramid.py --global BlackMarble_2016_3km.jpg \
+        --out Assets/Earth/Paftalar_gece
 """
 import argparse
 import os
@@ -24,12 +24,11 @@ import numpy as np
 from PIL import Image
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from build_imagery_pyramid import W, around, span, tile_bounds  # noqa: E402
+from build_imagery_pyramid import W, tile_bounds  # noqa: E402
 
 Image.MAX_IMAGE_PIXELS = None
 NIGHT_BASE = 48.0 / 255.0                    # prepare_earth_maps.py ile aynı
 LUMA = np.array([0.2126, 0.7152, 0.0722], np.float32)
-B1 = (-90.0, 0.0, 0.0, 90.0)                 # batı, güney, doğu, kuzey
 
 
 def srgb_to_linear(c):
@@ -74,13 +73,10 @@ def mean_luma(img, rows=512):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--global", dest="glob", required=True)
-    ap.add_argument("--tile", required=True)
     ap.add_argument("--out", required=True)
-    ap.add_argument("--site", nargs=2, type=float, required=True, metavar=("ENLEM", "BOYLAM"))
     ap.add_argument("--reference", default=os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "Assets", "Earth",
                                                          "dunya_gece_8k.jpg"))
     args = ap.parse_args()
-    lat, lon = args.site
     glob = Image.open(args.glob).convert("RGB")
     ref = Image.open(args.reference).convert("RGB")
     ref_mean = float((srgb_to_linear(np.asarray(ref, dtype=np.float32) / 255.0) @ LUMA).mean())
@@ -107,25 +103,6 @@ def main():
                 level[(x, y)] = q.reshape(W, 2, W, 2, 3).mean(axis=(1, 3))
                 save(level[(x, y)], args.out, z, x, y)
     print("küresel: z0–z3")
-
-    # z4–z7: 500 m pafta (yalnız tümü B1 içinde kalan paftalar; dışında motor kaba düzeye iner).
-    tile = Image.open(args.tile).convert("RGB")
-    tppd = tile.width / 90.0
-    # Tutarlılık: B1 bölgesinin ortalaması 3 km haritadakiyle aynı ölçekte mi?
-    region = glob.crop((round(90.0 * ppd), 0, round(180.0 * ppd), round(90.0 * ppd)))
-    ratio = mean_luma(region) / max(mean_luma(tile.resize(region.size, Image.BOX)), 1e-12)
-    print(f"3 km / 500 m ortalama oranı (B1 bölgesi): {ratio:.3f}")
-    count = {4: 4, 5: 6, 6: 6, 7: 6}
-    made = 0
-    for z in range(4, 8):
-        for x, y in around(z, lat, lon, count[z]):
-            w, s, e, n = tile_bounds(z, x, y)
-            if w < B1[0] or e > B1[2] or s < B1[1] or n > B1[3]:
-                continue
-            box = (round((w - B1[0]) * tppd), round((B1[3] - n) * tppd), round((e - B1[0]) * tppd), round((B1[3] - s) * tppd))
-            save(resize_linear(lights(tile.crop(box)) * k * ratio, (W, W)), args.out, z, x, y)
-            made += 1
-    print(f"saha: z4–z7, {made} pafta (z7 ~ {span(7) * 111.32e3 / W:.0f} m/piksel)")
     with open(os.path.join(args.out, "pafta.txt"), "w", encoding="utf-8") as f:
         f.write("tile 512\nellipsoid 6378137 6356752.314245\n")
 

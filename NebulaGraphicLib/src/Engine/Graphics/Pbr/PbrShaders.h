@@ -69,6 +69,7 @@
 #include "../RenderCore/Resources.h"
 #include "AtmosphereShaders.h"
 #include "CloudShaders.h"
+#include "AerialShaders.h"
 
 #include <string>
 
@@ -169,8 +170,12 @@ Texture2D TexClouds : register(t11);
 Texture2D CloudLayerTex : register(t15);
 #define CLOUD_LOAD(x, y) CloudLayerTex.Load(int3(int(x), int(y), 0))
 #define CK(i) f[50 + (i)]
+Texture2D AerialTex : register(t16);
+#define AERIAL_TEX(uv) AerialTex.SampleLevel(AtmoLutSampler, uv, 0)
+#define AE(i) f[55 + (i)]
 #define LOOP [loop]
 //CLOUDREAD
+//AERIALREAD
 SamplerState MaterialSampler : register(s1);
 SamplerComparisonState ShadowSampler : register(s2);
 SamplerState MaterialClampSampler : register(s3);
@@ -350,13 +355,15 @@ float4 PSMain(VSOutput input) : SV_TARGET
 #if OBJECT_NORMALS
     if (d[15].x > 0.5f)
     {
-        float4 cc = TexChunkColor.Sample(MaterialClampSampler, input.UV1);
+        // UV1 normal haritasının teksel merkezlerine göredir; renk dokusunun kenarı farklı olabilir: önce öbek kesri.
+        float nw, nh, cw, chh;
+        TexNormal.GetDimensions(nw, nh);
+        TexChunkColor.GetDimensions(cw, chh);
+        float2 fr = (input.UV1 * nw - 0.5f) / (nw - 1.0f);
+        float4 cc = TexChunkColor.Sample(MaterialClampSampler, (0.5f + fr * (cw - 1.0f)) / cw);
 #if GEOMORPH
         if (d[15].y > 0.5f)
         {
-            float cw, chh;
-            TexChunkColor.GetDimensions(cw, chh);
-            float2 fr = (input.UV1 * cw - 0.5f) / (cw - 1.0f);
             float2 up = (0.5f + (d[13].yz + fr) * 0.5f * (cw - 1.0f)) / cw;
             cc = lerp(cc, TexParentColor.Sample(MaterialClampSampler, up), d[13].x);
         }
@@ -555,7 +562,9 @@ float4 PSMain(VSOutput input) : SV_TARGET
         float3 toP = input.World - f[8].xyz;
         float dist = length(toP);
         float3 atmoT;
-        float3 atmoIn = AtmoScatter(atmo, f[8].xyz, toP / max(dist, 1e-6f), dist, atmoT);
+        float3 atmoIn;
+        [branch] if (f[56].w > 0.5f) atmoIn = AerialRead(atmo, toP / max(dist, 1e-6f), dist, atmoT);   // tablo (AerialShaders.h)
+        else atmoIn = AtmoScatter(atmo, f[8].xyz, toP / max(dist, 1e-6f), dist, atmoT);
         color = color * atmoT + atmoIn * (d[14].x > 0.5f ? base.a : 1.0f);
         if (f[50].w > 0.5f)
         {
@@ -573,7 +582,7 @@ float4 PSMain(VSOutput input) : SV_TARGET
 
         const std::string define = std::string(lodChunk ? "#define OBJECT_NORMALS 1\n#define GEOMORPH 1\n" : "#define OBJECT_NORMALS 0\n#define GEOMORPH 0\n")
             + (instanced ? "#define INSTANCED 1\n" : "#define INSTANCED 0\n") + "#define DETAIL 1\n";
-        return { ShaderLanguage::HLSL, define + vertex, define + AtmosphereHlslLut() + AtmosphereLibrarySource() + WithCloudRead(pixel),
+        return { ShaderLanguage::HLSL, define + vertex, define + AtmosphereHlslLut() + AtmosphereLibrarySource() + WithAerialRead(WithCloudRead(pixel)),
             instanced ? "PBR Surface Shader, instanced (HLSL)" : lodChunk ? "PBR Surface Shader, LOD chunk (HLSL)" : "PBR Surface Shader (HLSL)" };
     }
 
@@ -657,7 +666,11 @@ uniform sampler2D u_Clouds;
 uniform sampler2D u_CloudLayer;
 #define CLOUD_LOAD(x, y) texelFetch(u_CloudLayer, ivec2(int(x), int(y)), 0)
 #define CK(i) u_Frame[50 + (i)]
+uniform sampler2D u_Aerial;
+#define AERIAL_TEX(uv) textureLod(u_Aerial, uv, 0.0)
+#define AE(i) u_Frame[55 + (i)]
 //CLOUDREAD
+//AERIALREAD
 uniform sampler2D u_EnvSH;
 uniform sampler2D u_EnvSpecular;
 // Önceden süzülmüş aynasal ortam (EnvironmentProbe.h, Karis 2013): 128×64 eşdikdörtgen, 6 pürüzlülük katmanı, 1024 ölçekli.
@@ -836,12 +849,12 @@ void main()
 #if OBJECT_NORMALS
     if (u_Data[15].x > 0.5)
     {
-        vec4 cc = texture(u_Tex6, v_UV1);
+        float nw = float(textureSize(u_Tex2, 0).x), cw = float(textureSize(u_Tex6, 0).x);
+        vec2 fr = (v_UV1 * nw - 0.5) / (nw - 1.0);
+        vec4 cc = texture(u_Tex6, (0.5 + fr * (cw - 1.0)) / cw);
 #if GEOMORPH
         if (u_Data[15].y > 0.5)
         {
-            float cw = float(textureSize(u_Tex6, 0).x);
-            vec2 fr = (v_UV1 * cw - 0.5) / (cw - 1.0);
             vec2 up = (0.5 + (u_Data[13].yz + fr) * 0.5 * (cw - 1.0)) / cw;
             cc = mix(cc, texture(u_Tex7, up), u_Data[13].x);
         }
@@ -1026,7 +1039,9 @@ void main()
         vec3 toP = v_World - u_Frame[8].xyz;
         float dist = length(toP);
         vec3 atmoT;
-        vec3 atmoIn = AtmoScatter(atmo, u_Frame[8].xyz, toP / max(dist, 1e-6), dist, atmoT);
+        vec3 atmoIn;
+        if (u_Frame[56].w > 0.5) atmoIn = AerialRead(atmo, toP / max(dist, 1e-6), dist, atmoT);
+        else atmoIn = AtmoScatter(atmo, u_Frame[8].xyz, toP / max(dist, 1e-6), dist, atmoT);
         color = color * atmoT + atmoIn * (u_Data[14].x > 0.5 ? base.a : 1.0);
         if (u_Frame[50].w > 0.5)
         {
@@ -1052,7 +1067,7 @@ void main()
             return s;
         };
         // Parça shader'ı: atmosfer kütüphanesi #version'dan sonra (HLSL tür adları makroyla).
-        std::string fragmentSource = WithCloudRead(fragment);
+        std::string fragmentSource = WithAerialRead(WithCloudRead(fragment));
         fragmentSource.insert(fragmentSource.find('\n') + 1, std::string(AtmosphereGlslPrelude()) + CloudGlslPrelude() + AtmosphereGlslLut() + AtmosphereLibrarySource());
         return { ShaderLanguage::GLSL, withDefine(vertex), withDefine(fragmentSource.c_str()),
             instanced ? "PBR Surface Shader, instanced (GLSL)" : lodChunk ? "PBR Surface Shader, LOD chunk (GLSL)" : "PBR Surface Shader (GLSL)" };

@@ -117,6 +117,16 @@ float3 AtmoSunTransmittance(Atmo A, float3 p)
     return ATMO_LUT(uv);
 }
 
+// Faz işlevleri: Rayleigh ve Mie toplamlarından (∫ geçirgenlik · güneş · ρ ds) içe saçılan ışınım.
+float3 AtmoPhase(Atmo A, float3 d, float3 sumR, float3 sumM)
+{
+    float mu = dot(d, A.sunDir);
+    float pr = 3.0 / (16.0 * ATMO_PI) * (1.0 + mu * mu);
+    float g2 = A.g * A.g;
+    float pm = 3.0 / (8.0 * ATMO_PI) * (1.0 - g2) * (1.0 + mu * mu) / ((2.0 + g2) * pow(max(1.0 + g2 - 2.0 * A.g * mu, 1e-4), 1.5));
+    return A.sun * (sumR * A.bR * pr + sumM * (A.bMs * pm));
+}
+
 // o'dan d yönünde tEnd'e kadar: içe saçılan ışınım (dönüş) ve geçirgenlik T.
 float3 AtmoScatter(Atmo A, float3 o, float3 d, float tEnd, out float3 T)
 {
@@ -141,11 +151,7 @@ float3 AtmoScatter(Atmo A, float3 o, float3 d, float tEnd, out float3 T)
         sumM += att * (rho.y * ds);
     }
     T = AtmoExtinction(A, od);
-    float mu = dot(d, A.sunDir);
-    float pr = 3.0 / (16.0 * ATMO_PI) * (1.0 + mu * mu);
-    float g2 = A.g * A.g;
-    float pm = 3.0 / (8.0 * ATMO_PI) * (1.0 - g2) * (1.0 + mu * mu) / ((2.0 + g2) * pow(max(1.0 + g2 - 2.0 * A.g * mu, 1e-4), 1.5));
-    return A.sun * (sumR * A.bR * pr + sumM * (A.bMs * pm));
+    return AtmoPhase(A, d, sumR, sumM);
 }
 
 // Gökyüzü ışını gezegene çarpıyorsa çarpma uzaklığı (elipsoide en yakın yaklaşım noktasındaki yarıçapla), yoksa çok büyük.
@@ -201,8 +207,10 @@ Atmo AtmoLoad(float4 a0, float4 a1, float4 a2, float4 a3, float4 a4, float3 sunD
     //   0..3 köşe ışınları (çizim uzayı, birim olmayan; NDC (−1,−1), (1,−1), (−1,1), (1,1)), 4 = kamera, w = kip
     //   (0: geçirgenlik, Multiply ile; 1: içe saçılma, Additive ile), 5..9 atmosfer (A0..A4), 10 güneş yönü, 11 ışınım,
     //   12.x = ön pozlama var (girdi 0: pozlama değeri, r = log2 E; içe saçılma E ile çarpılır, geçirgenlik çarpılmaz),
-    //   13, 14 = bulut görüntüsü (girdi 1; CloudShaders.h CloudReadSource CK(0), CK(4)).
-    inline ShaderDescription CreateAtmosphereSkyShader(bool hlsl, const std::string& cloudRead)
+    //   13, 14.xy = bulut görüntüsü (girdi 1; CloudShaders.h CloudReadSource CK(0), CK(4)),
+    //   havadan perspektif tablosu (girdi 2; AerialShaders.h AE(0..3), AE(1).w = açık): AE(0) = 0..3'ün w'leri, AE(1) = 15,
+    //   AE(2) = (4.w, 10.w, 11.w, 12.y), AE(3) = (12.z, 12.w, 14.z, 14.w). Tablo kapalıysa ışın pikselde yürünür.
+    inline ShaderDescription CreateAtmosphereSkyShader(bool hlsl, const std::string& cloudRead, const std::string& aerialRead)
     {
         ShaderDescription d;
         d.usesVertexInput = false;
@@ -227,7 +235,10 @@ VSOutput VSMain(uint id : SV_VertexID)
             d.vertexSource = common;
             d.fragmentOrPixelSource = common + "Texture2D AtmoLutTex : register(t3);\nSamplerState AtmoLutSampler : register(s0);\n"
                 "#define ATMO_LUT(uv) AtmoLutTex.SampleLevel(AtmoLutSampler, uv, 0).rgb\n"
-                "#define LOOP [loop]\n#define CLOUD_LOAD(x, y) CloudLayerTex.Load(int3(int(x), int(y), 0))\n#define CK(i) d[13 + (i) / 4]\n" + AtmosphereLibrarySource() + cloudRead + R"hlsl(
+                "#define LOOP [loop]\n#define CLOUD_LOAD(x, y) CloudLayerTex.Load(int3(int(x), int(y), 0))\n#define CK(i) d[13 + (i) / 4]\n"
+                "Texture2D AerialTex : register(t2);\n#define AERIAL_TEX(uv) AerialTex.SampleLevel(AtmoLutSampler, uv, 0)\n"
+                "float4 AE(int i) { return i == 0 ? float4(d[0].w, d[1].w, d[2].w, d[3].w) : i == 1 ? d[15] : i == 2 ? float4(d[4].w, d[10].w, d[11].w, d[12].y) : float4(d[12].z, d[12].w, d[14].z, d[14].w); }\n"
+                + AtmosphereLibrarySource() + cloudRead + aerialRead + R"hlsl(
 // Tek geçiş, çift kaynaklı karışım: içe saçılan ışık + hedef × geçirgenlik.
 struct SkyOutput { float4 Light : SV_Target0; float4 Transmittance : SV_Target1; };
 SkyOutput PSMain(VSOutput input)
@@ -239,7 +250,10 @@ SkyOutput PSMain(VSOutput input)
     float3 dir = normalize(ray);
     Atmo A = AtmoLoad(d[5], d[6], d[7], d[8], d[9], normalize(d[10].xyz), d[11].rgb);
     float3 T;
-    float3 L = AtmoScatter(A, d[4].xyz, dir, AtmoGroundDistance(A, d[4].xyz, dir), T);
+    float3 L;
+    float ground = AtmoGroundDistance(A, d[4].xyz, dir);
+    [branch] if (d[15].w > 0.5f) L = AerialRead(A, dir, ground, T);
+    else L = AtmoScatter(A, d[4].xyz, dir, ground, T);
     if (d[13].w > 0.5f)
     {
         float4 cloud = CloudInFront(input.Position.xy, 1.0e30f);
@@ -274,10 +288,13 @@ uniform vec4 u_Data[16];
 uniform sampler2D u_Tex3;
 uniform sampler2D u_Tex0;
 uniform sampler2D u_Tex1;
+uniform sampler2D u_Tex2;
+#define AERIAL_TEX(uv) textureLod(u_Tex2, uv, 0.0)
+vec4 AE(int i) { return i == 0 ? vec4(u_Data[0].w, u_Data[1].w, u_Data[2].w, u_Data[3].w) : i == 1 ? u_Data[15] : i == 2 ? vec4(u_Data[4].w, u_Data[10].w, u_Data[11].w, u_Data[12].y) : vec4(u_Data[12].z, u_Data[12].w, u_Data[14].z, u_Data[14].w); }
 #define CLOUD_LOAD(x, y) texelFetch(u_Tex1, ivec2(int(x), int(y)), 0)
 #define CK(i) u_Data[13 + (i) / 4]
 #define ATMO_LUT(uv) textureLod(u_Tex3, uv, 0.0).rgb
-)glsl" + AtmosphereLibrarySource() + cloudRead + R"glsl(
+)glsl" + AtmosphereLibrarySource() + cloudRead + aerialRead + R"glsl(
 void main()
 {
     // GLSL tam ekran üçgeni: UV (0,0) = NDC (−1, −1).
@@ -286,7 +303,10 @@ void main()
     vec3 dir = normalize(ray);
     Atmo A = AtmoLoad(u_Data[5], u_Data[6], u_Data[7], u_Data[8], u_Data[9], normalize(u_Data[10].xyz), u_Data[11].rgb);
     vec3 T;
-    vec3 L = AtmoScatter(A, u_Data[4].xyz, dir, AtmoGroundDistance(A, u_Data[4].xyz, dir), T);
+    vec3 L;
+    float ground = AtmoGroundDistance(A, u_Data[4].xyz, dir);
+    if (u_Data[15].w > 0.5) L = AerialRead(A, dir, ground, T);
+    else L = AtmoScatter(A, u_Data[4].xyz, dir, ground, T);
     if (u_Data[13].w > 0.5)
     {
         vec4 cloud = CloudInFront(gl_FragCoord.xy, 1.0e30);

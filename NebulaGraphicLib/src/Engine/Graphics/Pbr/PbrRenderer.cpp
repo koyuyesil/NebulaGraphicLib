@@ -1,6 +1,7 @@
 #include "PbrRenderer.h"
 
 #include "PbrShaders.h"
+#include "AerialShaders.h"
 #include "CloudNoise.h"
 #include "../../Assets/ImageLoader.h"
 #include "../../Math/Half.h"
@@ -188,9 +189,13 @@ namespace Nebula::Pbr
             instancedShadow.inputLayout = { { VertexAttributeSemantic::Position, 0, 0, 3 } };
             m_instancedShadowMaterial = renderer.CreateMaterial(renderer.CreateShader(instancedShadow));
         }
-        m_skyShader = renderer.CreateShader(CreateAtmosphereSkyShader(d3d, (d3d ? std::string() : std::string(CloudGlslPrelude())) + CloudReadSource()));
+        m_skyShader = renderer.CreateShader(CreateAtmosphereSkyShader(d3d, (d3d ? std::string() : std::string(CloudGlslPrelude())) + CloudReadSource(),
+            std::string(AerialCommonSource()) + AerialReadSource()));
         m_cloudShader = renderer.CreateShader(CreateCloudShader(d3d));
         m_cloudTarget.reset();
+        m_aerialShader = renderer.CreateShader(CreateAerialShader(d3d));
+        m_aerialTarget.reset();
+        m_aerialValid = false;
         m_shadowMap.reset();
         m_shadowMapSize = 0;
         m_stars.Initialize(renderer);
@@ -219,6 +224,9 @@ namespace Nebula::Pbr
         m_instancedShadowMaterial.reset();
         m_skyShader.reset();
         m_cloudShader.reset();
+        m_aerialShader.reset();
+        m_aerialTarget.reset();
+        m_aerialValid = false;
         m_cloudNoise.reset();
         m_cloudTarget.reset();
         m_cloudNoiseJob = {};   // süren üretim biterken beklenir
@@ -511,6 +519,73 @@ namespace Nebula::Pbr
         m_probeValid = true;
     }
 
+    void PbrRenderer::RenderAerial(Renderer& renderer)
+    {
+        float atmoVec[5][4] = {};
+        if (!IsReady() || !m_aerialShader || m_frame.orthographic || !PrepareAtmosphere(renderer, atmoVec)) { m_aerialValid = false; return; }
+        const AtmosphereSettings& atmo = m_frame.atmosphere;
+        // Kutup ekseni a/b oranında gerilmiş uzay: elipsoit a yarıçaplı küre olur.
+        const double a = atmo.equatorialRadius, stretch = a / atmo.polarRadius;
+        float dir[3];
+        SunDirection(m_frame.lighting, dir);
+        double up[3], sun[3], along = 0.0, sunAlong = 0.0, r = 0.0, sunLength = 0.0;
+        for (int i = 0; i < 3; ++i)
+        {
+            up[i] = m_frame.origin[i] + double(m_frame.cameraPosition[i]) - atmo.center[i];
+            along += up[i] * atmo.pole[i];
+            sunAlong += double(dir[i]) * atmo.pole[i];
+        }
+        for (int i = 0; i < 3; ++i)
+        {
+            up[i] += (stretch - 1.0) * along * atmo.pole[i];
+            sun[i] = dir[i] + (stretch - 1.0) * sunAlong * atmo.pole[i];
+            r += up[i] * up[i];
+            sunLength += sun[i] * sun[i];
+        }
+        r = std::sqrt(r);
+        if (!(r > 1.0)) { m_aerialValid = false; return; }
+        double muSun = 0.0;
+        for (int i = 0; i < 3; ++i) { up[i] /= r; sun[i] /= std::sqrt(sunLength); muSun += up[i] * sun[i]; }
+        muSun = std::clamp(muSun, -1.0, 1.0);
+        const double sinSun = std::sqrt(1.0 - muSun * muSun);
+        double side[3];   // yatayda Güneş yönü (Güneş tam başucunda ya da ayakucundaysa herhangi bir yatay yön: tablo φ'ye bağlı değildir)
+        const int axis = std::fabs(up[1]) < 0.9 ? 1 : 0;
+        double length = 0.0;
+        for (int i = 0; i < 3; ++i)
+        {
+            side[i] = sinSun > 1e-6 ? sun[i] - muSun * up[i] : (i == axis ? 1.0 : 0.0) - up[axis] * up[i];
+            length += side[i] * side[i];
+        }
+        for (double& s : side) s /= std::sqrt(length);
+
+        const double h = std::max(r - a, 1.0), radius = a + h, top = a + atmo.height;
+        const double horizon = 0.5 * Pi + std::acos(a / radius);
+        const double topAngle = radius > top ? 0.5 * Pi + std::acos(top / radius) : 0.0;
+        FullscreenPass pass;
+        pass.shader = m_aerialShader;
+        pass.texture = m_atmosphereTable;
+        auto& k = pass.constants.data;
+        SetVec4(k, 0, float(up[0]), float(up[1]), float(up[2]), float(radius));
+        SetVec4(k, 1, float(side[0]), float(side[1]), float(side[2]), 1.0f);
+        SetVec4(k, 2, float(a), float(horizon), float(topAngle), float(muSun));
+        SetVec4(k, 3, float(stretch), float(h), float(top - radius), float(sinSun));
+        for (int i = 1; i < 5; ++i) SetVec4(k, 5 + i, atmoVec[i][0], atmoVec[i][1], atmoVec[i][2], atmoVec[i][3]);
+        if (m_aerialValid && k == m_aerialKey) return;
+        if (!m_aerialTarget)
+        {
+            RenderTargetDescription d;
+            d.width = AerialWidth;
+            d.height = AerialHeight;
+            d.format = TextureFormat::RGBA16F;
+            d.debugName = "Aerial Perspective";
+            m_aerialTarget = renderer.CreateRenderTarget(d);
+        }
+        renderer.BeginRenderPass(m_aerialTarget, nullptr, false);
+        renderer.DrawFullscreen(pass);
+        m_aerialKey = k;
+        m_aerialValid = true;
+    }
+
     CloudMode ParseCloudMode(const std::string& id)
     {
         return id == "volumetric" ? CloudMode::Volumetric : id == "layered" ? CloudMode::Layered : CloudMode::Shell;
@@ -668,6 +743,11 @@ namespace Nebula::Pbr
         {
             for (int i = 0; i < 5; ++i) SetVec4(frame.data, 40 + i, atmoVec[i][0], atmoVec[i][1], atmoVec[i][2], atmoVec[i][3]);
             frame.atmosphere = m_atmosphereTable;
+            if (m_aerialValid)
+            {
+                frame.aerial = m_aerialTarget;
+                std::copy_n(m_aerialKey.begin(), 16, frame.data.begin() + 55 * 4);
+            }
         }
         // Ortam ışığı yoklaması (EnvironmentProbe): SH9 ışınım, t12; 45.y bayrağı.
         frame.environment = m_probeValid ? m_probe.Coefficients() : nullptr;
@@ -735,6 +815,16 @@ namespace Nebula::Pbr
                     pass.inputs[1] = m_cloudTarget;
                     SetVec4(pass.constants.data, 13, m_cloudRead[0][0], m_cloudRead[0][1], m_cloudRead[0][2], 1.0f);
                     SetVec4(pass.constants.data, 14, m_cloudRead[4][0], m_cloudRead[4][1], 0.0f, 0.0f);
+                }
+                if (m_aerialValid)
+                {
+                    pass.inputs[2] = m_aerialTarget;
+                    const auto& t = m_aerialKey;   // AE(0..3), düzen: CreateAtmosphereSkyShader
+                    auto& k = pass.constants.data;
+                    for (int c = 0; c < 4; ++c) k[c * 4 + 3] = t[c];
+                    SetVec4(k, 15, t[4], t[5], t[6], t[7]);
+                    k[4 * 4 + 3] = t[8]; k[10 * 4 + 3] = t[9]; k[11 * 4 + 3] = t[10]; k[12 * 4 + 1] = t[11];
+                    k[12 * 4 + 2] = t[12]; k[12 * 4 + 3] = t[13]; k[14 * 4 + 2] = t[14]; k[14 * 4 + 3] = t[15];
                 }
                 pass.blend = BlendMode::DualSource;
                 pass.uncoveredOnly = true;

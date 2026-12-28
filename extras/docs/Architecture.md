@@ -623,6 +623,8 @@ Engine/Graphics/PostProcess  otomatik pozlama (SceneEnvironment.autoExposure): L
 Engine/Scene AtmosphereComponent.cloudMap  bulut katmanı (örtü haritası, yükseklik, albedo): PbrSceneRenderer dokuyu ve
                               dünya → gövde dönüşümünü (reliefFrame · Rᵀ) verir; kare dokusu t11 / u_Clouds, sabitler 46..49.
                               PBR yüzeyi kabuğu görüş ve güneş ışınıyla keser (bulut önde, yerde bulut gölgesi)
+Engine/Graphics/Pbr AerialShaders  havadan perspektif ve gökyüzü tablosu (PbrRenderer::RenderAerial, t16 / u_Aerial): kamera, Güneş ya da
+                              atmosfer değişince yeniden üretilir; yüzey ve gökyüzü gölgelendiricisi ışın yürütmek yerine okur
 Engine/Graphics/Pbr CloudShaders/CloudNoise  kalınlıklı bulutlar (CloudMode Layered/Volumetric; oyuncu ayarı PlayerSettings::clouds):
                               PbrRenderer::RenderClouds sahneden önce yarım çözünürlüklü görüntü + gölge haritası üretir (t15 / u_CloudLayer);
                               yüzey ve gökyüzü gölgelendiricisi uzaklığa göre bindirir. Gürültü ilk gerektiğinde arka planda üretilir
@@ -801,7 +803,9 @@ Engine/Orbital
   penceresi). `MeshRendererComponent::emissiveScale` (`emissivescale`): modelin yayıcı ışımasını sahnenin ölçeğine uydurur.
 - `Engine/Assets/ImageryPyramid` + `SurfaceMaterial::imagery` (`imagery "klasör"`): kademeli gezegen görüntüsü. Her LOD öbeği
   kurulurken kendi çözünürlüğüne uyan paftalardan renk dokusu hazırlar (CPU), çizimde t6/t7 (öbek ve ebeveyn rengi).
-  Dünya: `Assets/Earth/Paftalar` (Blue Marble Nisan 2004 z0–z5, KSC çevresi USGS NAIP z7–z12), üretici `example/AyGorevi/Tools/build_imagery_pyramid.py`.
+  Dünya: `Assets/Earth/Paftalar` (Blue Marble Nisan 2004: bütün Dünya z0–z6, 500 m; KSC çevresi USGS NAIP z8–z12, parlaklığı tabana eşlenmiş), gece `Paftalar_gece` (z0–z6).
+  Üreticiler `example/AyGorevi/Tools/`: `build_imagery_pyramid.py`, `build_night_pyramid.py` (z0–z3), `build_global_500m.py` (z4–z6; açık
+  deniz ve ışıksız pafta yazılmaz). Öbek dokusu 256×256, arka iş parçacığında BC7'ye sıkıştırılır (`RenderCore/BlockCompression`).
 - `Engine/Effects`: `ParticleSystem` (sahnede `Scene::particles`, durumsuz parçacıklar: konum/yarıçap/optik kalınlık
   zamanın kapalı fonksiyonu), `ExhaustEffects::Step` (fizik adımında: `ThrusterComponent::smoke` > 0 iticilerin izi ve jeti,
   rampa bulutu, serbest katların ayırma motorları). Çizim `Engine/Graphics/Pbr/ParticleRenderer` (duman: alfa, uzaktan

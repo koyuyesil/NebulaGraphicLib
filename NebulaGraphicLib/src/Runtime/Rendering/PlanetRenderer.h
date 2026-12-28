@@ -36,8 +36,8 @@
 // Konum ve dönüş: cisim nesnesinin konumu ve dönüşü (öbekler yerel eksende kurulur, çizimde model matrisi dönüşü taşır;
 // fizik de CraterTerrain::SetOrientation ile aynı dönüşü kullanır). Dönen gezegen (dönmeyen çerçevede Dünya) böyle çizilir.
 // Mesh nesnesinin kendi dönüşümü kullanılmaz; malzemesi kullanılır (renk haritası eşdikdörtgen UV ile örneklenir).
-// Kademeli görüntü (SurfaceMaterial::imagery, Assets/ImageryPyramid.h): verilmişse her öbek kurulurken normal haritasıyla aynı
-// ızgarada kendi renk dokusunu pafta piramidinden hazırlar; düzey öbeğin teksel açısından seçilir (yakında ince, uzakta kaba
+// Kademeli görüntü (SurfaceMaterial::imagery, Assets/ImageryPyramid.h): verilmişse her öbek kurulurken kendi renk dokusunu
+// (ColorTexels², BC7) pafta piramidinden hazırlar; düzey öbeğin teksel açısından seçilir (yakında ince, uzakta kaba
 // paftalar; Google Earth benzeri). Geomorph sırasında ebeveyn öbeğin rengiyle aynı m ile karışır (geçişte sıçrama olmaz).
 
 #include "../../Engine/Graphics/Renderer/Renderer.h"
@@ -63,6 +63,7 @@ namespace NebulaApp
         static constexpr int MaxLevel = 20;        // Ay'da en ince hücre ~8 cm
         static constexpr double Tau = 1.0;         // izin verilen ekran hatası (piksel)
         static constexpr int NormalTexels = 128;   // öbek normal haritası kenarı (teksel; hücre başına ~4)
+        static constexpr int ColorTexels = 256;    // öbek renk dokusu kenarı (kademeli görüntü): teksel ekranda en çok 0,75 piksel
         static constexpr int NormalSamples = 2;    // teksel başına kenar boyunca alt örnek (kutu süzgeci)
         static constexpr double TexelPixels = 1.5; // normal haritası tekselinin ekranda en büyük boyu (piksel)
 

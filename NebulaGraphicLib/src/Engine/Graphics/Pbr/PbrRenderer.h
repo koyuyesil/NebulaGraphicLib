@@ -21,6 +21,7 @@
 //          βR, kutup ekseni
 //   45     x = ön pozlama açık (t10 / u_Exposure: r = log2 E)
 //   46     bulut katmanı: x = yüzeyden yükseklik (m), y = açık (t11 / u_Clouds), z = albedo
+//   55..58 havadan perspektif tablosu (t16 / u_Aerial; AerialShaders.h AE)
 //   50..54 kalınlığı olan bulutların görüntüsü ve gölge haritası (t15 / u_CloudLayer; CloudShaders.h CloudReadSource CK)
 //   47..49 dünya (çizim uzayı) yönü → gövde çerçevesi (x asal meridyen, z kuzey) satırları; bulut haritası boylam/enlemi
 
@@ -247,6 +248,8 @@ namespace Nebula::Pbr
         void RenderEnvironment(Renderer& renderer);
         // Kalınlığı olan bulutlar: yarım çözünürlüklü görüntü ve bulut gölge haritası (CloudShaders.h). Sahne geçişinden önce.
         void RenderClouds(Renderer& renderer);
+        // Havadan perspektif tablosu (AerialShaders.h): yalnız kamera, Güneş ya da atmosfer değişince yeniden üretilir.
+        void RenderAerial(Renderer& renderer);
         bool CloudsPending() const { return m_cloudNoiseJob.valid(); }   // gürültü hacmi üretiliyor (o sırada ince örtü çizilir)
         const EnvironmentProbe& Probe() const { return m_probe; }
         void DrawScene(Renderer& renderer);
@@ -276,6 +279,10 @@ namespace Nebula::Pbr
         std::shared_ptr<Material> m_instancedMaterial, m_instancedShadowMaterial;   // örnekleme (GL 4.3 yoksa boş)
         std::shared_ptr<Shader> m_skyShader;              // atmosfer gökyüzü geçişi (tam ekran)
         std::shared_ptr<Shader> m_cloudShader;
+        std::shared_ptr<Shader> m_aerialShader;
+        std::shared_ptr<RenderTarget> m_aerialTarget;
+        std::array<float, 64> m_aerialKey{};              // tabloyu üreten sabitler
+        bool m_aerialValid = false;
         std::shared_ptr<Texture> m_cloudNoise;            // 3B gürültü atlası (CloudNoise.h); ilk gerektiğinde arka planda üretilir
         std::future<TextureDescription> m_cloudNoiseJob;
         std::shared_ptr<RenderTarget> m_cloudTarget;

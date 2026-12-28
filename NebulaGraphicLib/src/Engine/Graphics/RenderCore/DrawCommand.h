@@ -102,6 +102,8 @@ namespace Nebula
         std::shared_ptr<RenderTarget> environmentSpecular;
         // Kalınlığı olan bulutlar (Pbr/CloudShaders.h; görüntü + gölge haritası): HLSL Texture2D t15, GLSL u_CloudLayer (birim 15).
         std::shared_ptr<RenderTarget> cloudLayer;
+        // Havadan perspektif tablosu (Pbr/AerialShaders.h): HLSL Texture2D t16 (s0), GLSL u_Aerial (birim 16).
+        std::shared_ptr<RenderTarget> aerial;
     };
     constexpr uint32_t ShadowMapSlot = 8;
     constexpr uint32_t AtmosphereSlot = 9;
@@ -111,6 +113,7 @@ namespace Nebula
     constexpr uint32_t EnvironmentSpecularSlot = 13;
     constexpr uint32_t DetailSlot = 14;
     constexpr uint32_t CloudLayerSlot = 15;
+    constexpr uint32_t AerialSlot = 16;
 
     // Buffer bağlama düzeni (her iki API'de aynı):
     //   HLSL: okunan buffer'lar StructuredBuffer t0..t3, yazılanlar RWStructuredBuffer u0..u3, sabitler cbuffer b0.

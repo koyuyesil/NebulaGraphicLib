@@ -77,7 +77,7 @@ def measure(exe, game, scene, backend, work):
         s["name"] = f"b{i}"   # dosya adı
     out = work / scene.stem
     scenario = {"name": scene.stem, "scene": scene.relative_to(game).as_posix(), "output": out.as_posix(), "width": 1280, "height": 720,
-                "step": 1 / 60, "settleFrames": 300, "hud": True, "profile": True, "shots": shots}
+                "step": 1 / 60, "settleFrames": 600, "hud": True, "profile": True, "shots": shots}
     file = work / f"{scene.stem}.json"
     file.write_text(json.dumps(scenario, ensure_ascii=False), encoding="utf-8")
     try:

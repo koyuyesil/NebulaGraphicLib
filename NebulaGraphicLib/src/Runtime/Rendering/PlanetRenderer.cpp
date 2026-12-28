@@ -2,6 +2,7 @@
 
 #include "../../Engine/Assets/ImageryPyramid.h"
 #include "../../Engine/Graphics/Mesh/LitMesh.h"
+#include "../../Engine/Graphics/RenderCore/BlockCompression.h"
 #include "../../Engine/Math/Half.h"
 #include "../../Engine/Physics/CraterTerrain.h"
 #include "../../Engine/Physics/PhysicsWorld.h"
@@ -21,6 +22,7 @@ namespace NebulaApp
         constexpr int V = N + 1;
         constexpr int T = PlanetRenderer::NormalTexels;
         constexpr int S = PlanetRenderer::NormalSamples;
+        constexpr int C = PlanetRenderer::ColorTexels;
 
         // Küp yüzleri: n normal, a ve b yüz içi eksenler (a × b = n).
         constexpr double Faces[6][3][3] = {
@@ -50,7 +52,7 @@ namespace NebulaApp
             Nebula::MeshDescription mesh;
             std::vector<float> normals;     // T² × 3, ortalama nesne uzayı normalleri (normalleştirilmemiş)
             std::vector<std::byte> normalPixels; // aynısı RGBA16F
-            std::vector<std::byte> colorPixels;  // kademeli görüntüden T² RGBA8 sRGB (yoksa boş)
+            std::vector<std::byte> colorPixels;  // kademeli görüntüden C²: BC7 mip zinciri ya da RGBA8 sRGB (yoksa boş)
             D3 center;              // cisim merkezine göre
             double radius = 0.0;    // sınır küresi
             double error = 0.0;     // geometrik hata ε (m)
@@ -61,7 +63,7 @@ namespace NebulaApp
 
         // Bir öbeğin CPU verisi (arka iş parçacığı; yalnız okunan şekil ve harita).
         std::unique_ptr<ChunkData> BuildChunk(const Nebula::CraterTerrain::Shape& planet, const double frame[9], int face, double s0, double t0,
-            double size, const Nebula::ImageryPyramid* imagery = nullptr, const Nebula::ImageryPyramid* night = nullptr)
+            double size, const Nebula::ImageryPyramid* imagery = nullptr, const Nebula::ImageryPyramid* night = nullptr, bool compress = false)
         {
             auto data = std::make_unique<ChunkData>();
             const double R = planet.radius;
@@ -188,19 +190,20 @@ namespace NebulaApp
                     }
             }
 
-            // Renk dokusu (kademeli görüntü): normal haritasıyla aynı teksel ızgarası (teksel (a, b) merkezi s0 + size a / (T − 1)),
-            // aynı UV. Pafta düzeyi teksel açısından seçilir (ImageryPyramid::LevelFor): öbek inceldikçe ince düzey, uzakta kaba
+            // Renk dokusu (kademeli görüntü): teksel (a, b) merkezi s0 + size a / (C − 1): kenar tekselleri öbek kenarında,
+            // normal haritası gibi. Pafta düzeyi teksel açısından seçilir (ImageryPyramid::LevelFor): öbek inceldikçe ince düzey, uzakta kaba
             // düzey (Cozzi & Ring böl. 12–13, görüntü katmanının öbek başına dokuya hazırlanması). Gövde çerçevesindeki birim yön
             // → boylam ve jeosentrik enlem → paftaların jeodezik enlemi.
             if (imagery && imagery->Valid())
             {
-                const double texel = size / (T - 1);
+                const double texel = size / (C - 1);
                 const double texelAngle = std::acos(std::clamp(Dot(Direction(face, s0, t0 + 0.5 * size),
-                    Direction(face, s0 + size, t0 + 0.5 * size)), -1.0, 1.0)) / (T - 1);
-                data->colorPixels.resize(size_t(T) * T * 4);
+                    Direction(face, s0 + size, t0 + 0.5 * size)), -1.0, 1.0)) / (C - 1);
+                Nebula::ImageryPyramid::Cursor dayTile, nightTile;
+                data->colorPixels.resize(size_t(C) * C * 4);
                 uint8_t* px = reinterpret_cast<uint8_t*>(data->colorPixels.data());
-                for (int b = 0; b < T; ++b)
-                    for (int a = 0; a < T; ++a)
+                for (int b = 0; b < C; ++b)
+                    for (int a = 0; a < C; ++a)
                     {
                         const D3 u = Direction(face, s0 + texel * a, t0 + texel * b);
                         const double bx = frame[0] * u.x + frame[1] * u.y + frame[2] * u.z;
@@ -208,8 +211,8 @@ namespace NebulaApp
                         const double bz = frame[6] * u.x + frame[7] * u.y + frame[8] * u.z;
                         float rgb[3] = { 0.0f, 0.0f, 0.0f };
                         const double sampleLon = std::atan2(by, bx), sampleLat = imagery->GeodeticLatitude(std::asin(std::clamp(bz, -1.0, 1.0)));
-                        imagery->Sample(sampleLon, sampleLat, texelAngle, rgb);
-                        uint8_t* o = px + (size_t(b) * T + a) * 4;
+                        imagery->Sample(sampleLon, sampleLat, texelAngle, rgb, &dayTile);
+                        uint8_t* o = px + (size_t(b) * C + a) * 4;
                         for (int k = 0; k < 3; ++k) o[k] = uint8_t(std::lround(rgb[k] * 255.0f));
                         o[3] = 255;
                         if (night && night->Valid())
@@ -217,12 +220,13 @@ namespace NebulaApp
                             // Gece ışıkları ayrıntısı (gece pafta piramidi): doğrusal parlaklık L (Rec. 709), alfa = √L
                             // (karanlık uçta duyarlık). Renk tonu gölgelendiricide küresel gece dokusundan (Brovey dönüşümü).
                             float n[3] = { 0.0f, 0.0f, 0.0f };
-                            night->Sample(sampleLon, sampleLat, texelAngle, n);
+                            night->Sample(sampleLon, sampleLat, texelAngle, n, &nightTile);
                             auto lin = [](float c) { return c <= 0.04045f ? c / 12.92f : std::pow((c + 0.055f) / 1.055f, 2.4f); };
                             const float L = 0.2126f * lin(n[0]) + 0.7152f * lin(n[1]) + 0.0722f * lin(n[2]);
                             o[3] = uint8_t(std::lround(std::sqrt(std::clamp(L, 0.0f, 1.0f)) * 255.0f));
                         }
                     }
+                if (compress) data->colorPixels = Nebula::CompressBC7(px, C, C, true);
             }
 
             // Merkez: orta köşe; sınır küresi tüm köşeleri (etekler dahil) kapsar.
@@ -432,8 +436,9 @@ namespace NebulaApp
             const double s0 = node.s0, t0 = node.t0, size = node.size;
             std::shared_ptr<const Nebula::ImageryPyramid> imagery = r.planet->imagery;
             std::shared_ptr<const Nebula::ImageryPyramid> night = r.planet->night;
-            node.pending = std::async(std::launch::async, [shape, frame, face, s0, t0, size, imagery, night] {
-                return BuildChunk(*shape, frame, face, s0, t0, size, imagery.get(), night.get()); });
+            const bool compress = m_renderer->SupportsCompute();   // D3D11 düzey 11 / OpenGL 4.3: BC7 var
+            node.pending = std::async(std::launch::async, [shape, frame, face, s0, t0, size, imagery, night, compress] {
+                return BuildChunk(*shape, frame, face, s0, t0, size, imagery.get(), night.get(), compress); });
             r.planet->pending.push_back(&node);
             ++m_inFlight;
         }
@@ -616,8 +621,8 @@ namespace NebulaApp
                 if (!n->data->colorPixels.empty())
                 {
                     Nebula::TextureDescription cd;
-                    cd.width = cd.height = uint32_t(T);
-                    cd.format = Nebula::TextureFormat::RGBA8_SRGB;
+                    cd.width = cd.height = uint32_t(C);
+                    cd.format = m_renderer->SupportsCompute() ? Nebula::TextureFormat::BC7_SRGB : Nebula::TextureFormat::RGBA8_SRGB;
                     cd.pixels = std::move(n->data->colorPixels);
                     cd.generateMips = true;
                     cd.clampToEdge = true;

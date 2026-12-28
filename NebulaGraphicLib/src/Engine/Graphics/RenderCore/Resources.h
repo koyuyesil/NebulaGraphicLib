@@ -46,6 +46,7 @@ namespace Nebula
         RGBA16F,    // HDR render hedefleri için (doğrusal renk, 1.0 üstü değerler)
         RGBA32F,    // tam duyarlık ara değerler (ör. pozlama ölçümü, histogram sayımları); küçük hedefler için
         RGBA8_SRGB, // renk dokuları (taban renk, yayılım): örneklenirken donanım sRGB → doğrusal çevirir (IEC 61966-2-1)
+        BC7_SRGB,   // blok sıkıştırmalı renk (BlockCompression.h): pixels hazır mip zincirini taşır (generateMips: zincir var). SupportsCompute gerekir
         Depth32F    // yalnız derinlik, shader'da okunabilir (gölge haritası)
     };
 
