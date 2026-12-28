@@ -594,6 +594,9 @@ Engine/Vehicle
                           SceneRuntime sahiplenir; betik API v5 (hedef, yönelim, yörünge, plan, çift duyarlık konum)
   TrajectoryForecast      haritadaki rota: N-cisim yolu, yapılmamış manevranın dürtüsel eşdeğeriyle; yalnız yol bir cismin etki küresine girerse.
                           TrajectoryForecaster saklar, itkisiz uçuşta yeniden çözmez. Çizim: Runtime/UI/MapOverlay
+  RouteMonitor            hedefli yakın geçişin izlenmesi: güdüm ızgarasında 120 s × zaman hızında bir ve itkiden 3 s sonra yeniden öngörü;
+                          5 km'lik sapma, yitirilen geçiş ve dönüş bildirimi. Kurtarma seçenekleri: Orbital/RescuePlanner. Panel: Runtime/UI/RoutePanel.
+                          İstek `VehicleCommand::rescue`, gözlem `VehicleObservation::route*`: insan, betik, otonomi ve dış yapay zekâ aynı yolu kullanır
   OblatePrediction        güdüm için J2'li serbest uçuş öngörüsü (giriş açısı, karşı apsis); EntryTargeting ve ApsisManeuver kullanır
   RendezvousGuidance      otonom yaklaşma ve kenetlenme (O): CW aktarımı bekleme noktasına (kapalı döngü, sabit varış),
                           kayma eğimi (Hablani, Tapper & Dana-Bashian 2002), son yaklaşma; çıkış kazanılacak hız v_g (Battin
@@ -636,6 +639,7 @@ Runtime/Scene/SceneHandoff  bölüm devri (açık dünya): canlı araç/enkaz du
                           oyuncu aynı görev paketindeki "Sonraki bölüm"de yükleme ekranı göstermeden kullanır;
                           yakalama senaryosu "continueAt" ile denenir; test: handoff
 Engine/Gameplay/MissionTimeline  görev olayları (mission.json "timeline"), MET, algılayıcılar (Done/Off/Missed)
+Engine/Gameplay/AutonomyTimeline  otonom görevler (yanma yönelimi, ateşleme, motor kesme, kuyruk Güneş'e, dönüş düzeltmesi) aynı çizelgede
 Runtime/UI/MissionTimelineHud  ekranın altında yayvan görev yayı (yayın tarzı aşama göstergesi)
 Runtime/UI/SeparationCallouts  ayrılan katın üstünde "<ad> ayrıldı" yazısı (kılavuz çizgi, ince yazı, iki kez yanıp söner);
                           aracın görünen adı bağlı katlara göre (StageSpec::stackLabel, Nebula::DisplayName)
@@ -805,7 +809,7 @@ Engine/Orbital
   kurulurken kendi çözünürlüğüne uyan paftalardan renk dokusu hazırlar (CPU), çizimde t6/t7 (öbek ve ebeveyn rengi).
   Dünya: `Assets/Earth/Paftalar` (Blue Marble Nisan 2004: bütün Dünya z0–z6, 500 m; KSC çevresi USGS NAIP z8–z12, parlaklığı tabana eşlenmiş), gece `Paftalar_gece` (z0–z6).
   Üreticiler `example/AyGorevi/Tools/`: `build_imagery_pyramid.py`, `build_night_pyramid.py` (z0–z3), `build_global_500m.py` (z4–z6; açık
-  deniz ve ışıksız pafta yazılmaz). Öbek dokusu 256×256, arka iş parçacığında BC7'ye sıkıştırılır (`RenderCore/BlockCompression`).
+  deniz ve ışıksız pafta yazılmaz). Öbek dokusu verinin inceliğine göre 32–256 piksel, arka iş parçacığında BC7'ye sıkıştırılır (`RenderCore/BlockCompression`).
 - `Engine/Effects`: `ParticleSystem` (sahnede `Scene::particles`, durumsuz parçacıklar: konum/yarıçap/optik kalınlık
   zamanın kapalı fonksiyonu), `ExhaustEffects::Step` (fizik adımında: `ThrusterComponent::smoke` > 0 iticilerin izi ve jeti,
   rampa bulutu, serbest katların ayırma motorları). Çizim `Engine/Graphics/Pbr/ParticleRenderer` (duman: alfa, uzaktan

@@ -13,6 +13,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <limits>
 
 #if defined(_WIN32)
@@ -41,6 +42,7 @@ namespace NebulaApp
         entry.Stop();
         m_entryStarted = false;
         chaseVehicle = Nebula::InvalidEntity;
+        m_keepCamera = false;
         physics.preStep = nullptr;
         physics.postStep = nullptr;
         combat.Reset();
@@ -56,6 +58,10 @@ namespace NebulaApp
         m_heldBurnEnd = -1.0;
         flightAssist = true;
         uiCommand = Nebula::VehicleCommand{};
+        route.Reset();
+        rescueOptions.clear();
+        rescueTime = -1.0;
+        m_rescue = m_flybyAbandoned = false;
         clock = 0.0;
         m_lastCollected = 0;
         m_lastEnded = false;
@@ -130,10 +136,12 @@ namespace NebulaApp
             human.abilities |= uiCommand.abilities;
             if (uiCommand.aimAssist >= 0) human.aimAssist = uiCommand.aimAssist;
             if (uiCommand.flightAssist >= 0) human.flightAssist = uiCommand.flightAssist;
+            if (uiCommand.rescue != 0) human.rescue = uiCommand.rescue;
             uiCommand = Nebula::VehicleCommand{};
             control.Submit(Nebula::ControlSource::Human, human);
             m_heldHuman = Nebula::HeldCommand(human);
             Nebula::VehicleCommand command = control.Resolve();
+            if (command.rescue != 0) Rescue(scene, *vehicle, command.rescue, t);
             if (vehicle->cabin)
             {
                 // Kabin: dış kamerada pilot kaptan koltuğundadır. Koltuktan kalkınca gaz kesilir, yönelim tutma (SAS) devralır; uçuş
@@ -220,10 +228,23 @@ namespace NebulaApp
 
             // Takip kamerası (Ay Görevi betiğindekiyle aynı): araç seçilince arkasına geçer; fareyle döndürmek serbest
             // bırakır, C takibe döndürür. Takipte yön aracın ön ekseninin (gövde −Z) yatay izdüşümünden.
-            if (chaseVehicle != vehicle->id || m_chaseConfiguration != vehicle->vehicle->configuration)
+            // Aynı araçla süren geçişlerde (bölüm devri, kat ayrılması) oyuncunun kadrajı korunur: uzaklık ve bakış yönü değişmez,
+            // takip eksenleri yeni yapılandırmaya göre ancak C ile (ya da araç değişince) kurulur.
+            const bool sameCraft = m_keepCamera || chaseVehicle == vehicle->id;
+            if (sameCraft && (m_keepCamera || m_chaseConfiguration != vehicle->vehicle->configuration))
+            {
+                float distance, yaw, pitch;
+                if (m_keepCamera) gameplay.TakeCameraView(distance, yaw, pitch);   // yeni bölüm betiğinin açılış görünümü uygulanmaz
+                m_keepCamera = false;
+                chaseVehicle = vehicle->id;
+                m_chaseConfiguration = vehicle->vehicle->configuration;
+                gameplay.SetCameraTarget(vehicle->id);
+                gameplay.SetCameraFree(true);
+            }
+            if (chaseVehicle != vehicle->id)
             {
                 chaseVehicle = vehicle->id;
-                m_chaseConfiguration = vehicle->vehicle->configuration;   // kat ayrılınca kadraj kalan araca göre (StageSpec::after)
+                m_chaseConfiguration = vehicle->vehicle->configuration;
                 gameplay.SetCameraTarget(vehicle->id);
                 gameplay.SetCameraFree(false);
                 // Uzaklık aracın boyutuna göre: çap ya da bağlı katlarla toplam boy (fırlatma aracı yığını).
@@ -316,6 +337,74 @@ namespace NebulaApp
         m_lastEnded = gameplay.Ended();
     }
 
+    Nebula::ForecastImpulse SceneRuntime::PlannedImpulse() const
+    {
+        Nebula::ForecastImpulse impulse;
+        const Nebula::ManeuverStatus& s = maneuver.Status();
+        if (!maneuver.Active() || s.impulseTime < 0.0) return impulse;
+        impulse.time = std::max(s.impulseTime, physics.GetDiagnostics().time);
+        for (int k = 0; k < 3; ++k) impulse.dv[k] = s.impulse[k];
+        return impulse;
+    }
+
+    void SceneRuntime::Rescue(const Nebula::Scene& scene, const Nebula::Entity& vehicle, int request, double t)
+    {
+        using Kind = Nebula::Orbital::RescueOption::Kind;
+        if (!vehicle.vehicle || ascent.Active() || entry.Active()) { route.Notify("Kurtarma planı tırmanışta ve girişte yapılamaz.", true); return; }
+        rescueOptions = Nebula::PlanRescue(scene, vehicle, t);
+        rescueTime = t;
+        if (request != 1 && request != 2) return;
+        const Kind kind = request == 1 ? Kind::FlybyReturn : Kind::DirectReturn;
+        const auto it = std::find_if(rescueOptions.begin(), rescueOptions.end(), [&](const auto& o) { return o.kind == kind; });
+        if (it == rescueOptions.end() || !it->solved) { route.Notify("Kurtarma: yol bulunamadı.", true); return; }
+        char text[160];
+        if (!it->feasible)
+        {
+            std::snprintf(text, sizeof text, "Kurtarma: yakıt yetmez, %.0f m/s gerekir.", it->requiredDv);
+            route.Notify(text, true);
+            return;
+        }
+        Nebula::ManeuverProgram program;
+        if (vehicle.vehicle->maneuvers) program = *vehicle.vehicle->maneuvers;
+        program.burns.clear();
+        program.separateAtEnd = false;
+        Nebula::ApsisBurn burn;
+        burn.atTime = t + (it->jdImpulse - Nebula::CelestialFrame::JulianDate(scene.environment, t)) * 86400.0;
+        if (kind == Kind::FlybyReturn)
+        {
+            // Kapalı çevrim: yol düzeltmesi yanmadan önce aynı koşulları güncel durumdan yeniden çözer.
+            burn.flybyBody = static_cast<int>(it->body);
+            burn.targetAltitude = it->closestAltitude;
+            burn.returnPeriapsisAltitude = it->returnPeriapsis - program.referenceRadius;
+        }
+        else
+        {
+            burn.fixedImpulse = true;
+            for (int k = 0; k < 3; ++k) burn.impulse[k] = it->dv[k];
+            route.Abandon();
+            m_flybyAbandoned = true;
+        }
+        program.burns.push_back(burn);
+        maneuver.Start(program, t);
+        control.SetController(Nebula::ControlSource::Autonomy);
+        m_maneuverStarted = m_rescue = true;
+        std::snprintf(text, sizeof text, "Kurtarma planı kuruldu: %.1f m/s, yanma %.0f dakika sonra.", it->requiredDv, (burn.atTime - t) / 60.0);
+        route.Notify(text, false);
+    }
+
+    void SceneRuntime::ResumeRescue(const Nebula::ApsisManeuver& running, bool abandonFlyby)
+    {
+        if (running.Active())
+        {
+            maneuver = running;
+            control.SetController(Nebula::ControlSource::Autonomy);
+            m_rescue = true;
+        }
+        m_maneuverStarted = true;
+        m_flybyAbandoned = abandonFlyby;
+        if (abandonFlyby) route.Abandon();
+    }
+
     void SceneRuntime::StartGuidance(const Nebula::VehicleComponent& vehicle, double t)
     {
         if (vehicle.ascent && !m_ascentStarted)
@@ -345,6 +434,9 @@ namespace NebulaApp
         if (!GuidanceActive()) return;
         Nebula::VehicleObservation o = Nebula::VehicleController::Observe(scene, vehicle, &pilot, t);
         o.timeWarp = timeWarp.Rate();
+        const Nebula::RouteStatus& path = route.Status();
+        o.hasRoute = path.tracked; o.routePasses = path.passes; o.routeReturns = path.returns;
+        o.routeAltitude = path.altitude; o.routeTargetAltitude = path.targetAltitude;
         const Nebula::VehicleCommand c = ascent.Active() ? ascent.Update(o) : maneuver.Active() ? maneuver.Update(o) : entry.Update(o);
         control.Submit(Nebula::ControlSource::Autonomy, c);
         if (!GuidanceActive()) { control.SetController(Nebula::ControlSource::Human); return; }
@@ -369,6 +461,8 @@ namespace NebulaApp
         const long long every = std::max(1LL, std::llround(GuidancePeriod / h));
         if (std::llround(t / h) % every != 0) return;
         StartGuidance(*vehicle->vehicle, t);
+        // Rota izleme: çözülmemiş yanma beklenirken (impulseTime < 0) öngörü yapılmaz.
+        route.Update(scene, *vehicle, t, double(every) * h, timeWarp.Rate(), PlannedImpulse(), ascent.Active() || (maneuver.Active() && maneuver.Status().impulseTime < 0.0));
         if (!GuidanceActive()) return;
         SubmitGuidance(scene, *vehicle, t);
         control.Submit(Nebula::ControlSource::Human, m_heldHuman);

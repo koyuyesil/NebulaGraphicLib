@@ -176,7 +176,7 @@ namespace NebulaApp
             const bool impactBody = f.end == Nebula::TrajectoryForecast::End::Impact && f.exit + 1 >= f.samples.size();
             const std::string text = impactBody ? bodyName + " yüzeyine çarpma · " + Duration(f.endTime - now) + " sonra"
                 : h < 120e3 ? "Dönüş: " + centerName + " atmosferine giriş · " + Duration(f.endTime - now) + " sonra"
-                : "Dönüş: " + centerName + " yüzeyinden irtifa " + Kilometres(h) + " · " + Duration(f.endTime - now) + " sonra";
+                : "Dönüş: " + centerName + " yüzeyinden " + Kilometres(h) + " · " + Duration(f.endTime - now) + " sonra";
             dot(f.samples.back().r, Return, text, ImVec2(-20.0f, 10.0f));
         }
         list->PopClipRect();

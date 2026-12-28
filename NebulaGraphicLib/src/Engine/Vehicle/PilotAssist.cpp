@@ -305,8 +305,18 @@ namespace Nebula
         if (!e || !e->vehicle || !e->vehicle->spec.coastSunTail) return false;
         // Kat bağlıyken (Orion + ICPS yığını) yığının yönelimi taşıyıcının işidir: SAS gibi tutulur.
         const VehicleComponent& v = *e->vehicle;
-        if (v.state.firstAttached >= 0 && static_cast<size_t>(v.state.firstAttached) < v.spec.stages.size()) return false;
-        return scene.environment.celestialFrame;
+        if (!scene.environment.celestialFrame) return false;
+        if (v.state.firstAttached < 0 || static_cast<size_t>(v.state.firstAttached) >= v.spec.stages.size()) return true;
+        // Güneş izleyen kanatlar tam açıksa yığın da kuyruğunu Güneş'e çevirir (kanatların amacı güç; kat bağlıyken tutulan
+        // yönelim yayımlanmamış: varsayım).
+        bool wings = false;
+        for (const Entity& a : scene.Entities())
+            if (a.active && a.appendage && a.appendage->trackSun && a.appendage->parent == e->name)
+            {
+                if (!a.appendage->initialized || std::fabs(a.appendage->angleDeg - a.appendage->deployedDeg) > 0.01f) return false;
+                wings = true;
+            }
+        return wings;
     }
 
     bool PilotAssist::AttitudeError(const double bodyToWorld[9], double phi[3]) const

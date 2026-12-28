@@ -79,6 +79,7 @@ namespace NebulaApp
         CaptureLook look;
         int thrusterPreview = -1;   // "thrusterPreview": bu gruptaki bütün itici alevleri tam düzeyde (yerleşim denetimi)
         std::string pilotTarget;    // "pilotTarget": pilot hedefi (Tab) bu adlı nesne; "-" hedef yok; boş: değişmez
+        int rescue = 0;                  // kurtarma isteği (VehicleCommand::rescue); 0: yok
         std::string mapFocus;       // "mapFocus": harita odağı (varlık adı; "-": yörünge)
         int mapView = -1;           // "mapView": true harita görünümü (Camera/MapView) açık, false kapalı
         int keyHelp = -1;           // "keyHelp": true tuş düzeni paneli (F1, UI/KeyHelp) açık, false kapalı

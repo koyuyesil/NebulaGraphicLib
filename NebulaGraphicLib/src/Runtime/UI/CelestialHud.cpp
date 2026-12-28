@@ -1,4 +1,5 @@
 #include "CelestialHud.h"
+#include "../../Engine/Orbital/OrbitSelection.h"
 #include "../../Engine/Control/KeyLayout.h"
 
 #include "../../Engine/Gameplay/GameplaySystem.h"
@@ -222,7 +223,7 @@ namespace NebulaApp
             for (int r = 0; r < 3; ++r) c[r] = frame.view.At(r, 0) * d[0] + frame.view.At(r, 1) * d[1] + frame.view.At(r, 2) * d[2];
             const float* col = e.marker->color;
             std::string text = LabelOf(e);
-            // Aracın etki küresinde bulunduğu cisimde yüzeyden irtifa, diğerlerinde uzaklık (araçtan, cismin merkezine).
+            // Aracın yakın yörüngesinde (etki küresi ve OrbitSelection::UsesAltitude) bulunduğu cisimde yüzeyden irtifa, diğerlerinde uzaklık (araçtan, cismin merkezine).
             const double bodyRadius = e.marker->bodyRadius;
             // Basık cisim (atmosfer bileşeninde elipsoit): irtifa jeodezik, ufuk elipsoide göre. Kutup cismin +Y ekseni.
             const bool oblate = e.atmosphere && e.atmosphere->equatorialRadius > 0.0 && e.atmosphere->polarRadius > 0.0;
@@ -242,7 +243,7 @@ namespace NebulaApp
                 const double eyeRel[3] = { from[0] - p[0], from[1] - p[1], from[2] - p[2] };
                 const double length = std::sqrt(eyeRel[0] * eyeRel[0] + eyeRel[1] * eyeRel[1] + eyeRel[2] * eyeRel[2]);
                 if (vehicle && vehicle->id == e.id) {}   // aracın kendisi: yalnız adı
-                else if (bodyRadius > 0.0 && (vehicle ? e.id == range->altitudeBody : length < 200.0 * bodyRadius))
+                else if (Nebula::OrbitSelection::UsesAltitude(length, bodyRadius) && (!vehicle || e.id == range->altitudeBody))
                 {
                     const double h = oblate ? Nebula::Geodesy::FromCartesian(eyeRel, pole, ea, eb).height : length - bodyRadius;
                     text += " yüzeyinden irtifa " + FormatDistance(std::max(0.0, h));

@@ -19,20 +19,30 @@ namespace Nebula
         double Dot(const double a[3], const double b[3]) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
         double Len(const double a[3]) { return std::sqrt(Dot(a, a)); }
 
-        bool InertialState(const Scene& scene, const Entity& craft, double jd, CartesianState& s)
-        {
-            double r[3], v[3];
-            if (!CF::LocalState(scene, craft, jd, r, v)) return false;
-            CF::LocalToInertial(CF::FrameAt(scene.environment, jd), r, v, s.r, s.v);
-            return true;
-        }
-
         void Hermite(const CartesianState& a, const CartesianState& b, double h, double u, double out[3])
         {
             const double u2 = u * u, u3 = u2 * u;
             for (int k = 0; k < 3; ++k)
                 out[k] = (2 * u3 - 3 * u2 + 1) * a.r[k] + (u3 - 2 * u2 + u) * h * a.v[k] + (3 * u2 - 2 * u3) * b.r[k] + (u3 - u2) * h * b.v[k];
         }
+    }
+
+    bool InertialState(const Scene& scene, const Entity& craft, double jd, CartesianState& s)
+    {
+        double r[3], v[3];
+        if (!CF::LocalState(scene, craft, jd, r, v)) return false;
+        CF::LocalToInertial(CF::FrameAt(scene.environment, jd), r, v, s.r, s.v);
+        return true;
+    }
+
+    Orbital::NBodyPropagator ScenePropagator(const Scene& scene, const std::vector<CF::Attractor>& list)
+    {
+        std::vector<Ephemeris::Body> others;
+        for (size_t i = 1; i < list.size(); ++i) others.push_back(static_cast<Ephemeris::Body>(list[i].body));
+        Orbital::NBodyPropagator p(static_cast<Ephemeris::Body>(list[0].body), others, 1e-9, 0.1);
+        for (const CF::Attractor& a : list) p.SetGm(static_cast<Ephemeris::Body>(a.body), a.gm);
+        p.SetOblateness(scene.environment.oblateness);
+        return p;
     }
 
     TrajectoryForecast ForecastTrajectory(const Scene& scene, const Entity& craft, double time, const ForecastImpulse& impulse, double horizonDays)
@@ -51,11 +61,7 @@ namespace Nebula
 
         const bool planned = impulse.time >= time && Len(impulse.dv) > 0.0;
         const double wait = planned ? impulse.time - time : 0.0;
-        std::vector<Ephemeris::Body> others;
-        for (size_t i = 1; i < list.size(); ++i) others.push_back(static_cast<Ephemeris::Body>(list[i].body));
-        Orbital::NBodyPropagator p(static_cast<Ephemeris::Body>(list[0].body), others, 1e-9, 0.1);
-        for (const CF::Attractor& a : list) p.SetGm(static_cast<Ephemeris::Body>(a.body), a.gm);
-        p.SetOblateness(scene.environment.oblateness);
+        const Orbital::NBodyPropagator p = ScenePropagator(scene, list);
 
         CartesianState after = s;
         if (planned)

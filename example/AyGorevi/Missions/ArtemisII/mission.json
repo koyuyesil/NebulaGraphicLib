@@ -16,12 +16,12 @@
     { "label": "Çekirdek kat ayrılması", "tPlus": 494, "detect": "separation:Çekirdek kat", "sourceId": "artemis-launch-day" },
     { "label": "Güneş panelleri açılıyor", "tPlus": 1080, "detect": "deploystart:Kanat 1 kök", "sourceId": "artemis-launch-day" },
     { "label": "Güneş panelleri açık", "tPlus": 1440, "detect": "deploy:Kanat 1 panel 3", "sourceId": "artemis-launch-day" },
-    { "label": "ICPS yerberi yükseltme (PRM)", "tPlus": 2992, "detect": "", "sourceId": "artemis-ascent-profile" },
-    { "label": "ICPS yeröte yükseltme (ARB)", "tPlus": 6528, "detect": "", "sourceId": "artemis-ascent-profile" },
+    { "label": "ICPS yerberi yükseltme (PRM)", "tPlus": 2992, "detect": "ignition", "sourceId": "artemis-ascent-profile" },
+    { "label": "ICPS yeröte yükseltme (ARB)", "tPlus": 6528, "detect": "ignition", "sourceId": "artemis-ascent-profile" },
     { "label": "Orion/ICPS ayrılması", "tPlus": 12300, "detect": "separation:ICPS", "sourceId": "artemis-launch-day" },
     { "label": "Yakın operasyon gösterimi başlar", "tPlus": 12341, "detect": "", "sourceId": "artemis-ascent-profile" },
     { "label": "Yakın operasyon gösterimi biter", "tPlus": 17616, "detect": "", "sourceId": "artemis-ascent-profile" },
-    { "label": "TLI yanması", "tPlus": 90840, "detect": "", "sourceId": "artemis-tli" }
+    { "label": "TLI yanması", "tPlus": 90840, "detect": "ignition", "sourceId": "artemis-tli" }
   ],
   "trajectory": {
     "fidelity": "partial-flight-ephemeris",

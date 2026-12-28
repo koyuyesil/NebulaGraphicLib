@@ -75,7 +75,7 @@ namespace NebulaApp
             if (u < -0.02 || u > 1.02) continue;
             const ImVec2 p = at(std::clamp(u, 0.0, 1.0));
             const float r = 6.0f * dpiScale;
-            const bool timeOnly = e.detect.empty();
+            const bool timeOnly = e.detect.empty() && e.task.empty();
             ImU32 col = dim;
             switch (e.status)
             {

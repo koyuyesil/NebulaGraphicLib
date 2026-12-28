@@ -443,7 +443,7 @@ Kalan işler:
 - İnce bulut örtüsünün haritası 2,4 km/piksel: yakın bakışta artık en bulanık katman o.
 - 500 m'den ince görüntü yalnız Kennedy Uzay Merkezi çevresinde; kalkış koridoru için Sentinel-2 ya da USGS ayrı karar ister.
 - Yükseklik haritası 4,9 km/piksel.
-- `Kalkis`'ta yer yakınındaki 668 öbeğin tamamı ~18 s'de yükleniyor (önce ~13 s): 256² renk dokusunun örnekleme ve sıkıştırma payı. Yörüngede ~3,2 s (önce ~4,4 s).
+- `Kalkis` açılış yüklemesi (2026-12-28, aynı ölçüm): 8,4 s → 4,0 s. Uyarlamalı renk dokusu (32–256 texel), düz bölgede tek normal örneği, önceden hesaplanmış enlem.
 - Bulut geçişi, parçacıklar ve ortam yoklaması saçılmayı hâlâ kendi ışın yürüyüşüyle hesaplar.
 
 ## Bulut katmanı ve bulut gölgeleri — yapıldı (2026-12-27)

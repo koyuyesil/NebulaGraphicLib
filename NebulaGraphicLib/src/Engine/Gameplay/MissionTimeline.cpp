@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 namespace Nebula
 {
@@ -32,9 +33,64 @@ namespace Nebula
 
     void MissionTimeline::SetEvents(std::vector<TimelineEvent> events)
     {
-        std::stable_sort(events.begin(), events.end(), [](const TimelineEvent& a, const TimelineEvent& b) { return a.plannedMet < b.plannedMet; });
         m_events = std::move(events);
+        Sort();
         m_lastMet = -1e30;
+    }
+
+    void MissionTimeline::Sort()
+    {
+        std::stable_sort(m_events.begin(), m_events.end(), [](const TimelineEvent& a, const TimelineEvent& b) { return a.plannedMet < b.plannedMet; });
+    }
+
+    void MissionTimeline::PlanTask(const std::string& key, const std::string& label, double met)
+    {
+        auto it = std::find_if(m_events.begin(), m_events.end(), [&](const TimelineEvent& e) { return e.task == key; });
+        if (it == m_events.end())
+        {
+            TimelineEvent e;
+            e.task = key;
+            it = m_events.insert(m_events.end(), e);
+        }
+        if (it->status != TimelineEvent::Status::Pending) return;
+        it->label = label;
+        it->plannedMet = met;
+        Sort();
+    }
+
+    void MissionTimeline::CompleteTask(const std::string& key, double met)
+    {
+        for (TimelineEvent& e : m_events)
+            if (e.task == key && e.status == TimelineEvent::Status::Pending)
+            {
+                e.status = TimelineEvent::Status::Done;
+                e.plannedMet = e.actualMet = met;
+                Sort();
+                return;
+            }
+    }
+
+    void MissionTimeline::DropPendingTasks(const std::string& prefix)
+    {
+        m_events.erase(std::remove_if(m_events.begin(), m_events.end(), [&](const TimelineEvent& e) {
+            return !e.task.empty() && e.status == TimelineEvent::Status::Pending && e.task.compare(0, prefix.size(), prefix) == 0; }), m_events.end());
+    }
+
+    bool MissionTimeline::IgnitionPlanned(double met) const
+    {
+        return std::any_of(m_events.begin(), m_events.end(), [&](const TimelineEvent& e) {
+            return e.detect == "ignition" && e.status == TimelineEvent::Status::Pending && std::fabs(e.plannedMet - met) <= IgnitionWindow; });
+    }
+
+    void MissionTimeline::Ignition(double met)
+    {
+        for (TimelineEvent& e : m_events)
+            if (e.detect == "ignition" && e.status == TimelineEvent::Status::Pending && std::fabs(e.plannedMet - met) <= IgnitionWindow)
+            {
+                e.actualMet = met;
+                e.status = std::fabs(met - e.plannedMet) <= Tolerance(e.plannedMet) ? TimelineEvent::Status::Done : TimelineEvent::Status::Off;
+                return;
+            }
     }
 
     void MissionTimeline::Reset()
@@ -67,6 +123,7 @@ namespace Nebula
         // gerçekleşmiş sayılır (bölüm sahnesi kendinden önceki aşamaları geçmiş olarak başlar).
         if (met + 1.0 < m_lastMet || m_lastMet < -1e29)
         {
+            m_events.erase(std::remove_if(m_events.begin(), m_events.end(), [](const TimelineEvent& e) { return !e.task.empty(); }), m_events.end());
             for (TimelineEvent& e : m_events)
             {
                 e.peak = e.peakMet = 0.0;
@@ -79,7 +136,8 @@ namespace Nebula
         for (TimelineEvent& e : m_events)
         {
             if (e.status != TimelineEvent::Status::Pending && e.status != TimelineEvent::Status::Missed) continue;
-            const double tol = Tolerance(e.plannedMet);
+            if (!e.task.empty()) continue;   // otonom görev: durumu AutonomyTimeline yazar
+            const double tol = e.detect == "ignition" ? IgnitionWindow : Tolerance(e.plannedMet);
             const size_t colon = e.detect.find(':');
             const std::string kind = colon == std::string::npos ? e.detect : e.detect.substr(0, colon);
             const std::string arg = colon == std::string::npos ? std::string() : e.detect.substr(colon + 1);

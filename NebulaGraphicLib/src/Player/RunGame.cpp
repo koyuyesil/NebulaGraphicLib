@@ -49,6 +49,8 @@
 #include "../Runtime/Rendering/SceneView.h"
 #include "../Runtime/Scene/GpuComputeBinding.h"
 #include "../Runtime/Scene/SceneRuntime.h"
+#include "../Runtime/UI/RoutePanel.h"
+#include "../Engine/Gameplay/AutonomyTimeline.h"
 #include "../Runtime/UI/PilotHud.h"
 #include "../Engine/Vehicle/CabinWalk.h"
 #include "../Runtime/UI/CabinDisplays.h"
@@ -472,16 +474,35 @@ int Nebula::RunGame(int argc, char** argv, const GameLaunch& launch)
         Nebula::TrajectoryForecaster forecaster;   // haritadaki rota (yalnız harita açıkken hesaplanır)
         bool mapBarHovered = false;
         ImVec2 mapClickAt(-1.0f, -1.0f);
+        // Görev çizgisi: aşamalar fizikten, otonom görevler güdümün durumundan (AutonomyTimeline).
+        Nebula::AutonomyTimeline autonomyTimeline;
+        RouteNoticeView routeNotice;
+        int routeRequest = 0;              // rota panelinden gelen kurtarma isteği (bir sonraki karede komuta girer)
+        const auto updateTimeline = [&](double simTime) {
+            missionTimeline.Update(scene, simTime);
+            const Nebula::Entity* craft = scene.Find(runtime.pilot.vehicle);
+            if (!craft || !craft->vehicle) return;
+            Nebula::AutonomyTimelineInput in;
+            in.time = simTime;
+            in.met = missionTimeline.Met(scene, simTime);
+            in.maneuver = &runtime.maneuver;
+            in.entry = &runtime.entry;
+            const Nebula::ManeuverPhase phase = runtime.maneuver.Status().phase;
+            const bool busy = runtime.ascent.Active() || (runtime.maneuver.Active() && phase != Nebula::ManeuverPhase::Coast);
+            in.sunTail = !busy && runtime.pilot.DisplayMode(scene) == Nebula::AttitudeMode::Coast;
+            // Kuyruk (gövde −Y) ile Güneş yönü arasındaki açı (azimut +Z'den +X'e, yükseklik +Y'ye).
+            constexpr double Rad = 3.14159265358979323846 / 180.0;
+            double R[9];
+            Nebula::VehicleDynamics::BodyToWorld(craft->vehicle->state, R);
+            const double az = scene.environment.sunAzimuthDeg * Rad, el = scene.environment.sunElevationDeg * Rad;
+            const double c = -(R[1] * std::cos(el) * std::sin(az) + R[4] * std::sin(el) + R[7] * std::cos(el) * std::cos(az));
+            in.tailAngleDeg = std::acos(std::clamp(c, -1.0, 1.0)) / Rad;
+            in.turnRateDeg = craft->vehicle->spec.maxRate / Rad;
+            autonomyTimeline.Update(missionTimeline, in);
+        };
         // Rota öngörüsünü yeniler; harita kadrajı rotayı kapsasın diye boyutunu görünüme yazar.
         const auto updateForecast = [&]() {
-            const Nebula::ManeuverStatus& ms = runtime.maneuver.Status();
-            Nebula::ForecastImpulse impulse;
-            if (runtime.maneuver.Active() && ms.impulseTime >= 0.0)
-            {
-                impulse.time = std::max(ms.impulseTime, runtime.physics.GetDiagnostics().time);
-                for (int k = 0; k < 3; ++k) impulse.dv[k] = ms.impulse[k];
-            }
-            const Nebula::TrajectoryForecast& f = forecaster.Update(scene, scene.Find(runtime.pilot.vehicle), runtime.physics.GetDiagnostics().time, impulse);
+            const Nebula::TrajectoryForecast& f = forecaster.Update(scene, scene.Find(runtime.pilot.vehicle), runtime.physics.GetDiagnostics().time, runtime.PlannedImpulse());
             SetMapRoute(mapView, f, scene, runtime.physics.GetDiagnostics().time);
         };
         CockpitDisplays cockpitDisplays;   // kokpit ekran birimleri (DU1–DU3) sayfa durumu
@@ -640,6 +661,7 @@ int Nebula::RunGame(int argc, char** argv, const GameLaunch& launch)
                         {
                             timelineMission = level.mission;
                             missionTimeline = Nebula::MissionTimeline{};
+                            autonomyTimeline.Reset();
                             timelineView = MissionTimelineView{};
                             MissionPackage package;
                             if (!level.mission.empty() && package.Load((Paths::ContentRoot() / fs::u8path(level.mission)).u8string()))
@@ -705,20 +727,30 @@ int Nebula::RunGame(int argc, char** argv, const GameLaunch& launch)
                         scene = std::move(staged);
                         staged = Nebula::Scene{};
                         models.Resolve(scene, primitives);
+                        const bool cockpitView = runtime.gameplay.State().cockpitView;
+                        const Nebula::EntityId pilotTarget = runtime.pilot.target;
+                        const bool rescue = handoff.ok && (runtime.RescueActive() || runtime.FlybyAbandoned()), abandoned = runtime.FlybyAbandoned();
+                        const Nebula::ApsisManeuver rescueBurn = runtime.maneuver;
                         runtime.Reset();
+                        if (rescue) runtime.ResumeRescue(rescueBurn, abandoned);
                         forecaster.Reset();
-                        mapView.manual = false;
-                        camera.chase = false;   // yeni sahnede açılar dünya eksenlerinden başlar
+                        if (!handoff.ok) { mapView.manual = false; camera.chase = false; }   // yeni sahnede açılar dünya eksenlerinden başlar
                         if (handoff.ok)
                         {
                             runtime.physics.SetTime(liveTime);   // benzetim saati sürer
+                            runtime.KeepCamera();                // kadraj, kokpit görünümü ve seçili hedef de sürer
+                            runtime.gameplay.SetCockpitView(cockpitView);
+                            runtime.pilot.target = scene.Find(pilotTarget) ? pilotTarget : Nebula::InvalidEntity;
                             // Kamera: hedef, uzaklık ve bakış yönü korunur (eksenler farklıysa yön döndürülür).
+                            if (!camera.firstPerson)   // kokpitte açılar gövdeye göredir
+                            {
                             const float y = camera.yawDeg * OrbitCamera::DegToRad, p = camera.pitchDeg * OrbitCamera::DegToRad;
                             const double d[3] = { std::cos(p) * std::sin(y), std::sin(p), std::cos(p) * std::cos(y) };
                             double r[3];
                             for (int k = 0; k < 3; ++k) r[k] = handoff.rotation[k * 3] * d[0] + handoff.rotation[k * 3 + 1] * d[1] + handoff.rotation[k * 3 + 2] * d[2];
                             camera.yawDeg = float(std::atan2(r[0], r[2]) / OrbitCamera::DegToRad);
                             camera.pitchDeg = float(std::asin(std::clamp(r[1], -1.0, 1.0)) / OrbitCamera::DegToRad);
+                            }
                             camera.followId = 0;   // yeni sahnedeki hedefe yeniden kilitlenir
                         }
                         else
@@ -980,6 +1012,8 @@ int Nebula::RunGame(int argc, char** argv, const GameLaunch& launch)
                     if (shot.mapView == 1 || mapView.open) updateForecast();
                     if (shot.mapView >= 0 && (shot.mapView == 1) != mapView.open)
                         ToggleMapView(mapView, scene, runtime.pilot, camera, runtime.gameplay.State().cockpitView, runtime.physics.GetDiagnostics().time);
+                    if (const Nebula::Entity* craft = scene.Find(runtime.pilot.vehicle); shot.rescue != 0 && craft)
+                        runtime.Rescue(scene, *craft, shot.rescue, runtime.physics.GetDiagnostics().time);
                     if (!shot.mapFocus.empty())
                     {
                         Nebula::EntityId focus = Nebula::InvalidEntity;
@@ -1206,7 +1240,9 @@ int Nebula::RunGame(int argc, char** argv, const GameLaunch& launch)
 #endif
                         input.game = ReadPlayerInput(camera, &input.keys);
                         if (HasCelestialMarkers(scene)) UpdateSkyMap(skyMap, input.keys);
-                        if (mapView.open || Nebula::KeyLayout::Pressed(input.keys, Nebula::GameAction::Map)) updateForecast();
+                        // Haritada her zaman; dış görünümde seçili hedef bir gök cismiyken (rotası çizilir).
+                        const Nebula::Entity* chosenBody = scene.Find(runtime.pilot.target);
+                        if (mapView.open || (chosenBody && chosenBody->celestial) || Nebula::KeyLayout::Pressed(input.keys, Nebula::GameAction::Map)) updateForecast();
                         if (!skyMap.open) UpdateMapView(mapView, input.keys, scene, runtime.pilot, camera, runtime.gameplay.State().cockpitView, runtime.physics.GetDiagnostics().time);
                         if (mapView.open) runtime.gameplay.SetCameraFree(true);   // takip kamerası yönü araçtan almasın
                         // Duraklat / devam (F7 ya da Pause; üstteki düğme): benzetim zamanı durur, kamera serbest kalır.
@@ -1236,6 +1272,7 @@ int Nebula::RunGame(int argc, char** argv, const GameLaunch& launch)
                         if (!hangarOpen && hangarWasOpen) savePilot();
                         runtime.uiCommand = combatHud.ui;
                         combatHud.ui = Nebula::VehicleCommand{};
+                        runtime.uiCommand.rescue = std::exchange(routeRequest, 0);
                         if (simPaused || hangarOpen) audio.StopAllTones();
                         else
                         {
@@ -1419,8 +1456,10 @@ int Nebula::RunGame(int argc, char** argv, const GameLaunch& launch)
                     vp.simulationTime = runtime.physics.GetDiagnostics().time;
                     vp.pilot = mode == Mode::Playing ? &runtime.pilot : nullptr;
                     // Seçili hedef: pilot hedefi (Tab) varsa o, yoksa kameranın izlediği nesne (Orbital/OrbitSelection.h).
-                    vp.selectedTarget = Nebula::OrbitSelection::Selected(mode == Mode::Playing ? runtime.pilot.target : Nebula::InvalidEntity,
-                        camera.followId);
+                    // Haritada oyuncunun seçtiği odak (gezegen, uydu, araç) ikisinden de önce gelir: yörüngesi çizilir.
+                    const Nebula::EntityId chosenTarget = mode != Mode::Playing ? Nebula::InvalidEntity
+                        : mapView.open && mapView.manual ? mapView.body : runtime.pilot.target;
+                    vp.selectedTarget = Nebula::OrbitSelection::Selected(chosenTarget, camera.followId);
                     {
                         const std::string& od = !cl.capture.empty() && !captureScenario.orbitDisplay.empty() ? captureScenario.orbitDisplay
                                                                                                               : settings.orbitDisplay;
@@ -1477,10 +1516,13 @@ int Nebula::RunGame(int argc, char** argv, const GameLaunch& launch)
                         {
                             Nebula::OrbitSelection::TargetQuery oq;
                             oq.selected = vp.selectedTarget;
-                            oq.explicitTarget = runtime.pilot.target;
+                            oq.explicitTarget = chosenTarget;
                             oq.own = vp.ownVehicle;
                             oq.mapView = vp.mapView;
-                            if (mapView.open)
+                            // Kütleçekim sapanı rotası: haritada ve yanından geçilecek cisim hedef seçiliyken dış görünümde.
+                            const bool routeShown = mapView.open || (runtime.pilot.target != Nebula::InvalidEntity && forecaster.Current().valid
+                                && runtime.pilot.target == forecaster.Current().body);
+                            if (routeShown)
                             {
                                 if (capture.Active()) updateForecast();
                                 const Nebula::TrajectoryForecast& f = forecaster.Current();
@@ -1490,8 +1532,8 @@ int Nebula::RunGame(int argc, char** argv, const GameLaunch& launch)
                             oq.range = vp.displayRange;
                             oq.rangeFrom = vp.rangeFrom;
                             DrawOrbitOverlay(fg, ImVec2(0.0f, 0.0f), io.DisplaySize, scene, vp.frame, oq, runtime.physics.GetDiagnostics().time, dpiScale);
-                            if (mapView.open)
-                                DrawTrajectoryForecast(fg, ImVec2(0.0f, 0.0f), io.DisplaySize, scene, vp.frame, forecaster.Current(), mapView.body,
+                            if (routeShown)
+                                DrawTrajectoryForecast(fg, ImVec2(0.0f, 0.0f), io.DisplaySize, scene, vp.frame, forecaster.Current(), mapView.open ? mapView.body : runtime.pilot.target,
                                     runtime.physics.GetDiagnostics().time, dpiScale);
                         }
                         MarkerRange markerRange;
@@ -1530,12 +1572,35 @@ int Nebula::RunGame(int argc, char** argv, const GameLaunch& launch)
                         if (missionTimeline.Valid() && !skyMap.open && !cockpitDisplays.active)
                         {
                             const double simTime = runtime.physics.GetDiagnostics().time;
-                            missionTimeline.Update(scene, simTime);
+                            updateTimeline(simTime);
                             bottomFree = DrawMissionTimeline(fg, ImVec2(0.0f, 0.0f), io.DisplaySize, missionTimeline,
                                 missionTimeline.Met(scene, simTime), timelineView, dt, dpiScale);
                         }
+                        // Rota izleme: bildirim her görünümde, panel haritada (göstergelerin altında).
+                        const Nebula::Entity* routeCraft = scene.Find(runtime.pilot.vehicle);
+                        bool routePanelHovered = false;
+                        if (!arcade && !skyMap.open)
+                        {
+                            DrawRouteNotice(fg, io.DisplaySize, runtime.route.LastNotice(), routeNotice, dt, dpiScale);
+                            if (mapView.open && !levelDone.active && routeCraft && routeCraft->vehicle && !routeCraft->combat && scene.environment.celestialFrame
+                                && !runtime.ascent.Active() && !runtime.entry.Active())
+                            {
+                                RoutePanelInput rp;
+                                rp.route = &runtime.route.Status();
+                                rp.options = &runtime.rescueOptions;
+                                rp.optionsTime = runtime.rescueTime;
+                                rp.time = runtime.physics.GetDiagnostics().time;
+                                rp.jd = Nebula::CelestialFrame::JulianDate(scene.environment, rp.time);
+                                rp.availableDv = Nebula::VehicleDynamics::DeltaV(routeCraft->vehicle->spec, routeCraft->vehicle->state);
+                                // Uçuş göstergesinin (sol sütun, ekranın dörtte biri) sağında; bildirimin altında.
+                                const float left = 0.255f * io.DisplaySize.x, top = 140.0f * dpiScale;
+                                const int request = DrawRoutePanel(fg, ImVec2(left, top), rp, dpiScale, !capture.Active() && !io.WantCaptureMouse && !simPaused, routePanelHovered);
+                                if (request == 4) { runtime.rescueOptions.clear(); runtime.rescueTime = -1.0; }
+                                else if (request != 0) routeRequest = request;
+                            }
+                        }
                         // Harita odağı: çubuk, cisme tıklama (sürükleme sayılmaz).
-                        mapBarHovered = false;
+                        mapBarHovered = routePanelHovered;
                         if (mapView.open && !skyMap.open && !levelDone.active)
                         {
                             const std::vector<Nebula::EntityId> options = MapFocusOptions(scene, runtime.pilot);
@@ -1577,7 +1642,7 @@ int Nebula::RunGame(int argc, char** argv, const GameLaunch& launch)
                             if (cockpitDisplays.active && tr[2] > 0.0f && missionTimeline.Valid())
                             {
                                 const double simTime = runtime.physics.GetDiagnostics().time;
-                                missionTimeline.Update(scene, simTime);
+                                updateTimeline(simTime);
                                 DrawMissionTimeline(fg, ImVec2(tr[0], tr[1]), ImVec2(tr[2], tr[3]), missionTimeline,
                                     missionTimeline.Met(scene, simTime), timelineView, dt, dpiScale);
                             }

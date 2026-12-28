@@ -12,6 +12,7 @@
 #include "../Combat/CombatFeedback.h"
 #include "../Combat/EncounterDirector.h"
 #include "../../Engine/Gameplay/GameplaySystem.h"
+#include "../../Engine/Physics/RouteMonitor.h"
 #include "../../Engine/Physics/PhysicsWorld.h"
 #include "../../Engine/Physics/TimeWarp.h"
 #include "../../Engine/Vehicle/PilotAssist.h"
@@ -37,6 +38,8 @@ namespace NebulaApp
     public:
         // Oynatma başlangıcı: fizik, oyun durumu ve betik saati sıfırlanır.
         void Reset();
+        // Kesintisiz bölüm devri: oyuncunun kadrajı (uzaklık, bakış yönü) sonraki karede yeniden kurulmaz.
+        void KeepCamera() { m_keepCamera = true; }
 
         // Bir kare. scripts boş olabilir (betiksiz oyun).
         void Update(Nebula::Scene& scene, const FrameInput& input, float dt, Nebula::ScriptSystem* scripts);
@@ -58,6 +61,7 @@ namespace NebulaApp
         Nebula::ControlChannel control;
         VehicleInputMap humanInput;
         Nebula::EntityId chaseVehicle = Nebula::InvalidEntity;   // takip kamerası kurulmuş motor aracı
+        bool m_keepCamera = false;                                // KeepCamera: ilk karede kadraj kurulmaz
         uint32_t m_chaseConfiguration = 0;                        // kadrajın kurulduğu araç yapılandırması (VehicleComponent::configuration)
         // Otonom tırmanma (Engine/Vehicle/AscentGuidance): pilotlu araç "ascent" programı taşıyorsa sahne başında açılır;
         // komutları Autonomy kaynağından ControlChannel'a girer (insan girdisi eksen eksen önceliklidir). Bitince denetim insana.
@@ -66,6 +70,17 @@ namespace NebulaApp
         Nebula::ApsisManeuver maneuver;
         // Giriş koridoru hedeflemesi (Engine/Vehicle/EntryTargeting): "entryprogram" taşıyan pilotlu araçta sahne başında açılır.
         Nebula::EntryTargeting entry;
+        // Rota izleme (Engine/Physics/RouteMonitor) ve kurtarma planı (Engine/Orbital/RescuePlanner): VehicleCommand::rescue isteğiyle
+        // seçenekler hesaplanır, uygulanabilir olan otonom yanma olarak kurulur (maneuver).
+        Nebula::RouteMonitor route;
+        std::vector<Nebula::Orbital::RescueOption> rescueOptions;
+        double rescueTime = -1.0;            // fizik saati (s): seçeneklerin hesaplandığı an; −1 hesaplanmadı
+        Nebula::ForecastImpulse PlannedImpulse() const;   // güdümün yapılmamış itkisi (rota öngörüsü için)
+        void Rescue(const Nebula::Scene& scene, const Nebula::Entity& vehicle, int request, double t);
+        // Bölüm devri: süren kurtarma yanması yeni bölümde de sürer (Reset'ten önce kopyala, sonra geri ver).
+        bool RescueActive() const { return m_rescue && maneuver.Active(); }
+        void ResumeRescue(const Nebula::ApsisManeuver& running, bool abandonFlyby);
+        bool FlybyAbandoned() const { return m_flybyAbandoned; }
         Nebula::GameplaySystem gameplay;
         // Savaş (Engine/Combat): sahnede CombatComponent varsa açılır. Düşman araçları CombatAI ile (Autonomy kaynağı, araç başına
         // VehicleCommand), dalgalar SceneEnvironment::encounter dosyasından (EncounterDirector).
@@ -89,6 +104,8 @@ namespace NebulaApp
         bool m_ascentStarted = false;
         bool m_maneuverStarted = false;
         bool m_entryStarted = false;
+        bool m_rescue = false;               // süren manevra kurtarma isteğinden
+        bool m_flybyAbandoned = false;
         bool m_lastEnded = false;
         bool m_encounterTried = false;
         bool m_aimAssistWasOn = false;

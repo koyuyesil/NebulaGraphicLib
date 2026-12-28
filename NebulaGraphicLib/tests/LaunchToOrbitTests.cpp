@@ -2,7 +2,7 @@
 // ICPS'ten ayrılmasına dek oyun fiziğiyle koşulur:
 //  [1] Kanatlar ve konuk araç baştan sahnededir; uçuş boyunca varlık sayısı artmaz (hiçbir şey sonradan belirmez).
 //  [2] Tırmanış, yerberi ve yeröte yükseltme ile ayrılma başarı bandında; çekirdek kat ayrılınca StageSpec::after uygulanır.
-//  [3] Konuk atmosfere girmez; yerberi yükseltmeden sonra Orion'un yanındadır.
+//  [3] Konuk atmosfere girmez; Orion'la süzülüşte bir kez, gündüz tarafında birkaç dakika karşılaşır; hedef listesinde yoktur.
 //  [4] Sonraki bölüme (TLI) kesintisiz devir yeni varlık eklemez; varılan yörüngenin yerberisinden Ay'a gidilebilir.
 // "--dt <s>": başka kare süresiyle (oyundaki kare hızı). Varsayılan 1/60 s. Güdüm motoru zamanlı keser (Vehicle/BurnCutoff.h):
 // kat ayırma ve yön komutları fizik saatinin sabit çevrimindedir (SceneRuntime::GuidanceStep): yörünge ve konuğun uzaklığı bütün
@@ -66,7 +66,7 @@ namespace
         rt.pilot.vehicle = orion;
         NebulaApp::FrameInput input;
         size_t most = initial;
-        double guestLowest = 1e12, beside = -1.0, nearest = 1e12, nearestTime = 0.0, nextReport = 600.0, t = 0.0, radiusAfter = 0.0;
+        double guestLowest = 1e12, closeTime = 0.0, previousT = 0.0, sunHeight = -2.0, nearest = 1e12, nearestTime = 0.0, nextReport = 600.0, t = 0.0, radiusAfter = 0.0;
         double coastStart = -1.0;
         int completed = 0;
         long flameFrames = 0;
@@ -85,7 +85,16 @@ namespace
             const Geometry::DVec3 c = s.Find(earth)->transform.position;
             guestLowest = std::min(guestLowest, Distance(g.transform.position, c) - EarthRadius);
             const double d = Distance(g.transform.position, v.transform.position);
-            if (d < nearest) { nearest = d; nearestTime = t; }
+            if (d < 600.0) closeTime += t - previousT;
+            previousT = t;
+            if (d < nearest)
+            {
+                nearest = d;
+                nearestTime = t;
+                const double az = s.environment.sunAzimuthDeg * 0.017453292519943295, el = s.environment.sunElevationDeg * 0.017453292519943295;
+                const Geometry::DVec3 p = v.transform.position;
+                sunHeight = ((p.x - c.x) * std::cos(el) * std::sin(az) + (p.y - c.y) * std::sin(el) + (p.z - c.z) * std::cos(el) * std::cos(az)) / Distance(p, c);
+            }
             const ManeuverStatus& now = rt.maneuver.Status();
             if (now.phase == ManeuverPhase::Burn)
                 if (const Entity* flame = Named(s, "ICPS/alev"); flame && flame->meshRenderer && flame->meshRenderer->visible) ++flameFrames;
@@ -99,7 +108,7 @@ namespace
             if (now.completedBurns != completed)
             {
                 completed = now.completedBurns;
-                if (completed == 1) { beside = d; insertionApogee = now.apoapsisAltitude; }
+                if (completed == 1) { insertionApogee = now.apoapsisAltitude; }
             }
             if (t >= nextReport) { std::printf("    T+%7.0f s: konuk uzaklığı %.0f m\n", t, d); nextReport += 600.0; }
             if (now.phase == ManeuverPhase::Done || now.phase == ManeuverPhase::Failed || rt.ascent.Status().phase == AscentPhase::Failed) break;
@@ -120,7 +129,10 @@ namespace
 
         std::printf("[3] Konuk araç\n");
         Check(guestLowest > 150e3, "en alçak yüksekliği (km)", guestLowest / 1e3, 150);
-        Check(std::fabs(beside - 250.0) < 25.0, "yerberi yükseltme bitince Orion'a uzaklığı (m)", beside, 250);
+        Check(std::fabs(nearest - 120.0) < 40.0, "karşılaşmada en yakın uzaklık (m)", nearest, 120);
+        Check(closeTime > 120.0 && closeTime < 360.0, "600 m'den yakın geçen süre (s)", closeTime, 240);
+        Check(sunHeight > 0.2, "karşılaşma gündüz tarafında (Güneş yüksekliğinin sinüsü)", sunHeight, 0.2);
+        Check(!s.Find(guest)->marker, "konuğun işareti yok (hedef listesine ve yörünge çizgilerine girmez)", s.Find(guest)->marker ? 1 : 0, 0);
         std::printf("    en yakın %.0f m, T+%.0f s\n", nearest, nearestTime);
 
         std::printf("[4] Sonraki bölüme devir\n");

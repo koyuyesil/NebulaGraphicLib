@@ -46,7 +46,7 @@ namespace NebulaApp
         Nebula::Math::DVec3 from;
         Nebula::EntityId keep[2] = { Nebula::InvalidEntity, Nebula::InvalidEntity };
         Nebula::EntityId vehicle = Nebula::InvalidEntity;   // uzunlukların ölçüldüğü araç; yoksa kamera
-        Nebula::EntityId altitudeBody = Nebula::InvalidEntity;   // aracın etki küresinde bulunduğu cisim: yalnız onda irtifa yazılır
+        Nebula::EntityId altitudeBody = Nebula::InvalidEntity;   // aracın etki küresinde bulunduğu cisim: yalnız ona yakınken irtifa yazılır
         bool horizon = true;                        // ufuk eğrisi (kabinde kapalı: gerçek ufuk camdan görünür, çizgi panelin önüne düşerdi)
         bool combat = false;                        // savaş ekranı: ekran dışındaki dost dronlara ve gök cismine kenar oku yok
         float insetTop = 0.0f, insetBottom = 0.0f;  // px, işaretlere kapalı üst ve alt bant (savaş panelleri)

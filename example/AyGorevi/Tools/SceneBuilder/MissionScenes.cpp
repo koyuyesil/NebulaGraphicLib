@@ -280,7 +280,7 @@ namespace NebulaApp
             s.holdRateDeadband = 0.01 * DegRad;
             orion.script = Nebula::ScriptComponent{ script, true };
             orion.marker = Nebula::MarkerComponent{};
-            orion.marker->label = "Orion";
+            orion.marker->label = "Artemis II · Orion + Servis modülü";
             orion.marker->color[0] = 1.0f; orion.marker->color[1] = 0.8f; orion.marker->color[2] = 0.4f;
             orion.orbitLine = Nebula::OrbitLineComponent{};
             orion.orbitLine->color[0] = 1.0f; orion.orbitLine->color[1] = 0.8f; orion.orbitLine->color[2] = 0.4f; orion.orbitLine->color[3] = 0.55f;
@@ -386,6 +386,22 @@ namespace NebulaApp
             }
         }
 
+        // Karşılaşma: verilen durumdaki aracın 120 m altından (Dünya fonda) 5 m/s göreli hızla geçiş; 600 m'den yakın kalma ~4 dk. Hız
+        // farkı yörünge yönünde 4 m/s (tur başına ~80 km uzaklaşır, bir daha görünmez) ve düzleme dik 3 m/s.
+        void GuestCrossing(const double r[3], const double v[3], double rg[3], double vg[3])
+        {
+            double h[3], rh[3], nh[3], th[3];
+            Cross(r, v, h);
+            const double hn = Norm(h), rn = Norm(r);
+            for (int k = 0; k < 3; ++k) { nh[k] = h[k] / hn; rh[k] = r[k] / rn; }
+            Cross(nh, rh, th);
+            for (int k = 0; k < 3; ++k)
+            {
+                rg[k] = r[k] - 120.0 * rh[k];
+                vg[k] = v[k] + 4.0 * th[k] + 3.0 * nh[k];
+            }
+        }
+
         // Konuğu sahnenin başlangıç anındaki eylemsiz durumla ekler (dönen çerçevede hız yer eksenine çevrilir).
         void AddGuest(Nebula::Scene& scene, const EarthFrame& f, const double r[3], const double v[3])
         {
@@ -399,9 +415,7 @@ namespace NebulaApp
             for (int k = 0; k < 3; ++k) g.rigidBody->velocity[k] = vl[k];
             g.rigidBody->useGravity = false;
             g.rigidBody->mutualGravity = true;
-            g.marker = Nebula::MarkerComponent{};
-            g.marker->label = "PITIPITIPIW PIW PIW";
-            g.marker->color[0] = 0.55f; g.marker->color[1] = 1.0f; g.marker->color[2] = 0.45f;
+            // İşareti yoktur: sürpriz konuk; hedef listesine (Tab), etiketlere ve yörünge çizgilerine girmez.
             // Yanıp sönen ışıklar (Effects/BlinkingLights; motor yok, serbest dolanır): sağlam kanat ucunda kırmızı,
             // kırık kanadın kökünde yeşil (1 s'de bir 0,15 s), yörünge modülü tepesinde beyaz çift flaş (2 s'de bir).
             // Model ekseninde konumlar (Tools/soyuz_pitipiw.py): kanat düzlemi y = −0,7 m, tepe y ≈ 4,84 m.
@@ -587,7 +601,7 @@ namespace NebulaApp
             v.dragArea = 0.5 * 77.0;
             orion.script = Nebula::ScriptComponent{ "ArtemisLaunch", true };
             orion.marker = Nebula::MarkerComponent{};
-            orion.marker->label = "Artemis II";
+            orion.marker->label = "Artemis II · Orion + Servis modülü";
             AddOrionCockpit(orion, 2.0f);
             orion.marker->color[0] = 1.0f; orion.marker->color[1] = 0.8f; orion.marker->color[2] = 0.4f;
             // Referans bir sonraki CreateEntity'ye dek geçerli: sonrasında kimlikle erişilir.
@@ -726,12 +740,12 @@ namespace NebulaApp
             vehicleSpec().spec.stages.back().jettisonTime = 210.0;
             stage("Çekirdek kat", 85000.0, 979000.0, 4 * 2279000.0, 452.3, 32.3, 64.6, 4 * 1859000.0, false, false, 0.0, 5.0e7);
             stage("ICPS", 3490.0, 28600.0, 110100.0, 465.5, 71.45, 13.7, 0.0, false, false, 0.0, 0.0);
-            // Aracın görünen adı bağlı katlara göre: çekirdek kat bağlıyken "Artemis II (SLS)", ICPS ile "Orion + ICPS",
+            // Aracın görünen adı bağlı katlara göre: çekirdek kat bağlıyken "Artemis II · Orion + Servis modülü + ICPS + SLS", ICPS ile "Artemis II · Orion + Servis modülü + ICPS",
             // sonra yalnız "Orion" (işaret adı).
             for (Nebula::StageSpec& st : vehicleSpec().spec.stages)
             {
-                if (st.entity == "Çekirdek kat") st.stackLabel = "Artemis II (SLS)";
-                else if (st.entity == "ICPS") st.stackLabel = "Orion + ICPS";
+                if (st.entity == "Çekirdek kat") st.stackLabel = "Artemis II · Orion + Servis modülü + ICPS + SLS";
+                else if (st.entity == "ICPS") st.stackLabel = "Artemis II · Orion + Servis modülü + ICPS";
             }
             // Ayrılma (fiziksel): SRB başına 8 ayırma motoru (BSM; 4'ü ön konide, 4'ü arka etekte; SLS Shuttle tasarımını
             // devraldı), her biri 20 000 lbf, 0,8 s (NASA NTRS 20120001534); gövde 54 m × 3,71 m. LAS atma motoru
@@ -986,8 +1000,8 @@ namespace NebulaApp
 
     namespace
     {
-        // Konuğun kalkış anındaki durumu. Kalkış sahnesi oyun fiziğiyle (tırmanış + yerberi yükseltme) uçurulur; yanma bitince
-        // konuk Orion'un yanına konur ve sahnenin kuvvet modeliyle (N-cisim + J2) T+0'a geri yayılır. Yerberi yükseltmeden önceki
+        // Konuğun kalkış anındaki durumu. Kalkış sahnesi oyun fiziğiyle (tırmanış + yerberi yükseltme) uçurulur;
+        // uçuş ikinci yanmaya dek sürer; bu süzülüşte Güneş'in en yüksek olduğu (gündüz) anda konuk Orion'la karşılaşır ve sahnenin kuvvet modeliyle (N-cisim + J2) T+0'a geri yayılır. Yerberi yükseltmeden önceki
         // yörünge kullanılamaz: yerberisi 28 km'dir, geriye yayılınca atmosferin içinden geçer.
         bool SolveGuestAtLaunch(double epoch, Nebula::Orbital::CartesianState& out)
         {
@@ -1001,20 +1015,34 @@ namespace NebulaApp
             rt.pilot.vehicle = orion;
             FrameInput input;
             constexpr float Dt = 1.0f / 60.0f;
-            for (int frame = 0; frame < 60 * 3600 && rt.maneuver.Status().completedBurns < 1; ++frame)
+            const auto center = [&]() { for (const Nebula::Entity& e : s.Entities()) if (e.name == "Dünya") return e.transform.position; return Nebula::Geometry::DVec3{}; };
+            double noon = -2.0, meet = -1.0, ri[3] = {}, vi[3] = {}, firstBurnEnd = -1.0;
+            for (int frame = 0; frame < 60 * 3600 && rt.maneuver.Status().completedBurns < 2; ++frame)
             {
                 const Nebula::ManeuverStatus& st = rt.maneuver.Status();
                 if (st.phase == Nebula::ManeuverPhase::Failed || rt.ascent.Status().phase == Nebula::AscentPhase::Failed) return false;
                 if (st.phase == Nebula::ManeuverPhase::Coast && rt.timeWarp.Rate() < 10.0 && st.timeToBurn > 600.0) rt.timeWarp.Increase(s, rt.physics);
                 rt.Update(s, input, Dt, nullptr);
+                const Nebula::ManeuverStatus& now = rt.maneuver.Status();
+                if (now.completedBurns != 1 || now.phase != Nebula::ManeuverPhase::Coast) continue;
+                const double t = rt.physics.GetDiagnostics().time;
+                if (firstBurnEnd < 0.0) firstBurnEnd = t;
+                if (t < firstBurnEnd + 300.0 || now.timeToBurn < 600.0) continue;   // yanmalara ve dönüşlere karışmasın
+                const Nebula::Geometry::DVec3 p = s.Find(orion)->transform.position, c = center();
+                const double az = s.environment.sunAzimuthDeg * 3.14159265358979323846 / 180.0, el = s.environment.sunElevationDeg * 3.14159265358979323846 / 180.0;
+                const double d[3] = { p.x - c.x, p.y - c.y, p.z - c.z };
+                const double height = (d[0] * std::cos(el) * std::sin(az) + d[1] * std::sin(el) + d[2] * std::cos(el) * std::cos(az)) / Norm(d);
+                if (height <= noon) continue;
+                double r[3], v[3];
+                const double jd = CF::JulianDate(s.environment, t);
+                if (!CF::LocalState(s, *s.Find(orion), jd, r, v)) return false;
+                CF::LocalToInertial(CF::FrameAt(s.environment, jd), r, v, ri, vi);
+                noon = height;
+                meet = t;
             }
-            if (rt.maneuver.Status().completedBurns < 1) return false;
-            const double t = rt.physics.GetDiagnostics().time, jd = CF::JulianDate(s.environment, t);
-            double r[3], v[3], ri[3], vi[3];
-            if (!CF::LocalState(s, *s.Find(orion), jd, r, v)) return false;
-            CF::LocalToInertial(CF::FrameAt(s.environment, jd), r, v, ri, vi);
-            GuestBeside(ri, vi, out.r, out.v);
-            return ArtemisPropagator().PropagateSeconds(jd, out, -t);
+            if (meet < 0.0 || noon < 0.2) return false;   // Güneş yerel ufkun en az ~12° üstünde
+            GuestCrossing(ri, vi, out.r, out.v);
+            return ArtemisPropagator().PropagateSeconds(CF::JulianDate(s.environment, meet), out, -meet);
         }
     }
 
@@ -1075,7 +1103,7 @@ namespace NebulaApp
                 sp.rcsThruster = 712.0; sp.rcsIsp = 229.0;
                 cm.script = Nebula::ScriptComponent{ "ArtemisReturn", true };
                 cm.marker = Nebula::MarkerComponent{};
-                cm.marker->label = "Orion";
+                cm.marker->label = "Artemis II · Orion";
                 cm.marker->color[0] = 1.0f; cm.marker->color[1] = 0.8f; cm.marker->color[2] = 0.4f;
                 cm.orbitLine = Nebula::OrbitLineComponent{};
                 cm.orbitLine->color[0] = 1.0f; cm.orbitLine->color[1] = 0.8f; cm.orbitLine->color[2] = 0.4f; cm.orbitLine->color[3] = 0.55f;
@@ -1125,6 +1153,7 @@ namespace NebulaApp
             // ESM: kuru ~7,1 t (yaklaşık; kanatlar ayrı), kalan yakıt ~4,5 t (TLI ve dönüş düzeltmelerinden sonra), OMS-E
             // 26,7 kN, Isp 316 s; ESM tepki iticileriyle denetim torku 4 kN·m.
             Nebula::StageSpec sm;
+            sm.stackLabel = "Artemis II · Orion + Servis modülü";
             sm.entity = "Servis modülü"; sm.dryMass = 7100.0; sm.fuel = 4500.0; sm.thrust = 26700.0; sm.isp = 316.0;
             sm.offset = SmOffset; sm.length = 4.8; sm.controlTorque = 4000.0;
             v.spec.stages.push_back(sm);
@@ -1177,7 +1206,7 @@ namespace NebulaApp
             Nebula::StageSpec st;
             st.entity = "ICPS"; st.dryMass = 3490.0; st.fuel = ins.icpsFuel; st.thrust = 110100.0; st.isp = 465.5;
             st.offset = IcpsOffset; st.length = 13.7; st.controlTorque = 5.0e4;
-            st.stackLabel = "Orion + ICPS";
+            st.stackLabel = "Artemis II · Orion + Servis modülü + ICPS";
             v.spec.stages.push_back(st);
             v.maneuvers = ArtemisOrbitProgram();
 

@@ -22,6 +22,11 @@ namespace Nebula
 {
     namespace OrbitSelection
     {
+        // Uzaklık sözcüğü: cismin yakın yörünge bölgesinde (merkeze en çok 6,61 yarıçap; Dünya'da yer eşzamanlı yörünge, 42 164 km)
+        // yüzeyden "irtifa", daha ötede cisme "uzaklık" (merkeze) yazılır.
+        constexpr double AltitudeRadii = 6.61;
+        inline bool UsesAltitude(double distance, double bodyRadius) { return bodyRadius > 0.0 && distance <= AltitudeRadii * bodyRadius; }
+
         enum class TargetKind { None, Star, Planet, NaturalSatellite, ArtificialSatellite, Spacecraft };
 
         // Sahnede hangi tür: gök cismi bileşeni (ya da sahnenin merkez cismi) → yıldız/gezegen/doğal uydu; araç bileşeni →

@@ -9,7 +9,9 @@
 //  - Örnekler: Dormand–Prince adımları arasında kübik Hermite ara değeri (Hairer, Nørsett & Wanner §II.6).
 //  - Eksenler eylemsizdir (J2000 ekvatoral); sahneye CelestialFrame::OrientationAt ile döndürülür.
 
+#include "../Orbital/NBodyPropagator.h"
 #include "../Scene/Scene.h"
+#include "CelestialFrame.h"
 
 #include <vector>
 
@@ -49,6 +51,10 @@ namespace Nebula
         bool returns = false;             // geçişten sonra yol merkeze dönüyor (yerberi ya da çarpma)
         double extent = 0.0;              // m: yolun merkeze en uzak noktası (kadraj için)
     };
+
+    // Aracın merkeze göre eylemsiz durumu ve sahnedeki çekicilerle yayıcı (fizikle aynı kütleler ve basıklık); list[0] merkezdir.
+    bool InertialState(const Scene& scene, const Entity& craft, double jd, Orbital::CartesianState& s);
+    Orbital::NBodyPropagator ScenePropagator(const Scene& scene, const std::vector<CelestialFrame::Attractor>& list);
 
     // time: fizik saati. Yol hiçbir cismin etki küresine girmiyorsa valid = false.
     TrajectoryForecast ForecastTrajectory(const Scene& scene, const Entity& craft, double time, const ForecastImpulse& impulse = {}, double horizonDays = 15.0);

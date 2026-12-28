@@ -27,6 +27,10 @@ using namespace Nebula::Scripting;
 
 namespace
 {
+    // Yakın yörüngede (merkeze en çok 6,61 yarıçap: Dünya'da yer eşzamanlı yörünge) yüzeyden irtifa, ötesinde uzaklık yazılır.
+    bool Yakin(double merkeze, double yaricap) { return merkeze <= 6.61 * yaricap; }
+    constexpr double EarthMeanRadius = 6371000.0;
+
     std::string Kilometre(double m)
     {
         char b[40];
@@ -129,7 +133,8 @@ public:
         const NebulaFlybyState f = FlybyState();
         if (d > 0.0)
         {
-            Hud("Ay yüzeyinden irtifa", "%s", Kilometre(d - MoonRadius).c_str());
+            if (Yakin(d, MoonRadius)) Hud("Ay yüzeyinden irtifa", "%s", Kilometre(d - MoonRadius).c_str());
+            else Hud("Ay'a uzaklık", "%s", Kilometre(d).c_str());
             if (m_earth) Hud("Dünya'ya uzaklık", "%s", Kilometre(EarthDistance()).c_str());
         }
         if (f.valid && f.timeToClosest > 0.0) Hud("Geçişte Ay yüzeyinden irtifa", "%s  (Artemis II: 6 544 km)", Kilometre(f.closestAltitude).c_str());
@@ -202,7 +207,8 @@ namespace
             if (!o.valid) return;
             Hud("Yörünge", "yerberi %s · yeröte %s", Kilometre(o.periapsisAltitude).c_str(),
                 std::isfinite(o.apoapsisAltitude) ? Kilometre(o.apoapsisAltitude).c_str() : "kaçış");
-            Hud("Dünya yüzeyinden irtifa", "%s", Kilometre(o.altitude).c_str());
+            if (Yakin(o.altitude + EarthMeanRadius, EarthMeanRadius)) Hud("Dünya yüzeyinden irtifa", "%s", Kilometre(o.altitude).c_str());
+            else Hud("Dünya'ya uzaklık", "%s", Kilometre(o.altitude + EarthMeanRadius).c_str());
             // Yanmaların sonu: yerberi ya da yeröte hedefi geçince bir kez duyurulur.
             if (!m_perigeeRaised && o.periapsisAltitude > 150e3)
             {
@@ -353,7 +359,8 @@ public:
         const double c = vEI > 0.0 ? h / (InterfaceRadius * vEI) : 2.0;
         if (c < 1.0) Hud("Öngörülen giriş açısı", "%.2f° (hedef −6,00°)", -std::acos(c) * 57.29577951308232);
         else Hud("Öngörülen giriş açısı", "giriş yok: atmosferi sıyırıp geçer");
-        Hud("Dünya yüzeyinden irtifa", "%s · hız %.0f m/s", Kilometre(rn - InterfaceRadius + 121920.0).c_str(), vn);
+        if (Yakin(rn, EarthMeanRadius)) Hud("Dünya yüzeyinden irtifa", "%s · hız %.0f m/s", Kilometre(rn - InterfaceRadius + 121920.0).c_str(), vn);
+        else Hud("Dünya'ya uzaklık", "%s · hız %.0f m/s", Kilometre(rn).c_str(), vn);
         // Servis modülü ayrılması: bağlı katın uzaklığı sabittir (ilk saniyeden sonra ölçülür).
         if (m_sm)
         {

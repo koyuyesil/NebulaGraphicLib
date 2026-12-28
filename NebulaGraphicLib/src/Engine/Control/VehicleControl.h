@@ -54,6 +54,8 @@ namespace Nebula
         bool cabinButton = false;              // oyunun düğmesi (basılı): başlat, güçlü vuruş
         int cabinLights = -1;                  // 2: sonraki kip, 10 + CabinLightMode: o kip, −1: dokunma
 
+        int rescue = 0;                        // kurtarma manevrası (Orbital/RescuePlanner): 1 yakın geçişle dönüş, 2 doğrudan dönüş, 3 yalnız seçenekleri hesapla; 0: dokunma
+
         // Bu komut sürekli eksenlerde bir şey istiyor mu (eşik: ölü bölge)?
         bool HasTranslate(float deadzone = 0.05f) const;
         bool HasRotate(float deadzone = 0.05f) const;
@@ -108,6 +110,9 @@ namespace Nebula
         double centerGm = 0.0;                 // m³/s²
         int centerBody = -1;                   // Ephemeris::Body sırası (gök çerçevesi yoksa −1)
         bool centerOblate = false;             // merkezin J2 çekimi etkin (SceneEnvironment::oblateness)
+        bool hasRoute = false;                 // rota izleme (Physics/RouteMonitor): hedefli yakın geçiş izleniyor
+        bool routePasses = false, routeReturns = false;
+        double routeAltitude = 0.0, routeTargetAltitude = 0.0;   // m: öngörülen ve hedeflenen geçiş irtifası
         double julianDate = 0.0;               // gök çerçevesinin anı (TDB ≈ UTC); 0: tarih yok
         static constexpr int BodyCount = 10;   // Ephemeris::Body::Count
         double attractorGm[BodyCount] = {};    // m³/s²: sahnede çeken gök cisimleri (merkez dahil), Ephemeris::Body sırasıyla; 0: çekmiyor

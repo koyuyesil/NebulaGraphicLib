@@ -1,4 +1,5 @@
 #include "PilotHud.h"
+#include "../../Engine/Orbital/OrbitSelection.h"
 #include "../../Engine/Control/KeyLayout.h"
 #include "HudDock.h"
 
@@ -889,14 +890,18 @@ namespace NebulaApp
             rateBar(ImVec2(cx, nb.center.y + R + 12.0f * dpi), 1.6f * R, true, 2, "SAP");
             // Bantlar: solda hız (yörünge hızı, yüzey çerçevesinde yüzey hızı), sağda irtifa; irtifa hızı bandın altında.
             const double vertical = Dot(vOrb, up);
-            const std::string altitudeLabel = orbit.body.empty() ? std::string("İRTİFA") : "İRTİFA · " + orbit.body;   // hangi cismin yüzeyinden
+            // Yakın yörüngede yüzeyden irtifa, uzakta merkeze uzaklık (OrbitSelection::UsesAltitude).
+            const double distance = std::sqrt(Dot(rOrb, rOrb));
+            const bool nearBody = Nebula::OrbitSelection::UsesAltitude(distance, orbit.bodyRadius);
+            const double height = nearBody ? orbit.altitude : distance;
+            const std::string altitudeLabel = std::string(nearBody ? "İRTİFA" : "UZAKLIK") + (orbit.body.empty() ? "" : " · " + orbit.body);
             {
                 const float th = 2.0f * R;
                 const double speed = orbit.surfaceFrame ? orbit.surfaceSpeed : orbit.orbitalSpeed;
                 Tape(list, ImVec2(cx - R - tg - tw, nb.center.y - 0.5f * th), ImVec2(cx - R - tg, nb.center.y + 0.5f * th),
                     speed, orbit.surfaceFrame ? "HIZ m/s (yüzey)" : "HIZ m/s", "%.0f", dpi, false);
                 Tape(list, ImVec2(cx + R + tg, nb.center.y - 0.5f * th), ImVec2(cx + R + tg + tw, nb.center.y + 0.5f * th),
-                    orbit.altitude, altitudeLabel.c_str(), orbit.altitude >= 10000.0 ? "%.1f km" : "%.0f m", dpi, true);
+                    height, altitudeLabel.c_str(), height >= 10000.0 ? "%.1f km" : "%.0f m", dpi, true);
             }
             // Sayısal satırlar: gövde dönme hızları, irtifa hızı, eksenel ivme (Orion: 10 g sarı, 12 g kırmızı sınır)
             {
@@ -934,7 +939,7 @@ namespace NebulaApp
                 orbit.apoapsisAltitude == HUGE_VAL ? "kaçış" : Distance(orbit.apoapsisAltitude).c_str());
             lines.emplace_back(b, Text);
             // Referanslar: Pe/Ap yörünge yarıçapı eksi ekvator yarıçapı (basık cisim) ya da ortalama yarıçap; irtifa jeodezik.
-            std::snprintf(b, sizeof b, "Pe / Ap: %s yüzeyinden irtifa (%s yarıçapına göre)", orbit.body.c_str(), orbit.ellipsoid ? "ekvator" : "ortalama");
+            std::snprintf(b, sizeof b, "Pe / Ap: %s yüzeyinden (%s yarıçapına göre)", orbit.body.c_str(), orbit.ellipsoid ? "ekvator" : "ortalama");
             lines.emplace_back(b, Fade(Muted, 0.8f));
             std::snprintf(b, sizeof b, "i %.2f°   e %.4f   v %.1f m/s   yüzey %.1f m/s", orbit.inclinationDeg, orbit.eccentricity, orbit.orbitalSpeed, orbit.surfaceSpeed);
             lines.emplace_back(b, Muted);

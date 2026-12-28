@@ -15,6 +15,7 @@
 //  - Yol düzeltmesi (atTime ≥ 0): apsiste değil verilen anda (yanmanın ortası) yakılır; iki hedef birden: cismin yanından geçiş
 //    yüksekliği ve sonrasında merkeze dönüşteki yerberi (Orbital::SolveFlybyReturn). Çözüm süzülüşte dakikada bir, yanma içinde sık
 //    sık yenilenir; oyuncu araya girip kendisi yakarsa kalan düzeltme ona göre hesaplanır, gerekmiyorsa yanma yapılmaz.
+//  - Sabit itki (fixedImpulse): önceden çözülmüş eylemsiz Δv, atTime çevresinde ortalanmış, yönü sabit yanma (Curtis §6.2, §6.11).
 //  - Yönelim: yanmadan leadTime önce apsisteki hızın yönüne (ileri ya da geri), eylemsiz uzayda sabit (ĥ × ê, apsiste
 //    yörüngeye teğet). Apsis çevresinde ortalanmış sabit yönlü yanmada radyal bileşenler birbirini götürür; hız vektörünü
 //    izleyen yanma uzun yanmada karşı apsisi de kaydırır (Curtis §6.11 sonlu yanma).
@@ -35,6 +36,8 @@ namespace Nebula
         double targetAltitude = 0.0;      // m: karşı apsisin hedef yüksekliği (referans yarıçapa göre); yakın geçişte cismin ortalama yarıçapına göre
         int flybyBody = -1;               // Ephemeris::Body: ≥ 0 ise yanından geçilecek cisim
         bool freeReturn = true;           // yakın geçişte cismin önünden (merkeze dönen "8" yolu); false: arkasından
+        bool fixedImpulse = false;        // atTime anında verilen eylemsiz Δv (impulse; ör. RescuePlanner çözümü)
+        double impulse[3] = { 0, 0, 0 };  // m/s
         double atTime = -1.0;             // s (fizik saati): ≥ 0 ise yol düzeltmesi, yanmanın ortası bu anda
         double returnPeriapsisAltitude = 0.0;   // m: düzeltmede merkeze dönüş yerberisinin hedefi (referans yarıçapa göre; atmosfere giriş için ≤ 0 olabilir)
     };
@@ -89,6 +92,7 @@ namespace Nebula
         double m_burnSign = 1.0;
         VehicleCommand UpdateFlyby(const VehicleObservation& o, const ApsisBurn& burn, double toApsis, double period);
         VehicleCommand UpdateCorrection(const VehicleObservation& o, const ApsisBurn& burn);
+        VehicleCommand UpdateFixed(const VehicleObservation& o, const ApsisBurn& burn);
         void FinishBurn(const VehicleObservation& o, VehicleCommand& c);
         double m_flybyDv = -1.0;          // m/s: çözülmüş Δv (−1: çözülmedi)
         double m_nextSolve = 0.0;         // fizik saati (s): yanma içinde bir sonraki çözüm

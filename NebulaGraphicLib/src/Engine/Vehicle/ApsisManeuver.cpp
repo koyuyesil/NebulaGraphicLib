@@ -154,7 +154,7 @@ namespace Nebula
         m_status.correction = burn.atTime >= 0.0;
         if (m_status.correction)
         {
-            VehicleCommand k = UpdateCorrection(o, burn);
+            VehicleCommand k = burn.fixedImpulse ? UpdateFixed(o, burn) : UpdateCorrection(o, burn);
             if (k.attitudeMode < 0) k.attitudeMode = c.attitudeMode;
             return k;
         }
@@ -260,6 +260,55 @@ namespace Nebula
             m_separateAt = (m_cutoffAt >= 0.0 ? std::min(o.time, m_cutoffAt) : o.time) + m_program.separationDelay;
         }
         else m_status.phase = ManeuverPhase::Coast;
+    }
+
+    VehicleCommand ApsisManeuver::UpdateFixed(const VehicleObservation& o, const ApsisBurn& burn)
+    {
+        VehicleCommand c;
+        const double dv = Len(burn.impulse), flow = o.engineMassFlow, thrust = o.engineThrust;
+        const double ve = flow > 0.0 ? thrust / flow : 0.0;
+        const bool burning = m_status.phase == ManeuverPhase::Burn;
+        if (dv <= 0.0 || ve <= 0.0 || (!burning && dv > ve * std::log(o.mass / std::max(1.0, o.mass - o.fuel))))
+        {
+            c.throttle = 0.0f;
+            c.attitudeMode = static_cast<int>(AttitudeMode::Coast);
+            m_status.phase = ManeuverPhase::Failed;
+            m_status.impulseTime = -1.0;
+            return c;
+        }
+        m_status.flybyBody = -1;
+        for (int k = 0; k < 3; ++k) m_hold[k] = burn.impulse[k] / dv;
+        const auto point = [&]() {
+            c.hasDirection = true;
+            for (int i = 0; i < 3; ++i)
+                c.direction[i] = float(o.sceneFromInertial[i * 3] * m_hold[0] + o.sceneFromInertial[i * 3 + 1] * m_hold[1] + o.sceneFromInertial[i * 3 + 2] * m_hold[2]);
+        };
+        if (!burning)
+        {
+            m_status.deltaV = dv;
+            m_status.burnDuration = o.mass * (1.0 - std::exp(-dv / ve)) / flow;
+            m_status.timeToBurn = burn.atTime - 0.5 * m_status.burnDuration - o.time;
+            m_status.impulseTime = std::max(burn.atTime, o.time);
+            for (int k = 0; k < 3; ++k) m_status.impulse[k] = burn.impulse[k];
+            if (m_status.timeToBurn > 0.0)
+            {
+                if (o.timeWarp > 1.0 && m_status.timeToBurn < o.timeWarp * 2.0 + 30.0) c.timeWarpStep = -1;
+                if (m_status.timeToBurn < m_program.leadTime) { m_status.phase = ManeuverPhase::Orient; point(); }
+                else m_status.phase = ManeuverPhase::Coast;
+                return c;
+            }
+            m_status.phase = ManeuverPhase::Burn;
+            m_cutoffAt = o.time + m_status.burnDuration;
+        }
+        const double remaining = m_cutoffAt - o.time;
+        if (remaining < BurnCutoff::Tolerance) { FinishBurn(o, c); return c; }
+        c.throttle = 1.0f;
+        c.burnTime = remaining;
+        m_status.burnRemaining = remaining;
+        m_status.impulseTime = o.time;
+        for (int k = 0; k < 3; ++k) m_status.impulse[k] = -ve * std::log(std::max(1e-6, 1.0 - flow * remaining / o.mass)) * m_hold[k];
+        point();
+        return c;
     }
 
     VehicleCommand ApsisManeuver::UpdateCorrection(const VehicleObservation& o, const ApsisBurn& burn)
