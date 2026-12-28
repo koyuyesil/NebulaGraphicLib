@@ -98,3 +98,4 @@ hangi değer için kullanıldığı yazılır. Yeni kaynak eklendikçe bu tablo 
 | (veri, PDF yok) | NASA Earth Observatory, *Blue Marble: Next Generation* w/ Topography, Nisan 2004, 500 m (8 parça) — https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/base-topography/ | Gündüz paftaları z4–z6 |
 | (veri, PDF yok) | NASA Earth Observatory, *Black Marble 2016*, 500 m (8 parça) — https://science.nasa.gov/earth/earth-observatory/earth-at-night/maps/ | Gece paftaları z4–z6 |
 | (web, PDF yok) | Microsoft, "BC7 Format" ve "BC7 Format Mode Reference" (Direct3D 11) | Öbek renk dokusu sıkıştırması (`RenderCore/BlockCompression`) |
+| (web, PDF yok) | Institution of Lighting Professionals, PLG05 *The Brightness of Illuminated Advertisements* | Araç lambalarının gece ışıklılığı (`IncidentMeter.h`, `LampDimming`) |

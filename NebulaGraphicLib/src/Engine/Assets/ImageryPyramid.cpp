@@ -81,6 +81,12 @@ namespace Nebula
         return std::atan2(std::sin(geocentricRad) * k, std::cos(geocentricRad));
     }
 
+    double ImageryPyramid::GeodeticLatitudeFromSine(double sinGeocentric) const
+    {
+        const double s = std::clamp(sinGeocentric, -1.0, 1.0);
+        return std::atan2(s * (m_a / m_b) * (m_a / m_b), std::sqrt(1.0 - s * s));
+    }
+
     int ImageryPyramid::LevelFor(double texelRad) const
     {
         // Düzey z'de piksel açısı π / (2^z W). İstenen ≥ piksel açısı olan en kaba düzey.
@@ -88,6 +94,21 @@ namespace Nebula
         const double z = std::ceil(std::log2(Pi / (double(m_tile) * texelRad)));
         return std::clamp(int(z), 0, m_maxLevel);
     }
+
+    int ImageryPyramid::FinestAt(double lonRad, double latRad) const
+    {
+        double lon = std::fmod(lonRad * 180.0 / Pi + 180.0, 360.0);
+        if (lon < 0.0) lon += 360.0;
+        const double colat = std::clamp(90.0 - latRad * 180.0 / Pi, 0.0, 180.0);
+        for (int z = m_maxLevel; z >= 0; --z)
+        {
+            const double span = std::ldexp(180.0, -z);
+            if (m_exists.count(Key(z, std::min(int(lon / span), (2 << z) - 1), std::min(int(colat / span), (1 << z) - 1)))) return z;
+        }
+        return -1;
+    }
+
+    double ImageryPyramid::PixelAngle(int level) const { return std::ldexp(Pi / double(std::max(m_tile, 1)), -level); }
 
     std::shared_ptr<const ImageryPyramid::Tile> ImageryPyramid::Get(int z, int x, int y) const
     {
@@ -140,13 +161,21 @@ namespace Nebula
     bool ImageryPyramid::Sample(double lonRad, double latRad, double texelRad, float rgb[3], Cursor* cursor) const
     {
         if (!Valid()) return false;
-        double lon = std::fmod(lonRad * 180.0 / Pi + 180.0, 360.0);
+        double lon = lonRad * 180.0 / Pi + 180.0;
+        if (lon < 0.0 || lon >= 360.0) lon = std::fmod(lon, 360.0);
         if (lon < 0.0) lon += 360.0;                       // [0, 360): 180° B'den doğuya
         const double colat = std::clamp(90.0 - latRad * 180.0 / Pi, 0.0, 180.0);   // 90° K'den güneye
         double acc = 0.0, c[3] = { 0.0, 0.0, 0.0 };
-        for (int z = LevelFor(texelRad); z >= 0 && acc < 0.998; --z)
+        int finest;
+        if (cursor)
         {
-            const double span = std::ldexp(180.0, -z);
+            if (cursor->texel != texelRad) { cursor->texel = texelRad; cursor->finest = LevelFor(texelRad); }
+            finest = cursor->finest;
+        }
+        else finest = LevelFor(texelRad);
+        double span = std::ldexp(180.0, -finest);
+        for (int z = finest; z >= 0 && acc < 0.998; --z, span *= 2.0)
+        {
             const int nx = 2 << z, ny = 1 << z;
             const int x = std::min(int(lon / span), nx - 1), y = std::min(int(colat / span), ny - 1);
             Cursor::Entry local;

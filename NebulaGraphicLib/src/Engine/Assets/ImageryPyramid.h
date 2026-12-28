@@ -37,15 +37,20 @@ namespace Nebula
 
         // Jeosentrik enlem (birim yönden: asin z) → paftaların jeodezik enlemi: tan φ = tan ψ (a/b)² (yüzeydeki nokta).
         double GeodeticLatitude(double geocentricRad) const;
+        double GeodeticLatitudeFromSine(double sinGeocentric) const;   // aynısı, sin ψ verilince (birim yönün z'si)
 
         // lon, lat: radyan (jeodezik). texelRad: istenen teksel açısı. rgb: sRGB [0, 1]. Hiç veri yoksa false.
         // cursor: ardışık örneklerin paftası (düzey başına sonuncusu); aynı paftada önbellek kilidine hiç gidilmez.
         struct Tile { uint32_t w = 0, h = 0; std::vector<uint8_t> rgba; };
-        struct Cursor { struct Entry { int x = -1, y = -1; std::shared_ptr<const Tile> tile; }; Entry level[24]; };
+        struct Cursor { double texel = -1.0; int finest = 0; struct Entry { int x = -1, y = -1; std::shared_ptr<const Tile> tile; }; Entry level[24]; };
         bool Sample(double lonRad, double latRad, double texelRad, float rgb[3], Cursor* cursor = nullptr) const;
 
         // Düzey seçimi: paftanın piksel açısı texelRad'ı aşmayan en kaba düzey (en ince mevcut düzeyle sınırlı).
         int LevelFor(double texelRad) const;
+
+        // O noktayı örten en ince paftanın düzeyi (dosya açılmaz); yoksa −1. PixelAngle: düzeyin piksel açısı (rad).
+        int FinestAt(double lonRad, double latRad) const;
+        double PixelAngle(int level) const;
 
     private:
         static uint64_t Key(int z, int x, int y) { return (uint64_t(z) << 48) | (uint64_t(uint32_t(x)) << 24) | uint64_t(uint32_t(y)); }

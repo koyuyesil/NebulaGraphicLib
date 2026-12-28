@@ -1,4 +1,5 @@
 #include "PbrSceneRenderer.h"
+#include "IncidentMeter.h"
 
 #include "../../Engine/Effects/RocketPlume.h"
 
@@ -308,6 +309,7 @@ namespace NebulaApp
             l.position[0] = rel.x; l.position[1] = rel.y; l.position[2] = rel.z;
             for (int k = 0; k < 3; ++k) l.color[k] = Nebula::Pbr::SrgbToLinear(e.light->color[k]);
             l.intensity = e.light->intensity;
+            if (e.light->cyclePeriod > 0.0f) l.intensity *= float(LampDimming(scene, e.transform.position));   // kabin LED'i
             l.range = e.light->range;
             lights.push_back({ rel.x * rel.x + rel.y * rel.y + rel.z * rel.z, l });
         }
@@ -520,9 +522,13 @@ namespace NebulaApp
                         sunRadiance[k] = float(Nebula::Pbr::SrgbToLinear(sceneEnv.sunColor[k]) * sceneEnv.sunIntensity / std::max(omega, 1e-12));
                 }
             }
+            // Araç lambaları gölgede kısılır (IncidentMeter.h, LampDimming): model malzemelerinin ışıması ve kabin LED şeritleri.
+            // Gök cisimleri ve itici alevleri lamba değildir; tek malzemeli lambaların ışıklılığı sahnede gerçek değeriyle yazılıdır.
+            const bool lamp = !e.celestial && !e.thruster && (useModel || (e.light && e.light->cyclePeriod > 0.0f));
+            const float lampLevel = lamp ? float(LampDimming(scene, e.transform.position)) : 1.0f;
             auto submit = [&](const Nebula::SurfaceMaterial& material, uint32_t first, uint32_t count) {
                 item.material = ToParams(material, entry.litHasUVs);
-                if (useModel) for (float& c : item.material.emissive) c *= mr.emissiveScale;
+                for (float& c : item.material.emissive) c *= (useModel ? mr.emissiveScale : 1.0f) * lampLevel;
                 if (sunRadiance[0] > 0.0f)
                 {
                     // Dokunun ortalamasına göre (kenar kararması dokuda): ortalama ≈ 1 kabul edilir, renk ışınımdan.

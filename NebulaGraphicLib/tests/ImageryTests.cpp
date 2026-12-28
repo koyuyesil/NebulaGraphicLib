@@ -40,6 +40,13 @@ namespace
         const double psi = std::atan(6356752.314245 * 6356752.314245 / (6378137.0 * 6378137.0) * std::tan(28.6272 * Deg));
         const double phi = p.GeodeticLatitude(psi) / Deg;
         Check(std::fabs(phi - 28.6272) < 1e-9, "jeosentrik → jeodezik (LC-39B)", phi, 28.6272);
+        double sineError = 0.0;
+        for (int d = -90; d <= 90; ++d)
+            sineError = std::fmax(sineError, std::fabs(p.GeodeticLatitudeFromSine(std::sin(d * Deg)) - p.GeodeticLatitude(d * Deg)));
+        Check(sineError < 1e-7, "jeodezik enlem sinüsten aynı (rad)", sineError, 0.0);
+        const int coast = p.FinestAt(-80.62 * Deg, 28.63 * Deg), ocean = p.FinestAt(-30.0 * Deg, 0.0);
+        Check(coast == 12, "LC-39B'de en ince pafta z12", coast, 12);
+        Check(ocean < 6, "açık okyanusta ince pafta yok", ocean, 5);
 
         auto blue = [&](double latDeg, double lonDeg, double texelRad, float out[3]) {
             const bool ok = p.Sample(lonDeg * Deg, latDeg * Deg, texelRad, out);

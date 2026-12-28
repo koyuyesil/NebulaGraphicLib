@@ -64,6 +64,7 @@ namespace NebulaApp
         static constexpr double Tau = 1.0;         // izin verilen ekran hatası (piksel)
         static constexpr int NormalTexels = 128;   // öbek normal haritası kenarı (teksel; hücre başına ~4)
         static constexpr int ColorTexels = 256;    // öbek renk dokusu kenarı (kademeli görüntü): teksel ekranda en çok 0,75 piksel
+        static constexpr int MinColorTexels = 32;  // haritadan ince öbekte: veri pikseli başına en az iki teksel yeter
         static constexpr int NormalSamples = 2;    // teksel başına kenar boyunca alt örnek (kutu süzgeci)
         static constexpr double TexelPixels = 1.5; // normal haritası tekselinin ekranda en büyük boyu (piksel)
 

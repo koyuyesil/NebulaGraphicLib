@@ -6,6 +6,7 @@
 #include "../../Engine/Math/Half.h"
 #include "../../Engine/Physics/CraterTerrain.h"
 #include "../../Engine/Physics/PhysicsWorld.h"
+#include "../../Engine/Physics/ReliefMap.h"
 
 #include <algorithm>
 #include <array>
@@ -22,7 +23,6 @@ namespace NebulaApp
         constexpr int V = N + 1;
         constexpr int T = PlanetRenderer::NormalTexels;
         constexpr int S = PlanetRenderer::NormalSamples;
-        constexpr int C = PlanetRenderer::ColorTexels;
 
         // Küp yüzleri: n normal, a ve b yüz içi eksenler (a × b = n).
         constexpr double Faces[6][3][3] = {
@@ -40,18 +40,22 @@ namespace NebulaApp
         D3 Unit(D3 a) { return a * (1.0 / Len(a)); }
 
         // Yüz parametresi (s, t) ∈ [−1, 1]² → birim yön (tanjant eşlemesi).
-        D3 Direction(int face, double s, double t)
+        double FaceTangent(double s) { return std::tan(0.25 * Pi * s); }
+        // Tanjantlar önceden (ızgarada satır ve sütun başına bir kez; sonuç aynıdır).
+        D3 DirectionFromTangents(int face, double ts, double tt)
         {
             const auto& f = Faces[face];
-            const double ts = std::tan(0.25 * Pi * s), tt = std::tan(0.25 * Pi * t);
             return Unit({ f[0][0] + f[1][0] * ts + f[2][0] * tt, f[0][1] + f[1][1] * ts + f[2][1] * tt, f[0][2] + f[1][2] * ts + f[2][2] * tt });
         }
+
+        D3 Direction(int face, double s, double t) { return DirectionFromTangents(face, FaceTangent(s), FaceTangent(t)); }
 
         struct ChunkData
         {
             Nebula::MeshDescription mesh;
             std::vector<float> normals;     // T² × 3, ortalama nesne uzayı normalleri (normalleştirilmemiş)
             std::vector<std::byte> normalPixels; // aynısı RGBA16F
+            int colorTexels = 0;    // renk dokusu kenarı C (MinColorTexels–ColorTexels, 2'nin kuvveti)
             std::vector<std::byte> colorPixels;  // kademeli görüntüden C²: BC7 mip zinciri ya da RGBA8 sRGB (yoksa boş)
             D3 center;              // cisim merkezine göre
             double radius = 0.0;    // sınır küresi
@@ -145,7 +149,20 @@ namespace NebulaApp
                 uint16_t* px = reinterpret_cast<uint16_t*>(data->normalPixels.data());
                 const uint16_t one = Nebula::FloatToHalf(1.0f);
                 Nebula::CraterTerrain::Shape tileShape = planet;
+                // Teksel küresel yükseklik haritasının pikselinden dört kat inceyse ve yerel ayrıntı (krater, yama, tesviye) yoksa
+                // normal tekselin içinde doğrusal değişir: kutu ortalaması orta nokta örneğine eşittir (orta nokta kuralı, hata O(Δ²)).
+                const bool smooth = planet.relief && !planet.patch && (!planet.pads || planet.pads->empty()) && planet.relief->Width() > 0
+                    && 2.0 * angle / (T - 1) < 0.25 * 2.0 * Pi / double(planet.relief->Width());
                 std::vector<Nebula::CraterFeature> tileCraters;
+                std::vector<double> ts(size_t(T) * S), tt(size_t(T) * S);   // alt örnek sütun ve satırlarının tanjantı
+                std::vector<double> centerS(size_t(T), 0.0), centerT(size_t(T), 0.0);   // teksel merkezleri
+                for (int a = 0; a < T; ++a) { centerS[size_t(a)] = FaceTangent(s0 + texel * a); centerT[size_t(a)] = FaceTangent(t0 + texel * a); }
+                for (int a = 0; a < T; ++a)
+                    for (int p = 0; p < S; ++p)
+                    {
+                        ts[size_t(a) * S + p] = FaceTangent(s0 + texel * (a + (p + 0.5) / S - 0.5));
+                        tt[size_t(a) * S + p] = FaceTangent(t0 + texel * (a + (p + 0.5) / S - 0.5));
+                    }
                 for (int tb = 0; tb < T; tb += Tile)
                     for (int ta = 0; ta < T; ta += Tile)
                     {
@@ -164,21 +181,31 @@ namespace NebulaApp
                             if (std::acos(std::clamp(Dot(cd, tmid), -1.0, 1.0)) < tileAngle + reach + 1e-9) tileCraters.push_back(c);
                         }
                         tileShape.craters = planet.craters ? &tileCraters : nullptr;
+                        const bool single = smooth && tileCraters.empty();
                         for (int b = tb; b < std::min(tb + Tile, T); ++b)
                             for (int a = ta; a < std::min(ta + Tile, T); ++a)
                             {
                                 D3 sum;
-                                for (int q = 0; q < S; ++q)
+                                if (single)
+                                {
+                                    const D3 u = DirectionFromTangents(face, centerS[size_t(a)], centerT[size_t(b)]);
+                                    const double uu[3] = { u.x, u.y, u.z };
+                                    double grad[3], n[3];
+                                    const double h = Nebula::CraterTerrain::Height(tileShape, uu, grad);
+                                    Nebula::CraterTerrain::SurfaceNormal(tileShape, uu, h, grad, n);
+                                    sum = { n[0], n[1], n[2] };
+                                }
+                                else for (int q = 0; q < S; ++q)
                                     for (int p = 0; p < S; ++p)
                                     {
-                                        const D3 u = Direction(face, s0 + texel * (a + (p + 0.5) / S - 0.5), t0 + texel * (b + (q + 0.5) / S - 0.5));
+                                        const D3 u = DirectionFromTangents(face, ts[size_t(a) * S + p], tt[size_t(b) * S + q]);
                                         const double uu[3] = { u.x, u.y, u.z };
                                         double grad[3], n[3];
                                         const double h = Nebula::CraterTerrain::Height(tileShape, uu, grad);
                                         Nebula::CraterTerrain::SurfaceNormal(tileShape, uu, h, grad, n);
                                         sum = sum + D3{ n[0], n[1], n[2] };
                                     }
-                                sum = sum * (1.0 / (S * S));
+                                if (!single) sum = sum * (1.0 / (S * S));
                                 const size_t k = size_t(b) * T + a;
                                 float* o = &data->normals[k * 3];
                                 o[0] = float(sum.x); o[1] = float(sum.y); o[2] = float(sum.z);
@@ -196,21 +223,39 @@ namespace NebulaApp
             // → boylam ve jeosentrik enlem → paftaların jeodezik enlemi.
             if (imagery && imagery->Valid())
             {
-                const double texel = size / (C - 1);
-                const double texelAngle = std::acos(std::clamp(Dot(Direction(face, s0, t0 + 0.5 * size),
-                    Direction(face, s0 + size, t0 + 0.5 * size)), -1.0, 1.0)) / (C - 1);
+                const double chunkAngle = std::acos(std::clamp(Dot(Direction(face, s0, t0 + 0.5 * size),
+                    Direction(face, s0 + size, t0 + 0.5 * size)), -1.0, 1.0));
+                auto bodyDirection = [&](const D3& u) {
+                    return D3{ frame[0] * u.x + frame[1] * u.y + frame[2] * u.z, frame[3] * u.x + frame[4] * u.y + frame[5] * u.z,
+                        frame[6] * u.x + frame[7] * u.y + frame[8] * u.z };
+                };
+                // Doku boyu eldeki en ince paftadan: teksel, veri pikselinin yarısından ince olmaz (çift doğrusal örneklenen veri
+                // bundan sık örneklenince yeni bilgi vermez). Küçültülebilen öbek paftadan çok küçüktür: 9 × 9 nokta paftayı kaçırmaz.
+                double dataAngle = Pi;
+                for (int j = 0; j <= 8; ++j)
+                    for (int i = 0; i <= 8; ++i)
+                    {
+                        const D3 b = bodyDirection(Direction(face, s0 + size * i / 8.0, t0 + size * j / 8.0));
+                        const double pointLon = std::atan2(b.y, b.x), pointLat = imagery->GeodeticLatitudeFromSine(b.z);
+                        dataAngle = std::min(dataAngle, imagery->PixelAngle(std::max(imagery->FinestAt(pointLon, pointLat), 0)));
+                        if (night && night->Valid()) dataAngle = std::min(dataAngle, night->PixelAngle(std::max(night->FinestAt(pointLon, pointLat), 0)));
+                    }
+                int C = PlanetRenderer::MinColorTexels;
+                while (C < PlanetRenderer::ColorTexels && chunkAngle / (C - 1) > 0.5 * dataAngle) C *= 2;
+                data->colorTexels = C;
+                const double texel = size / (C - 1), texelAngle = chunkAngle / (C - 1);
                 Nebula::ImageryPyramid::Cursor dayTile, nightTile;
+                std::vector<double> ts(size_t(C), 0.0), tt(size_t(C), 0.0);
+                for (int a = 0; a < C; ++a) { ts[size_t(a)] = FaceTangent(s0 + texel * a); tt[size_t(a)] = FaceTangent(t0 + texel * a); }
                 data->colorPixels.resize(size_t(C) * C * 4);
                 uint8_t* px = reinterpret_cast<uint8_t*>(data->colorPixels.data());
                 for (int b = 0; b < C; ++b)
                     for (int a = 0; a < C; ++a)
                     {
-                        const D3 u = Direction(face, s0 + texel * a, t0 + texel * b);
-                        const double bx = frame[0] * u.x + frame[1] * u.y + frame[2] * u.z;
-                        const double by = frame[3] * u.x + frame[4] * u.y + frame[5] * u.z;
-                        const double bz = frame[6] * u.x + frame[7] * u.y + frame[8] * u.z;
+                        const D3 u = DirectionFromTangents(face, ts[size_t(a)], tt[size_t(b)]);
+                        const D3 body = bodyDirection(u);
                         float rgb[3] = { 0.0f, 0.0f, 0.0f };
-                        const double sampleLon = std::atan2(by, bx), sampleLat = imagery->GeodeticLatitude(std::asin(std::clamp(bz, -1.0, 1.0)));
+                        const double sampleLon = std::atan2(body.y, body.x), sampleLat = imagery->GeodeticLatitudeFromSine(body.z);
                         imagery->Sample(sampleLon, sampleLat, texelAngle, rgb, &dayTile);
                         uint8_t* o = px + (size_t(b) * C + a) * 4;
                         for (int k = 0; k < 3; ++k) o[k] = uint8_t(std::lround(rgb[k] * 255.0f));
@@ -226,7 +271,7 @@ namespace NebulaApp
                             o[3] = uint8_t(std::lround(std::sqrt(std::clamp(L, 0.0f, 1.0f)) * 255.0f));
                         }
                     }
-                if (compress) data->colorPixels = Nebula::CompressBC7(px, C, C, true);
+                if (compress) data->colorPixels = Nebula::CompressBC7(px, uint32_t(C), uint32_t(C), true);
             }
 
             // Merkez: orta köşe; sınır küresi tüm köşeleri (etekler dahil) kapsar.
@@ -621,7 +666,7 @@ namespace NebulaApp
                 if (!n->data->colorPixels.empty())
                 {
                     Nebula::TextureDescription cd;
-                    cd.width = cd.height = uint32_t(C);
+                    cd.width = cd.height = uint32_t(n->data->colorTexels);
                     cd.format = m_renderer->SupportsCompute() ? Nebula::TextureFormat::BC7_SRGB : Nebula::TextureFormat::RGBA8_SRGB;
                     cd.pixels = std::move(n->data->colorPixels);
                     cd.generateMips = true;

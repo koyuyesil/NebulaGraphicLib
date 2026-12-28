@@ -83,7 +83,8 @@ namespace Nebula
         float cameraAperture = 8.0f;         // N (f sayısı)
         float cameraShutter = 1.0f / 250.0f; // s
         float cameraIso = 100.0f;
-        float cameraMinEV100 = -4.0f, cameraMaxEV100 = 21.0f;
+        // En düşük EV100: gerçek zamanlı videonun sınırı f/1,4, 1/30 s (kare süresi), ISO 12800 → log2(N²/t · 100/S) = −1,1.
+        float cameraMinEV100 = -1.1f, cameraMaxEV100 = 21.0f;
         float cameraAdaptation = 0.5f;       // s: otomatik pozlamanın zaman sabiti (iki yöne)
         float eyeMinEV100 = -6.0f, eyeMaxEV100 = 16.0f;   // gözün uyum aralığı (karanlık uyum sınırı, gündüz üst sınırı)
         bool eyeScotopic = true;             // düşük ışıkta çubuk hücre görmesi

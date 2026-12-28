@@ -364,7 +364,9 @@ float4 PSMain(VSOutput input) : SV_TARGET
 #if GEOMORPH
         if (d[15].y > 0.5f)
         {
-            float2 up = (0.5f + (d[13].yz + fr) * 0.5f * (cw - 1.0f)) / cw;
+            float pw, ph;   // ebeveynin doku boyu farklı olabilir
+            TexParentColor.GetDimensions(pw, ph);
+            float2 up = (0.5f + (d[13].yz + fr) * 0.5f * (pw - 1.0f)) / pw;
             cc = lerp(cc, TexParentColor.Sample(MaterialClampSampler, up), d[13].x);
         }
 #endif
@@ -855,7 +857,8 @@ void main()
 #if GEOMORPH
         if (u_Data[15].y > 0.5)
         {
-            vec2 up = (0.5 + (u_Data[13].yz + fr) * 0.5 * (cw - 1.0)) / cw;
+            float pw = float(textureSize(u_Tex7, 0).x);   // ebeveynin doku boyu farklı olabilir
+            vec2 up = (0.5 + (u_Data[13].yz + fr) * 0.5 * (pw - 1.0)) / pw;
             cc = mix(cc, texture(u_Tex7, up), u_Data[13].x);
         }
 #endif
