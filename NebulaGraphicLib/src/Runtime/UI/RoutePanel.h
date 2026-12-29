@@ -4,6 +4,7 @@
 // (Orbital/RescuePlanner). Seçim VehicleCommand::rescue isteği olarak döner; panel aracı doğrudan yönetmez.
 // Bildirim: rota izlemenin son iletisi ekranın üstünde bir süre görünür.
 
+#include "HudWidgets.h"
 #include "imgui.h"
 
 #include "../../Engine/Physics/RouteMonitor.h"
@@ -24,6 +25,6 @@ namespace NebulaApp
         double centerRadius = 6371000.0;  // m
         double jd = 0.0;                  // şimdiki an
     };
-    // Dönen: 0 istek yok, 1 yakın geçişle dönüş, 2 doğrudan dönüş, 3 seçenekleri hesapla, 4 seçenek listesini kapat. hovering: fare panelde.
-    int DrawRoutePanel(ImDrawList* list, ImVec2 at, const RoutePanelInput& in, float dpi, bool interactive, bool& hovering);
+    // Dönen: 0 istek yok, 1 yakın geçişle dönüş, 2 doğrudan dönüş, 3 seçenekleri hesapla, 4 seçenek listesini kapat. enabled: istek verilebilir (benzetim duraklatılmamış).
+    int DrawRoutePanel(ImDrawList* list, ImVec2 at, const RoutePanelInput& in, float dpi, bool enabled, HudInput& input);
 }

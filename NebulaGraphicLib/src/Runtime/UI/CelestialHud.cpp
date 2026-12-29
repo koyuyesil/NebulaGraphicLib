@@ -525,7 +525,8 @@ namespace NebulaApp
 
         // Açıklama: ayrı uzaklık ve boyut çarpanları
         char line[3][160];
-        std::snprintf(line[0], sizeof(line[0]), "Gök haritası — yörünge düzlemine yukarıdan bakış   (M: kapat)");
+        std::snprintf(line[0], sizeof(line[0]), "Gök haritası — yörünge düzlemine yukarıdan bakış   (%s: kapat)",
+            Nebula::KeyLayout::KeysText(Nebula::GameAction::SkyMap).c_str());
         std::snprintf(line[1], sizeof(line[1]), "Uzaklık çarpanı: 1 px = %s   (tekerlek)", FormatDistance(1.0 / kd).c_str());
         std::snprintf(line[2], sizeof(line[2]), "Boyut çarpanı: 1 px = %s, boyutlar uzaklığa göre ×%s büyük   (PgUp/PgDn, sağ tık + tekerlek)",
             FormatDistance(1.0 / ks).c_str(), Comma([&] { char t[32]; std::snprintf(t, sizeof(t), "%.0f", ks / kd); return std::string(t); }()).c_str());

@@ -239,58 +239,67 @@ namespace NebulaApp
         list->PopClipRect();
     }
 
-    bool DrawMapFocusBar(ImDrawList* list, ImVec2 origin, ImVec2 size, const Nebula::Scene& scene, const std::vector<Nebula::EntityId>& options,
-        const MapViewState& state, float dpi, float bottomY, Nebula::EntityId& chosen, bool& hovering)
+    MapBarChoice DrawMapFocusBar(ImDrawList* list, ImVec2 origin, ImVec2 size, const Nebula::Scene& scene, const std::vector<Nebula::EntityId>& options,
+        const MapViewState& state, float dpi, float bottomY, HudInput& input)
     {
-        const std::string title = "ODAK  " + Nebula::KeyLayout::KeysText(Nebula::GameAction::MapFocusPrevious) + " / " + Nebula::KeyLayout::KeysText(Nebula::GameAction::MapFocusNext);
-        const float pad = 9.0f * dpi, gap = 5.0f * dpi, h = ImGui::GetTextLineHeight() + 2.0f * 5.0f * dpi, limit = size.x - 48.0f * dpi;
-        struct Chip { Nebula::EntityId id; std::string text; float w; };
+        MapBarChoice choice;
+        const auto keys = [](Nebula::GameAction a) { return Nebula::KeyLayout::KeysText(a); };
+        const std::string title = "ODAK  " + keys(Nebula::GameAction::MapFocusPrevious) + " / " + keys(Nebula::GameAction::MapFocusNext)
+            + "      KAMERA  " + keys(Nebula::GameAction::MapCamera);
+        const float gap = 5.0f * dpi, h = HudButtonHeight(dpi), limit = 0.6f * size.x;   // sağ alttaki araç çubuğuna yer kalır
+        struct Chip { std::string text; const char* tip; bool on; Nebula::EntityId id; int mode; float w; };   // mode: −1 odak, 3 ortala
         std::vector<std::vector<Chip>> rows(1);
         std::vector<float> widths(1, 0.0f);
-        const auto add = [&](Nebula::EntityId id, const std::string& text) {
-            const float w = ImGui::CalcTextSize(text.c_str()).x + 2.0f * pad;
+        const auto add = [&](const std::string& text, const char* tip, bool on, Nebula::EntityId id, int mode) {
+            const float w = HudButtonWidth(text, dpi);
             if (!rows.back().empty() && widths.back() + gap + w > limit) { rows.emplace_back(); widths.push_back(0.0f); }
             widths.back() += (rows.back().empty() ? 0.0f : gap) + w;
-            rows.back().push_back({ id, text, w });
+            rows.back().push_back({ text, tip, on, id, mode, w });
         };
+        const Nebula::EntityId current = state.manual ? state.body : Nebula::InvalidEntity;
         for (Nebula::EntityId id : options)
         {
             const Nebula::Entity* e = scene.Find(id);
-            add(id, e ? Nebula::DisplayName(*e) : std::string("Yörünge"));
+            add(e ? Nebula::DisplayName(*e) : std::string("Yörünge"), nullptr, id == current, id, -1);
         }
+        rows.emplace_back();
+        widths.push_back(0.0f);
+        const auto mode = [&](MapCameraMode m, const char* text, const char* tip) { add(text, tip, state.mode == m, Nebula::InvalidEntity, int(m)); };
+        mode(MapCameraMode::Inertial, "Yıldızlara sabit", "Odağı izler; yıldızlar yerinde durur");
+        mode(MapCameraMode::Orbit, "Yörüngeyle dön", "Odağı izler; altındaki gezegen yerinde durur, yıldızlar döner");
+        mode(MapCameraMode::Observer, "Dışarıdan izle", "Kamera araca bağlı değil: araç önünden geçer. Sağ tuşla sürükle: kaydır");
+        if (state.mode == MapCameraMode::Observer && (state.pan.x != 0.0 || state.pan.y != 0.0 || state.pan.z != 0.0))
+            add("Ortala", "Kaydırmayı geri al", false, Nebula::InvalidEntity, int(MapCameraMode::Count));
+
         const float lineH = ImGui::GetTextLineHeightWithSpacing();
         const float bottom = bottomY > 0.0f ? bottomY : origin.y + size.y - 34.0f * dpi;
         float y = bottom - float(rows.size()) * (h + gap);
-        const float titleW = ImGui::CalcTextSize(title.c_str()).x;
-        const ImVec2 mouse = ImGui::GetIO().MousePos;
+        const float titleW = ImGui::CalcTextSize(title.c_str()).x, cx = origin.x + 0.5f * size.x;
         float widest = titleW;
         for (float w : widths) widest = std::max(widest, w);
-        const float cx = origin.x + 0.5f * size.x;
         const ImVec2 a(cx - 0.5f * widest - 8.0f * dpi, y - lineH - 6.0f * dpi), b(cx + 0.5f * widest + 8.0f * dpi, bottom);
+        input.Over(a, b);
         list->AddRectFilled(a, b, IM_COL32(4, 10, 18, 165), 8.0f * dpi);
         list->AddText(ImVec2(cx - 0.5f * titleW, y - lineH - 1.0f * dpi), IM_COL32(150, 175, 200, 255), title.c_str());
-        hovering = mouse.x >= a.x && mouse.x <= b.x && mouse.y >= a.y && mouse.y <= b.y;
-        bool clicked = false;
-        const Nebula::EntityId current = state.manual ? state.body : Nebula::InvalidEntity;
         for (size_t r = 0; r < rows.size(); ++r, y += h + gap)
         {
             float x = cx - 0.5f * widths[r];
             for (const Chip& c : rows[r])
             {
-                const ImVec2 p(x, y), q(x + c.w, y + h);
-                const bool over = mouse.x >= p.x && mouse.x <= q.x && mouse.y >= p.y && mouse.y <= q.y, on = c.id == current;
-                list->AddRectFilled(p, q, on ? IM_COL32(40, 120, 165, 235) : over ? IM_COL32(50, 70, 92, 230) : IM_COL32(20, 30, 42, 215), 5.0f * dpi);
-                list->AddRect(p, q, on ? IM_COL32(150, 225, 255, 255) : IM_COL32(90, 120, 150, 150), 5.0f * dpi);
-                list->AddText(ImVec2(x + pad, y + 5.0f * dpi), on ? IM_COL32(255, 255, 255, 255) : IM_COL32(205, 215, 228, 255), c.text.c_str());
-                if (over && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) { chosen = c.id; clicked = true; }
+                if (HudButton(list, ImVec2(x, y), c.text, c.on, input, dpi, c.tip))
+                {
+                    if (c.mode < 0) { choice.focusChosen = true; choice.focus = c.id; }
+                    else if (c.mode == int(MapCameraMode::Count)) choice.recenter = true;
+                    else { choice.modeChosen = true; choice.mode = MapCameraMode(c.mode); }
+                }
                 x += c.w + gap;
             }
         }
-        return clicked;
+        return choice;
     }
 
     Nebula::EntityId PickMapBody(ImVec2 at, ImVec2 origin, ImVec2 size, const Nebula::Scene& scene, const FrameContext& frame,
-        const std::vector<Nebula::EntityId>& options, float dpi)
+        const std::vector<Nebula::EntityId>& options, float dpi, float largest)
     {
         const OverlayProjection view(origin, size, frame, scene);
         Nebula::EntityId best = Nebula::InvalidEntity;
@@ -306,6 +315,7 @@ namespace NebulaApp
             if (!view.Point(w, sp, true)) continue;
             const double radius = e->marker ? e->marker->bodyRadius : 0.0;
             const float px = std::max(14.0f * dpi, float(radius / -c[2] / view.tanY * 0.5 * size.y));
+            if (largest > 0.0f && px > largest) continue;
             const float dx = at.x - sp.x, dy = at.y - sp.y;
             // Küçük görünen nesne (araç, uydu) büyük diskin önünde öncelikli: ölçü, uzaklığın diske oranı.
             const double score = std::sqrt(dx * dx + dy * dy) / px + 1e-3 * px;

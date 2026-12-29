@@ -142,7 +142,7 @@ namespace
                 ScriptInputState keys{};
                 KeyLayout::Press(keys, a);
                 NebulaApp::UpdateMapView(map, keys, s, rt.pilot, camera, false, now);
-                NebulaApp::ApplyMapView(map, s, camera);
+                NebulaApp::ApplyMapView(map, s, rt.pilot, camera, now);
             };
             press(GameAction::Map);
             Check(map.open && !map.manual, "harita açıldı", map.open, 1);
@@ -202,6 +202,59 @@ namespace
         f = forecaster.Update(s, s.Find(orion), now, Plan(rt));
         Check(rt.maneuver.Status().phase == ManeuverPhase::Done, "yanma tamamlandı", int(rt.maneuver.Status().phase), int(ManeuverPhase::Done));
         Check(f.valid && !f.planned && std::fabs(f.closestDistance - moonRadius - 6544e3) < 20e3, "yanmadan sonra öngörülen geçiş (km)", (f.closestDistance - moonRadius) / 1e3, 6544);
+
+        // ---- Kamera kipleri: dönen sahne eksenlerinde (kalkış) yıldızlar yerinde durur ----
+        {
+            Scene k;
+            if (!SceneSerializer::Load(k, "Scenes/Test/Yorunge.nscene", &error)) { std::printf("  %s\n", error.c_str()); return 1; }
+            const EntityId craft = Named(k, "Orion"), earth = Named(k, "Dünya");
+            NebulaApp::SceneRuntime r;
+            r.Reset();
+            r.pilot.vehicle = craft;
+            r.Update(k, {}, dt, nullptr);
+            NebulaApp::OrbitCamera camera;
+            NebulaApp::MapViewState map;
+            using Mode = NebulaApp::MapCameraMode;
+            const double start = r.physics.GetDiagnostics().time;
+            NebulaApp::ToggleMapView(map, k, r.pilot, camera, false, start);
+            NebulaApp::SelectMapFocus(map, craft, k, r.pilot, camera, start);
+            // Bakışın yıldızlara göre yönü ve araca/Dünya'ya göre yeri; sahne ekseni Dünya'yla döner sayılır (frameRotating).
+            const auto star = [&](double t, double out[3]) {
+                NebulaApp::ApplyMapView(map, k, r.pilot, camera, t);
+                const auto o = camera.Offset();
+                const double v[3] = { o.x, o.y, o.z }, n = Len(v);
+                const CelestialFrame::FrameState f = CelestialFrame::OrientationAt(k.environment, CelestialFrame::JulianDate(k.environment, t));
+                for (int c = 0; c < 3; ++c) out[c] = (f.toLocal[c] * v[0] + f.toLocal[3 + c] * v[1] + f.toLocal[6 + c] * v[2]) / n;
+            };
+            const auto angle = [](const double a[3], const double b[3]) { return std::acos(std::clamp(a[0] * b[0] + a[1] * b[1] + a[2] * b[2], -1.0, 1.0)) * 57.29577951308232; };
+            k.environment.frameRotating = true;
+            NebulaApp::SelectMapFocus(map, InvalidEntity, k, r.pilot, camera, start);
+            NebulaApp::SelectMapFocus(map, craft, k, r.pilot, camera, start);
+            double a[3], b[3];
+            star(start, a);
+            star(start + 6.0 * 3600.0, b);
+            Check(angle(a, b) < 0.01, "yıldızlara sabit: Dünya 90° dönerken bakış yıldızlara göre dönmez (°)", angle(a, b), 0.01);
+            star(start, a);
+            NebulaApp::SelectMapCamera(map, Mode::Orbit, k, r.pilot, camera, start);
+            star(start, b);
+            Check(angle(a, b) < 0.05, "kip değişince bakış yönü korunur (°)", angle(a, b), 0.05);
+            NebulaApp::SelectMapCamera(map, Mode::Observer, k, r.pilot, camera, start);
+            star(start, b);
+            Check(angle(a, b) < 0.05, "dışarıdan izle: bakış yönü korunur (°)", angle(a, b), 0.05);
+            const Math::DVec3 toEarth = camera.target - k.Find(earth)->transform.position, before = camera.EyeWorld();
+            Check(Math::Length(toEarth) < 1.0, "dışarıdan izle: kamera araca değil Dünya'ya bağlı (m)", Math::Length(toEarth), 1);
+            k.Find(craft)->transform.position.x += 1.0e6;
+            NebulaApp::ApplyMapView(map, k, r.pilot, camera, start);
+            Check(Math::Length(camera.EyeWorld() - before) < 1.0, "araç ilerleyince kamera yerinde kalır (m)", Math::Length(camera.EyeWorld() - before), 1);
+            NebulaApp::PanMapView(map, camera, 100.0f, 0.0f, 900.0f);
+            NebulaApp::ApplyMapView(map, k, r.pilot, camera, start);
+            const Math::DVec3 panned = camera.EyeWorld() - before;
+            const double want = 100.0 * 2.0 * std::tan(camera.fovDeg * 0.5 / 57.29577951308232) * camera.distance / 900.0;
+            Check(std::fabs(Math::Length(panned) - want) < 1e-3 * want, "kaydırma pikselle orantılı (km)", Math::Length(panned) / 1e3, want / 1e3);
+            NebulaApp::ToggleMapView(map, k, r.pilot, camera, false, start);
+            NebulaApp::ApplyMapView(map, k, r.pilot, camera, start);
+            Check(!camera.framed, "harita kapanınca kamera sahne eksenlerine döner", camera.framed, 0);
+        }
 
         // ---- Alçak yörünge: öngörü gerekmez ----
         {

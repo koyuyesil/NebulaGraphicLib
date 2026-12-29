@@ -43,6 +43,9 @@ namespace NebulaApp
         bool chase = false;
         float chaseSavedFovDeg = 50.0f;               // kipten çıkınca geri verilir
         Vec3 chaseBack{ 0, 0, 1 }, chaseUp{ 0, 1, 0 };
+        // Haritada bakış açıları sahne eksenleri yerine bu eksenlere göredir (Camera/MapView: yıldızlara sabit ya da yörüngeyle dönen).
+        bool framed = false;
+        Vec3 frameX{ 1, 0, 0 }, frameY{ 0, 1, 0 }, frameZ{ 0, 0, 1 };
         bool insideHead = true;                       // kabinde: kamera pilotun başının içinde ya da çok yakınında (miğfer çizilmez)
         bool cabin = false;                           // gezilebilir kabinde birinci şahıs görünüm (fare: aşağı sürükle = aşağı bak)
         int cabinSeat = 0;                            // son görülen koltuk (CabinComponent; −1 ayakta): oturunca bakış koltuğun yönüne döner
@@ -56,9 +59,10 @@ namespace NebulaApp
             const float pitch = pitchDeg * DegToRad;
             const Vec3 offset{ std::cos(pitch) * std::sin(yaw), std::sin(pitch), std::cos(pitch) * std::cos(yaw) };
             if (chase) return (Cross(chaseUp, chaseBack) * offset.x + chaseUp * offset.y + chaseBack * offset.z) * distance;
+            if (framed) return (frameX * offset.x + frameY * offset.y + frameZ * offset.z) * distance;
             return offset * distance;
         }
-        Vec3 Up() const { return firstPerson ? firstUp : chase ? chaseUp : Vec3{ 0, 1, 0 }; }
+        Vec3 Up() const { return firstPerson ? firstUp : chase ? chaseUp : framed ? frameY : Vec3{ 0, 1, 0 }; }
         // Bakış yönü (birim).
         Vec3 Forward() const { return Normalize(Offset() * -1.0f); }
         DVec3 EyeWorld() const { return target + DVec3(Offset()); }

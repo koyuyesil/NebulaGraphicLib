@@ -648,6 +648,9 @@ Engine/Orbital/OrbitSelection  yörünge çizim kuralları: her yörünge tam (k
                           OrbitDisplay): kapalı / yalnız seçili hedef (Tab) / tümü (gök cisimleri + işaretli nesneler).
                           Oyuncunun aracının yörüngesi normal görünümde çizilmez (harita görünümünde çizilir). Tüneller
                           (OrbitTunnel, RouteTube) kütüphanede durur, çizimi varsayılan kapalı (ViewParams::drawTunnels)
+Runtime/UI/HudWidgets     tıklanabilir gösterge düğmesi (HudButton) ve ortak fare durumu (HudInput): göstergedeyken kamera dönmez, sahneye tıklanmaz.
+Runtime/UI/ViewToolbar    sağ alt araç çubuğu: gösterim uzaklığı, yörünge çizgileri, harita, gök haritası, tuşlar. Eylemi RunGame uygular (tuşla aynı yol).
+MapCameraMode             harita kamerası (Home): yıldızlara sabit, yörüngeyle dönen, dışarıdan izleyen; eksenler OrbitCamera::framed ile verilir.
 Runtime/Camera/MapView    harita görünümü (F3; odak seçimi: MapFocusOptions, SelectMapFocus): kamera baskın çekicinin merkezine, yörünge normalinden 30° eğik; kadraj
                           yeröte yarıçapı ve görüş açısından; aracın, seçili hedefin (ve "tümü"nde diğerlerinin) yörüngesi
 Engine/Orbital

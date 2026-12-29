@@ -152,34 +152,25 @@ namespace NebulaApp
         return text;
     }
 
-    bool DrawPauseButton(ImDrawList* list, ImVec2 origin, ImVec2 size, bool paused, float dpiScale)
+    TimeControl DrawTimeControls(ImDrawList* list, ImVec2 origin, ImVec2 size, bool paused, HudInput& input, float dpiScale)
     {
-        const std::string pauseKey = Nebula::KeyLayout::KeysText(Nebula::GameAction::Pause);
-        const std::string labelText = paused ? "DURAKLATILDI  ·  devam (" + pauseKey + ")" : "duraklat (" + pauseKey + ")";
-        const char* label = labelText.c_str();
-        const float pad = 8.0f * dpiScale, icon = 12.0f * dpiScale, rounding = 6.0f * dpiScale;
-        const ImVec2 ts = ImGui::CalcTextSize(label);
-        const float w = icon + 8.0f * dpiScale + ts.x + 2.0f * pad, h = std::max(icon, ts.y) + 2.0f * pad;
-        const ImVec2 a(origin.x + 0.5f * (size.x - w), origin.y + 10.0f * dpiScale), b(a.x + w, a.y + h);
-        const ImVec2 m = ImGui::GetIO().MousePos;
-        const bool hover = m.x >= a.x && m.x <= b.x && m.y >= a.y && m.y <= b.y;
-        list->AddRectFilled(a, b, paused ? IM_COL32(120, 80, 10, 200) : (hover ? IM_COL32(40, 50, 60, 190) : IM_COL32(0, 0, 0, 150)), rounding);
-        if (paused || hover) list->AddRect(a, b, IM_COL32(255, 220, 120, paused ? 230 : 120), rounding, 0, 1.0f * dpiScale);
-        const ImVec2 ic(a.x + pad, a.y + 0.5f * (h - icon));
-        const ImU32 col = IM_COL32(240, 240, 240, 255);
-        if (paused)   // devam: üçgen
-            list->AddTriangleFilled(ic, ImVec2(ic.x, ic.y + icon), ImVec2(ic.x + icon, ic.y + 0.5f * icon), col);
-        else          // duraklat: iki çubuk
-        {
-            list->AddRectFilled(ic, ImVec2(ic.x + 0.35f * icon, ic.y + icon), col, 1.0f);
-            list->AddRectFilled(ImVec2(ic.x + 0.65f * icon, ic.y), ImVec2(ic.x + icon, ic.y + icon), col, 1.0f);
-        }
-        list->AddText(ImVec2(ic.x + icon + 8.0f * dpiScale, a.y + 0.5f * (h - ts.y)), col, label);
-        return hover && ImGui::IsMouseClicked(ImGuiMouseButton_Left);
+        const auto key = [](Nebula::GameAction a) { return " (" + Nebula::KeyLayout::KeysText(a) + ")"; };
+        const std::string pause = paused ? "DURAKLATILDI  ·  devam" + key(Nebula::GameAction::Pause) : "Duraklat" + key(Nebula::GameAction::Pause);
+        const std::string slowerTip = "Zamanı yavaşlat" + key(Nebula::GameAction::WarpSlower), fasterTip = "Zamanı hızlandır" + key(Nebula::GameAction::WarpFaster);
+        const float gap = 4.0f * dpiScale, side = HudButtonWidth("«", dpiScale) + 8.0f * dpiScale, middle = HudButtonWidth(pause, dpiScale);
+        float x = origin.x + 0.5f * (size.x - middle) - side - gap;
+        const float y = origin.y + 10.0f * dpiScale;
+        TimeControl chosen = TimeControl::None;
+        if (HudButton(list, ImVec2(x, y), "«", false, input, dpiScale, slowerTip.c_str(), side)) chosen = TimeControl::Slower;
+        x += side + gap;
+        if (HudButton(list, ImVec2(x, y), pause, paused, input, dpiScale)) chosen = TimeControl::Pause;
+        x += middle + gap;
+        if (HudButton(list, ImVec2(x, y), "»", false, input, dpiScale, fasterTip.c_str(), side)) chosen = TimeControl::Faster;
+        return chosen;
     }
 
     bool DrawLevelDoneBanner(ImDrawList* list, ImVec2 origin, ImVec2 size, const std::string& detail, bool hasNext, float autoPauseIn,
-        float dpiScale, float bottomY)
+        float dpiScale, float bottomY, HudInput& input)
     {
         const float pad = 10.0f * dpiScale, rounding = 8.0f * dpiScale, lh = ImGui::GetTextLineHeightWithSpacing();
         std::string line = detail;
@@ -196,6 +187,7 @@ namespace NebulaApp
         const float w = textW + 2.0f * pad + (hasNext ? buttonW + pad : 0.0f), h = 3.0f * lh + 2.0f * pad;
         const float bottom = bottomY >= 0.0f ? bottomY : origin.y + size.y - 48.0f * dpiScale;
         const ImVec2 a(origin.x + 0.5f * (size.x - w), bottom - h), b(a.x + w, a.y + h);
+        input.Over(a, b);
         list->AddRectFilled(a, b, IM_COL32(6, 18, 30, 215), rounding);
         list->AddRect(a, b, IM_COL32(110, 220, 150, 200), rounding, 0, 1.0f * dpiScale);
         list->AddText(ImVec2(a.x + pad, a.y + pad), IM_COL32(120, 235, 160, 255), title);
@@ -203,8 +195,7 @@ namespace NebulaApp
         list->AddText(ImVec2(a.x + pad, a.y + pad + 2.0f * lh), IM_COL32(170, 180, 195, 220), sub);
         if (!hasNext) return false;
         const ImVec2 ba(b.x - pad - buttonW, a.y + 0.5f * (h - buttonH)), bb(b.x - pad, ba.y + buttonH);
-        const ImVec2 m = ImGui::GetIO().MousePos;
-        const bool hover = m.x >= ba.x && m.x <= bb.x && m.y >= ba.y && m.y <= bb.y;
+        const bool hover = input.Over(ba, bb);
         list->AddRectFilled(ba, bb, hover ? IM_COL32(60, 140, 90, 235) : IM_COL32(35, 95, 60, 220), 6.0f * dpiScale);
         list->AddRect(ba, bb, IM_COL32(140, 240, 170, 220), 6.0f * dpiScale, 0, 1.0f * dpiScale);
         // Simge: ileri sar (iki üçgen)

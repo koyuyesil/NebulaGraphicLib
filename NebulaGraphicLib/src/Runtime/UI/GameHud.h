@@ -7,6 +7,7 @@
 #include "../../Engine/Scripting/ScriptSystem.h"
 #include "../../Engine/Vehicle/ApsisManeuver.h"
 
+#include "HudWidgets.h"
 #include "imgui.h"
 
 #include <vector>
@@ -27,12 +28,13 @@ namespace NebulaApp
     // Otonom manevranın tek satırlık özeti: sıradaki yanma, kalan süre, Δv, öngörülen yakın geçiş. Süren manevra yoksa boş.
     std::string ManeuverSummary(const Nebula::ApsisManeuver& maneuver);
 
-    // Üst ortada duraklat / devam düğmesi (K). Tıklanınca true döner.
-    bool DrawPauseButton(ImDrawList* list, ImVec2 origin, ImVec2 size, bool paused, float dpiScale);
+    // Üst ortada zaman düğmeleri: yavaşlat, duraklat / devam, hızlandır. Tıklanan eylem döner.
+    enum class TimeControl { None, Slower, Pause, Faster };
+    TimeControl DrawTimeControls(ImDrawList* list, ImVec2 origin, ImVec2 size, bool paused, HudInput& input, float dpiScale);
 
     // Görev bitti bildirimi (alt orta; benzetim sürerken): sonuç metni, kendiliğinden duraklamaya kalan süre (s; < 0:
     // duraklatıldı) ve hasNext ise "Sonraki bölüm (N)" düğmesi. Düğmeye tıklanınca true.
     // bottomY: bandın alt kenarı (ekran y; < 0: alttan 48 px). Alttaki göstergelerin (görev yayı) üstünde durması için.
     bool DrawLevelDoneBanner(ImDrawList* list, ImVec2 origin, ImVec2 size, const std::string& detail, bool hasNext, float autoPauseIn,
-        float dpiScale, float bottomY = -1.0f);
+        float dpiScale, float bottomY, HudInput& input);
 }

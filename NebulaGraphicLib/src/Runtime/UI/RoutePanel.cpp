@@ -47,7 +47,7 @@ namespace NebulaApp
         list->AddText(ImVec2(a.x + pad, a.y + 0.7f * pad), fade(notice.bad ? Warn : Good), text.c_str());
     }
 
-    int DrawRoutePanel(ImDrawList* list, ImVec2 at, const RoutePanelInput& in, float dpi, bool interactive, bool& hovering)
+    int DrawRoutePanel(ImDrawList* list, ImVec2 at, const RoutePanelInput& in, float dpi, bool enabled, HudInput& input)
     {
         using Kind = Nebula::Orbital::RescueOption::Kind;
         struct Line { std::string text; ImU32 color; int action; };
@@ -100,8 +100,7 @@ namespace NebulaApp
         const ImVec2 end(at.x + w + 4.0f * pad, at.y + 2.0f * pad + h * float(lines.size() + 1));
         list->AddRectFilled(at, end, IM_COL32(4, 10, 18, 185), 8.0f * dpi);
         list->AddText(ImVec2(at.x + pad, at.y + pad), Muted, title);
-        const ImVec2 mouse = ImGui::GetIO().MousePos;
-        hovering = mouse.x >= at.x && mouse.x <= end.x && mouse.y >= at.y && mouse.y <= end.y;
+        input.Over(at, end);
         int chosen = 0;
         float y = at.y + pad + h;
         for (const Line& l : lines)
@@ -109,9 +108,10 @@ namespace NebulaApp
             if (l.action != 0)
             {
                 const ImVec2 p(at.x + pad, y), q(end.x - pad, y + h - 3.0f * dpi);
-                const bool over = interactive && mouse.x >= p.x && mouse.x <= q.x && mouse.y >= p.y && mouse.y <= q.y;
+                const bool over = enabled && input.Over(p, q);
                 list->AddRectFilled(p, q, over ? IM_COL32(50, 80, 108, 235) : IM_COL32(22, 36, 52, 225), 5.0f * dpi);
                 list->AddRect(p, q, IM_COL32(90, 130, 165, 170), 5.0f * dpi);
+                if (over) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
                 if (over && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) chosen = l.action;
             }
             list->AddText(ImVec2(at.x + 2.0f * pad, y + 2.5f * dpi), l.color, l.text.c_str());
