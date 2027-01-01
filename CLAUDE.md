@@ -78,6 +78,13 @@ hile/kestirme kullanılmaz.
 - İnceleme harita bazındadır; test bir araca, gezegene ya da modele özel yazılmaz. Yeni çizim türü eklenirse
   `DrawItem::profileLabel` ile "tür/ad" etiketi alır, böylece dökümde görünür.
 
+## Windows: pencere thread'i COM'u STA açar
+
+- Editörün ana thread'i COM'u **ilk iş olarak STA** açar (`EditorMain.cpp`, `ComApartment`); ses (`SynthAudio`, MTA ister) ve
+  pencereler ondan sonra kurulur. Sıra bozulursa klasör/dosya seçme pencereleri hiç görünmez ve editör donar.
+- Belirti yalnız "Proje klasörü aç..." gibi gözat düğmelerinde çıkar; son projeler listesindeki "Aç" pencere açmadığı için hatayı
+  gizler. Dosya/klasör penceresine dokunan değişiklik, son projeler listesi boşken de denenir.
+
 ## Kapsam
 
 - Çalışma alanı `NebulaGraphicLib/` (motor), `example/` (oyunlar) ve `extras/` (belge ve araçlar) klasörleridir. `OpenGX/` projesine dokunulmaz.

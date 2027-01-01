@@ -71,6 +71,11 @@
 #include "imgui_internal.h"   // DockBuilder (varsayılan pencere yerleşimi)
 #include "ImGuizmo.h"
 
+#if defined(_WIN32)
+#include <objbase.h>
+#pragma comment(lib, "ole32.lib")
+#endif
+
 #include <algorithm>
 #include <array>
 #include <chrono>
@@ -258,8 +263,28 @@ extern "C"
 }
 #endif
 
+#if defined(_WIN32)
+namespace
+{
+	// Pencere thread'i COM'u STA olarak açar. Kabuk iletişim kutuları (IFileOpenDialog, GetOpenFileName) bunu ister;
+	// MTA'da pencere hiç görünmeden düzenleyici donar. SynthAudio COM'u MTA açtığı için ondan önce kurulmalıdır
+	// (o da STA'yı olduğu gibi kabul eder). Kaynak: Microsoft Learn, CoInitializeEx ve IFileDialog.
+	struct ComApartment
+	{
+		const HRESULT result = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
+		ComApartment() = default;
+		ComApartment(const ComApartment&) = delete;
+		ComApartment& operator=(const ComApartment&) = delete;
+		~ComApartment() { if (SUCCEEDED(result)) CoUninitialize(); }
+	};
+}
+#endif
+
 int main(int argc, char** argv)
 {
+#if defined(_WIN32)
+	const ComApartment comApartment;   // ilk nesne: ses ve pencerelerden önce kurulur, en son kapanır
+#endif
 	try
 	{
 		// --project <klasör>: düzenlenecek oyun projesi (içerik kökü). Kalan bağımsız değişkenler: [backend] [sahne].
